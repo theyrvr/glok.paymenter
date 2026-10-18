@@ -61,6 +61,25 @@ export function missingFields(adapter: ProviderAdapter, method: Method, c: Custo
   return need.filter((f) => f === 'document' ? !c.document : f === 'email' ? !c.email : f === 'phone' ? !c.phone : !(a?.zip && a.street && a.number && a.city && a.state))
 }
 
+/** Public links can ask the buyer for fields missing at creation time. The same routing decision is used at creation and payment. */
+export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null }, customer: Customer) {
+  const methods: Method[] = []
+  const requirements: Partial<Record<Method, string[]>> = {}
+  let wallets = false
+  for (const method of ['pix', 'card', 'boleto'] as Method[]) {
+    const candidates = payment.provider_account_id
+      ? await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
+      : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {})).candidates.map((c) => c.account)
+    const capable = candidates.filter((account) => method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout)
+    if (!capable.length) continue
+    methods.push(method)
+    requirements[method] = capable.map((account) => missingFields(getProvider(account.provider), method, customer))
+      .sort((a, b) => a.length - b.length)[0]
+    if (method === 'card') wallets = capable[0].provider === 'stripe'
+  }
+  return { methods, requirements, wallets }
+}
+
 const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular', address: 'endereço' } as const
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
@@ -108,6 +127,9 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   if (!input.method && input.provider_account_id) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
+  }
+  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id }, input.customer)).methods.length) {
+    throw badRequest('Nenhuma conta conectada aceita pagamentos por este link. Confira as contas e as regras de roteamento.', 'provider_account_id')
   }
   const customer = await upsertCustomer(orgId, input.customer)
   const payment = {

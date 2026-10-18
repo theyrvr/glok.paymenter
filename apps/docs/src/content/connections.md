@@ -54,18 +54,18 @@ A Woovi recebe só Pix, mas faz [Pix Automático](/pix-automatico) e avisa os [M
 
 ## EvoPay
 
-1. Na EvoPay, abra **Settings → Tokens** e copie o token API da conta.
+1. Na EvoPay, abra **Configurações → Token** e copie o token API da conta.
 2. Conecte a conta em **produção** e confira as taxas do seu contrato. A API publicada pela EvoPay não oferece ambiente de testes.
 
-A EvoPay recebe o endereço de avisos em cada cobrança Pix. A Glok consulta a API da EvoPay antes de aceitar um aviso de pagamento. A API publicada não documenta estorno nem Pix Automático; essas funções não são oferecidas nesta conexão.
+A EvoPay recebe o endereço de avisos em cada cobrança Pix e tenta entregar cada aviso uma vez só. A Glok consulta a API da EvoPay antes de aceitar um aviso e confere as cobranças em aberto na conciliação, então um aviso perdido não deixa a venda para trás. A API não faz estorno nem Pix Automático: devolva pelo painel da EvoPay e a Glok registra a devolução.
 
 ## Inter
 
 1. No Inter Empresas, crie uma integração com permissões de cobrança Pix e baixe o certificado e a chave privada PEM. Use as credenciais e o certificado do mesmo ambiente que selecionar na Glok.
-2. Copie o **Client ID**, o **Client Secret** e a chave Pix recebedora. Cole tudo na Glok, mantendo as linhas completas dos arquivos PEM.
+2. Copie o **Client ID**, o **Client Secret** e a chave Pix recebedora. Cole tudo na Glok, mantendo as linhas completas dos arquivos PEM. Se a integração estiver ligada a mais de uma conta corrente, informe também o número da conta.
 3. Configure no Inter o webhook Pix dessa chave com o **endereço de avisos** da conta conectada.
 
-O Inter usa OAuth e certificado mTLS. A Glok guarda as credenciais criptografadas, reutiliza o token até perto de expirar e confere os avisos na API antes de atualizar pagamentos. O Inter publica Pix Automático, mas a integração Glok desta conta ainda não expõe a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
+O Inter usa OAuth e certificado mTLS. A Glok guarda as credenciais criptografadas, reutiliza o token até perto de expirar e confere os avisos na API antes de atualizar pagamentos. No modo de teste, o botão **Simular pagamento** paga a cobrança pelo sandbox do Inter. O Inter publica Pix Automático, mas a integração Glok desta conta ainda não expõe a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
 
 ## O que cada conta faz
 

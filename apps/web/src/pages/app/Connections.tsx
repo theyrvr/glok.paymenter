@@ -343,7 +343,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
         <div className="pick-grid">
           {options.map((c) => (
             <button key={c.id} type="button" className="pick" onClick={() => setProvider(c.id)}>
-              {PROVIDERS[c.id]?.logo ? <ProviderLogo provider={c.id} size="md" /> : <b>Conta de teste</b>}
+              {PROVIDERS[c.id]?.logo ? <ProviderLogo provider={c.id} size="md" /> : <b>{c.id === 'sandbox' ? 'Conta de teste' : c.name}</b>}
               <span><p>{BLURB[c.id] ?? c.methods.map((m: string) => METHOD_LABEL[m]).join(', ')}</p></span>
             </button>
           ))}

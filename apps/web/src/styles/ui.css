@@ -291,6 +291,8 @@
 .dl-card-rows dt { color: var(--text-3); }
 .dl-card-rows dd { margin: 0; color: var(--text-2); text-align: right; min-width: 0; }
 .dl-cards li + li { border-top: 1px solid var(--line); }
+.dl-card-action { padding: 0 12px 12px; }
+.dl-card-action .btn { width: 100%; justify-content: center; }
 @media (min-width: 940px) {
   .dl-table { display: block; overflow-x: auto; }
   .dl-cards { display: none; }

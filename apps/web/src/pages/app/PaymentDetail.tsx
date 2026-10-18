@@ -4,7 +4,7 @@ import { Method, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
 import { api } from '../../lib/api'
-import { date, DISPUTE_STATUS_LABEL, money } from '../../lib/format'
+import { date, DISPUTE_STATUS_LABEL, METHOD_LABEL, money } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, Skeleton, Status, useConfirm, useToast } from '../../ui'
 
@@ -34,7 +34,9 @@ export function PaymentDetail() {
   const [watch, setWatch] = useState(true)
   // while the customer can still pay, check often so "Pago" shows up without reloading the page
   const { data: p, reload, error } = useApi(`/v1/payments/${id}`, [], { every: watch ? 8000 : 30_000 })
-  useEffect(() => { if (p) setWatch(['pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
+  const { data: catalog } = useApi('/v1/providers')
+  const canSimulate = !!catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities?.simulate_payment
+  useEffect(() => { if (p) setWatch(['requires_method', 'pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
   const [busy, setBusy] = useState<string | null>(null)
   const [refund, setRefund] = useState<number | null>(null)
 
@@ -58,6 +60,13 @@ export function PaymentDetail() {
     await act('cancel', `/v1/payments/${p.id}/cancel`, {}, 'Cobrança cancelada')
   }
   const winner = p.attempts.find((a: any) => a.status === 'succeeded')
+  const openPaymentPage = (value: string) => {
+    try {
+      const url = new URL(value)
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', 'pay.localhost'].includes(url.hostname))) throw new Error('invalid url')
+      window.open(url.href, '_blank', 'noopener,noreferrer')
+    } catch { toast('O endereço do pagamento é inválido. Peça um novo link.', 'bad') }
+  }
 
   return (
     <>
@@ -71,7 +80,7 @@ export function PaymentDetail() {
           <Copy text={p.id} label={p.id} />
         </div>
         <div className="row wrap">
-          {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
+          {p.mode === 'test' && canSimulate && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
           {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'succeeded' && !p.disputes?.length && <Button icon={<I.alert />} loading={busy === 'dsp'} onClick={() => act('dsp', `/v1/payments/${p.id}/simulate-dispute`, {}, p.method === 'pix' ? 'MED aberto (teste)' : 'Chargeback aberto (teste)')}>Simular contestação</Button>}
           {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
           {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}
@@ -89,6 +98,15 @@ export function PaymentDetail() {
 
       <div className="grid grid-main">
         <div className="stack">
+          {p.payment_url && <Card title="Link de pagamento" subtitle={p.status === 'requires_method' ? 'Envie este link. O cliente escolhe como pagar, e a forma aparece aqui.' : p.method ? `Forma escolhida: ${METHOD_LABEL[p.method] ?? p.method}` : 'Página para acompanhar a cobrança'}>
+            <div className="stack" style={{ gap: 12 }}>
+              <div className="payload payment-url" aria-label="Link de pagamento">{p.payment_url}</div>
+              <div className="row wrap">
+                <ShareLink url={p.payment_url} />
+                <Button variant="secondary" iconRight={<I.external />} onClick={() => openPaymentPage(p.payment_url)}>Abrir página</Button>
+              </div>
+            </div>
+          </Card>}
           {na?.type === 'pix_qr' && p.status === 'pending' && (
             <Card title="Pix para o cliente pagar" subtitle={na.expires_at ? `Vale até ${date(na.expires_at)}` : undefined}>
               <div className="qr">
@@ -97,7 +115,6 @@ export function PaymentDetail() {
                   <div className="payload">{na.qr_code}</div>
                   <div className="row wrap">
                     <Button icon={<I.copy />} onClick={() => { navigator.clipboard.writeText(na.qr_code); toast('Código Pix copiado') }}>Copiar Pix copia e cola</Button>
-                    {p.payment_url && <ShareLink url={p.payment_url} />}
                   </div>
                 </div>
               </div>
@@ -110,7 +127,6 @@ export function PaymentDetail() {
                 <div className="row wrap">
                   <Button icon={<I.copy />} onClick={() => { navigator.clipboard.writeText(na.digitable_line ?? na.barcode ?? ''); toast('Linha digitável copiada') }}>Copiar código</Button>
                   {na.url && <Button variant="ghost" iconRight={<I.external />} onClick={() => open(na.url, '_blank')}>Abrir boleto</Button>}
-                  {p.payment_url && <ShareLink url={p.payment_url} />}
                 </div>
               </div>
             </Card>
@@ -150,7 +166,7 @@ export function PaymentDetail() {
                   </div>
                 ))}
               </div>
-            ) : <p className="muted small" style={{ margin: 0 }}>Nenhuma conta conectada aceita {p.method === 'pix' ? 'Pix' : p.method === 'card' ? 'cartão' : 'boleto'}. <Link to="/app/connections" className="link">Conectar conta</Link></p>}
+            ) : p.status === 'requires_method' ? <p className="muted small" style={{ margin: 0 }}>A conta será escolhida depois que o cliente definir como pagar.</p> : <p className="muted small" style={{ margin: 0 }}>Nenhuma conta conectada aceitou {p.method === 'pix' ? 'Pix' : p.method === 'card' ? 'cartão' : 'boleto'}. <Link to="/app/connections" className="link">Conectar conta</Link></p>}
           </Card>
         </div>
 
@@ -175,6 +191,7 @@ export function PaymentDetail() {
           <Card title="Detalhes">
             <dl className="kv">
               <div><dt>Recebido por</dt><dd><Via provider={winner?.provider ?? p.provider} /></dd></div>
+              <div><dt>Forma de pagamento</dt><dd><Method method={p.method} /></dd></div>
               <div><dt>Código na conta</dt><dd>{p.provider_payment_id ? <Copy text={p.provider_payment_id} label={p.provider_payment_id} /> : '—'}</dd></div>
               {p.end_to_end_id && <div><dt>Pix (E2E)</dt><dd><Copy text={p.end_to_end_id} label={p.end_to_end_id} /></dd></div>}
               {p.failure_code && <div><dt>Código do erro</dt><dd className="mono">{p.failure_code}</dd></div>}
@@ -203,8 +220,8 @@ function ShareLink({ url }: { url: string }) {
   const toast = useToast()
   const share = async () => {
     if (navigator.share) { try { await navigator.share({ title: 'Pagamento', url }); return } catch { /* cancelled */ } }
-    await navigator.clipboard.writeText(url)
-    toast('Link de pagamento copiado')
+    try { await navigator.clipboard.writeText(url); toast('Link de pagamento copiado') }
+    catch { toast('Não foi possível copiar o link. Selecione o endereço acima.', 'bad') }
   }
   return <Button variant="ghost" icon={<I.share />} onClick={share}>Enviar link de pagamento</Button>
 }

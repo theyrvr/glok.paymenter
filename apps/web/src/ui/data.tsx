@@ -12,7 +12,7 @@ export interface Column<T> {
 
 /** Table on ≥940px, stacked tappable cards below. */
 /** `card` replaces the generic phone card when the list has a better one-line shape (payments). */
-export function DataList<T>({ rows, columns, onRow, rowKey, dense, card }: { rows: T[]; columns: Column<T>[]; onRow?: (r: T) => void; rowKey: (r: T) => string; dense?: boolean; card?: (r: T) => ReactNode }) {
+export function DataList<T>({ rows, columns, onRow, rowKey, dense, card, cardAction }: { rows: T[]; columns: Column<T>[]; onRow?: (r: T) => void; rowKey: (r: T) => string; dense?: boolean; card?: (r: T) => ReactNode; cardAction?: (r: T) => ReactNode }) {
   const title = columns.find((c) => c.mobile === 'title')
   const meta = columns.find((c) => c.mobile === 'meta')
   const subs = columns.filter((c) => c.mobile === 'sub')
@@ -48,6 +48,7 @@ export function DataList<T>({ rows, columns, onRow, rowKey, dense, card }: { row
               )}
               </>}
             </button>
+            {cardAction?.(r)}
           </li>
         ))}
       </ul>

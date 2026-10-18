@@ -29,7 +29,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
 
-  const req = method === 'choose' ? { able: list.filter((a: any) => a.methods?.length), required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 } : requirements(list, method)
+  const req = method === 'choose' ? { able: list.filter((a: any) => a.methods?.includes('pix') || a.methods?.includes('boleto') || a.methods?.includes('card') && a.caps?.public_card_checkout), required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 } : requirements(list, method)
   const missing = req.required.filter((n) => n === 'address' ? false : !customer[n].trim())
   const errors = error?.param ? { [error.param]: error.message } : {}
 
@@ -50,7 +50,10 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false)
       if (p.status === 'failed') toast('A cobrança não passou. Veja o motivo.', 'bad')
       else if (method === 'card' && p.status === 'succeeded') toast('Pagamento aprovado')
-      else if (p.payment_url) { navigator.clipboard?.writeText(p.payment_url).catch(() => {}); toast('Cobrança criada. Link de pagamento copiado.') }
+      else if (p.payment_url) {
+        try { await navigator.clipboard.writeText(p.payment_url); toast('Cobrança criada. Link de pagamento copiado.') }
+        catch { toast('Cobrança criada. O link está nos detalhes do pagamento.') }
+      }
       else toast('Cobrança criada')
       nav(`/app/payments/${p.id}`)
     } catch (e) {

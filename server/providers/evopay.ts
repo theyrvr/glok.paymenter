@@ -1,9 +1,11 @@
 import { digits, http, ProviderError, toCents, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
 
 const BASE = 'https://pix.evopay.cash/v1'
+// A refund asked in the EvoPay dashboard moves the paid charge to WAITING_FOR_REFUND, then REFUNDED (whole amount).
+// The money had arrived either way, so both count as paid and the refund goes in `refunds`.
 const STATUS: Record<string, PaymentStatus> = {
   PENDING: 'pending', COMPLETED: 'succeeded', CANCELED: 'canceled',
-  EXPIRED: 'canceled', WAITING_FOR_REFUND: 'processing', REFUNDED: 'refunded',
+  EXPIRED: 'canceled', WAITING_FOR_REFUND: 'succeeded', REFUNDED: 'refunded',
 }
 
 function production(ctx: ProviderContext) {
@@ -24,11 +26,15 @@ async function api(ctx: ProviderContext, path: string, body?: unknown) {
 function payment(r: any): ProviderPayment {
   if (!r?.id || !r.status) throw new ProviderError('evopay', 'Resposta incompleta da EvoPay.', true, 502, undefined, 'provider_unavailable')
   const status = STATUS[r.status] ?? 'pending'
+  const refund = r.status === 'WAITING_FOR_REFUND' ? 'pending' : r.status === 'REFUNDED' ? 'succeeded' : null
+  // creation answers with taxAmount; the Transaction object (GET /v1/pix) calls it taxValue
+  const tax = r.taxAmount ?? r.taxValue
   return {
     providerPaymentId: r.id, status,
-    fee: r.taxAmount == null ? null : toCents(r.taxAmount),
-    paidAt: status === 'succeeded' ? r.completedAt ?? r.updatedAt ?? null : null,
+    fee: tax == null ? null : toCents(tax),
+    paidAt: r.status === 'COMPLETED' ? r.updatedAt ?? null : null,
     endToEndId: r.endToEndId ?? null,
+    refunds: refund && r.amount != null ? [{ providerRefundId: `${r.id}:refund`, amount: toCents(r.amount), status: refund }] : undefined,
     nextAction: status === 'pending' && r.qrCodeText
       ? { type: 'pix_qr', qr_code: r.qrCodeText, qr_code_base64: r.qrCodeBase64 ?? null }
       : { type: 'none' },
@@ -39,7 +45,7 @@ function payment(r: any): ProviderPayment {
 export const evopay: ProviderAdapter = {
   id: 'evopay', name: 'EvoPay', methods: ['pix'],
   environments: ['production'],
-  credentialFields: [{ key: 'api_key', label: 'Token API', secret: true, help: 'Na EvoPay: Settings › Tokens. Use o token da conta que receberá os pagamentos.' }],
+  credentialFields: [{ key: 'api_key', label: 'Token API', secret: true, help: 'Na EvoPay: Configurações › Token. Use o token da conta que receberá os pagamentos.' }],
   defaultFees: { pix: { pct: 0, fixed: 0 } },
   capabilities: { partialRefund: false },
   async verify(ctx) { await api(ctx, '/account') },
@@ -63,7 +69,7 @@ export const evopay: ProviderAdapter = {
     return payment(r)
   },
   async retrieve(ctx, id) { return payment(await api(ctx, `/pix?id=${encodeURIComponent(id)}`)) },
-  async refund() { throw new ProviderError('evopay', 'A EvoPay não documenta estorno por esta API.', false, 400, undefined, 'not_refundable') },
+  async refund() { throw new ProviderError('evopay', 'A EvoPay não oferece estorno pela API. Devolva pelo painel da EvoPay: a Glok registra a devolução sozinha.', false, 400, undefined, 'not_refundable') },
   async parseWebhook(ctx, wh) {
     let body: any
     try { body = JSON.parse(wh.body) } catch { throw new ProviderError('evopay', 'Aviso inválido.', false, 400, undefined, 'invalid_data') }
@@ -72,6 +78,6 @@ export const evopay: ProviderAdapter = {
     // query the authenticated API before changing a payment, so a forged body cannot mark it paid.
     const current = await this.retrieve(ctx, body.id)
     return { providerPaymentId: current.providerPaymentId, status: current.status, fee: current.fee,
-      paidAt: current.paidAt, endToEndId: current.endToEndId, raw: current.raw }
+      paidAt: current.paidAt, endToEndId: current.endToEndId, refunds: current.refunds, raw: current.raw }
   },
 }

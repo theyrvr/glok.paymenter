@@ -5,15 +5,16 @@ import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
-import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Select, Skeleton, Status, useIsMobile } from '../../ui'
+import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Select, Skeleton, Status, useIsMobile, useToast } from '../../ui'
 
 const FILTERS = [
-  { value: '', label: 'Todas' }, { value: 'succeeded', label: 'Pagas' }, { value: 'pending', label: 'Em aberto' },
+  { value: '', label: 'Todas' }, { value: 'succeeded', label: 'Pagas' }, { value: 'open', label: 'Em aberto' },
   { value: 'failed', label: 'Recusadas' }, { value: 'refunded', label: 'Devolvidas' },
 ]
 
 export function Payments() {
   const nav = useNavigate()
+  const toast = useToast()
   const [params, setParams] = useSearchParams()
   const status = params.get('status') ?? ''
   const [q, setQ] = useState(params.get('q') ?? '')
@@ -35,6 +36,10 @@ export function Payments() {
     setPaged(true)
     setMore(false)
   }
+  const copyLink = async (url: string) => {
+    try { await navigator.clipboard.writeText(url); toast('Link de pagamento copiado') }
+    catch { toast('Não foi possível copiar o link. Abra a cobrança para compartilhar.', 'bad') }
+  }
 
   return (
     <>
@@ -53,11 +58,14 @@ export function Payments() {
           <Empty icon={<I.card />} title={debounced || status ? 'Nada encontrado' : 'Nenhuma cobrança ainda'} text={debounced || status ? 'Tente outro filtro ou outra busca.' : 'Crie a primeira e ela aparece aqui na hora.'}
             action={!debounced && !status && <Button variant="primary" onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Criar cobrança</Button>} />
         ) : (
-          <DataList rows={data.data} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} card={(p: any) => <PaymentRow p={p} />} columns={[
+          <DataList rows={data.data} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} card={(p: any) => <PaymentRow p={p} />}
+            cardAction={(p: any) => p.payment_url && ['requires_method', 'pending', 'processing'].includes(p.status) ? <div className="dl-card-action"><Button size="sm" variant="ghost" icon={<I.link />} onClick={() => copyLink(p.payment_url)}>Copiar link de pagamento</Button></div> : null}
+            columns={[
             { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },
             { key: 'status', label: 'Situação', render: (p: any) => <Status status={p.status} />, mobile: 'meta' },
             { key: 'customer', label: 'Cliente', render: (p: any) => <div style={{ maxWidth: 220 }}><div className="ellipsis" style={{ color: 'var(--text)' }}>{p.customer?.name}</div><div className="xs muted ellipsis">{p.description ?? p.customer?.email ?? ''}</div></div>, mobile: 'sub' },
             { key: 'method', label: 'Forma', render: (p: any) => <Method method={p.method} />, mobile: 'sub' },
+            { key: 'link', label: 'Link', render: (p: any) => p.payment_url && ['requires_method', 'pending', 'processing'].includes(p.status) ? <Button size="sm" variant="ghost" icon={<I.link />} onClick={(e) => { e.stopPropagation(); void copyLink(p.payment_url) }}>Copiar link</Button> : <span className="muted">—</span>, mobile: 'hide' },
             { key: 'via', label: 'Recebido por', render: (p: any) => <Via provider={p.provider} /> },
             { key: 'date', label: 'Data', render: (p: any) => <span className="muted small">{date(p.created_at)}</span>, align: 'right', mobile: 'sub' },
           ]} />

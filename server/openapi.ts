@@ -79,7 +79,7 @@ export const openapi = {
     '/payments/{id}/refund': { post: { summary: 'Refund (full or partial). Send Idempotency-Key to retry safely.', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, reason: { type: 'string' } } }), responses: { 201: ok({ type: 'object', properties: { refund: ref('Refund'), payment: ref('Payment') } }) } } },
     '/payments/{id}/cancel': { post: { summary: 'Cancel a payment nobody paid yet (the Pix QR or boleto stops working)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/sync': { post: { summary: 'Re-fetch status from the provider', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
-    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a Glok Sandbox payment as paid', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
+    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (Glok Sandbox, Asaas sandbox or Inter sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/simulate-dispute': { post: { summary: 'Test mode: open a MED/chargeback on a paid sandbox payment', parameters: idParam, responses: { 201: ok(ref('Dispute')) } } },
     '/subscriptions': {
       get: { summary: 'List Pix Automático', parameters: ['status', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },

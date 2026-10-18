@@ -33,14 +33,20 @@
 .pay-ic svg { width: 26px; height: 26px; }
 .pay-ic.is-ok { background: var(--ok-soft); color: var(--ok); }
 .pay-ic.is-bad { background: var(--bad-soft); color: var(--bad); }
-.pay-test-note { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); margin: var(--s5) var(--s5) 0; padding: var(--s4); border-radius: var(--r-md); color: var(--text-2); background: var(--warn-soft); font-size: var(--fs-sm); line-height: 1.45; }
-.pay-test-note svg { flex: none; color: var(--warn); }
+.pay-test-note { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: var(--s3); margin: var(--s5) var(--s5) 0; padding: var(--s4); border-radius: var(--r-md); color: var(--text-2); background: var(--warn-soft); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.pay-test-note svg { color: var(--warn); margin-top: 2px; }
+.pay-test-note span { min-width: 0; display: grid; gap: 3px; }
+.pay-test-note b { color: var(--text); font-weight: 600; }
+.pay-test-note small { font-size: inherit; }
 .pay-simulate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s4); margin: var(--s5) var(--s5) 0; padding: var(--s4); border-radius: var(--r-lg); background: var(--bg-elev); border: 1px solid var(--line-2); }
 .pay-simulate > div { flex: 1 1 180px; }
 .pay-simulate b { display: block; color: var(--text); font-size: var(--fs-sm); }
 .pay-simulate p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
 .pay-error { margin: var(--s4) var(--s5) 0; color: var(--bad); font-size: var(--fs-sm); }
 .pay-choose { align-items: stretch; }
+.pay-payer-fields { display: grid; gap: var(--s4); min-width: 0; }
+.pay-payer-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--s3); }
+.pay-payer-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--s2); }
 .pay-methods { display: grid; gap: var(--s3); }
 .pay-method { width: 100%; display: flex; align-items: center; gap: var(--s4); padding: var(--s4); border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface-2); color: var(--text); text-align: left; cursor: pointer; font: inherit; transition: border-color 220ms var(--ease), background 220ms var(--ease); }
 .pay-method:hover, .pay-method:focus-visible { border-color: var(--brand); background: var(--surface-3); }
@@ -64,4 +70,4 @@
 @media (prefers-reduced-motion: reduce) { .pay-success-screen, .pay-success-mark, .pay-success-mark svg { animation: none; } .pay-success-mark svg { stroke-dashoffset: 0; } }
 .pay-foot { display: flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text-4); font-size: var(--fs-xs); }
 .pay-foot .logo { color: var(--text-3); }
-@media (max-width: 390px) { .pay-simulate > .btn { width: 100%; } .pay-body .qr-img { max-width: 100%; height: auto; } }
+@media (max-width: 390px) { .pay-simulate > .btn { width: 100%; } .pay-body .qr-img { max-width: 100%; height: auto; } .pay-test-note { margin: var(--s4) var(--s4) 0; padding: var(--s3); } .pay-payer-row { grid-template-columns: 1fr; } .pay-payer-actions .btn { flex: 1; } }

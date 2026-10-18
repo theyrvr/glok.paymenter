@@ -12,7 +12,7 @@ Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A Glok escol
 | `POST` | `/payments/{id}/refund` | devolver `{ amount? }` |
 | `POST` | `/payments/{id}/cancel` | cancelar uma cobrança que ainda não foi paga |
 | `POST` | `/payments/{id}/sync` | buscar a situação atual na conta |
-| `POST` | `/payments/{id}/simulate` | confirmar no teste pela conta de teste da Glok ou pelo Asaas sandbox; exige chave de teste |
+| `POST` | `/payments/{id}/simulate` | confirmar no teste pela conta de teste da Glok, pelo Asaas sandbox ou pelo Inter sandbox; exige chave de teste |
 | `GET` | `/customers` | clientes |
 
 ## Criar uma cobrança

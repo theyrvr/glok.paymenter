@@ -3,8 +3,8 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { date, money } from '../lib/format'
-import { Button, Logo, Spinner } from '../ui'
+import { date, maskDocument, maskPhone, maskZip, money } from '../lib/format'
+import { Button, Field, Input, Logo, Spinner } from '../ui'
 import '../styles/pay.css'
 
 /**
@@ -20,6 +20,8 @@ export function Pay() {
   const [simulating, setSimulating] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [selecting, setSelecting] = useState<string | null>(null)
+  const [collecting, setCollecting] = useState<string | null>(null)
+  const [payer, setPayer] = useState({ document: '', email: '', phone: '', zip: '', street: '', number: '', city: '', state: '' })
   const [successScene, setSuccessScene] = useState(false)
   const token = params.get('t') ?? ''
 
@@ -58,16 +60,23 @@ export function Pay() {
     return () => clearTimeout(timer)
   }, [p?.id, p?.status])
 
-  const choose = async (method: string) => {
+  const choose = async (method: string, withDetails = false) => {
     if (selecting) return
+    if (!withDetails && p?.method_requirements?.[method]?.length) { setCollecting(method); setActionError(null); return }
     setSelecting(method); setActionError(null)
     try {
+      const customer = withDetails ? {
+        document: payer.document.trim() || undefined, email: payer.email.trim() || undefined, phone: payer.phone.trim() || undefined,
+        address: p?.method_requirements?.[method]?.includes('address') ? {
+          zip: payer.zip.trim(), street: payer.street.trim(), number: payer.number.trim(), city: payer.city.trim(), state: payer.state.trim().toUpperCase(),
+        } : undefined,
+      } : undefined
       const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-payment-token': token },
-        body: JSON.stringify({ method }), cache: 'no-store',
+        body: JSON.stringify({ method, customer }), cache: 'no-store',
       })
       if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não conseguimos preparar essa forma. Tente novamente.') }
-      await load()
+      await load(); setCollecting(null)
     } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
     finally { setSelecting(null) }
   }
@@ -105,6 +114,12 @@ export function Pay() {
   }
 
   const na = p?.next_action
+  const needed: string[] = collecting ? p?.method_requirements?.[collecting] ?? [] : []
+  const payerReady = needed.every((field) => field === 'address'
+    ? payer.zip.replace(/\D/g, '').length === 8 && !!payer.street.trim() && !!payer.number.trim() && !!payer.city.trim() && payer.state.trim().length === 2
+    : field === 'document' ? payer.document.replace(/\D/g, '').length >= 11
+      : field === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer.email.trim())
+        : field === 'phone' ? payer.phone.replace(/\D/g, '').length >= 10 : true)
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
   const summary = p && <div className="pay-head">
@@ -135,17 +150,30 @@ export function Pay() {
               {error && <p className="pay-error" role="status">Não foi possível atualizar agora. Tentando novamente.</p>}
               {p.status === 'requires_method' && <div className="pay-body pay-choose">
                 <h2>Escolha como pagar</h2>
-                {(p.available_methods ?? []).length ? <div className="pay-methods">
+                {collecting ? <div className="pay-payer-fields">
+                  <p className="pay-instruction">Para pagar com {collecting === 'pix' ? 'Pix' : collecting === 'card' ? 'cartão' : 'boleto'}, complete os dados que a conta precisa.</p>
+                  {needed.includes('document') && <Field label="CPF ou CNPJ"><Input value={payer.document} onChange={(e) => setPayer({ ...payer, document: maskDocument(e.target.value) })} inputMode="numeric" autoComplete="off" /></Field>}
+                  {needed.includes('email') && <Field label="E-mail"><Input type="email" value={payer.email} onChange={(e) => setPayer({ ...payer, email: e.target.value })} autoComplete="email" /></Field>}
+                  {needed.includes('phone') && <Field label="Celular"><Input value={payer.phone} onChange={(e) => setPayer({ ...payer, phone: maskPhone(e.target.value) })} inputMode="tel" autoComplete="tel" /></Field>}
+                  {needed.includes('address') && <>
+                    <Field label="CEP"><Input value={payer.zip} onChange={(e) => setPayer({ ...payer, zip: maskZip(e.target.value) })} inputMode="numeric" autoComplete="postal-code" /></Field>
+                    <Field label="Rua"><Input value={payer.street} onChange={(e) => setPayer({ ...payer, street: e.target.value })} autoComplete="address-line1" /></Field>
+                    <div className="pay-payer-row"><Field label="Número"><Input value={payer.number} onChange={(e) => setPayer({ ...payer, number: e.target.value })} autoComplete="address-line2" /></Field><Field label="Cidade"><Input value={payer.city} onChange={(e) => setPayer({ ...payer, city: e.target.value })} autoComplete="address-level2" /></Field></div>
+                    <Field label="UF"><Input value={payer.state} onChange={(e) => setPayer({ ...payer, state: e.target.value.toUpperCase().slice(0, 2) })} autoComplete="address-level1" maxLength={2} /></Field>
+                  </>}
+                  <div className="pay-payer-actions"><Button variant="ghost" onClick={() => { setCollecting(null); setActionError(null) }}>Voltar</Button><Button variant="primary" loading={!!selecting} disabled={!payerReady} onClick={() => choose(collecting, true)}>Continuar</Button></div>
+                </div> : (p.available_methods ?? []).length ? <div className="pay-methods">
                   {(['pix', 'card', 'boleto'] as const).filter((m) => p.available_methods.includes(m)).map((m) => <button key={m} type="button" className="pay-method" disabled={!!selecting} onClick={() => choose(m)}>
                     <span className="pay-method-icon">{m === 'pix' ? <I.pix /> : m === 'card' ? <I.card /> : <I.barcode />}</span>
                     <span><b>{m === 'pix' ? 'Pix' : m === 'card' ? 'Cartão' : 'Boleto'}</b>{m === 'card' && p.wallets && <small>Apple Pay ou Google Pay podem aparecer se disponíveis</small>}</span>
                     {selecting === m ? <Spinner /> : <I.arrow />}
                   </button>)}
-                </div> : <p className="pay-instruction">Nenhuma forma está disponível agora. Peça outro link a quem enviou a cobrança.</p>}
+                </div> : <p className="pay-instruction">Não foi possível carregar as formas de pagamento deste link. Peça à loja para verificar as contas conectadas.</p>}
               </div>}
-              {p.mode === 'test' && <div className="pay-test-note"><span>{p.can_simulate
-                ? 'Esta cobrança é de teste. Não faça um pagamento real com o QR Code ou boleto.'
-                : `Esta cobrança é de teste. Conclua no ambiente de testes de ${({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter' } as Record<string, string>)[p.test_provider] ?? 'sua conta'}. A situação aparece aqui quando a conta confirmar.`}</span><I.shield width={18} /></div>}
+              {p.mode === 'test' && <div className="pay-test-note"><I.shield width={18} /><span><b>Pagamento de teste</b><small>{p.status === 'requires_method'
+                ? 'Escolha uma forma para testar. Não use dinheiro real.'
+                : p.can_simulate ? 'Não pague o QR Code ou boleto com dinheiro real. Use a simulação abaixo.'
+                  : `Conclua no ambiente de teste ${p.test_provider ? `de ${({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter' } as Record<string, string>)[p.test_provider] ?? 'sua conta'}` : 'da conta'}. A situação aparece aqui após a confirmação.`}</small></span></div>}
               {p.can_simulate && <div className="pay-simulate"><div><b>Concluir teste</b><p>Confirme esta cobrança fictícia e acompanhe os avisos de pagamento.</p></div><Button variant="primary" loading={simulating} onClick={simulate}>Simular pagamento</Button></div>}
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
               {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando pagamento</h2><p>A conta está processando. Esta página atualiza automaticamente.</p></div>}

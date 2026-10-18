@@ -77,6 +77,7 @@ providerRoutes.get('/providers', (c) =>
         pix_automatic_requires: p.capabilities?.pixAutomaticRequires ?? [],
         disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
+        public_card_checkout: !!p.capabilities?.publicCardCheckout, simulate_payment: p.id === 'sandbox' || !!p.simulatePayment,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
       },
     })),

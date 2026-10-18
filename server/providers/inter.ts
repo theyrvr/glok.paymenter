@@ -24,7 +24,8 @@ function call(ctx: ProviderContext, path: string, method: string, body?: string,
   return new Promise((resolve, reject) => {
     const req = request({ hostname: HOST[ctx.environment], path, method, cert, key: privateKey,
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': bearer ? 'application/json' : 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) } : {}),
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, timeout: 15000 }, (res) => {
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        ...(bearer && digits(ctx.credentials.account) ? { 'x-conta-corrente': digits(ctx.credentials.account).replace(/^0+/, '') } : {}) }, timeout: 15000 }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.on('end', () => {
@@ -83,6 +84,7 @@ export const inter: ProviderAdapter = {
     { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true },
     { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true },
     { key: 'pix_key', label: 'Chave Pix recebedora', help: 'Chave Pix cadastrada na conta Inter.' },
+    { key: 'account', label: 'Conta corrente', optional: true, help: 'Só quando a integração está ligada a mais de uma conta: número com dígito, sem zeros à esquerda.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 } },
   capabilities: { partialRefund: true },
@@ -98,6 +100,11 @@ export const inter: ProviderAdapter = {
     return fromCharge(charge)
   },
   async retrieve(ctx, txid) { return fromCharge(await api(ctx, `/cob/${encodeURIComponent(txid)}`)) },
+  async simulatePayment(ctx, txid) {
+    if (ctx.environment !== 'sandbox') throw new ProviderError('inter', 'Simulação disponível apenas no sandbox.', false, 400)
+    const charge = await api(ctx, `/cob/${encodeURIComponent(txid)}`)
+    await api(ctx, `/cob/pagar/${encodeURIComponent(txid)}`, 'POST', { valor: Number(charge?.valor?.original) })
+  },
   async refund(ctx, txid, amount) {
     const p = await this.retrieve(ctx, txid)
     if (!p.endToEndId) throw new ProviderError('inter', 'Essa cobrança ainda não foi paga.', false, 400, undefined, 'not_refundable')

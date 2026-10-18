@@ -27,7 +27,7 @@ paymentRoutes.get('/payments', async (c) => {
   const rows = await sql`
     select p.*, cu.name as customer_name, cu.email as customer_email from payments p left join customers cu on cu.id = p.customer_id
     where p.org_id = ${a.orgId} and p.mode = ${a.mode}
-      ${q.status ? sql`and p.status = ${q.status}` : sql``}
+      ${q.status === 'open' ? sql`and p.status in ('requires_method', 'pending', 'processing')` : q.status ? sql`and p.status = ${q.status}` : sql``}
       ${q.method ? sql`and p.method = ${q.method}` : sql``}
       ${q.provider ? sql`and p.provider = ${q.provider}` : sql``}
       ${search ? sql`and (p.id ilike ${search} or p.description ilike ${search} or cu.name ilike ${search} or cu.email ilike ${search} or p.provider_payment_id ilike ${search})` : sql``}

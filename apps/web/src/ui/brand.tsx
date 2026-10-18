@@ -31,7 +31,7 @@ const HEIGHT = { sm: 18, md: 24, lg: 32 }
 /** Provider logo in one color (currentColor), no tile. Fixed box per size so lists line up. */
 export function ProviderLogo({ provider, size = 'md' }: { provider: string; size?: keyof typeof HEIGHT }) {
   const p = PROVIDERS[provider]
-  if (!p?.logo) return <span className={`plogo plogo-${size} plogo-test`} title={p?.name ?? provider}>teste</span>
+  if (!p?.logo) return <span className={`plogo plogo-${size} plogo-test`} title={p?.name ?? provider}>{provider === 'sandbox' ? 'teste' : p?.name ?? provider}</span>
   const h = Math.round(HEIGHT[size] * (p.scale ?? 1))
   return (
     <span className={`plogo plogo-${size}`} role="img" aria-label={p.name} title={p.name}>

@@ -3,7 +3,7 @@ import { money, moneyCompact } from '../lib/format'
 import { PROVIDERS, Segmented, seriesVar } from '../ui'
 
 interface Point { day: string; provider: string; gross: number; count: number }
-const ORDER = ['mercadopago', 'efi', 'asaas', 'stripe', 'appmax', 'woovi', 'sandbox']
+const ORDER = ['mercadopago', 'efi', 'asaas', 'stripe', 'appmax', 'woovi', 'evopay', 'inter', 'sandbox']
 const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
 const name = (p: string) => PROVIDERS[p]?.name ?? p
 
