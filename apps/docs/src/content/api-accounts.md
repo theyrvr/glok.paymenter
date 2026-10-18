@@ -15,6 +15,8 @@ Contas conectadas são as suas contas no Mercado Pago, Asaas, Efí e Stripe. Reg
 
 No campo `fees.card`, `pct` e `fixed` descrevem a taxa de 1x. Use `installments` para sobrescrever parcelas específicas, por exemplo `"installments": { "3": { "pct": 3.49, "fixed": 49 } }`. Os valores fixos são em centavos. Parcelas sem entrada própria usam a taxa de 1x; só são aceitas quantidades dentro do limite do provedor.
 
+Para contas cujo provedor oferece Pix Automático, use `pix_automatic_status` ao conectar ou editar: `"available"` (liberado nessa conta), `"unavailable"` (não liberado) ou `"unknown"` (ainda não confirmado, padrão). A resposta da conta devolve o mesmo campo. A Glok não tenta criar novas autorizações em contas marcadas como indisponíveis; uma autorização bem-sucedida atualiza a situação para `available`.
+
 ## Testar uma regra
 
 `POST /routing/simulate` responde por qual conta uma venda passaria, sem cobrar nada:

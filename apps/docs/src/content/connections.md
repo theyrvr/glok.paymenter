@@ -4,6 +4,8 @@ Em **Contas conectadas → Conectar conta**, escolha onde você recebe, dê um n
 
 Cada conta conectada tem um **endereço de avisos**. É por ele que a conta conta à Glok quando o cliente paga.
 
+Em contas cujo provedor oferece Pix Automático, informe se **a sua conta** tem o recurso liberado. Se não souber, deixe **Ainda não sei**: a Glok tenta usar a conta depois das confirmadas e atualiza a situação quando receber uma resposta clara. Contas marcadas como **Não liberado** não recebem novos Pix Automáticos. A situação não afeta Pix comum, boleto ou cartão.
+
 ## Mercado Pago
 
 1. No Mercado Pago, vá em **Suas integrações → Credenciais**.
@@ -50,6 +52,21 @@ Pix e boleto pelo Stripe exigem uma conta Stripe no Brasil.
 
 A Woovi recebe só Pix, mas faz [Pix Automático](/pix-automatico) e avisa os [MED](/disputes).
 
+## EvoPay
+
+1. Na EvoPay, abra **Settings → Tokens** e copie o token API da conta.
+2. Conecte a conta em **produção** e confira as taxas do seu contrato. A API publicada pela EvoPay não oferece ambiente de testes.
+
+A EvoPay recebe o endereço de avisos em cada cobrança Pix. A Glok consulta a API da EvoPay antes de aceitar um aviso de pagamento. A API publicada não documenta estorno nem Pix Automático; essas funções não são oferecidas nesta conexão.
+
+## Inter
+
+1. No Inter Empresas, crie uma integração com permissões de cobrança Pix e baixe o certificado e a chave privada PEM. Use as credenciais e o certificado do mesmo ambiente que selecionar na Glok.
+2. Copie o **Client ID**, o **Client Secret** e a chave Pix recebedora. Cole tudo na Glok, mantendo as linhas completas dos arquivos PEM.
+3. Configure no Inter o webhook Pix dessa chave com o **endereço de avisos** da conta conectada.
+
+O Inter usa OAuth e certificado mTLS. A Glok guarda as credenciais criptografadas, reutiliza o token até perto de expirar e confere os avisos na API antes de atualizar pagamentos. O Inter publica Pix Automático, mas a integração Glok desta conta ainda não expõe a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
+
 ## O que cada conta faz
 
 | Conta | Pix | Boleto | Cartão | Pix Automático | Contestações | Parcelas |
@@ -60,6 +77,8 @@ A Woovi recebe só Pix, mas faz [Pix Automático](/pix-automatico) e avisa os [M
 | Stripe | sim | sim | sim | | aviso e resposta | até 12x |
 | Appmax | sim | sim | sim | | aviso | até 12x |
 | Woovi | sim | | | sim | aviso e resposta | |
+| EvoPay | sim | | | | | |
+| Inter | sim | | | | | |
 
 ## Contas que pedem mais dados
 

@@ -25,6 +25,8 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Disputas MED', events: ['OPENPIX:DISPUTE_CREATED', 'OPENPIX:DISPUTE_ACCEPTED', 'OPENPIX:DISPUTE_REJECTED', 'OPENPIX:DISPUTE_CANCELED'] },
     { feature: 'Pix Automático', events: ['PIX_AUTOMATIC_APPROVED', 'PIX_AUTOMATIC_REJECTED', 'PIX_AUTOMATIC_COBR_CREATED', 'PIX_AUTOMATIC_COBR_APPROVED', 'PIX_AUTOMATIC_COBR_REJECTED', 'PIX_AUTOMATIC_COBR_COMPLETED'] },
   ],
+  evopay: [{ feature: 'Cobranças Pix', events: [], setup: 'A EvoPay recebe o endereço em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
+  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'Cadastre o endereço de avisos como webhook Pix da chave recebedora no portal Inter. A Glok confirma cada aviso consultando a cobrança com certificado e OAuth.' }],
   efi: [
     { feature: 'Boleto e cartão', events: [], setup: 'A Efí recebe a URL em cada cobrança; não é preciso selecionar eventos no painel.' },
     { feature: 'Pix', events: [], setup: 'Cadastre a URL como webhook da sua chave Pix na Efí. O aviso traz o txid da cobrança.' },

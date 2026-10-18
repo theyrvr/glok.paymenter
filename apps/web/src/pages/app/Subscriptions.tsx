@@ -22,23 +22,28 @@ export function Subscriptions() {
   const [creating, setCreating] = useState(false)
   const { data, reload } = useApi(`/v1/subscriptions?limit=50${status ? `&status=${status}` : ''}`)
   const { ready, list } = useAccounts()
-  const able = list.filter((a: any) => a.caps?.pix_automatic)
+  const able = list.filter((a: any) => a.caps?.pix_automatic && a.methods.includes('pix') && a.pix_automatic_status !== 'unavailable')
+  const connectedCompatible = list.some((a: any) => a.caps?.pix_automatic)
+  const needsConfirmation = able.some((a: any) => a.pix_automatic_status === 'unknown' && !a.caps?.pix_automatic_always)
 
   return (
     <>
       <PageHeader title="Pix Automático" subtitle="O cliente autoriza uma vez no app do banco e paga sozinho em cada ciclo, sem boleto e sem lembrete."
-        actions={<Button variant="primary" icon={<I.plus />} onClick={() => setCreating(true)}>Novo Pix Automático</Button>} />
+        actions={<Button variant="primary" icon={<I.plus />} disabled={ready && !able.length} onClick={() => setCreating(true)}>Novo Pix Automático</Button>} />
       {ready && !able.length && (
-        <Notice tone="info" action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
-          Para usar o Pix Automático, conecte o Asaas ou a Woovi. No modo de teste, a conta de teste também faz.
+        <Notice tone="info" action={<Button size="sm" onClick={() => nav(connectedCompatible ? '/app/connections' : '/app/connections?connect=1')}>{connectedCompatible ? 'Ver contas' : 'Conectar conta'}</Button>}>
+          Nenhuma conta disponível para Pix Automático. Conecte uma conta compatível ou confira a liberação das contas existentes.
         </Notice>
       )}
+      {ready && needsConfirmation && <Notice tone="warn" action={<Button size="sm" onClick={() => nav('/app/connections')}>Ver contas</Button>}>
+        Há contas cujo Pix Automático ainda não foi confirmado. Confira a liberação antes de criar uma cobrança.
+      </Notice>}
       <Segmented value={status} onChange={setStatus} options={FILTERS} />
       <Card flush>
         {!data ? <div className="card-body stack">{[1, 2, 3, 4].map((i) => <Skeleton key={i} h={36} />)}</div>
           : !data.data.length ? (
             <Empty icon={<I.repeat />} title={status ? 'Nada aqui' : 'Nenhum Pix Automático ainda'} text={status ? 'Tente outro filtro.' : 'Bom para mensalidades, assinaturas e planos. O cliente aprova uma vez e o dinheiro cai todo ciclo.'}
-              action={!status && <Button variant="primary" onClick={() => setCreating(true)}>Criar o primeiro</Button>} />
+              action={!status && able.length > 0 && <Button variant="primary" onClick={() => setCreating(true)}>Criar o primeiro</Button>} />
           ) : (
             <DataList rows={data.data} rowKey={(s: any) => s.id} onRow={(s: any) => nav(`/app/subscriptions/${s.id}`)} columns={[
               { key: 'amount', label: 'Valor', render: (s: any) => s.amount != null ? <Amount cents={s.amount} /> : <span className="muted">Variável</span>, mobile: 'title' },
@@ -70,8 +75,9 @@ function NewSubscription({ accounts, onClose, onDone }: { accounts: any[]; onClo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
   const chosen = accounts.find((a) => a.id === account) ?? accounts[0]
-  // Woovi registers the customer's address in the authorization
-  const needsAddress = chosen?.provider === 'woovi'
+  const needsAddress = account
+    ? chosen?.caps?.pix_automatic_requires?.includes('address')
+    : accounts.some((a) => a.caps?.pix_automatic_requires?.includes('address'))
   const errors = error?.param ? { [error.param]: error.message } : {}
 
   const submit = async () => {
@@ -92,7 +98,7 @@ function NewSubscription({ accounts, onClose, onDone }: { accounts: any[]; onClo
     <Dialog open onClose={onClose} title="Novo Pix Automático" description={s.mode === 'test' ? 'Modo de teste: nenhum dinheiro de verdade.' : 'O cliente recebe um QR Code. Ao pagar o primeiro ciclo, ele autoriza os próximos.'}
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!accounts.length || customer.name.trim().length < 2 || !customer.document || amount <= 0} onClick={submit}>Criar e gerar QR Code</Button></>}>
       {error && !error.param && <Notice tone="bad">{error.message}</Notice>}
-      {!accounts.length && <Notice tone="warn">Nenhuma conta conectada faz Pix Automático.</Notice>}
+      {!accounts.length && <Notice tone="warn">Nenhuma conta disponível para Pix Automático. Confira a liberação em Contas conectadas.</Notice>}
       <Field label="Cobrar"><Select block value={frequency} onChange={setFrequency} options={FREQS} /></Field>
       <Field label={variable ? 'Valor do primeiro ciclo' : 'Valor de cada ciclo'} error={errors.amount}>
         <MoneyInput size="lg" value={amount} onChange={setAmount} />

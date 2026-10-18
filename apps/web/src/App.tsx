@@ -28,6 +28,11 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 
 export function App() {
+  if (window.location.hostname.startsWith('pay.')) return <Routes>
+    <Route path="/:id" element={<Pay />} />
+    <Route path="/pay/:id" element={<Pay />} />
+    <Route path="*" element={<Pay />} />
+  </Routes>
   return (
     <Routes>
       <Route path="/" element={<Landing />} />

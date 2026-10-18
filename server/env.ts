@@ -22,5 +22,13 @@ export const env = {
     if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     return 'http://localhost:5173'
   },
+  get PAY_URL() {
+    if (process.env.PAY_URL) return process.env.PAY_URL.replace(/\/$/, '')
+    const app = new URL(this.APP_URL)
+    // Preview deployments have no pay subdomain; keep their links on the preview host.
+    if (app.hostname.endsWith('.vercel.app')) return `${app.origin}/pay`
+    app.hostname = app.hostname === 'localhost' ? 'pay.localhost' : `pay.${app.hostname.replace(/^www\./, '')}`
+    return app.origin
+  },
   get isProd() { return process.env.NODE_ENV === 'production' || !!process.env.VERCEL },
 }

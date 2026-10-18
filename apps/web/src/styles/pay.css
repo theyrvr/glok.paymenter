@@ -33,7 +33,7 @@
 .pay-ic svg { width: 26px; height: 26px; }
 .pay-ic.is-ok { background: var(--ok-soft); color: var(--ok); }
 .pay-ic.is-bad { background: var(--bad-soft); color: var(--bad); }
-.pay-test-note { display: flex; align-items: flex-start; gap: var(--s2); margin: var(--s5) var(--s5) 0; padding: var(--s3); border: 1px solid var(--warn); border-radius: var(--r-md); color: var(--text-2); background: var(--warn-soft); font-size: var(--fs-sm); line-height: 1.45; }
+.pay-test-note { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); margin: var(--s5) var(--s5) 0; padding: var(--s4); border-radius: var(--r-md); color: var(--text-2); background: var(--warn-soft); font-size: var(--fs-sm); line-height: 1.45; }
 .pay-test-note svg { flex: none; color: var(--warn); }
 .pay-simulate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s4); margin: var(--s5) var(--s5) 0; padding: var(--s4); border-radius: var(--r-lg); background: var(--bg-elev); border: 1px solid var(--line-2); }
 .pay-simulate > div { flex: 1 1 180px; }

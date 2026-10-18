@@ -273,6 +273,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS refunds_idem ON refunds(org_id, idempotency_ke
 
 -- Where payment_url points: Glok's page (default) or the account's own page, customized in the account
 ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS checkout text NOT NULL DEFAULT 'glok' CHECK (checkout IN ('glok','provider'));
+-- Provider support is not the same as permission on a connected account.
+-- Existing accounts stay unknown until the merchant confirms or a recurring charge succeeds.
+ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS pix_automatic_status text NOT NULL DEFAULT 'unknown'
+  CHECK (pix_automatic_status IN ('unknown', 'available', 'unavailable'));
+UPDATE provider_accounts SET pix_automatic_status = 'available' WHERE provider = 'sandbox' AND pix_automatic_status = 'unknown';
 -- Duplicate account credentials are compared with keyed HMAC inside a transaction. No new
 -- fingerprint column is needed; installations predating that column work without a migration.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_url text;

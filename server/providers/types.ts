@@ -157,6 +157,10 @@ export interface PixAutomaticAdapter {
 /** What an account can do beyond the basics — shown in the dashboard and used to validate requests */
 export interface Capabilities {
   pixAutomatic?: boolean
+  /** Pix Automático is always available on this provider, without account-level activation. */
+  pixAutomaticAlways?: boolean
+  /** Extra customer fields needed when creating a Pix Automático authorization. */
+  pixAutomaticRequires?: ('document' | 'email' | 'phone' | 'address')[]
   disputes?: boolean
   /** The provider lets us send a defense for a dispute through the API */
   disputeEvidence?: boolean
@@ -187,6 +191,8 @@ export interface ProviderAdapter {
   id: string
   name: string
   methods: Method[]
+  /** Only show the provider in environments with a documented, separate API. */
+  environments?: Environment[]
   credentialFields: CredentialField[]
   /** Default fees (pct as %, fixed in cents) — merchants override per account */
   defaultFees: Partial<Record<Method, { pct: number; fixed: number }>>

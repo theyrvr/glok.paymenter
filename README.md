@@ -15,7 +15,7 @@ Um único projeto Vercel com **services** (`vercel.json`):
 |---|---|---|
 | `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.seudominio/v1/payments`, `api.seudominio/mcp`) e `/api/*` no `www` (usado pelo painel) |
 | `docs` | `apps/docs` | host `docs.*` |
-| `web` | `apps/web` | `www.*`. O domínio sem `www` redireciona (308) para `www` |
+| `web` | `apps/web` | `www.*` e `pay.*` para páginas de pagamento. O domínio sem `www` redireciona (308) para `www` |
 
 Nenhum serviço chama outro pelo servidor: o navegador fala com `/api` no mesmo domínio, então não há bindings.
 
@@ -31,6 +31,7 @@ npm run dev            # um único processo, uma porta
 - Painel e site: http://localhost:5173
 - Documentação: http://docs.localhost:5173 (o navegador já resolve `*.localhost`)
 - API e MCP: http://api.localhost:5173/v1 e http://api.localhost:5173/mcp (o painel usa http://localhost:5173/api)
+- Pagamentos: http://pay.localhost:5173/<id> (o navegador já resolve `*.localhost`)
 
 > **Termux/Android:** `npm run dev` roda tudo num único processo Node (`scripts/dev.ts`), roteando pelo host. Isso evita o *phantom process killer* do Android, que mata com signal 9 quando há processos demais. O backend não recarrega sozinho: reinicie depois de editar `server/`.
 
@@ -38,7 +39,7 @@ npm run dev            # um único processo, uma porta
 
 1. `vercel link`
 2. Configure as variáveis do `.env.example` (`vercel env add ...`)
-3. Adicione os domínios `seudominio.com`, `www.seudominio.com`, `api.seudominio.com` e `docs.seudominio.com` ao mesmo projeto. Use `APP_URL=https://www.seudominio.com`
+3. Adicione os domínios `seudominio.com`, `www.seudominio.com`, `api.seudominio.com`, `docs.seudominio.com` e `pay.seudominio.com` ao mesmo projeto. Configure o DNS do subdomínio `pay` conforme a Vercel indicar. Use `APP_URL=https://www.seudominio.com` e `PAY_URL=https://pay.seudominio.com`.
 4. No GitHub OAuth App, o callback é `https://www.seudominio.com/api/auth/github/callback`
 5. `vercel --prod`
 
@@ -54,7 +55,7 @@ Para testar a configuração de services localmente: `vercel dev -L`.
 - **Segurança**: credenciais dos gateways em AES-256-GCM; chaves de API guardadas como hash SHA-256; idempotência; rate limit
 - **Pix Automático**: autorização por QR Code (jornada 3), ciclos criados pela Glok (Asaas) ou pela conta (Woovi), cron diário para os ciclos de valor fixo
 - **Contestações**: MED e chargeback normalizados (Stripe, Woovi, Mercado Pago, Asaas, Appmax), com prazo e resposta pela API onde a conta permite
-- **Link de pagamento**: página pública `/pay/:id` com QR Code, boleto e situação ao vivo (`payment_url`)
+- **Link de pagamento**: página pública `pay.<domínio>/:id` com QR Code, boleto e situação ao vivo (`payment_url`); links antigos em `/pay/:id` continuam abrindo
 - **Regras por conta**: cada conta declara o que exige do cliente; contas sem os dados são puladas. Erros normalizados em `failure_code` com mensagem em português
 - **MCP**: 15 ferramentas (`create_payment`, `create_pix_automatic`, `list_disputes`, `submit_dispute_evidence`, `get_overview`...)
 - **Glok Sandbox**: gateway simulado para testar sem credenciais (valores `…99` simulam queda e `…13` recusa cartão)

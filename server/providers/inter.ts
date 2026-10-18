@@ -1,0 +1,118 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { request } from 'node:https'
+import { createSecureContext } from 'node:tls'
+import { digits, ProviderError, toCents, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderRefundState } from './types.js'
+
+const HOST: Record<string, string> = {
+  production: 'cdpj.partners.bancointer.com.br',
+  sandbox: 'cdpj-sandbox.partners.uatinter.co',
+}
+const tokens = new Map<string, { value: string; until: number }>()
+const scope = 'cob.write cob.read pix.read pix.write'
+
+function key(ctx: ProviderContext) {
+  return createHash('sha256').update(JSON.stringify([ctx.environment, ctx.credentials.client_id, ctx.credentials.client_secret, ctx.credentials.certificate, ctx.credentials.private_key])).digest('hex')
+}
+
+function call(ctx: ProviderContext, path: string, method: string, body?: string, bearer?: string): Promise<any> {
+  const cert = ctx.credentials.certificate?.replace(/\\n/g, '\n')
+  const privateKey = ctx.credentials.private_key?.replace(/\\n/g, '\n')
+  if (!cert?.includes('BEGIN CERTIFICATE') || !privateKey?.includes('BEGIN PRIVATE KEY') && !privateKey?.includes('BEGIN RSA PRIVATE KEY'))
+    throw new ProviderError('inter', 'Informe o certificado e a chave privada PEM da integração Inter.', false, 400, undefined, 'invalid_credentials')
+  try { createSecureContext({ cert, key: privateKey }) }
+  catch { throw new ProviderError('inter', 'O certificado e a chave privada não formam um par PEM válido.', false, 400, undefined, 'invalid_credentials') }
+  return new Promise((resolve, reject) => {
+    const req = request({ hostname: HOST[ctx.environment], path, method, cert, key: privateKey,
+      headers: { Accept: 'application/json', ...(body ? { 'Content-Type': bearer ? 'application/json' : 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) } : {}),
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, timeout: 15000 }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks).toString('utf8')
+        let parsed: any
+        try { parsed = raw ? JSON.parse(raw) : null } catch { parsed = null }
+        if ((res.statusCode ?? 500) >= 400) {
+          const status = res.statusCode ?? 500
+          const violation = parsed?.violacoes?.[0]
+          const detail = violation?.razao ?? violation?.mensagem ?? violation?.message
+          const message = String(detail ?? parsed?.detail ?? parsed?.title ?? parsed?.message ?? `HTTP ${status}`).slice(0, 300)
+          reject(new ProviderError('inter', message, status >= 500 || status === 429 || status === 408, status, undefined,
+            status === 403 && /scope|permiss|habilitad|autorizad/i.test(message) ? 'account_not_enabled' : undefined))
+        } else resolve(parsed)
+      })
+    })
+    req.on('timeout', () => req.destroy(new Error('timeout')))
+    req.on('error', (e) => reject(new ProviderError('inter', /timeout/i.test(e.message) ? 'timeout' : 'Falha de conexão segura com o Inter.', true, undefined, undefined, /timeout/i.test(e.message) ? 'timeout' : 'provider_unavailable')))
+    req.end(body)
+  })
+}
+
+async function token(ctx: ProviderContext) {
+  const cacheKey = key(ctx)
+  const cached = tokens.get(cacheKey)
+  if (cached && cached.until > Date.now()) return cached.value
+  const form = new URLSearchParams({ client_id: ctx.credentials.client_id, client_secret: ctx.credentials.client_secret,
+    grant_type: 'client_credentials', scope }).toString()
+  const result = await call(ctx, '/oauth/v2/token', 'POST', form)
+  if (!result?.access_token) throw new ProviderError('inter', 'O Inter não retornou um token de acesso.', true, 502, undefined, 'provider_unavailable')
+  tokens.set(cacheKey, { value: result.access_token, until: Date.now() + Math.max(30, Number(result.expires_in ?? 3600) - 90) * 1000 })
+  return result.access_token as string
+}
+
+async function api(ctx: ProviderContext, path: string, method = 'GET', body?: unknown) {
+  return call(ctx, `/pix/v2${path}`, method, body === undefined ? undefined : JSON.stringify(body), await token(ctx))
+}
+
+function fromCharge(c: any): ProviderPayment {
+  if (!c?.txid || !c.status) throw new ProviderError('inter', 'Resposta incompleta do Inter.', true, 502, undefined, 'provider_unavailable')
+  const status: PaymentStatus = c.status === 'CONCLUIDA' ? 'succeeded' : c.status?.startsWith('REMOVIDA') ? 'canceled' : 'pending'
+  const pix = c.pix?.[0]
+  const refunds: ProviderRefundState[] = (pix?.devolucoes ?? []).map((r: any) => ({ providerRefundId: String(r.id),
+    amount: toCents(r.valor ?? 0), status: r.status === 'DEVOLVIDO' ? 'succeeded' : r.status === 'NAO_REALIZADO' ? 'failed' : 'pending' }))
+  return { providerPaymentId: c.txid, status, paidAt: pix?.horario ?? null, endToEndId: pix?.endToEndId ?? null,
+    refunds,
+    nextAction: status === 'pending' && c.pixCopiaECola ? { type: 'pix_qr', qr_code: c.pixCopiaECola,
+      expires_at: c.calendario?.expiracao && c.calendario?.criacao ? new Date(new Date(c.calendario.criacao).getTime() + Number(c.calendario.expiracao) * 1000).toISOString() : null } : { type: 'none' }, raw: c }
+}
+
+export const inter: ProviderAdapter = {
+  id: 'inter', name: 'Inter', methods: ['pix'],
+  credentialFields: [
+    { key: 'client_id', label: 'Client ID', secret: true },
+    { key: 'client_secret', label: 'Client Secret', secret: true },
+    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true },
+    { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true },
+    { key: 'pix_key', label: 'Chave Pix recebedora', help: 'Chave Pix cadastrada na conta Inter.' },
+  ],
+  defaultFees: { pix: { pct: 0, fixed: 0 } },
+  capabilities: { partialRefund: true },
+  async verify(ctx) { await token(ctx) },
+  async create(ctx, input) {
+    const txid = createHash('sha256').update(input.reference).digest('hex').slice(0, 32)
+    const document = digits(input.customer.document)
+    const devedor = document && input.customer.name ? { [document.length === 14 ? 'cnpj' : 'cpf']: document, nome: input.customer.name } : undefined
+    const result = await api(ctx, `/cob/${txid}`, 'PUT', { calendario: { expiracao: (input.expires_in_minutes ?? 1440) * 60 },
+      devedor, valor: { original: toReais(input.amount) }, chave: ctx.credentials.pix_key,
+      solicitacaoPagador: input.description?.slice(0, 140) || undefined })
+    const charge = result?.pixCopiaECola ? result : await api(ctx, `/cob/${txid}`)
+    return fromCharge(charge)
+  },
+  async retrieve(ctx, txid) { return fromCharge(await api(ctx, `/cob/${encodeURIComponent(txid)}`)) },
+  async refund(ctx, txid, amount) {
+    const p = await this.retrieve(ctx, txid)
+    if (!p.endToEndId) throw new ProviderError('inter', 'Essa cobrança ainda não foi paga.', false, 400, undefined, 'not_refundable')
+    const id = randomUUID().replace(/-/g, '').slice(0, 32)
+    const result = await api(ctx, `/pix/${encodeURIComponent(p.endToEndId)}/devolucao/${id}`, 'PUT', { valor: toReais(amount) })
+    return { providerRefundId: result?.id ?? id, status: result?.status === 'DEVOLVIDO' ? 'succeeded' : result?.status === 'NAO_REALIZADO' ? 'failed' : 'pending' }
+  },
+  async cancel(ctx, txid) { await api(ctx, `/cob/${encodeURIComponent(txid)}`, 'PATCH', { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' }) },
+  async parseWebhook(ctx, wh) {
+    let body: any
+    try { body = JSON.parse(wh.body) } catch { throw new ProviderError('inter', 'Aviso inválido.', false, 400, undefined, 'invalid_data') }
+    const txid = body?.pix?.[0]?.txid
+    if (!txid || !/^[a-zA-Z0-9]{26,35}$/.test(txid)) return null
+    // The private per-account URL is checked at the route. Confirm the event with mTLS + OAuth.
+    const p = await this.retrieve(ctx, txid)
+    return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, endToEndId: p.endToEndId, refunds: p.refunds, raw: p.raw }
+  },
+}

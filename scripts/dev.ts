@@ -2,6 +2,7 @@
 //   http://localhost:5173        → dashboard + landing (apps/web)  + /api, /mcp (Hono)
 //   http://docs.localhost:5173   → documentation (apps/docs)
 //   http://api.localhost:5173    → public API without the /api prefix + /mcp (same as api.<domain>)
+//   http://pay.localhost:5173    → customer payment pages
 // Browsers resolve *.localhost to 127.0.0.1, so no /etc/hosts edits.
 // Single process on purpose: several node/npm/esbuild processes trip Android's
 // phantom-process killer under Termux/proot (signal 9).
@@ -36,6 +37,7 @@ createHttp((req, res) => {
   console.log(`▲ app   http://localhost:${PORT}`)
   console.log(`▲ docs  http://docs.localhost:${PORT}`)
   console.log(`▲ api   http://api.localhost:${PORT}/v1 · mcp http://api.localhost:${PORT}/mcp (e /api no app)`)
+  console.log(`▲ pay   http://pay.localhost:${PORT}/<payment-id>`)
   console.log('  backend sem hot-reload: reinicie após editar server/*')
 })
 

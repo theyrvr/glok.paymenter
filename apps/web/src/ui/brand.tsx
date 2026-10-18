@@ -7,6 +7,8 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; ratio?: nu
   stripe: { name: 'Stripe', logo: '/logos/stripe.svg', ratio: 60 / 25, scale: 1, series: 4 },
   appmax: { name: 'Appmax', logo: '/logos/appmax.svg', ratio: 156 / 28, scale: .7, series: 6 },
   woovi: { name: 'Woovi', logo: '/logos/woovi.svg', ratio: 356 / 107, scale: .78, series: 7 },
+  evopay: { name: 'EvoPay', logo: '/logos/evopay.png', ratio: 785 / 179, scale: .86, series: 1 },
+  inter: { name: 'Inter', logo: '/logos/inter.svg', ratio: 1720 / 450, scale: .78, series: 2 },
   sandbox: { name: 'Conta de teste', series: 5 },
 }
 export const providerName = (p: string | null | undefined) => (p ? PROVIDERS[p]?.name ?? p : '—')

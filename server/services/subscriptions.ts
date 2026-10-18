@@ -48,8 +48,16 @@ export async function getSubscription(orgId: string, subId: string) {
 /** Accounts that can run a Pix Automático in this mode, cheapest Pix first. */
 async function candidates(orgId: string, mode: Mode, accountId?: string) {
   const rows = await sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId} and environment = ${envForMode(mode)} and enabled order by priority, created_at`
-  const able = rows.filter((a) => (accountId ? a.id === accountId : true) && getProvider(a.provider).pixAutomatic && a.methods.includes('pix'))
-  return able.sort((x, y) => estimateFee(x, 'pix', 10000) - estimateFee(y, 'pix', 10000))
+  const able = rows.filter((a) => (accountId ? a.id === accountId : true) && getProvider(a.provider).pixAutomatic && a.methods.includes('pix') && a.pix_automatic_status !== 'unavailable')
+  return able.sort((x, y) => Number(y.pix_automatic_status === 'available') - Number(x.pix_automatic_status === 'available') || estimateFee(x, 'pix', 10000) - estimateFee(y, 'pix', 10000) || x.priority - y.priority)
+}
+
+// Only a feature-specific denial changes account eligibility. A generic 401/403 can mean bad keys.
+function recurringNotAllowed(error: ProviderError) {
+  if (error.code === 'account_not_enabled') return true
+  const feature = /pix.?autom[aá]tico|pix.?recurr|recurring|recorr[eê]n/i.test(error.message)
+  const denied = /n[aã]o.{0,30}(habilitad|liberad|permitid|autorizad|dispon[ií]vel)|not.{0,30}(enabled|available|allowed|authorized)|sem (permiss[aã]o|acesso)|permission denied|feature not enabled/i.test(error.message)
+  return [400, 403, 422].includes(error.status ?? 0) && feature && denied
 }
 
 /**
@@ -60,8 +68,8 @@ export async function createSubscription(orgId: string, mode: Mode, input: z.inf
   const accounts = await candidates(orgId, mode, input.provider_account_id)
   if (!accounts.length) {
     throw new ApiError(400, 'invalid_request', input.provider_account_id
-      ? 'Essa conta não faz Pix Automático.'
-      : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} faz Pix Automático. Conecte o Asaas ou a Woovi.`, { code: 'account_not_enabled' })
+      ? 'Essa conta não está disponível para Pix Automático. Confira se o recurso está liberado em Contas conectadas.'
+      : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} está disponível para Pix Automático. Confira as contas em Contas conectadas.`, { code: 'account_not_enabled' })
   }
   const start = input.start_date ?? today()
   if (start < today()) throw badRequest('A data de início não pode estar no passado.', 'start_date')
@@ -70,8 +78,17 @@ export async function createSubscription(orgId: string, mode: Mode, input: z.inf
   const firstAmount = input.first_amount ?? input.amount!
 
   let lastError = 'Nenhuma conta conseguiu criar o Pix Automático.'
+  let attempted = false
+  let accessDenied = false
   for (const account of accounts) {
     const adapter = getProvider(account.provider)
+    const address = input.customer.address
+    if (adapter.capabilities?.pixAutomaticRequires?.includes('address') && !(address?.zip && address.street && address.number && address.city && address.state)) {
+      lastError = `${adapter.name} precisa do endereço completo do cliente para Pix Automático.`
+      if (input.provider_account_id) throw badRequest(lastError, 'customer.address')
+      continue
+    }
+    attempted = true
     const started = Date.now()
     try {
       const auth = await adapter.pixAutomatic!.createAuthorization(contextFor(account), {
@@ -87,16 +104,27 @@ export async function createSubscription(orgId: string, mode: Mode, input: z.inf
         approval_url: auth.url ?? null, metadata: input.metadata as any,
       }
       const [s] = await sql`insert into subscriptions ${sql(row)} returning *`
+      // The authorization is already live; a status-label update must never trigger another provider attempt.
+      if (account.pix_automatic_status !== 'available') await sql`update provider_accounts set pix_automatic_status = 'available' where id = ${account.id}`.catch(() => null)
       const out = await withCustomer(s)
       await emit(orgId, 'subscription.created', out, { provider: account.provider })
       return out
     } catch (e) {
       const err = e instanceof ProviderError ? e : new ProviderError(account.provider, (e as Error).message, false)
       lastError = describeError(err, adapter.name)
+      if (recurringNotAllowed(err)) {
+        accessDenied = true
+        lastError = `${adapter.name} não liberou Pix Automático para esta conta. Peça a liberação e atualize a conta em Contas conectadas.`
+        await sql`update provider_accounts set pix_automatic_status = 'unavailable' where id = ${account.id}`
+        if (input.provider_account_id) throw new ApiError(400, 'provider_error', lastError, { code: 'account_not_enabled' })
+        continue
+      }
       if (err.retriable) { await recordFailure(account.id); continue }
       throw new ApiError(err.status === 401 || err.status === 403 ? 502 : 400, 'provider_error', lastError, { code: err.code })
     }
   }
+  if (!attempted) throw badRequest(lastError, 'customer.address')
+  if (accessDenied) throw new ApiError(400, 'provider_error', lastError, { code: 'account_not_enabled' })
   throw new ApiError(502, 'provider_error', lastError, { code: 'provider_unavailable' })
 }
 

@@ -107,9 +107,10 @@ export function Pay() {
             <>
               {summary}
               {error && <p className="pay-error" role="status">Não foi possível atualizar agora. Tentando novamente.</p>}
-              {p.mode === 'test' && <div className="pay-test-note"><I.shield width={18} /><span>Esta cobrança é de teste. Não faça um pagamento real com o QR Code ou boleto.</span></div>}
+              {p.mode === 'test' && <div className="pay-test-note"><span>{p.can_simulate
+                ? 'Esta cobrança é de teste. Não faça um pagamento real com o QR Code ou boleto.'
+                : `Esta cobrança é de teste. Conclua no ambiente de testes de ${({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter' } as Record<string, string>)[p.test_provider] ?? 'sua conta'}. A situação aparece aqui quando a conta confirmar.`}</span><I.shield width={18} /></div>}
               {p.can_simulate && <div className="pay-simulate"><div><b>Concluir teste</b><p>Confirme esta cobrança fictícia e acompanhe os avisos de pagamento.</p></div><Button variant="primary" loading={simulating} onClick={simulate}>Simular pagamento</Button></div>}
-              {p.mode === 'test' && !p.can_simulate && <div className="pay-test-note"><span>Confirme este teste no ambiente de testes de {({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax' } as Record<string, string>)[p.test_provider] ?? 'seu provedor'}. A Glok atualizará o status quando a conta confirmar.</span></div>}
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
               {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando pagamento</h2><p>A conta está processando. Esta página atualiza automaticamente.</p></div>}
               {p.status === 'pending' && na?.type === 'pix_qr' && p.test_provider !== 'sandbox' && (

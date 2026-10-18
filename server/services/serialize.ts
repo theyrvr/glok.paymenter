@@ -5,7 +5,7 @@ import { tokenOf } from '../lib/secrets.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
-export const paymentUrl = (paymentId: string) => `${env.APP_URL}/pay/${paymentId}?t=${payToken(paymentId)}`
+export const paymentUrl = (paymentId: string) => `${env.PAY_URL}/${paymentId}?t=${payToken(paymentId)}`
 
 export function serializePayment(p: any, customer?: any) {
   return {
@@ -73,6 +73,7 @@ export function serializeAccount(a: any, appUrl: string) {
     enabled: a.enabled,
     /** Where payment_url sends the customer: "glok" (Glok's page) or "provider" (the account's own page) */
     checkout: a.checkout ?? 'glok',
+    pix_automatic_status: a.pix_automatic_status ?? 'unknown',
     webhook_url: `${appUrl}/api/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
     created_at: a.created_at,
   }

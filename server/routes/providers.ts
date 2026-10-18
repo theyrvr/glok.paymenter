@@ -19,6 +19,7 @@ export const providerRoutes = new Hono<AppEnv>()
 const method = z.enum(['pix', 'card', 'boleto'])
 // Glok's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
 const checkout = z.enum(['glok', 'provider'])
+const pixAutomaticStatus = z.enum(['unknown', 'available', 'unavailable'])
 const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página da Glok.`, 'checkout')
 const feeAmount = z.object({
   pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
@@ -68,10 +69,13 @@ providerRoutes.get('/providers', (c) =>
   c.json({
     data: Object.values(providers).map((p) => ({
       id: p.id, name: p.name, methods: p.methods, default_fees: p.defaultFees,
+      environments: p.environments ?? ['sandbox', 'production'],
       credential_fields: p.credentialFields,
       fee_lookup: !!p.fetchFees, webhook_events: webhookEvents[p.id] ?? [],
       capabilities: {
-        pix_automatic: !!p.pixAutomatic, disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
+        pix_automatic: !!p.pixAutomatic, pix_automatic_always: !!p.capabilities?.pixAutomaticAlways,
+        pix_automatic_requires: p.capabilities?.pixAutomaticRequires ?? [],
+        disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
       },
@@ -102,6 +106,7 @@ const createSchema = z.object({
   fees: fees.optional(),
   priority: z.number().int().min(0).max(1000).optional(),
   checkout: checkout.default('glok'),
+  pix_automatic_status: pixAutomaticStatus.default('unknown'),
   verify: z.boolean().default(true),
 })
 
@@ -109,11 +114,13 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   const input = await body(c, createSchema)
   const adapter = providers[input.provider]
   if (!adapter) throw badRequest(`Não conhecemos a conta “${input.provider}”.`, 'provider')
+  if (adapter.environments && !adapter.environments.includes(input.environment)) throw badRequest(`${adapter.name} não oferece esse ambiente de integração.`, 'environment')
   if (adapter.id === 'sandbox' && input.environment !== 'sandbox') throw badRequest('A conta de teste só funciona no modo de teste.', 'environment')
   for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
   const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
   if (input.fees) validateInstallmentFees(adapter.id, input.fees)
   if (input.checkout === 'provider' && !adapter.capabilities?.hostedCheckout) throw checkoutError(adapter.name)
+  if (input.pix_automatic_status !== 'unknown' && !adapter.pixAutomatic) throw badRequest(`${adapter.name} não oferece Pix Automático.`, 'pix_automatic_status')
   if (input.verify && adapter.verify) {
     try {
       await adapter.verify({ credentials: input.credentials, environment: input.environment })
@@ -130,6 +137,7 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
     credentials: accountCredentials.seal(ref, input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any,
     priority: input.priority ?? (await sql`select coalesce(max(priority), 0) + 1 as next from provider_accounts where org_id = ${ref.org_id} and environment = ${input.environment}`)[0].next,
     webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout,
+    pix_automatic_status: adapter.capabilities?.pixAutomaticAlways ? 'available' : input.pix_automatic_status,
   }
   const [a] = await sql.begin(async (tx) => {
     await rejectDuplicateCredentials(tx, ref.org_id, adapter.id, input.environment, input.credentials)
@@ -164,6 +172,7 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   const input = await body(c, z.object({
     label: z.string().min(1).max(80).optional(), enabled: z.boolean().optional(), priority: z.number().int().min(0).max(1000).optional(),
     methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string()).optional(), checkout: checkout.optional(),
+    pix_automatic_status: pixAutomaticStatus.optional(),
   }))
   const [cur] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!cur) throw notFound('Conta')
@@ -177,6 +186,10 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   if (input.checkout) {
     if (input.checkout === 'provider' && !providers[cur.provider]?.capabilities?.hostedCheckout) throw checkoutError(providers[cur.provider]?.name ?? cur.provider)
     patch.checkout = input.checkout
+  }
+  if (input.pix_automatic_status) {
+    if (!providers[cur.provider]?.pixAutomatic && input.pix_automatic_status !== 'unknown') throw badRequest(`${providers[cur.provider]?.name ?? cur.provider} não oferece Pix Automático.`, 'pix_automatic_status')
+    patch.pix_automatic_status = providers[cur.provider]?.capabilities?.pixAutomaticAlways ? 'available' : input.pix_automatic_status
   }
   // merge so the dashboard can send only the fields that changed (secrets are never sent back)
   if (input.credentials) {

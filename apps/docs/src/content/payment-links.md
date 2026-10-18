@@ -13,7 +13,7 @@ Toda cobrança processada tem uma página para o cliente acompanhar a situação
 {
   "id": "pay_3kXy...",
   "status": "pending",
-  "payment_url": "https://SEU-DOMINIO/pay/pay_3kXy...?t=Qm9..."
+  "payment_url": "https://pay.SEU-DOMINIO/pay_3kXy...?t=Qm9..."
 }
 ```
 
@@ -27,6 +27,8 @@ Toda cobrança processada tem uma página para o cliente acompanhar a situação
 Para cartão, os dados são preenchidos no formulário da conta e viram um token **antes** da criação da cobrança. A página da Glok não pede número ou código de segurança do cartão.
 
 A página não mostra dados do cliente nem qual conta recebeu. O link tem um código que não dá para adivinhar: só quem recebeu o link consegue abrir.
+
+Os links novos da página da Glok usam `pay.SEU-DOMINIO/<id>`. Os links antigos em `/pay/<id>` continuam abrindo. O subdomínio precisa estar ligado ao mesmo projeto da Glok; em testes locais, use `pay.localhost:5173`.
 
 ## Página da própria conta
 

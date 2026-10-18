@@ -18,7 +18,7 @@ Para mensalidades, planos e assinaturas. O cliente aprova **uma vez** no app do 
 | Conta de teste | sim | a Glok |
 | Mercado Pago, Efí, Stripe, Appmax | ainda não | |
 
-Se você tem mais de uma conta que faz Pix Automático, a Glok usa a que cobra menos no Pix.
+O provedor oferecer Pix Automático não garante que **a sua conta** esteja liberada. Em **Contas conectadas**, abra a conta e marque **Liberado**, **Não liberado** ou **Ainda não sei**. A Glok prefere contas confirmadas; se precisar, tenta as que ainda não foram confirmadas. Ela não usa as marcadas como não liberadas. Quando uma autorização funciona, marca a conta como liberada. Se o provedor recusar claramente o acesso ao recurso, marca como não liberada e tenta outra conta compatível.
 
 ## Criar
 

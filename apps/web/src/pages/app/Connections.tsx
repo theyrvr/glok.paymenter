@@ -14,6 +14,8 @@ const BLURB: Record<string, string> = {
   stripe: 'Cartão, Pix e boleto.',
   appmax: 'Cartão, Pix e boleto, com antifraude incluído.',
   woovi: 'Pix com taxa baixa, Pix Automático e MED.',
+  evopay: 'Pix imediato com confirmação automática.',
+  inter: 'Pix imediato com certificado da conta Inter.',
   sandbox: 'Para testar tudo sem cadastro e sem dinheiro de verdade.',
 }
 
@@ -23,12 +25,17 @@ const WEBHOOK_HELP: Record<string, string> = {
   stripe: 'No Stripe: Desenvolvedores › Webhooks › Adicionar destino.',
   appmax: 'Na Appmax: API › Webhooks. Escolha a loja.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
+  inter: 'No Inter: configure o webhook Pix da chave recebedora com o endereço desta conta.',
 }
 
 /** Short tags for what an account can do beyond Pix, boleto and card */
-function capTags(c: any) {
+function capTags(c: any, a: any) {
   if (!c) return []
-  return [c.pix_automatic && 'Pix Automático', c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`].filter(Boolean) as string[]
+  const recurring = !c.pix_automatic ? 'Sem Pix Automático'
+    : !a.methods.includes('pix') ? 'Pix Automático pausado'
+      : a.pix_automatic_status === 'available' ? 'Pix Automático'
+        : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
+  return [recurring, c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`].filter(Boolean) as string[]
 }
 
 function health(h: any): { tone: string; label: string } {
@@ -146,7 +153,7 @@ export function Connections() {
           <div className="conn-grid">
             {accounts.map((a: any, index: number) => {
               const h = health(a.health)
-              const tags = capTags(catalog?.data?.find((c: any) => c.id === a.provider)?.capabilities)
+              const tags = capTags(catalog?.data?.find((c: any) => c.id === a.provider)?.capabilities, a)
               // the logo is the provider's name; a title only when the merchant named the account something else
               const own = a.label !== providerName(a.provider) && !(a.provider === 'sandbox' && a.label === 'Conta de teste')
               return (
@@ -247,6 +254,18 @@ function CheckoutField({ name, value, onChange }: { name: string; value: string;
   )
 }
 
+const PIX_AUTO_OPTIONS = [
+  { value: 'unknown', label: 'Ainda não sei' },
+  { value: 'available', label: 'Liberado' },
+  { value: 'unavailable', label: 'Não liberado' },
+]
+
+function PixAutomaticField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return <Field label="Pix Automático nesta conta" hint="Alguns provedores oferecem o recurso só para contas autorizadas. Confira no painel da conta. Se ainda não souber, a Glok tenta e atualiza esta situação quando receber uma resposta clara.">
+    <Select block value={value} onChange={onChange} options={PIX_AUTO_OPTIONS} />
+  </Field>
+}
+
 function Credentials({ fields, value, onChange, editing }: { fields: any[]; value: Record<string, string>; onChange: (v: Record<string, string>) => void; editing?: boolean }) {
   return (
     <>
@@ -289,13 +308,14 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [fees, setFees] = useState<any>({})
   const [checkout, setCheckout] = useState('glok')
+  const [pixAutomaticStatus, setPixAutomaticStatus] = useState('unknown')
   const [busy, setBusy] = useState(false)
   const [fetchingFees, setFetchingFees] = useState(false)
   const [feeNotes, setFeeNotes] = useState<string[]>([])
   const [manualFeesOpen, setManualFeesOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const readyForFees = !!p?.credential_fields.every((f: any) => f.optional || !!creds[f.key]?.trim())
-  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setError(null); setFeeNotes([]); setManualFeesOpen(false) } }, [provider]) // eslint-disable-line
+  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setPixAutomaticStatus(p.capabilities?.pix_automatic_always ? 'available' : 'unknown'); setError(null); setFeeNotes([]); setManualFeesOpen(false) } }, [provider]) // eslint-disable-line
 
   const fetchFees = async () => {
     if (!p) return
@@ -308,10 +328,10 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
     } catch (e) { setError((e as Error).message) } finally { setFetchingFees(false) }
   }
 
-  const options = catalog.filter((c) => env === 'sandbox' || c.id !== 'sandbox').sort((a, b) => (a.id === 'sandbox' ? -1 : b.id === 'sandbox' ? 1 : 0))
+  const options = catalog.filter((c) => (c.environments ?? ['sandbox', 'production']).includes(env) && (env === 'sandbox' || c.id !== 'sandbox')).sort((a, b) => (a.id === 'sandbox' ? -1 : b.id === 'sandbox' ? 1 : 0))
   const submit = async () => {
     setBusy(true); setError(null)
-    try { await api('/v1/provider-accounts', { body: { provider, label, environment: env, credentials: creds, fees, checkout } }); onDone(label) }
+    try { await api('/v1/provider-accounts', { body: { provider, label, environment: env, credentials: creds, fees, checkout, pix_automatic_status: pixAutomaticStatus } }); onDone(label) }
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -341,8 +361,9 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
             {manualFeesOpen && <FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} />}
           </section>
-          {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id]) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Escolha a página de pagamento e configure os avisos após conectar.</span></div>
+          {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id] || (p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always)) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Confira os recursos desta conta antes de usar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
+            {p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
             {WEBHOOK_HELP[p.id] && <p className="field-msg">Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.</p>}
           </section>}
         </>
@@ -358,6 +379,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const [fees, setFees] = useState(account.fees)
   const [methods, setMethods] = useState<string[]>(account.methods)
   const [checkout, setCheckout] = useState<string>(account.checkout ?? 'glok')
+  const [pixAutomaticStatus, setPixAutomaticStatus] = useState<string>(account.pix_automatic_status ?? 'unknown')
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [showCreds, setShowCreds] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -377,7 +399,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const save = async () => {
     setBusy('save')
     try {
-      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
+      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, pix_automatic_status: p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always ? pixAutomaticStatus : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
       onDone('Alterações salvas')
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
   }
@@ -408,6 +430,8 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       </section>
       <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>Copie o endereço abaixo para receber atualizações da conta.</span></div>
         {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
+        {p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
+        {!p?.capabilities?.pix_automatic && <p className="field-msg">Esta conta não oferece Pix Automático.</p>}
         <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
           <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
         </Field>

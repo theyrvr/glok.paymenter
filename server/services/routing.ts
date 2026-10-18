@@ -8,7 +8,8 @@ export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'fixed'
 export interface AccountRow {
   id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
   credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null; installments?: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null }> }>
-  priority: number; enabled: boolean; webhook_secret: string; checkout: 'glok' | 'provider'; created_at: Date
+  priority: number; enabled: boolean; webhook_secret: string; checkout: 'glok' | 'provider'
+  pix_automatic_status: 'unknown' | 'available' | 'unavailable'; created_at: Date
 }
 
 export interface RuleRow {

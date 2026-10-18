@@ -34,7 +34,7 @@ export const sandbox: ProviderAdapter = {
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [{ key: 'fail_rate', label: 'Simular falhas (de 0 a 1)', optional: true, help: '0.2 = uma em cada cinco vendas falha. Bom para ver a troca de conta acontecendo.' }],
   defaultFees: { pix: { pct: 0.5, fixed: 0 }, card: { pct: 2.5, fixed: 30 }, boleto: { pct: 0, fixed: 200 } },
-  capabilities: { pixAutomatic: true, disputes: true, disputeEvidence: true, partialRefund: true, maxInstallments: 12 },
+  capabilities: { pixAutomatic: true, pixAutomaticAlways: true, disputes: true, disputeEvidence: true, partialRefund: true, maxInstallments: 12 },
 
   async create({ credentials }, input) {
     const failRate = Number(credentials.fail_rate ?? 0)
