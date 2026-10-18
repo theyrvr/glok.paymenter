@@ -75,7 +75,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
     catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) }
   }
   const share = async () => {
-    if (navigator.share) { try { await navigator.share({ title: 'Convite para o Glok', url: link! }) } catch { /* dismissed */ } }
+    if (navigator.share) { try { await navigator.share({ title: 'Convite para a Glok', url: link! }) } catch { /* dismissed */ } }
     else { navigator.clipboard.writeText(link!); toast('Link copiado') }
   }
 

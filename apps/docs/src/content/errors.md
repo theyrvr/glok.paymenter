@@ -23,7 +23,7 @@ A `message` está sempre em português e diz o que fazer, então dá para mostra
 
 ## Motivos (`failure_code` e `error.code`)
 
-São os mesmos para todas as contas. O Glok traduz o erro de cada uma para esta lista.
+São os mesmos para todas as contas. A Glok traduz o erro de cada uma para esta lista.
 
 | Código | Quer dizer | O que fazer |
 |---|---|---|
@@ -37,11 +37,11 @@ São os mesmos para todas as contas. O Glok traduz o erro de cada uma para esta 
 | `invalid_data` | a conta recusou algum campo | conferir os dados do cliente |
 | `invalid_credentials` | as chaves da conta pararam de funcionar | atualizar em Contas conectadas |
 | `account_not_enabled` | o recurso não está liberado na conta | pedir a liberação à empresa da conta |
-| `provider_unavailable` / `timeout` / `rate_limited` | a conta está fora do ar ou lenta | tentar de novo; o Glok já tenta a próxima conta |
+| `provider_unavailable` / `timeout` / `rate_limited` | a conta está fora do ar ou lenta | tentar de novo; a Glok já tenta a próxima conta |
 | `already_paid` | a cobrança já foi paga | nada |
 | `not_refundable` | a conta não devolve isso pela API | devolver pelo painel da conta |
 | `not_cancelable` | a conta não cancela isso pela API | cancelar pelo painel da conta ou esperar vencer |
 
-## Quando o Glok tenta a próxima conta
+## Quando a Glok tenta a próxima conta
 
-Erros de **infraestrutura** (`provider_unavailable`, `timeout`, `rate_limited`) e chaves quebradas (`invalid_credentials`) fazem o Glok tentar a próxima conta na hora. Erros sobre a **venda** (cartão recusado, documento inválido) não: outra conta recusaria pelo mesmo motivo.
+Erros de **infraestrutura** (`provider_unavailable`, `timeout`, `rate_limited`) e chaves quebradas (`invalid_credentials`) fazem a Glok tentar a próxima conta na hora. Erros sobre a **venda** (cartão recusado, documento inválido) não: outra conta recusaria pelo mesmo motivo.

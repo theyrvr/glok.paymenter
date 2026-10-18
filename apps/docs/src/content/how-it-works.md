@@ -1,18 +1,18 @@
-# Como o Glok funciona
+# Como a Glok funciona
 
-O Glok fica entre o seu negócio e as contas onde você recebe. Você cria a cobrança no Glok, e ele cuida do resto.
+A Glok fica entre o seu negócio e as contas onde você recebe. Você cria a cobrança na Glok, e ela cuida do resto.
 
 ## O caminho de uma venda
 
 1. Você cria uma cobrança: pelo painel (e manda o link para o cliente) ou pelo seu sistema.
-2. O Glok olha as suas **regras** e as contas conectadas e escolhe a melhor para essa venda.
+2. A Glok olha as suas **regras** e as contas conectadas e escolhe a melhor para essa venda.
 3. Se essa conta estiver fora do ar, a venda passa pela próxima, na hora.
-4. Quando o cliente paga, a conta avisa o Glok, e o Glok avisa você, sempre do mesmo jeito.
-5. Todo dia, o Glok confere cada venda com a conta e corrige o que estiver diferente.
+4. Quando o cliente paga, a conta avisa a Glok, e a Glok avisa você, sempre do mesmo jeito.
+5. Todo dia, a Glok confere cada venda com a conta e corrige o que estiver diferente.
 
 ## O dinheiro é seu
 
-O dinheiro cai **direto na sua conta** do Mercado Pago, Asaas, Efí ou Stripe. O Glok nunca guarda nem repassa valores.
+O dinheiro cai **direto na sua conta** do Mercado Pago, Asaas, Efí ou Stripe. A Glok nunca guarda nem repassa valores.
 
 ## Teste e Real
 

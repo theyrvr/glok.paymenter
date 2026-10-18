@@ -5,7 +5,7 @@ Para mensalidades, planos e assinaturas. O cliente aprova **uma vez** no app do 
 ## Como funciona
 
 1. Você cria o Pix Automático com o valor e a frequência.
-2. O Glok devolve um **QR Code**. Mande para o cliente.
+2. A Glok devolve um **QR Code**. Mande para o cliente.
 3. Ao escanear, o cliente paga o primeiro ciclo e autoriza os próximos no mesmo passo.
 4. Nos próximos ciclos, o banco do cliente paga sozinho no vencimento. Cada ciclo vira uma cobrança normal em **Pagamentos**, com os mesmos avisos (`payment.succeeded`, `payment.failed`).
 
@@ -13,12 +13,12 @@ Para mensalidades, planos e assinaturas. O cliente aprova **uma vez** no app do 
 
 | Conta | Pix Automático | Quem cria cada ciclo |
 |---|---|---|
-| Asaas | sim (peça a liberação ao Asaas) | o Glok, 3 dias antes do vencimento |
+| Asaas | sim (peça a liberação ao Asaas) | a Glok, 3 dias antes do vencimento |
 | Woovi | sim | a própria Woovi, 4 dias antes do vencimento |
-| Conta de teste | sim | o Glok |
+| Conta de teste | sim | a Glok |
 | Mercado Pago, Efí, Stripe, Appmax | ainda não | |
 
-Se você tem mais de uma conta que faz Pix Automático, o Glok usa a que cobra menos no Pix.
+Se você tem mais de uma conta que faz Pix Automático, a Glok usa a que cobra menos no Pix.
 
 ## Criar
 
@@ -49,7 +49,7 @@ O que você precisa saber:
 
 Quando o cliente aprova, chega o aviso `subscription.activated`. Se ele não aprovar a tempo, ou o banco dele não confirmar, chega `subscription.refused`.
 
-Com valor fixo, o Glok cobra cada ciclo sozinho. Com valor variável, cobre quando souber o valor:
+Com valor fixo, a Glok cobra cada ciclo sozinho. Com valor variável, cobre quando souber o valor:
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/subscriptions/sub_.../charge \
@@ -58,7 +58,7 @@ curl https://SEU-DOMINIO/api/v1/subscriptions/sub_.../charge \
   -d '{ "amount": 7320, "due_date": "2026-11-10" }'
 ```
 
-O vencimento precisa ficar entre **2 e 10 dias úteis** a partir de hoje. Essa é uma regra do Pix Automático, não do Glok.
+O vencimento precisa ficar entre **2 e 10 dias úteis** a partir de hoje. Essa é uma regra do Pix Automático, não da Glok.
 
 ## Cancelar
 

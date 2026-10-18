@@ -1,4 +1,4 @@
-# Regras de design do Glok
+# Regras de design da Glok
 
 Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação. Nenhuma cor, raio ou sombra fora dele. O porquê de várias regras está em [`RESEARCH.md`](./RESEARCH.md).
 
@@ -13,7 +13,7 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 - **Escuro por padrão.** Fundo `#07080b` com superfícies em camadas (`--surface`, `-2`, `-3`). O tema claro é opcional.
 - **Fundo liso.** Sem grade, bolhas desfocadas, gradiente ou brilho atrás do conteúdo. Cor e movimento ficam no produto.
 - **Mobile-first.** O CSS começa no celular e cresce em `640`, `940` e `1264px`, os mesmos breakpoints do Stripe.
-- **Rolagem no celular.** Conteúdo comprido de qualquer diálogo ou folha rola dentro dele; a página volta a rolar ao fechar, inclusive depois de abrir diálogos sobrepostos. Grades e campos devem caber em 390px sem rolagem horizontal. Alças de arraste ocupam só a borda do item, deixando o restante livre para rolar a lista.
+- **Rolagem no celular.** Conteúdo comprido de qualquer diálogo ou folha rola dentro dele; a página volta a rolar ao fechar, inclusive depois de abrir diálogos sobrepostos. Grades e campos devem caber em 390px sem rolagem horizontal. Alças de arraste surgem após toque prolongado na conta e ocupam só a borda do item; quando ocultas, não reservam espaço nem interceptam toques.
 - **Fluido.** Tipografia e espaçamentos com `clamp()`, e laterais com `--gutter` (16–40px). Nada de rolagem horizontal.
 
 ## Cor
@@ -46,6 +46,7 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 
 - **Nada nativo:** sem `select`, `checkbox`, `date` ou `confirm()` do navegador. Use `Select`, `Checkbox`, `Switch`, `Segmented`, `Chips`, `DateRangePicker`, `MoneyInput`, `Stepper`, `useConfirm` e `useToast`.
 - **Diálogos** viram **bottom sheet** no celular (com arraste para fechar). Menus e selects também. Nada dentro deles pode ser mais largo que a tela: teste todo diálogo em 390px.
+- **Diálogo no desktop:** cabeçalho e rodapé fixos, corpo com rolagem interna discreta e sem rolagem horizontal. Seções usam divisórias e espaço, sem empilhar cartões dentro do modal.
 - **Listas** são tabela no desktop e cards tocáveis no celular (`DataList`).
 - **Painel no celular:** barra inferior com o botão central **Nova cobrança**. No desktop, menu lateral e `⌘K` para buscar.
 - **Toda lista vazia** diz o que fazer e oferece a ação.
@@ -69,11 +70,11 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 ## Texto
 
 - **Português simples, falando com você.** Frases curtas, sem jargão: "Cai na sua conta", e não "valor líquido". "Se uma conta cair, a venda passa pela outra", e não "failover".
-- **O produto é o Glok.** Mercado Pago, Asaas, Efí e Stripe são *contas que você conecta*, não o produto.
+- **A marca é a Glok.** Use o feminino em textos da interface: “pela Glok”, “da Glok”, “na Glok”. Mercado Pago, Asaas, Efí e Stripe são *contas que você conecta*.
 - **Botões começam com verbo:** "Conectar conta", "Criar cobrança".
 - **Erros dizem o que fazer:** "O Asaas precisa do CPF ou CNPJ do cliente."
 - **Sem jargão de integração no site.** A página inicial fala de cobrar, receber e economizar. Código, API, MCP e nomes de assistentes de IA ficam na documentação e na tela de desenvolvedores.
-- **Nunca mostrar SDK, biblioteca ou recurso que não existe.** O Glok é uma API HTTP e um servidor MCP. Exemplos usam `curl` ou JSON.
+- **Nunca mostrar SDK, biblioteca ou recurso que não existe.** A Glok é uma API HTTP e um servidor MCP. Exemplos usam `curl` ou JSON.
 
 ## Site
 
@@ -88,8 +89,8 @@ Ordem da página inicial: título e botões → vendas ao vivo (simulação simp
 - **Duas abas:** Guias (como fazer) e Referência da API (rotas e campos). A barra lateral mostra só a aba atual.
 - **Referência:** visão geral (endereço, autenticação, centavos, idempotência, paginação) → um recurso por página → erros.
 - **Toda página:** breadcrumb, botão "Copiar página" (Markdown), sumário à direita, anterior/próximo dentro da aba.
-- **Exemplos usam o endereço real.** No Markdown, escreva `https://SEU-DOMINIO`; a página troca pelo endereço do Glok que a pessoa usa.
-- **O Glok é um serviço.** A documentação não fala de hospedar, instalar ou configurar servidor.
+- **Exemplos usam o endereço real.** No Markdown, escreva `https://SEU-DOMINIO`; a página troca pelo endereço da Glok que a pessoa usa.
+- **A Glok é um serviço.** A documentação não fala de hospedar, instalar ou configurar servidor.
 
 ## Contas (provedores)
 

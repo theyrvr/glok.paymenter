@@ -8,12 +8,12 @@ Outubro de 2026. Olhamos Stripe, Vercel, Linear e Resend (sites e docs), com scr
 
 | Padrão | Onde aparece | O que tiramos |
 |---|---|---|
-| O produto é o herói. A primeira dobra mostra a interface de verdade, grande, logo abaixo do título | Linear (issue aberta com o agente "pensando"), Stripe (checkout, uso de tokens, lista de contas) | O hero do Glok é um painel que funciona sozinho, não uma ilustração |
+| O produto é o herói. A primeira dobra mostra a interface de verdade, grande, logo abaixo do título | Linear (issue aberta com o agente "pensando"), Stripe (checkout, uso de tokens, lista de contas) | O hero da Glok é um painel que funciona sozinho, não uma ilustração |
 | A interface se mexe sozinha | Linear (agente digitando), Stripe (gráficos e checkout animados), Vercel (chat do Notion) | Ninguém precisa clicar para entender. Animação mostra o produto trabalhando |
 | Logos de clientes e parceiros em **uma cor só**, sem quadro, em linha | Vercel, Linear (brancos sobre preto) | Logos das contas em monocromático, na cor do texto |
 | Título curto e afirmativo + parágrafo de "manifesto" em dois tons (branco, depois cinza) | Linear ("A new species of product tool. *Purpose-built for…*"), Stripe | Usamos um parágrafo assim logo depois do hero |
 | Cada recurso = título, uma ou duas frases, e uma cena da interface | Linear, Vercel | Grade 2×2 de recursos, cada um com uma cena animada |
-| Prova com números concretos | Stripe (US$ 1,9 tri, 99,999%), Vercel (Zapier 100 mi visitas) | Os números do Glok aparecem dentro da simulação (economia em taxas, cobranças) |
+| Prova com números concretos | Stripe (US$ 1,9 tri, 99,999%), Vercel (Zapier 100 mi visitas) | Os números da Glok aparecem dentro da simulação (economia em taxas, cobranças) |
 | Fundo liso. Cor e movimento ficam no produto, não atrás dele | Linear, Vercel | Sem blobs, grade ou gradiente de fundo |
 | Pouca coisa por seção, muito respiro, divisórias finas | Todos | Seções separadas por uma linha de 1px |
 
@@ -51,6 +51,6 @@ Outubro de 2026. Olhamos Stripe, Vercel, Linear e Resend (sites e docs), com scr
 3. **Referência começa pela visão geral** (endereço, autenticação, valores em centavos, idempotência, paginação) e depois vai recurso por recurso: Cobranças, Contas e regras, Avisos e relatórios, Erros.
 4. **Anterior/próximo dentro da mesma aba**, para ler em ordem.
 5. **Copiar página em Markdown**, para colar num assistente de IA. Vercel e Resend fazem isso; quem integra hoje usa IA.
-6. **Endereços reais nos exemplos.** As docs mostram o endereço do Glok que a pessoa está usando, nunca `SEU-DOMINIO`.
-7. **Nada de hospedagem própria.** O Glok é um serviço. A documentação fala de como usar, não de como instalar.
+6. **Endereços reais nos exemplos.** As docs mostram o endereço da Glok que a pessoa está usando, nunca `SEU-DOMINIO`.
+7. **Nada de hospedagem própria.** A Glok é um serviço. A documentação fala de como usar, não de como instalar.
 8. **Verbos HTTP coloridos** nas tabelas de rotas (GET, POST, PATCH, DELETE), como na Stripe.

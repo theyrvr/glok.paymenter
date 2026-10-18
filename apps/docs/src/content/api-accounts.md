@@ -11,11 +11,15 @@ Contas conectadas são as suas contas no Mercado Pago, Asaas, Efí e Stripe. Reg
 | `PATCH` / `DELETE` | `/provider-accounts/{id}` | alterar / desconectar |
 | `GET` / `POST` | `/routing-rules` | listar / criar regras |
 | `PATCH` / `DELETE` | `/routing-rules/{id}` | alterar / apagar |
-| `POST` | `/routing/simulate` | testar `{ method, amount }` |
+| `POST` | `/routing/simulate` | testar `{ method, amount, installments? }` |
+
+No campo `fees.card`, `pct` e `fixed` descrevem a taxa de 1x. Use `installments` para sobrescrever parcelas específicas, por exemplo `"installments": { "3": { "pct": 3.49, "fixed": 49 } }`. Os valores fixos são em centavos. Parcelas sem entrada própria usam a taxa de 1x; só são aceitas quantidades dentro do limite do provedor.
 
 ## Testar uma regra
 
 `POST /routing/simulate` responde por qual conta uma venda passaria, sem cobrar nada:
+
+Para cartão, envie `installments` de 1 a 21 para comparar as taxas daquela quantidade de parcelas. A resposta só inclui contas que aceitam esse parcelamento.
 
 ```bash
 curl -X POST https://SEU-DOMINIO/api/v1/routing/simulate \

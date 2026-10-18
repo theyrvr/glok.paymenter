@@ -1,6 +1,6 @@
 # Cobranças
 
-Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. O Glok escolhe a conta, cria a cobrança nela e acompanha a situação até o fim. Para os campos de cada método, veja [Criar cobranças](/payments).
+Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A Glok escolhe a conta, cria a cobrança nela e acompanha a situação até o fim. Para os campos de cada método, veja [Criar cobranças](/payments).
 
 ## Rotas
 

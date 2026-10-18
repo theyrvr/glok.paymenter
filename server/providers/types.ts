@@ -191,7 +191,7 @@ export interface ProviderAdapter {
   /** Default fees (pct as %, fixed in cents) — merchants override per account */
   defaultFees: Partial<Record<Method, { pct: number; fixed: number }>>
   /** Read the authenticated account's contractual fees when the provider exposes them. Never guesses from transaction history. */
-  fetchFees?(ctx: ProviderContext): Promise<{ fees: Partial<Record<Method, { pct: number; fixed: number; min?: number; max?: number }>>; notes: string[] }>
+  fetchFees?(ctx: ProviderContext): Promise<{ fees: Partial<Record<Method, { pct: number; fixed: number; min?: number; max?: number; installments?: Record<string, { pct: number; fixed: number; min?: number; max?: number }> }>>; notes: string[] }>
   capabilities?: Capabilities
   pixAutomatic?: PixAutomaticAdapter
   /** Send a defense for a dispute (text + public document URLs) */

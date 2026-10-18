@@ -65,7 +65,7 @@ export function ReconcileViz() {
   const cursor = tick === 0 ? CHECKS.length : tick % (CHECKS.length + 3)
   return (
     <div className="fviz" ref={ref}>
-      <div className="fv-head fv-3"><span>Venda</span><span>No Glok</span><span>Na conta</span></div>
+      <div className="fv-head fv-3"><span>Venda</span><span>Na Glok</span><span>Na conta</span></div>
       {CHECKS.map((c, i) => {
         const done = i < cursor, now = i === cursor
         return (

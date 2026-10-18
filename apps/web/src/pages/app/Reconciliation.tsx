@@ -9,7 +9,7 @@ import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range } from '../../ui'
 
 const ISSUE: Record<string, string> = {
-  status_mismatch: 'A situação estava diferente', fee_mismatch: 'A taxa real era outra', refund_mismatch: 'Havia devolução que o Glok não sabia', unreachable: 'A conta não respondeu', missing_at_provider: 'Não existe na conta',
+  status_mismatch: 'A situação estava diferente', fee_mismatch: 'A taxa real era outra', refund_mismatch: 'Havia devolução que a Glok não sabia', unreachable: 'A conta não respondeu', missing_at_provider: 'Não existe na conta',
 }
 
 /** Fees come in cents, situations as API codes ("pending"): show both the way the rest of the panel does */
@@ -35,7 +35,7 @@ export function Reconciliation() {
 
   return (
     <>
-      <PageHeader title="Conferência" subtitle="O Glok compara cada venda com o que a conta registrou, corrige o que estiver diferente e mostra quanto você tem a receber. Isso roda sozinho todo dia."
+      <PageHeader title="Conferência" subtitle="A Glok compara cada venda com o que a conta registrou, corrige o que estiver diferente e mostra quanto você tem a receber. Isso roda sozinho todo dia."
         actions={s.org?.role !== 'member' && <><DateRangePicker value={range} onChange={setRange} /><Button variant="primary" icon={<I.scale />} loading={busy} onClick={go}>Conferir agora</Button></>} />
 
       {run && (
@@ -56,14 +56,14 @@ export function Reconciliation() {
               { key: 'ref', label: 'Devolvido', render: (p: any) => money(p.refunded), align: 'right' },
             ]} />
           </Card>
-          {run.items.length === 0 ? <Notice tone="ok">Tudo bate. Nenhuma diferença entre o Glok e as suas contas.</Notice> : (
+          {run.items.length === 0 ? <Notice tone="ok">Tudo bate. Nenhuma diferença entre a Glok e as suas contas.</Notice> : (
             <Card title="O que estava diferente" flush>
               <DataList rows={run.items} rowKey={(i: any) => i.payment_id + i.issue} columns={[
                 { key: 'what', label: 'O quê', render: (i: any) => ISSUE[i.issue] ?? i.issue, mobile: 'title' },
                 { key: 'fix', label: '', render: (i: any) => i.fixed ? <Badge tone="ok" dot>Corrigido</Badge> : <Badge tone="warn" dot>Olhe com calma</Badge>, mobile: 'meta' },
                 { key: 'pay', label: 'Venda', render: (i: any) => <Link className="link mono small" to={`/app/payments/${i.payment_id}`}>{i.payment_id.slice(0, 14)}…</Link>, mobile: 'sub' },
                 { key: 'acc', label: 'Conta', render: (i: any) => <Via provider={i.provider} /> },
-                { key: 'was', label: 'No Glok', render: (i: any) => <span className="small">{shown(i.glok)}</span> },
+                { key: 'was', label: 'Na Glok', render: (i: any) => <span className="small">{shown(i.glok)}</span> },
                 { key: 'is', label: 'Na conta', render: (i: any) => <span className="small ellipsis" style={{ maxWidth: 200, display: 'block' }}>{shown(i.provider_value)}</span> },
               ]} />
             </Card>

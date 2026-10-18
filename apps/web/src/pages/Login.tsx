@@ -19,7 +19,7 @@ export function Login() {
       <div className="auth-card">
         <a href="/"><Logo /></a>
         <div>
-          <h1>Entre no Glok</h1>
+          <h1>Entre na Glok</h1>
           <p>Use sua conta do GitHub. No primeiro acesso, sua empresa é criada na hora.</p>
         </div>
         {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}

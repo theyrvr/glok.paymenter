@@ -1,6 +1,6 @@
 # Visão geral da API
 
-A API do Glok segue REST: endereços previsíveis, corpo em JSON e códigos HTTP comuns. Tudo o que o painel faz, a API também faz.
+A API da Glok segue REST: endereços previsíveis, corpo em JSON e códigos HTTP comuns. Tudo o que o painel faz, a API também faz.
 
 ```bash
 https://SEU-DOMINIO/api/v1
@@ -24,7 +24,7 @@ Valores são sempre em **centavos**, em reais: `4990` é R$ 49,90.
 
 ## Sem cobrança em dobro
 
-Mande um `Idempotency-Key` ao criar cobranças. Se a mesma chamada chegar duas vezes, o Glok devolve a cobrança que já criou em vez de cobrar de novo.
+Mande um `Idempotency-Key` ao criar cobranças. Se a mesma chamada chegar duas vezes, a Glok devolve a cobrança que já criou em vez de cobrar de novo.
 
 ## Listas e páginas
 

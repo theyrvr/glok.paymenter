@@ -59,7 +59,7 @@ export function Disputes() {
           )}
       </Card>
       <Notice tone="neutral">
-        Pelo Glok você responde contestações do Stripe e da Woovi. Nas outras contas, o aviso chega aqui e a resposta é feita no painel delas.
+        Pela Glok você responde contestações do Stripe e da Woovi. Nas outras contas, o aviso chega aqui e a resposta é feita no painel delas.
       </Notice>
       {answer && <AnswerDialog dispute={answer} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
     </>

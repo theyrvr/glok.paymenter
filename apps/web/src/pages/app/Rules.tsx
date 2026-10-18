@@ -65,14 +65,16 @@ export function Rules() {
 function Simulator() {
   const [method, setMethod] = useState('pix')
   const [amount, setAmount] = useState(15000)
+  const [installments, setInstallments] = useState('1')
   const [res, setRes] = useState<any>(null)
   const [busy, setBusy] = useState(false)
-  const run = async () => { setBusy(true); try { setRes(await api('/v1/routing/simulate', { body: { method, amount } })) } finally { setBusy(false) } }
+  const run = async () => { setBusy(true); try { setRes(await api('/v1/routing/simulate', { body: { method, amount, ...(method === 'card' ? { installments: Number(installments) } : {}) } })) } finally { setBusy(false) } }
   return (
     <Card title="Testar uma venda" subtitle="Veja por qual conta ela passaria">
       <div className="stack">
         <Segmented block value={method} onChange={(v) => { setMethod(v); setRes(null) }} options={['pix', 'boleto', 'card'].map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />
         <MoneyInput value={amount} onChange={(v) => { setAmount(v); setRes(null) }} />
+        {method === 'card' && <Field label="Parcelas"><Select value={installments} onChange={(v) => { setInstallments(v); setRes(null) }} label="Número de parcelas" options={Array.from({ length: 21 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}x` }))} /></Field>}
         <Button variant="primary" block loading={busy} onClick={run}>Testar</Button>
         {res && (
           <div className="stack" style={{ gap: 8 }}>

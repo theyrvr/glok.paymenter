@@ -29,7 +29,7 @@ export function Developers() {
 
   return (
     <>
-      <PageHeader title="Chaves e MCP" subtitle="Ligue o Glok no seu sistema ou num assistente de IA." actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setCreate(true)}>Criar chave</Button>} />
+      <PageHeader title="Chaves e MCP" subtitle="Ligue a Glok no seu sistema ou num assistente de IA." actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setCreate(true)}>Criar chave</Button>} />
 
       {created && (
         <Notice tone="ok" action={<Button size="sm" variant="ghost" onClick={() => setCreated(null)}>Pronto</Button>}>

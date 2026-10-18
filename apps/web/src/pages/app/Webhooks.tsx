@@ -77,7 +77,7 @@ function EndpointDialog({ endpoint, admin, onClose, onChange }: { endpoint: any;
   return (
     <Dialog open onClose={onClose} size="lg" title="Endereço" description={endpoint.url}
       footer={admin && <><Button variant="danger" onClick={remove} style={{ marginRight: 'auto' }}>Remover</Button><Button onClick={pause}>{endpoint.enabled ? 'Pausar' : 'Ativar'}</Button><Button variant="primary" loading={busy === 't'} onClick={test}>Enviar teste</Button></>}>
-      <Field label="Chave de assinatura" hint="Use para confirmar que o aviso veio mesmo do Glok.">
+      <Field label="Chave de assinatura" hint="Use para confirmar que o aviso veio mesmo da Glok.">
         <div className="secret"><span>{reveal ? endpoint.secret : 'whsec_' + '•'.repeat(20)}</span><button className="copy" onClick={() => setReveal(!reveal)}>{reveal ? 'Esconder' : 'Mostrar'}</button><Copy text={endpoint.secret} /></div>
       </Field>
       <div className="field-label">Últimos envios</div>

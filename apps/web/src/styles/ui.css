@@ -210,15 +210,18 @@
 .layer.is-closing { animation: fade-out var(--t) var(--ease) forwards; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-.modal { width: 100%; min-width: 0; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-2xl); box-shadow: var(--sh-3); animation: modal-in var(--t-slow) var(--ease-emph); }
+.modal { width: 100%; min-width: 0; max-height: min(800px, calc(100dvh - 48px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-2xl); box-shadow: var(--sh-3); animation: modal-in var(--t-slow) var(--ease-emph); overflow: hidden; }
 .layer.is-closing .modal { animation: modal-out var(--t) var(--ease) forwards; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
 @keyframes modal-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
 .modal-sm { max-width: 420px; } .modal-md { max-width: 560px; } .modal-lg { max-width: 760px; }
-.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); padding: var(--s6) var(--s6) var(--s2); }
+.modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s4); padding: var(--s5) var(--s6); border-bottom: 1px solid var(--line); flex: none; }
 .modal-head h2, .sheet-head h2 { font-size: var(--fs-xl); }
 .modal-head p, .sheet-head p { margin: 6px 0 0; color: var(--text-3); font-size: var(--fs-md); }
-.modal-body { min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: var(--s5); }
+.modal-body { min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; display: flex; flex-direction: column; gap: var(--s5); }
+.modal-body::-webkit-scrollbar { width: 8px; }
+.modal-body::-webkit-scrollbar-track { background: transparent; }
+.modal-body::-webkit-scrollbar-thumb { background: var(--line-3); border: 2px solid var(--surface); border-radius: var(--r-sm); }
 .modal-foot, .sheet-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s4) var(--s6); border-top: 1px solid var(--line); }
 .layer-sheet { place-items: end stretch; grid-template-columns: minmax(0, 1fr); padding: 0; }
 .sheet { width: 100%; min-width: 0; max-height: 92dvh; max-height: 92svh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-2xl) var(--r-2xl) 0 0; box-shadow: var(--sh-3); animation: sheet-in var(--t-slow) var(--ease-emph); transition: transform var(--t) var(--ease); padding-bottom: env(safe-area-inset-bottom); }

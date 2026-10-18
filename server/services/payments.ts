@@ -119,7 +119,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     if (!a) throw notFound('Conta')
     candidates = [a]
   } else {
-    const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata)
+    const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata, input.card?.installments ?? 1)
     candidates = route.candidates.map((c) => c.account)
     ruleId = route.rule?.id ?? null
   }
@@ -158,7 +158,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
       const latency = Date.now() - started
       await recordSuccess(account.id, latency)
       await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'succeeded', latency_ms: latency })}`
-      const fee = res.fee ?? estimateFee(account, input.method, input.amount)
+      const fee = res.fee ?? estimateFee(account, input.method, input.amount, input.card?.installments ?? 1)
       const [updated] = await sql`
         update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},

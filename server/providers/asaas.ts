@@ -90,13 +90,14 @@ export const asaas: ProviderAdapter = {
   async fetchFees(ctx) {
     const response = await api(ctx, '/myAccount/fees/')
     const payment = response.payment ?? {}
-    const fees: Partial<Record<'pix' | 'card' | 'boleto', { pct: number; fixed: number; min?: number; max?: number }>> = {}
+    const fees: Partial<Record<'pix' | 'card' | 'boleto', { pct: number; fixed: number; min?: number; max?: number; installments?: Record<string, { pct: number; fixed: number }> }>> = {}
     const notes: string[] = []
     const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? toCents(value) : null
     const rate = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
     const active = (date: unknown) => typeof date === 'string' && new Date(date.replace(' ', 'T')).getTime() > Date.now()
     const pix = payment.pix
     if (pix) {
+      if (active(pix.discountExpiration) && amount(pix.fixedFeeValueWithDiscount) != null) notes.push('O desconto do Pix é temporário. Busque as taxas novamente depois do vencimento no Asaas.')
       const fixed = active(pix.discountExpiration) ? amount(pix.fixedFeeValueWithDiscount) ?? amount(pix.fixedFeeValue) : amount(pix.fixedFeeValue)
       const pct = rate(pix.percentageFee)
       if (fixed != null || pct != null) {
@@ -111,11 +112,20 @@ export const asaas: ProviderAdapter = {
     if (card) {
       const pct = active(card.discountExpiration) ? rate(card.discountOneInstallmentPercentage) ?? rate(card.oneInstallmentPercentage) : rate(card.oneInstallmentPercentage)
       const fixed = amount(card.operationValue)
-      if (pct != null) fees.card = { pct, fixed: fixed ?? 0 }
-      if (['upToSixInstallmentsPercentage', 'upToTwelveInstallmentsPercentage', 'upToTwentyOneInstallmentsPercentage'].some((key) => rate(card[key]) != null && rate(card[key]) !== pct)) notes.push('O cartão foi preenchido com a taxa de 1 parcela. Confira as taxas de parcelamento no Asaas.')
+      if (pct != null) {
+        if (active(card.discountExpiration)) notes.push('O desconto do cartão é temporário. Busque as taxas novamente depois do vencimento no Asaas.')
+        const installments: Record<string, { pct: number; fixed: number }> = {}
+        for (const [from, to, key, discountKey] of [[2, 6, 'upToSixInstallmentsPercentage', 'discountUpToSixInstallmentsPercentage'], [7, 12, 'upToTwelveInstallmentsPercentage', 'discountUpToTwelveInstallmentsPercentage'], [13, 21, 'upToTwentyOneInstallmentsPercentage', 'discountUpToTwentyOneInstallmentsPercentage']] as const) {
+          const tier = active(card.discountExpiration) ? rate(card[discountKey]) ?? rate(card[key]) : rate(card[key])
+          if (tier != null) for (let count = from; count <= to; count++) installments[count] = { pct: tier, fixed: fixed ?? 0 }
+        }
+        fees.card = { pct, fixed: fixed ?? 0, ...(Object.keys(installments).length ? { installments } : {}) }
+        if (Object.keys(installments).length < 20) notes.push('A API não informou todas as faixas de parcelamento. As parcelas sem taxa própria usam a taxa de 1x até você preenchê-las.')
+      }
     }
     const boleto = payment.bankSlip
     if (boleto) {
+      if (active(boleto.expirationDate) && amount(boleto.discountValue) != null) notes.push('O desconto do boleto é temporário. Busque as taxas novamente depois do vencimento no Asaas.')
       const fixed = active(boleto.expirationDate) ? amount(boleto.discountValue) ?? amount(boleto.defaultValue) : amount(boleto.defaultValue)
       if (fixed != null) fees.boleto = { pct: 0, fixed }
     }

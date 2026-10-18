@@ -15,7 +15,7 @@ Pela API, `GET /v1/disputes?status=open`. E pelos avisos `dispute.created`, `dis
 
 ## De quais contas o aviso chega
 
-| Conta | Aviso | Responder pelo Glok |
+| Conta | Aviso | Responder pela Glok |
 |---|---|---|
 | Stripe | chargeback | sim |
 | Woovi | MED | sim, com links das provas |

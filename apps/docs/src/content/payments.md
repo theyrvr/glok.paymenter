@@ -35,7 +35,7 @@ A linha digitável vem em `next_action.digitable_line`, e o link do boleto em `n
 
 ## Cartão
 
-Os dados do cartão **nunca passam pelo Glok**. O seu site usa o formulário de cartão da conta (Mercado Pago, Stripe e outras) e manda para o Glok só o token:
+Os dados do cartão **nunca passam pela Glok**. O seu site usa o formulário de cartão da conta (Mercado Pago, Stripe e outras) e manda para a Glok só o token:
 
 ```json
 {
@@ -58,14 +58,14 @@ Os dados do cartão **nunca passam pelo Glok**. O seu site usa o formulário de 
 | `customer.document` | CPF ou CNPJ | boleto, cartão, Asaas e Efí |
 | `customer.email` | e-mail | recomendado |
 | `customer.address` | endereço | boleto |
-| `customer.ip` | IP de quem está comprando | se não mandar, o Glok usa o IP de quem chamou a API |
+| `customer.ip` | IP de quem está comprando | se não mandar, a Glok usa o IP de quem chamou a API |
 | `description` | o que aparece para você | |
 | `expires_in_minutes` | por quanto tempo o Pix vale | |
 | `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras e copiado para a conta |
 
 ## IP do comprador
 
-Asaas, Appmax e Mercado Pago usam o IP de quem compra para barrar fraude no cartão. Se você cria a cobrança do seu servidor, mande o IP do cliente em `customer.ip`. Sem ele, o Glok usa o IP de quem chamou a API, que nesse caso é o do seu servidor.
+Asaas, Appmax e Mercado Pago usam o IP de quem compra para barrar fraude no cartão. Se você cria a cobrança do seu servidor, mande o IP do cliente em `customer.ip`. Sem ele, a Glok usa o IP de quem chamou a API, que nesse caso é o do seu servidor.
 
 ```json
 "customer": { "name": "Ana Lima", "document": "12345678909", "ip": "177.12.34.56" }
@@ -73,7 +73,7 @@ Asaas, Appmax e Mercado Pago usam o IP de quem compra para barrar fraude no cart
 
 ## Metadata
 
-Até 50 chaves, cada uma com até 40 letras, e valores em texto de até 500 letras. O Glok guarda tudo na cobrança, usa nas [regras](/rules) e copia para a conta quando ela tem onde guardar:
+Até 50 chaves, cada uma com até 40 letras, e valores em texto de até 500 letras. A Glok guarda tudo na cobrança, usa nas [regras](/rules) e copia para a conta quando ela tem onde guardar:
 
 | Conta | Onde aparece |
 |---|---|
@@ -81,11 +81,11 @@ Até 50 chaves, cada uma com até 40 letras, e valores em texto de até 500 letr
 | Mercado Pago | `metadata` do pagamento |
 | Efí (Pix) | informações adicionais do Pix |
 | Woovi | informações adicionais da cobrança |
-| Asaas, Appmax | não têm onde guardar (fica só no Glok) |
+| Asaas, Appmax | não têm onde guardar (fica só na Glok) |
 
 ## Sem cobrança em dobro
 
-Mande o cabeçalho `Idempotency-Key` com um código único do pedido. Se a mesma chamada for repetida, por exemplo numa falha de internet, o Glok devolve a mesma cobrança em vez de criar outra.
+Mande o cabeçalho `Idempotency-Key` com um código único do pedido. Se a mesma chamada for repetida, por exemplo numa falha de internet, a Glok devolve a mesma cobrança em vez de criar outra.
 
 ```bash
 -H "Idempotency-Key: pedido-1042"

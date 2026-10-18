@@ -19,12 +19,25 @@ export const providerRoutes = new Hono<AppEnv>()
 const method = z.enum(['pix', 'card', 'boleto'])
 // Glok's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
 const checkout = z.enum(['glok', 'provider'])
-const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página do Glok.`, 'checkout')
-const fee = z.object({
+const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página da Glok.`, 'checkout')
+const feeAmount = z.object({
   pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
   min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
 }).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
+const fee = z.object({
+  pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
+  min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
+  installments: z.record(z.string().regex(/^(?:[2-9]|1\d|2[01])$/), feeAmount).optional(),
+}).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
 const fees = z.record(method, fee)
+
+function validateInstallmentFees(provider: string, values: z.infer<typeof fees>) {
+  const max = providers[provider]?.capabilities?.maxInstallments ?? 1
+  if (Object.keys(values.card?.installments ?? {}).some((count) => Number(count) > max))
+    throw badRequest(`Esta conta parcela em até ${max}x.`, 'fees.card.installments')
+  if (values.pix?.installments || values.boleto?.installments)
+    throw badRequest('Taxas de parcelas só podem ser usadas no cartão.', 'fees')
+}
 
 // The required fields identify the gateway account; optional webhook tokens do not.
 // A keyed digest avoids storing a reusable hash of a secret or client ID in the database.
@@ -104,6 +117,7 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
   const fingerprint = await rejectDuplicateCredentials(c.get('auth').orgId, adapter.id, input.environment, input.credentials)
   const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
+  if (input.fees) validateInstallmentFees(adapter.id, input.fees)
   if (input.checkout === 'provider' && !adapter.capabilities?.hostedCheckout) throw checkoutError(adapter.name)
   if (input.verify && adapter.verify) {
     try {
@@ -162,7 +176,7 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   if (input.enabled !== undefined) patch.enabled = input.enabled
   if (input.priority !== undefined) patch.priority = input.priority
   if (input.methods) patch.methods = sql.array(input.methods)
-  if (input.fees) patch.fees = sql.json(input.fees as any)
+  if (input.fees) { validateInstallmentFees(cur.provider, input.fees); patch.fees = sql.json(input.fees as any) }
   if (input.checkout) {
     if (input.checkout === 'provider' && !providers[cur.provider]?.capabilities?.hostedCheckout) throw checkoutError(providers[cur.provider]?.name ?? cur.provider)
     patch.checkout = input.checkout
@@ -244,8 +258,8 @@ providerRoutes.delete('/routing-rules/:id', requireRole('admin'), async (c) => {
 
 /** Dry-run: which provider would take this payment, and why */
 providerRoutes.post('/routing/simulate', async (c) => {
-  const input = await body(c, z.object({ method, amount: z.number().int().positive(), metadata: z.record(z.string()).default({}) }))
-  const d = await decideRoute(c.get('auth').orgId, c.get('auth').mode, input.method, input.amount, input.metadata)
+  const input = await body(c, z.object({ method, amount: z.number().int().positive(), installments: z.number().int().min(1).max(21).default(1), metadata: z.record(z.string()).default({}) }))
+  const d = await decideRoute(c.get('auth').orgId, c.get('auth').mode, input.method, input.amount, input.metadata, input.method === 'card' ? input.installments : 1)
   return c.json({
     rule: d.rule, strategy: d.strategy, failover: d.failover, excluded: d.excluded,
     candidates: d.candidates.map((x, i) => ({

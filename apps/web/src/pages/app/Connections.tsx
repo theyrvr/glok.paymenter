@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { METHOD_LABEL, money, pct } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Checkbox, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Switch, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Checkbox, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Switch, Textarea, Select, useConfirm, useToast } from '../../ui'
 
 const BLURB: Record<string, string> = {
   mercadopago: 'Pix, cartão e boleto.',
@@ -42,7 +42,8 @@ function feeLabel(f: any) {
   if (!f) return '—'
   const base = `${String(f.pct).replace('.', ',')}%${f.fixed ? ` + ${money(f.fixed)}` : ''}`
   const limits = [f.min != null && `mín. ${money(f.min)}`, f.max != null && `máx. ${money(f.max)}`].filter(Boolean)
-  return limits.length ? `${base} · ${limits.join(' · ')}` : base
+  const count = Object.keys(f.installments ?? {}).length
+  return [base, ...limits, count > 0 && `${count} taxa${count > 1 ? 's' : ''} de parcelas`].filter(Boolean).join(' · ')
 }
 
 function moved(ids: string[], from: string, to: string) {
@@ -132,7 +133,7 @@ export function Connections() {
 
   return (
     <>
-      <PageHeader title="Contas conectadas" subtitle={s.mode === 'live' ? 'As contas onde o seu dinheiro cai. Com mais de uma, o Glok escolhe a melhor para cada venda.' : 'Contas usadas no modo de teste.'}
+      <PageHeader title="Contas conectadas" subtitle={s.mode === 'live' ? 'As contas onde o seu dinheiro cai. Com mais de uma, a Glok escolhe a melhor para cada venda.' : 'Contas usadas no modo de teste.'}
         actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setConnect(true)}>Conectar conta</Button>} />
 
       {!data ? <div className="conn-grid">{[1, 2, 3].map((i) => <Skeleton key={i} h={220} r={18} />)}</div>
@@ -140,7 +141,7 @@ export function Connections() {
           <div className="card"><Empty icon={<I.wallet />} title="Nenhuma conta conectada" text={s.mode === 'test' ? 'Comece pela conta de teste: não precisa de cadastro.' : 'Conecte a conta onde você quer receber.'} action={admin && <Button variant="primary" onClick={() => setConnect(true)}>Conectar conta</Button>} /></div>
         ) : (
           <div>
-            {admin && accounts.length > 1 && <p className="small muted conn-order-help">Arraste as contas para mudar a preferência. A primeira fica acima das demais.</p>}
+            {admin && accounts.length > 1 && <p className="small muted conn-order-help">Arraste pela alça para mudar a preferência. No celular, toque e segure a conta para mostrá-la.</p>}
           <div className="conn-grid">
             {accounts.map((a: any, index: number) => {
               const h = health(a.health)
@@ -153,7 +154,7 @@ export function Connections() {
                   onTouchMove={(e) => { if (touchStart.current && Math.hypot(e.touches[0].clientX - touchStart.current.x, e.touches[0].clientY - touchStart.current.y) > 8) stopRevealTimer() }}
                   onTouchEnd={() => { stopRevealTimer(); touchStart.current = null; setTimeout(() => setRevealed((current) => current === a.id ? null : current), 2200) }}
                   onTouchCancel={stopRevealTimer}>
-                  {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮<br />⋮</button>}
+                  {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onFocus={() => setRevealed(a.id)} onBlur={() => setRevealed(null)} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮<br />⋮</button>}
                   <div className="conn-top">
                     {PROVIDERS[a.provider]?.logo ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
                     {admin && <div className="conn-actions">
@@ -189,15 +190,24 @@ export function Connections() {
   )
 }
 
-function FeesEditor({ methods, fees, onChange }: { methods: string[]; fees: any; onChange: (f: any) => void }) {
+function FeesEditor({ methods, fees, maxInstallments, onChange }: { methods: string[]; fees: any; maxInstallments: number; onChange: (f: any) => void }) {
   const change = (method: string, key: string, value: number | null) => onChange({ ...fees, [method]: { ...fees[method], [key]: value } })
+  const changeInstallment = (count: string, value: { pct: number; fixed: number } | null) => {
+    const installments = { ...fees.card?.installments }
+    if (value) installments[count] = value
+    else delete installments[count]
+    onChange({ ...fees, card: { ...fees.card, installments } })
+  }
+  const installmentRates = fees.card?.installments ?? {}
+  const configured = Object.keys(installmentRates).map(Number).filter((n) => n >= 2 && n <= maxInstallments).sort((a, b) => a - b)
+  const available = Array.from({ length: Math.max(0, maxInstallments - 1) }, (_, i) => i + 2).filter((n) => !installmentRates[n])
   return (
     <div className="field">
       <span className="field-label">Suas taxas</span>
       <div className="fee-edit">
         {methods.map((m) => (
           <div key={m} className="fee-method">
-            <span className="field-label">{METHOD_LABEL[m]}</span>
+            <span className="field-label">{METHOD_LABEL[m]}{m === 'card' && maxInstallments > 1 ? ' · 1x' : ''}</span>
             <div className="fee-edit-row">
               <div className="fee-input-label">Percentual<Input aria-label={`Percentual de ${METHOD_LABEL[m]}`} inputMode="decimal" suffix="%" value={String(fees[m]?.pct ?? 0).replace('.', ',')} onChange={(e) => change(m, 'pct', Number(e.target.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0)} /></div>
               <div className="fee-input-label">Valor fixo<Input aria-label={`Valor fixo de ${METHOD_LABEL[m]}`} inputMode="numeric" prefix="R$" value={((fees[m]?.fixed ?? 0) / 100).toFixed(2).replace('.', ',')} onChange={(e) => change(m, 'fixed', Number(e.target.value.replace(/\D/g, '') || 0))} /></div>
@@ -206,10 +216,21 @@ function FeesEditor({ methods, fees, onChange }: { methods: string[]; fees: any;
               <div className="fee-limit"><Checkbox checked={fees[m]?.min != null} onChange={(on) => change(m, 'min', on ? 0 : null)}>Usar taxa mínima</Checkbox>{fees[m]?.min != null && <MoneyInput label={`Taxa mínima de ${METHOD_LABEL[m]}`} value={fees[m].min} onChange={(v) => change(m, 'min', v)} />}</div>
               <div className="fee-limit"><Checkbox checked={fees[m]?.max != null} onChange={(on) => change(m, 'max', on ? (fees[m]?.min ?? 0) : null)}>Usar taxa máxima</Checkbox>{fees[m]?.max != null && <MoneyInput label={`Taxa máxima de ${METHOD_LABEL[m]}`} value={fees[m].max} onChange={(v) => change(m, 'max', v)} />}</div>
             </div>
+            {m === 'card' && maxInstallments > 1 && <details className="conn-details conn-installments"><summary>Taxas por parcela ({configured.length} configuradas)</summary>
+              <p className="field-msg">Cada parcela sem taxa própria usa a taxa de 1x. O mínimo e o máximo acima também valem para ela.</p>
+              {configured.map((count) => <div className="conn-installment" key={count}>
+                <Checkbox checked onChange={() => changeInstallment(String(count), null)}>{count}x</Checkbox>
+                <div className="fee-edit-row">
+                  <div className="fee-input-label">Percentual<Input aria-label={`Percentual para ${count} parcelas`} inputMode="decimal" suffix="%" value={String(installmentRates[count].pct).replace('.', ',')} onChange={(e) => changeInstallment(String(count), { ...installmentRates[count], pct: Number(e.target.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0 })} /></div>
+                  <div className="fee-input-label">Valor fixo<MoneyInput label={`Valor fixo para ${count} parcelas`} value={installmentRates[count].fixed} onChange={(fixed) => changeInstallment(String(count), { ...installmentRates[count], fixed })} /></div>
+                </div>
+              </div>)}
+              {available.length > 0 && <Select value={null} onChange={(count) => changeInstallment(count, { pct: fees.card?.pct ?? 0, fixed: fees.card?.fixed ?? 0 })} placeholder="Adicionar taxa de parcela" label="Adicionar taxa de parcela" options={available.map((count) => ({ value: String(count), label: `${count}x` }))} />}
+            </details>}
           </div>
         ))}
       </div>
-      <span className="field-msg">O Glok calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
+      <span className="field-msg">A Glok calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
     </div>
   )
 }
@@ -218,9 +239,9 @@ function FeesEditor({ methods, fees, onChange }: { methods: string[]; fees: any;
 function CheckoutField({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) {
   return (
     <Field label="Página de pagamento" hint={value === 'provider'
-      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. O Glok continua acompanhando o pagamento.`
-      : 'O link de Pix e boleto abre a página do Glok: valor, QR Code ou boleto e a situação ao vivo.'}>
-      <Segmented value={value} onChange={onChange} options={[{ value: 'glok', label: 'Do Glok' }, { value: 'provider', label: 'Da própria conta' }]} />
+      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. A Glok continua acompanhando o pagamento.`
+      : 'O link de Pix e boleto abre a página da Glok: valor, QR Code ou boleto e a situação ao vivo.'}>
+      <Segmented value={value} onChange={onChange} options={[{ value: 'glok', label: 'Da Glok' }, { value: 'provider', label: 'Da própria conta' }]} />
     </Field>
   )
 }
@@ -240,6 +261,7 @@ function Credentials({ fields, value, onChange, editing }: { fields: any[]; valu
 }
 
 function WebhookEvents({ groups }: { groups: { feature: string; events: string[]; setup?: string }[] }) {
+  const toast = useToast()
   if (!groups.length) return null
   return <div className="webhook-events">
     <span className="field-label">Eventos para ativar</span>
@@ -247,7 +269,7 @@ function WebhookEvents({ groups }: { groups: { feature: string; events: string[]
     {groups.map((group) => <div className="webhook-event-group" key={group.feature}>
       <b>{group.feature}</b>
       {group.setup && <span className="field-msg">{group.setup}</span>}
-      {group.events.length > 0 && <div className="webhook-event-codes">{group.events.map((event) => <code key={event}>{event}</code>)}</div>}
+      {group.events.length > 0 && <div className="webhook-event-codes">{group.events.map((event) => <button type="button" className="webhook-event-code" key={event} aria-label={`Copiar evento ${event}`} title="Copiar evento" onClick={async () => { try { await navigator.clipboard.writeText(event); toast('Evento copiado') } catch { toast('Não foi possível copiar o evento', 'bad') } }}>{event}</button>)}</div>}
     </div>)}
   </div>
 }
@@ -310,11 +332,11 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             <Field label="Nome da conta"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
             <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
           </section>
-          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>O Glok usa esses valores para escolher a conta mais barata.</span></div>
+          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A Glok usa esses valores para escolher a conta mais barata.</span></div>
             <FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} />
             <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-            <details className="conn-details"><summary>Ver ou preencher taxas manualmente</summary><FeesEditor methods={p.methods} fees={fees} onChange={setFees} /></details>
+            <details className="conn-details"><summary>Ver ou preencher taxas manualmente</summary><FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} /></details>
           </section>
           {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id]) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Escolha a página de pagamento e configure os avisos após conectar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
@@ -379,7 +401,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       <section className="conn-form-section"><div className="conn-form-intro"><b>Taxas</b><span>Busque os valores da sua conta ou preencha manualmente.</span></div>
         <FeeLookupButton available={!!p?.fee_lookup} ready loading={busy === 'fees'} onClick={fetchFees} />
         {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} onChange={setFees} /></details>
+        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} /></details>
       </section>
       <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>Copie o endereço abaixo para receber atualizações da conta.</span></div>
         {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}

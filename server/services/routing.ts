@@ -7,7 +7,7 @@ export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'fixed'
 
 export interface AccountRow {
   id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
-  credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null }>
+  credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null; installments?: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null }> }>
   priority: number; enabled: boolean; webhook_secret: string; checkout: 'glok' | 'provider'; created_at: Date
 }
 
@@ -32,8 +32,9 @@ export interface RouteDecision {
 
 export const envForMode = (mode: Mode) => (mode === 'live' ? 'production' : 'sandbox')
 
-export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, amount: number) {
-  const f: { pct: number; fixed: number; min?: number | null; max?: number | null } = account.fees?.[method] ?? getProvider(account.provider).defaultFees[method] ?? { pct: 0, fixed: 0 }
+export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, amount: number, installments = 1) {
+  const base: AccountRow['fees'][string] = account.fees?.[method] ?? getProvider(account.provider).defaultFees[method] ?? { pct: 0, fixed: 0 }
+  const f = method === 'card' && installments > 1 ? { ...base, ...base.installments?.[String(installments)] } : base
   const calculated = Math.round((amount * Number(f.pct)) / 100) + Number(f.fixed)
   return Math.min(f.max ?? Infinity, Math.max(f.min ?? 0, calculated))
 }
@@ -54,7 +55,7 @@ function matches(rule: RuleRow, method: Method, amount: number, metadata: Record
  * 3. accounts with an open circuit go to the back of the line
  * 4. order by the strategy
  */
-export async function decideRoute(orgId: string, mode: Mode, method: Method, amount: number, metadata: Record<string, unknown> = {}): Promise<RouteDecision> {
+export async function decideRoute(orgId: string, mode: Mode, method: Method, amount: number, metadata: Record<string, unknown> = {}, installments = 1): Promise<RouteDecision> {
   const [accounts, rules] = await Promise.all([
     sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId} and environment = ${envForMode(mode)}`,
     sql<RuleRow[]>`select * from routing_rules where org_id = ${orgId} and enabled order by position, created_at`,
@@ -65,13 +66,13 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
 
   const excluded: RouteDecision['excluded'] = []
   let pool = accounts.filter((a) => {
-    const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}` : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"` : null
+    const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}` : method === 'card' && installments > (getProvider(a.provider).capabilities?.maxInstallments ?? 1) ? `supports up to ${getProvider(a.provider).capabilities?.maxInstallments ?? 1} installments` : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"` : null
     if (reason) excluded.push({ account_id: a.id, label: a.label, reason })
     return !reason
   })
 
   const health = await getHealth(pool.map((a) => a.id))
-  let candidates: Candidate[] = pool.map((a) => ({ account: a, estimatedFee: estimateFee(a, method, amount), health: health[a.id] }))
+  let candidates: Candidate[] = pool.map((a) => ({ account: a, estimatedFee: estimateFee(a, method, amount, installments), health: health[a.id] }))
 
   const byPriority = (x: Candidate, y: Candidate) => x.account.priority - y.account.priority || +new Date(x.account.created_at) - +new Date(y.account.created_at) || x.account.id.localeCompare(y.account.id)
   if (strategy === 'lowest_cost') candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))

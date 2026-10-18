@@ -1,6 +1,6 @@
 # Regras
 
-As regras decidem por qual conta cada venda passa. Sem nenhuma regra, o Glok sempre usa **a conta mais barata** e, se ela falhar, tenta a próxima.
+As regras decidem por qual conta cada venda passa. Sem nenhuma regra, a Glok sempre usa **a conta mais barata** e, se ela falhar, tenta a próxima.
 
 ## Como uma regra funciona
 
@@ -30,7 +30,7 @@ Com essa opção ligada (o padrão), se a conta estiver fora do ar ou não respo
 
 Ela **não** troca de conta quando o banco recusa o cartão: outra conta recusaria do mesmo jeito.
 
-Se uma conta falhar três vezes seguidas, o Glok a pausa por um minuto e usa as outras.
+Se uma conta falhar três vezes seguidas, a Glok a pausa por um minuto e usa as outras.
 
 ## Testar antes
 

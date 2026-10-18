@@ -131,7 +131,7 @@ export function PaymentDetail() {
               <dl className="kv">
                 {p.refunds.map((r: any) => (
                   <div key={r.id}>
-                    <dt>{date(r.created_at)}<div className="xs muted">{r.source === 'provider' ? 'Pelo painel da conta' : r.reason || 'Pelo Glok'}</div></dt>
+                    <dt>{date(r.created_at)}<div className="xs muted">{r.source === 'provider' ? 'Pelo painel da conta' : r.reason || 'Pela Glok'}</div></dt>
                     <dd className="row" style={{ gap: 8, justifyContent: 'flex-end' }}><span className="num">{money(r.amount)}</span><Badge tone={REFUND[r.status]?.tone ?? 'neutral'} dot>{REFUND[r.status]?.label ?? r.status}</Badge></dd>
                   </div>
                 ))}
@@ -139,7 +139,7 @@ export function PaymentDetail() {
             </Card>
           )}
 
-          <Card title="Por onde passou" subtitle={p.attempts.some((a: any) => a.status === 'skipped') ? 'Contas que não aceitam os dados desta venda foram puladas' : p.attempts.length > 1 ? 'Uma conta falhou e o Glok tentou a próxima automaticamente' : 'A conta escolhida para esta venda'}>
+          <Card title="Por onde passou" subtitle={p.attempts.some((a: any) => a.status === 'skipped') ? 'Contas que não aceitam os dados desta venda foram puladas' : p.attempts.length > 1 ? 'Uma conta falhou e a Glok tentou a próxima automaticamente' : 'A conta escolhida para esta venda'}>
             {p.attempts.length ? (
               <div className="attempts">
                 {p.attempts.map((a: any, i: number) => (

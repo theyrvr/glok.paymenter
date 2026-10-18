@@ -51,15 +51,15 @@ const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'appmax', 'woovi']
 const WAYS = [
   { icon: 'card' as const, t: 'Pelo painel', d: 'Escreva o valor e o nome do cliente. Em segundos você tem o Pix, o boleto ou o cartão aprovado.' },
   { icon: 'share' as const, t: 'Por link', d: 'Cada cobrança tem uma página com o QR Code e o boleto. Mande pelo WhatsApp: ela avisa sozinha quando o cliente paga.' },
-  { icon: 'code' as const, t: 'Direto do seu site', d: 'Quem cuida do seu site liga o Glok uma vez. Depois disso, trocar ou somar contas não muda nada lá.', docs: true },
+  { icon: 'code' as const, t: 'Direto do seu site', d: 'Quem cuida do seu site liga a Glok uma vez. Depois disso, trocar ou somar contas não muda nada lá.', docs: true },
 ]
 
 const FAQ = [
-  { q: 'O Glok fica com o meu dinheiro?', a: 'Não. O pagamento cai direto na sua conta (Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi). O Glok só decide por qual delas a cobrança passa e acompanha o resultado.' },
+  { q: 'A Glok fica com o meu dinheiro?', a: 'Não. O pagamento cai direto na sua conta (Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi). A Glok só decide por qual delas a cobrança passa e acompanha o resultado.' },
   { q: 'Preciso abrir conta nova?', a: 'Não. Você conecta as contas que já tem. Se ainda não tem nenhuma, comece pela conta de teste e conecte a de verdade depois.' },
-  { q: 'Tenho que saber programar?', a: 'Não. Você cria a cobrança no painel e manda o link para o cliente pelo WhatsApp ou e-mail. Se tiver um site, quem cuida dele liga o Glok uma vez e pronto.' },
+  { q: 'Tenho que saber programar?', a: 'Não. Você cria a cobrança no painel e manda o link para o cliente pelo WhatsApp ou e-mail. Se tiver um site, quem cuida dele liga a Glok uma vez e pronto.' },
   { q: 'Dá para cobrar mensalidade?', a: 'Dá, com o Pix Automático. O cliente aprova uma vez no app do banco e o valor sai sozinho todo mês, sem boleto e sem lembrete. Funciona com Asaas e Woovi.' },
-  { q: 'E se o cliente pedir o dinheiro de volta?', a: 'O aviso chega no Glok com o prazo para responder, seja MED no Pix ou chargeback no cartão. Em algumas contas você já responde por ali mesmo.' },
+  { q: 'E se o cliente pedir o dinheiro de volta?', a: 'O aviso chega na Glok com o prazo para responder, seja MED no Pix ou chargeback no cartão. Em algumas contas você já responde por ali mesmo.' },
   { q: 'O que acontece se uma conta sair do ar?', a: 'A cobrança é feita na próxima conta conectada, na mesma hora. Seu cliente paga normalmente.' },
   { q: 'Posso usar com a minha equipe?', a: 'Sim. Convide pessoas por link e escolha o que cada uma pode fazer. Se você atende várias empresas, cada uma fica separada.' },
 ]
@@ -87,10 +87,10 @@ const STEPS = [
 ]
 
 const FEATURES = [
-  { t: 'Taxa menor em cada cobrança', d: 'Antes de cobrar, o Glok calcula quanto cada conta cobraria por aquela venda e manda pela mais barata. Se preferir, crie regras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe.', viz: FeeViz },
-  { t: 'Nenhuma venda perdida', d: 'Erro, lentidão ou limite de uso fazem o Glok tentar a próxima conta na hora. Depois de três falhas seguidas, a conta fica de fora por um minuto e volta sozinha.', viz: FailoverViz },
+  { t: 'Taxa menor em cada cobrança', d: 'Antes de cobrar, a Glok calcula quanto cada conta cobraria por aquela venda e manda pela mais barata. Se preferir, crie regras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe.', viz: FeeViz },
+  { t: 'Nenhuma venda perdida', d: 'Erro, lentidão ou limite de uso fazem a Glok tentar a próxima conta na hora. Depois de três falhas seguidas, a conta fica de fora por um minuto e volta sozinha.', viz: FailoverViz },
   { t: 'Mensalidade sem boleto', d: 'Com o Pix Automático, o cliente aprova uma vez no app do banco e paga sozinho todo mês. Você não manda lembrete, ele não esquece de pagar.', viz: PixAutoViz },
-  { t: 'Tudo conferido de madrugada', d: 'O Glok compara cada venda com o que a conta registrou: situação, taxa e valor que vai cair. O que estiver diferente é corrigido e fica anotado.', viz: ReconcileViz },
+  { t: 'Tudo conferido de madrugada', d: 'A Glok compara cada venda com o que a conta registrou: situação, taxa e valor que vai cair. O que estiver diferente é corrigido e fica anotado.', viz: ReconcileViz },
 ]
 
 export function Landing() {
@@ -133,7 +133,7 @@ export function Landing() {
           <div className="hero-copy">
             <h1>Cada venda pela conta que cobra menos.</h1>
             <div className="hero-side">
-              <p className="lead">O Glok liga as contas onde você já recebe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
+              <p className="lead">A Glok liga as contas onde você já recebe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
               <div className="hero-ctas">
                 <Link to={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Criar conta'}</Link>
                 <a href={docsUrl('/quickstart')} className="btn btn-secondary btn-lg">Ler a documentação</a>
@@ -150,7 +150,7 @@ export function Landing() {
 
       <section className="section statement">
         <div className="site-wrap">
-          <p>O Glok fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez. Ele escolhe a conta, desvia de quem está fora do ar, avisa quando o dinheiro entra e confere tudo de madrugada.</span></p>
+          <p>A Glok fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez. Ela escolhe a conta, desvia de quem está fora do ar, avisa quando o dinheiro entra e confere tudo de madrugada.</span></p>
         </div>
       </section>
 
@@ -158,7 +158,7 @@ export function Landing() {
         <div className="site-wrap">
           <header className="sec-head">
             <span className="kicker">Como funciona</span>
-            <h2>Conecte uma vez. O Glok escolhe em cada cobrança.</h2>
+            <h2>Conecte uma vez. A Glok escolhe em cada cobrança.</h2>
           </header>
           <ol className="how">
             {STEPS.map((s, i) => (

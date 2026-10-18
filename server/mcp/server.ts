@@ -114,10 +114,10 @@ const tools: Tool[] = [
     name: 'simulate_routing',
     title: 'Simulate routing',
     description: 'Dry-run: which gateway would process a payment of this method and amount, in which failover order, and the estimated fee of each.',
-    inputSchema: obj({ method: { type: 'string', enum: ['pix', 'boleto', 'card'] }, amount: { type: 'integer' }, metadata: { type: 'object' } }, ['method', 'amount']),
+    inputSchema: obj({ method: { type: 'string', enum: ['pix', 'boleto', 'card'] }, amount: { type: 'integer' }, installments: { type: 'integer', minimum: 1, maximum: 21 }, metadata: { type: 'object' } }, ['method', 'amount']),
     annotations: { readOnlyHint: true },
-    run: async (a, { method, amount, metadata }) => {
-      const d = await decideRoute(a.orgId, a.mode, method, amount, metadata ?? {})
+    run: async (a, { method, amount, metadata, installments }) => {
+      const d = await decideRoute(a.orgId, a.mode, method, amount, metadata ?? {}, method === 'card' ? installments ?? 1 : 1)
       return {
         rule: d.rule?.name ?? 'default (lowest_cost)', strategy: d.strategy, failover: d.failover,
         order: d.candidates.map((c, i) => `${i + 1}. ${c.account.label} (${c.account.provider}) — fee ${brl(c.estimatedFee)}${c.health.circuitOpen ? ' [circuit open]' : ''}`),
