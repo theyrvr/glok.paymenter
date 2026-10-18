@@ -200,6 +200,8 @@ export interface ProviderAdapter {
   verify?(ctx: ProviderContext): Promise<void>
   create(ctx: ProviderContext, input: CreateInput): Promise<ProviderPayment>
   retrieve(ctx: ProviderContext, providerPaymentId: string): Promise<ProviderPayment>
+  /** Confirm a sandbox charge through the provider's own documented test endpoint, when available. */
+  simulatePayment?(ctx: ProviderContext, providerPaymentId: string): Promise<void>
   refund(ctx: ProviderContext, providerPaymentId: string, amount: number, method: Method): Promise<ProviderRefund>
   /** Cancel a charge nobody paid yet (Pix QR, boleto, card waiting). Absent when the provider has no way to do it by API. */
   cancel?(ctx: ProviderContext, providerPaymentId: string, method: Method): Promise<void>

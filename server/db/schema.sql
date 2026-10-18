@@ -273,9 +273,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS refunds_idem ON refunds(org_id, idempotency_ke
 
 -- Where payment_url points: Glok's page (default) or the account's own page, customized in the account
 ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS checkout text NOT NULL DEFAULT 'glok' CHECK (checkout IN ('glok','provider'));
--- HMAC of the required authentication fields. Nullable for legacy rows and the local sandbox.
-ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS credential_fingerprint text;
-CREATE UNIQUE INDEX IF NOT EXISTS provider_accounts_credential_fingerprint_unique
-  ON provider_accounts(org_id, provider, environment, credential_fingerprint)
-  WHERE credential_fingerprint IS NOT NULL;
+-- Duplicate account credentials are compared with keyed HMAC inside a transaction. No new
+-- fingerprint column is needed; installations predating that column work without a migration.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_url text;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
@@ -17,55 +17,93 @@ export function Pay() {
   const [p, setP] = useState<any>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [simulating, setSimulating] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const token = params.get('t') ?? ''
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}?t=${encodeURIComponent(token)}`, { signal, cache: 'no-store' })
+    if (!r.ok) throw new Error(r.status === 404 ? 'Não encontramos essa cobrança. Confira o link com quem enviou.' : 'Não deu para carregar agora. Tente de novo.')
+    const result = await r.json()
+    setP(result); setError(null)
+    return result
+  }, [id, token])
 
   useEffect(() => {
+    const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
-    const load = async () => {
+    const poll = async () => {
       try {
-        const r = await fetch(`/api/public/payments/${id}?t=${encodeURIComponent(params.get('t') ?? '')}`)
-        if (!r.ok) throw new Error(r.status === 404 ? 'Não encontramos essa cobrança. Confira o link com quem enviou.' : 'Não deu para carregar agora. Tente de novo.')
-        const j = await r.json()
-        setP(j)
-        if (j.status === 'pending' || j.status === 'processing') timer = setTimeout(load, document.hidden ? 15000 : 5000)
-      } catch (e) { setError((e as Error).message) }
+        const j = await load(controller.signal)
+        if (j.status === 'pending' || j.status === 'processing') timer = setTimeout(poll, document.hidden ? 15000 : 5000)
+      } catch (e) { if (!controller.signal.aborted) setError((e as Error).message) }
     }
-    load()
-    return () => clearTimeout(timer)
-  }, [id, params])
+    void poll()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [load])
 
   const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text)
-    setCopied(true); setTimeout(() => setCopied(false), 2000)
+    try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000) }
+    catch { setActionError('Não foi possível copiar. Selecione o código e copie manualmente.') }
+  }
+
+  const simulate = async () => {
+    if (!p?.can_simulate || simulating) return
+    setSimulating(true); setActionError(null)
+    try {
+      const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}/simulate`, { method: 'POST', headers: { 'x-payment-token': token }, cache: 'no-store' })
+      if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não foi possível confirmar o teste.') }
+      await load()
+    } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
+    finally { setSimulating(false) }
+  }
+
+  const openBoleto = (value: string) => {
+    try {
+      const url = new URL(value)
+      if (url.protocol !== 'https:') throw new Error('invalid url')
+      window.open(url.href, '_blank', 'noopener,noreferrer')
+    } catch { setActionError('O endereço do boleto é inválido. Use a linha digitável ou peça um novo link.') }
   }
 
   const na = p?.next_action
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
+  const summary = p && <div className="pay-head">
+    <div className="pay-head-top"><span className="pay-kicker">Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
+    <h1 className="pay-amount num">{money(p.amount)}</h1>
+    <span className="pay-label">{p.description || `Pagamento para ${p.merchant}`}</span>
+    <span className="pay-method">{p.method === 'pix' ? 'Pix' : p.method === 'boleto' ? 'Boleto' : 'Cartão'}</span>
+  </div>
 
   return (
     <div className="pay-page">
-      <header className="pay-top"><span className="pay-merchant">{p?.merchant ?? ''}</span><ThemeToggle /></header>
+      <header className="pay-top"><div className="pay-brand"><Logo height={23} /><span className="pay-brand-divider" /><span>Pagamento</span></div><ThemeToggle /></header>
       <main className="pay-card">
-        {error ? <div className="pay-state"><span className="pay-ic is-bad"><I.x /></span><h1>Link inválido</h1><p>{error}</p></div>
+        {error && !p ? <div className="pay-state" role="alert"><span className="pay-ic is-bad"><I.x /></span><h1>Não conseguimos abrir o link</h1><p>{error}</p><Button variant="secondary" onClick={() => { setError(null); void load().catch((e) => setError(e.message)) }}>Tentar novamente</Button></div>
           : !p ? <div className="pay-state"><Spinner /></div>
           : paid ? (
-            <div className="pay-state">
+            <>{summary}<div className="pay-state" role="status">
               <span className="pay-ic is-ok"><I.check /></span>
-              <h1>Pagamento recebido</h1>
-              <p><b className="num">{money(p.amount)}</b>{p.paid_at ? ` em ${date(p.paid_at)}` : ''}. Pode fechar esta página.</p>
-            </div>
+              <h2>Pagamento confirmado</h2>
+              <p>{p.paid_at ? `Confirmado em ${date(p.paid_at)}.` : 'O pagamento foi confirmado.'} Guarde este link para consultar o status.</p>
+              {p.status === 'partially_refunded' && <span className="pay-note">Parte do valor foi devolvida.</span>}
+            </div></>
           ) : closed ? (
-            <div className="pay-state"><span className="pay-ic is-bad"><I.x /></span><h1>Esta cobrança não está mais aberta</h1><p>Peça um novo link para {p.merchant}.</p></div>
+            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? 'O valor foi devolvido pela conta que recebeu o pagamento.' : `Peça um novo link para ${p.merchant}.`}</p></div></>
           ) : (
             <>
-              <div className="pay-head">
-                {p.mode === 'test' && <span className="pay-test">Teste: não pague de verdade</span>}
-                <span className="pay-label">{p.description || `Pagamento para ${p.merchant}`}</span>
-                <b className="pay-amount num">{money(p.amount)}</b>
-              </div>
-              {na?.type === 'pix_qr' && (
+              {summary}
+              {p.mode === 'test' && <div className="pay-test-note"><I.shield width={18} /><span>Esta cobrança é de teste. Não faça um pagamento real com o QR Code ou boleto.</span></div>}
+              {p.can_simulate && <div className="pay-simulate"><div><b>Concluir teste</b><p>Confirme esta cobrança fictícia e acompanhe os avisos de pagamento.</p></div><Button variant="primary" loading={simulating} onClick={simulate}>Simular pagamento</Button></div>}
+              {p.mode === 'test' && !p.can_simulate && <div className="pay-test-note"><span>Confirme este teste no ambiente de testes de {({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax' } as Record<string, string>)[p.test_provider] ?? 'seu provedor'}. A Glok atualizará o status quando a conta confirmar.</span></div>}
+              {actionError && <p className="pay-error" role="alert">{actionError}</p>}
+              {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando pagamento</h2><p>A conta está processando. Esta página atualiza automaticamente.</p></div>}
+              {p.status === 'pending' && na?.type === 'pix_qr' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">
+                  <h2>Como pagar com Pix</h2>
                   <Qr value={na.qr_code} image={na.qr_code_base64} size={220} />
+                  <div className="pay-line pay-pix-code mono" aria-label="Código Pix copia e cola">{na.qr_code}</div>
                   <ol className="pay-steps">
                     <li>Abra o app do seu banco e escolha <b>Pix</b>.</li>
                     <li>Escaneie o QR Code ou use o <b>Pix copia e cola</b>.</li>
@@ -75,19 +113,22 @@ export function Pay() {
                   {na.expires_at && <small className="pay-note">Vale até {date(na.expires_at)}</small>}
                 </div>
               )}
-              {na?.type === 'boleto' && (
+              {p.status === 'pending' && na?.type === 'boleto' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">
+                  <h2>Como pagar o boleto</h2>
                   <div className="pay-line mono">{na.digitable_line ?? na.barcode}</div>
                   <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy(na.digitable_line ?? na.barcode ?? '')}>{copied ? 'Código copiado' : 'Copiar código do boleto'}</Button>
-                  {(na.pdf || na.url) && <Button variant="secondary" size="lg" block iconRight={<I.external />} onClick={() => window.open(na.pdf ?? na.url, '_blank')}>Abrir boleto</Button>}
+                  {(na.pdf || na.url) && <Button variant="secondary" size="lg" block iconRight={<I.external />} onClick={() => openBoleto(na.pdf ?? na.url)}>Abrir boleto</Button>}
                   {na.due_date && <small className="pay-note">Vence em {date(na.due_date, false)}. A confirmação pode levar até 2 dias úteis.</small>}
                 </div>
               )}
-              <div className="pay-wait"><span className="pay-dot" aria-hidden />Esperando o pagamento</div>
+              {p.status === 'pending' && !p.can_simulate && !['pix_qr', 'boleto'].includes(na?.type) && <div className="pay-state"><Spinner /><h2>Aguardando a conta</h2><p>O status aparecerá aqui quando a conta confirmar o pagamento.</p></div>}
+              <div className="pay-wait"><span className="pay-dot" aria-hidden />{p.status === 'processing' ? 'Processando' : 'Aguardando confirmação'} · atualização automática</div>
             </>
           )}
       </main>
-      <footer className="pay-foot"><I.shield width={14} />Pagamento processado com segurança pelo <Logo height={12} /></footer>
+      <div className="pay-assurance"><I.shield width={18} /><span>Confira sempre o valor e o recebedor antes de pagar. A confirmação vem da conta de {p?.merchant ?? 'quem enviou o link'}.</span></div>
+      <footer className="pay-foot">Página de pagamento da <Logo height={12} /></footer>
     </div>
   )
 }

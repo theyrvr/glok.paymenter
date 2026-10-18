@@ -100,6 +100,7 @@ export function Connections() {
 
   const pointerStart = (e: PointerEvent<HTMLButtonElement>, id: string) => {
     if (e.button !== 0) return
+    stopRevealTimer()
     setRevealed(id)
     drag.current = { id, x: e.clientX, y: e.clientY, active: false }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -122,7 +123,7 @@ export function Connections() {
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-account-id]')?.getAttribute('data-account-id')
     if (target) void reorder(d.id, target)
   }
-  const pointerCancel = () => { drag.current = null; setDragging(null); setOver(null); setRevealed(null) }
+  const pointerCancel = () => { drag.current = null; setDragging(null); setOver(null) }
   const stopRevealTimer = () => { if (revealTimer.current) clearTimeout(revealTimer.current); revealTimer.current = null }
   useEffect(() => () => stopRevealTimer(), []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -152,9 +153,9 @@ export function Connections() {
                 <article key={a.id} data-account-id={a.id} className={`conn ${admin && accounts.length > 1 ? 'has-handle' : ''} ${revealed === a.id ? 'is-handle-revealed' : ''} ${a.enabled ? '' : 'is-off'} ${dragging === a.id ? 'is-dragging' : ''} ${over === a.id && dragging !== a.id ? 'is-over' : ''}`}
                   onTouchStart={(e) => { if (!admin || accounts.length < 2) return; stopRevealTimer(); touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; revealTimer.current = setTimeout(() => setRevealed(a.id), 350) }}
                   onTouchMove={(e) => { if (touchStart.current && Math.hypot(e.touches[0].clientX - touchStart.current.x, e.touches[0].clientY - touchStart.current.y) > 8) stopRevealTimer() }}
-                  onTouchEnd={() => { stopRevealTimer(); touchStart.current = null; setTimeout(() => setRevealed((current) => current === a.id ? null : current), 2200) }}
+                  onTouchEnd={() => { stopRevealTimer(); touchStart.current = null; revealTimer.current = setTimeout(() => { if (!drag.current) setRevealed((current) => current === a.id ? null : current) }, 2200) }}
                   onTouchCancel={stopRevealTimer}>
-                  {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onFocus={() => setRevealed(a.id)} onBlur={() => setRevealed(null)} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮<br />⋮</button>}
+                  {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onFocus={() => setRevealed(a.id)} onBlur={() => { if (!drag.current) setRevealed(null) }} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮<br />⋮</button>}
                   <div className="conn-top">
                     {PROVIDERS[a.provider]?.logo ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
                     {admin && <div className="conn-actions">
@@ -291,9 +292,10 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [busy, setBusy] = useState(false)
   const [fetchingFees, setFetchingFees] = useState(false)
   const [feeNotes, setFeeNotes] = useState<string[]>([])
+  const [manualFeesOpen, setManualFeesOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const readyForFees = !!p?.credential_fields.every((f: any) => f.optional || !!creds[f.key]?.trim())
-  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setError(null); setFeeNotes([]) } }, [provider]) // eslint-disable-line
+  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setError(null); setFeeNotes([]); setManualFeesOpen(false) } }, [provider]) // eslint-disable-line
 
   const fetchFees = async () => {
     if (!p) return
@@ -301,7 +303,8 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
     try {
       const result = await api(`/v1/providers/${p.id}/fees/preview`, { body: { environment: env, credentials: creds } })
       setFees((current: any) => ({ ...current, ...result.fees }))
-      setFeeNotes(['Taxas encontradas. Abra os valores abaixo para conferir antes de conectar.', ...(result.notes ?? [])])
+      setFeeNotes(['Taxas encontradas. Confira os valores antes de conectar.', ...(result.notes ?? [])])
+      setManualFeesOpen(true)
     } catch (e) { setError((e as Error).message) } finally { setFetchingFees(false) }
   }
 
@@ -333,10 +336,10 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
           </section>
           <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A Glok usa esses valores para escolher a conta mais barata.</span></div>
-            <FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} />
+            <div className="fee-actions"><FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} /><Button variant="secondary" className="fee-manual-btn" onClick={() => setManualFeesOpen((open) => !open)} aria-expanded={manualFeesOpen}>{manualFeesOpen ? 'Ocultar taxas' : 'Preencher manualmente'}</Button></div>
             <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-            <details className="conn-details"><summary>Ver ou preencher taxas manualmente</summary><FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} /></details>
+            {manualFeesOpen && <FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} />}
           </section>
           {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id]) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Escolha a página de pagamento e configure os avisos após conectar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}

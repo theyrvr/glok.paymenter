@@ -381,13 +381,25 @@ export async function cancelPayment(orgId: string, paymentId: string) {
   return applyProviderUpdate(p, { status: 'canceled', raw: { canceled_by: 'merchant' } })
 }
 
-/** Test mode only — pay a pending sandbox payment, exercising the same webhook/event pipeline */
+/** Test mode only — use the provider's own sandbox confirmation, never forge its status. */
 export async function simulatePaid(orgId: string, paymentId: string) {
   const p = await getPayment(orgId, paymentId)
-  if (p.mode !== 'test' || p.provider !== 'sandbox') throw badRequest('Só dá para simular pagamentos da conta de teste.')
+  if (p.mode !== 'test') throw badRequest('Só dá para simular pagamentos no modo de teste.')
   if (p.status !== 'pending') throw badRequest('Este pagamento não está mais em aberto.')
-  const res = await sandboxMarkPaid(p.provider_payment_id)
-  return applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: { simulated: true } })
+  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id} and org_id = ${orgId}`
+  if (!a || a.environment !== 'sandbox' || a.provider !== p.provider) throw badRequest('Conta de teste indisponível para esta cobrança.')
+  if (p.provider === 'sandbox') {
+    const res = await sandboxMarkPaid(p.provider_payment_id)
+    return applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: { simulated: true } })
+  }
+  const adapter = getProvider(p.provider)
+  if (!adapter.simulatePayment) throw badRequest(`A ${adapter.name} não oferece confirmação de teste pela API. Use o ambiente de testes da conta.`)
+  try { await adapter.simulatePayment(contextFor(a), p.provider_payment_id) }
+  catch (e) {
+    if (e instanceof ProviderError) throw new ApiError(e.status === 400 ? 400 : 502, 'provider_error', describeError(e, adapter.name), { code: e.code })
+    throw e
+  }
+  return syncPayment(orgId, paymentId)
 }
 
 /** Test mode only: open a MED (Pix) or chargeback (card) on a paid sandbox payment, to try the dispute flow. */

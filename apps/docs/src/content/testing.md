@@ -14,12 +14,23 @@ No modo de teste você pode errar à vontade: nenhuma cobrança é de verdade.
 
 ## Simular pagamento
 
-Pix e boleto de teste ficam **em aberto** até você clicar em **Simular pagamento** na página da cobrança. Pelo código:
+Pix e boleto da conta de teste da Glok ficam **em aberto** até você clicar em **Simular pagamento** no link da cobrança ou na página dela. No Asaas sandbox, o mesmo botão usa o endpoint de confirmação do próprio Asaas e consulta o resultado. Use somente o link ou uma chave de teste:
 
 ```bash
 curl -X POST https://SEU-DOMINIO/api/v1/payments/pay_.../simulate \
   -H "Authorization: Bearer glk_test_..."
 ```
+
+Nos demais provedores, confirme pelo fluxo de teste da própria conta. A Glok só mostra como pago depois que o provedor confirma; o botão não aparece quando a integração não tem confirmação pela API. Nunca use o QR Code ou boleto de teste em um banco real.
+
+| Provedor | Como testar a confirmação |
+|---|---|
+| [Asaas](https://docs.asaas.com/reference/confirmar-pagamento) | Botão da Glok ou API de confirmação do sandbox. |
+| [Woovi](https://developers.openpix.com.br/docs/test-environment/test-account/test-pay-pix) | Simule no detalhe da cobrança na Woovi ou use o fluxo de teste documentado por ela. |
+| [Stripe](https://docs.stripe.com/testing) | Use os cartões e métodos de teste com chaves de teste. |
+| [Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/integration-test/make-test-purchase) | Faça uma compra com credenciais e dados de teste. |
+| [Appmax](https://docs.appmax.com.br/guides/webhooks) | Pix e boleto no sandbox são aprovados automaticamente; para cartão, use os cartões de teste da [Appmax](https://docs.appmax.com.br/api-reference/payments/cartao-credito). |
+| [Efí](https://dev.efipay.com.br/docs/api-pix/cobrancas-imediatas/) | No sandbox Pix, valores até R$ 10,00 são confirmados automaticamente. |
 
 ## Ver a troca de conta acontecendo
 

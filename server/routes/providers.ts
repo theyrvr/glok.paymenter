@@ -50,22 +50,18 @@ function credentialFingerprint(provider: string, credentials: Record<string, str
   return createHmac('sha256', Buffer.from(secret, 'base64')).update(`${provider}:${identity}`).digest('hex')
 }
 
-async function rejectDuplicateCredentials(orgId: string, provider: string, environment: string, credentials: Record<string, string>, exceptId?: string) {
+async function rejectDuplicateCredentials(tx: any, orgId: string, provider: string, environment: string, credentials: Record<string, string>, exceptId?: string) {
   const fingerprint = credentialFingerprint(provider, credentials)
   if (!fingerprint) return null
-  const existing = await sql`select * from provider_accounts where org_id = ${orgId} and provider = ${provider} and environment = ${environment}
-    and (credential_fingerprint is null or credential_fingerprint = ${fingerprint})`
-  if (existing.some((account) => account.id !== exceptId &&
-    (account.credential_fingerprint === fingerprint || credentialFingerprint(provider, credentialsOf(account as any)) === fingerprint))) {
+  // Serialize writes for this organization's provider and environment. Older databases may not
+  // have the fingerprint column; comparing the decrypted credentials works on both schemas.
+  await tx`select pg_advisory_xact_lock(hashtext(${orgId}), hashtext(${`${provider}:${environment}`}))`
+  const existing = await tx`select * from provider_accounts where org_id = ${orgId} and provider = ${provider} and environment = ${environment}`
+  if (existing.some((account: any) => account.id !== exceptId &&
+    credentialFingerprint(provider, credentialsOf(account as any)) === fingerprint)) {
     throw new ApiError(409, 'conflict', 'Esta chave de acesso já está conectada a outra conta deste provedor.', { param: 'credentials' })
   }
   return fingerprint
-}
-
-const duplicateCredentialError = () => new ApiError(409, 'conflict', 'Esta chave de acesso já está conectada a outra conta deste provedor.', { param: 'credentials' })
-function rethrowCredentialConflict(error: unknown): never {
-  if ((error as { code?: string }).code === '23505' && (error as { constraint_name?: string }).constraint_name === 'provider_accounts_credential_fingerprint_unique') throw duplicateCredentialError()
-  throw error
 }
 
 providerRoutes.get('/providers', (c) =>
@@ -115,7 +111,6 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   if (!adapter) throw badRequest(`Não conhecemos a conta “${input.provider}”.`, 'provider')
   if (adapter.id === 'sandbox' && input.environment !== 'sandbox') throw badRequest('A conta de teste só funciona no modo de teste.', 'environment')
   for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
-  const fingerprint = await rejectDuplicateCredentials(c.get('auth').orgId, adapter.id, input.environment, input.credentials)
   const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
   if (input.fees) validateInstallmentFees(adapter.id, input.fees)
   if (input.checkout === 'provider' && !adapter.capabilities?.hostedCheckout) throw checkoutError(adapter.name)
@@ -134,11 +129,12 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
     ...ref, provider: adapter.id, label: input.label, environment: input.environment,
     credentials: accountCredentials.seal(ref, input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any,
     priority: input.priority ?? (await sql`select coalesce(max(priority), 0) + 1 as next from provider_accounts where org_id = ${ref.org_id} and environment = ${input.environment}`)[0].next,
-    webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout, credential_fingerprint: fingerprint,
+    webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout,
   }
-  let a: any
-  try { [a] = await sql`insert into provider_accounts ${sql(row)} returning *` }
-  catch (error) { rethrowCredentialConflict(error) }
+  const [a] = await sql.begin(async (tx) => {
+    await rejectDuplicateCredentials(tx, ref.org_id, adapter.id, input.environment, input.credentials)
+    return tx`insert into provider_accounts ${tx(row)} returning *`
+  })
   return c.json(serializeAccount(a, env.APP_URL), 201)
 })
 
@@ -172,6 +168,7 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   const [cur] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!cur) throw notFound('Conta')
   const patch: Record<string, unknown> = {}
+  let mergedCredentials: Record<string, string> | undefined
   if (input.label !== undefined) patch.label = input.label
   if (input.enabled !== undefined) patch.enabled = input.enabled
   if (input.priority !== undefined) patch.priority = input.priority
@@ -183,14 +180,14 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   }
   // merge so the dashboard can send only the fields that changed (secrets are never sent back)
   if (input.credentials) {
-    const merged = { ...credentialsOf(cur as any), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) }
-    patch.credential_fingerprint = await rejectDuplicateCredentials(cur.org_id, cur.provider, cur.environment, merged, cur.id)
-    patch.credentials = accountCredentials.seal(cur as any, merged)
+    mergedCredentials = { ...credentialsOf(cur as any), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) }
+    patch.credentials = accountCredentials.seal(cur as any, mergedCredentials)
   }
   if (!Object.keys(patch).length) return c.json(serializeAccount(cur, env.APP_URL))
-  let a: any
-  try { [a] = await sql`update provider_accounts set ${sql(patch as any)} where id = ${cur.id} returning *` }
-  catch (error) { rethrowCredentialConflict(error) }
+  const [a] = await sql.begin(async (tx) => {
+    if (mergedCredentials) await rejectDuplicateCredentials(tx, cur.org_id, cur.provider, cur.environment, mergedCredentials, cur.id)
+    return tx`update provider_accounts set ${tx(patch as any)} where id = ${cur.id} returning *`
+  })
   return c.json(serializeAccount(a, env.APP_URL))
 })
 

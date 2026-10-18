@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { badRequest } from '../lib/errors.js'
 import type { AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { body } from '../lib/validate.js'
@@ -71,6 +72,7 @@ paymentRoutes.post('/payments/:id/sync', async (c) => {
 })
 
 paymentRoutes.post('/payments/:id/simulate', async (c) => {
+  if (c.get('auth').mode !== 'test') throw badRequest('Use uma chave de teste para simular pagamentos.')
   return c.json(await paymentWithCustomer(await simulatePaid(c.get('auth').orgId, c.req.param('id'))))
 })
 

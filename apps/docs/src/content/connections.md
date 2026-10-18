@@ -91,4 +91,4 @@ Ao editar uma conta, a Glok mostra o endereço de avisos. Abra **Quais eventos c
 
 Cada grupo funciona de forma independente. Se você não configurar eventos de contestação, por exemplo, os avisos de pagamento configurados continuam chegando; a parte de contestações pode ficar sem atualização. A Glok também faz a [conferência](/reconciliation) das cobranças, mas ela não substitui todos os tipos de aviso.
 
-No celular, a lista de contas rola verticalmente. Toque e segure uma conta para revelar a alça; só a alça arrasta a conta. Os formulários abrem como folhas com conteúdo rolável, agrupadas por tarefa, e os campos de taxa ficam em uma coluna para caber na tela.
+No celular, a lista de contas rola verticalmente. Toque e segure uma conta para revelar a alça; só a alça arrasta a conta, e ela permanece visível durante o movimento. Os formulários abrem como folhas com conteúdo rolável, agrupadas por tarefa, e os campos de taxa ficam em uma coluna para caber na tela. Na etapa de taxas, **Buscar taxas da conta** e **Preencher manualmente** ficam lado a lado; os valores importados podem ser conferidos antes de conectar.

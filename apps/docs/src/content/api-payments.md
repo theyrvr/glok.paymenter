@@ -12,7 +12,7 @@ Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A Glok escol
 | `POST` | `/payments/{id}/refund` | devolver `{ amount? }` |
 | `POST` | `/payments/{id}/cancel` | cancelar uma cobrança que ainda não foi paga |
 | `POST` | `/payments/{id}/sync` | buscar a situação atual na conta |
-| `POST` | `/payments/{id}/simulate` | no teste: marcar como paga |
+| `POST` | `/payments/{id}/simulate` | confirmar no teste pela conta de teste da Glok ou pelo Asaas sandbox; exige chave de teste |
 | `GET` | `/customers` | clientes |
 
 ## Criar uma cobrança
@@ -46,4 +46,3 @@ curl -X POST https://SEU-DOMINIO/api/v1/payments/pay_.../cancel \
 - Se o cliente pagou um instante antes, a resposta é `409` com `code: "already_paid"` e a cobrança já aparece como paga.
 - A Appmax não deixa cancelar pela API: a resposta traz `code: "not_cancelable"`. Cancele pelo painel dela ou espere vencer.
 - Uma parcela de Pix Automático da Woovi não se cancela sozinha: cancele o Pix Automático.
-

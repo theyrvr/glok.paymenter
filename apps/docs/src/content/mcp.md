@@ -41,6 +41,7 @@ claude mcp add --transport http glok https://SEU-DOMINIO/mcp \
 |---|---|
 | `create_payment` | criar Pix, boleto ou cartão (devolve o link de pagamento) |
 | `get_payment` | ver uma cobrança e por onde ela passou |
+| `simulate_test_payment` | confirmar uma cobrança da conta de teste da Glok ou do Asaas sandbox; exige chave de teste |
 | `list_payments` | listar cobranças |
 | `refund_payment` | devolver dinheiro |
 | `create_pix_automatic` | criar um Pix Automático e o QR Code de aprovação |

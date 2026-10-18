@@ -162,6 +162,11 @@ export const asaas: ProviderAdapter = {
     return enrich(ctx, await api(ctx, `/payments/${id}`))
   },
 
+  async simulatePayment(ctx, id) {
+    if (ctx.environment !== 'sandbox') throw new ProviderError('asaas', 'Simulação disponível apenas no sandbox.', false, 400)
+    await api(ctx, `/sandbox/payment/${encodeURIComponent(id)}/confirm`, { method: 'POST' })
+  },
+
   async refund(ctx, id, amount, method) {
     if (method === 'boleto') throw new ProviderError('asaas', 'Boleto pago não volta pela API do Asaas.', false, 400, undefined, 'not_refundable')
     const p = await api(ctx, `/payments/${id}/refund`, { method: 'POST', body: JSON.stringify({ value: Number(toReais(amount)) }) })

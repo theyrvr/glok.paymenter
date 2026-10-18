@@ -3,7 +3,7 @@ import { resolveApiKey, type AuthCtx } from '../auth.js'
 import { env } from '../env.js'
 import { num, sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
-import { cancelPayment, createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, syncPayment } from '../services/payments.js'
+import { cancelPayment, createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, simulatePaid, syncPayment } from '../services/payments.js'
 import { evidenceSchema, listDisputes, submitEvidence } from '../services/disputes.js'
 import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
@@ -64,6 +64,16 @@ const tools: Tool[] = [
       const p = sync ? await syncPayment(a.orgId, id) : await getPayment(a.orgId, id)
       const attempts = await sql`select provider, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`
       return { ...(await paymentWithCustomer(p)), attempts }
+    },
+  },
+  {
+    name: 'simulate_test_payment',
+    title: 'Confirm a sandbox payment',
+    description: 'Confirm a pending test payment using the Glok test account or the Asaas sandbox API. Requires a test API key. Other providers must use their own documented sandbox flow.',
+    inputSchema: obj({ id: { type: 'string', description: 'pay_... payment id' } }, ['id']),
+    run: async (a, { id }) => {
+      if (a.mode !== 'test') throw new ApiError(400, 'invalid_request', 'Use uma chave de teste para simular pagamentos.')
+      return paymentWithCustomer(await simulatePaid(a.orgId, id))
     },
   },
   {
