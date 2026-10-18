@@ -19,6 +19,8 @@ export function Pay() {
   const [copied, setCopied] = useState(false)
   const [simulating, setSimulating] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [selecting, setSelecting] = useState<string | null>(null)
+  const [successScene, setSuccessScene] = useState(false)
   const token = params.get('t') ?? ''
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -46,6 +48,29 @@ export function Pay() {
     void poll()
     return () => { controller.abort(); clearTimeout(timer) }
   }, [load])
+
+  useEffect(() => {
+    if (!p || !['succeeded', 'partially_refunded'].includes(p.status)) return
+    const key = `glok-paid:${p.id}`
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1') } catch { /* animation still works without storage */ }
+    setSuccessScene(true)
+    const timer = setTimeout(() => setSuccessScene(false), 1800)
+    return () => clearTimeout(timer)
+  }, [p?.id, p?.status])
+
+  const choose = async (method: string) => {
+    if (selecting) return
+    setSelecting(method); setActionError(null)
+    try {
+      const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-payment-token': token },
+        body: JSON.stringify({ method }), cache: 'no-store',
+      })
+      if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não conseguimos preparar essa forma. Tente novamente.') }
+      await load()
+    } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
+    finally { setSelecting(null) }
+  }
 
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000) }
@@ -90,6 +115,7 @@ export function Pay() {
 
   return (
     <div className="pay-page">
+      {successScene && <div className="pay-success-screen" role="status" aria-live="polite"><div className="pay-success-mark"><I.check /></div><strong>Pagamento confirmado</strong><span className="num">{p ? money(p.amount) : ''}</span></div>}
       <header className="pay-top"><div className="pay-brand"><Logo height={23} /><span className="pay-brand-divider" /><span>Pagamento</span></div><ThemeToggle /></header>
       <div className="pay-main"><main className="pay-card">
         {error && !p ? <div className="pay-state" role="alert"><span className="pay-ic is-bad"><I.x /></span><h1>Não conseguimos abrir o link</h1><p>{error}</p><Button variant="secondary" onClick={() => { setError(null); void load().catch((e) => setError(e.message)) }}>Tentar novamente</Button></div>
@@ -107,6 +133,16 @@ export function Pay() {
             <>
               {summary}
               {error && <p className="pay-error" role="status">Não foi possível atualizar agora. Tentando novamente.</p>}
+              {p.status === 'requires_method' && <div className="pay-body pay-choose">
+                <h2>Escolha como pagar</h2>
+                {(p.available_methods ?? []).length ? <div className="pay-methods">
+                  {(['pix', 'card', 'boleto'] as const).filter((m) => p.available_methods.includes(m)).map((m) => <button key={m} type="button" className="pay-method" disabled={!!selecting} onClick={() => choose(m)}>
+                    <span className="pay-method-icon">{m === 'pix' ? <I.pix /> : m === 'card' ? <I.card /> : <I.barcode />}</span>
+                    <span><b>{m === 'pix' ? 'Pix' : m === 'card' ? 'Cartão' : 'Boleto'}</b>{m === 'card' && p.wallets && <small>Apple Pay ou Google Pay podem aparecer se disponíveis</small>}</span>
+                    {selecting === m ? <Spinner /> : <I.arrow />}
+                  </button>)}
+                </div> : <p className="pay-instruction">Nenhuma forma está disponível agora. Peça outro link a quem enviou a cobrança.</p>}
+              </div>}
               {p.mode === 'test' && <div className="pay-test-note"><span>{p.can_simulate
                 ? 'Esta cobrança é de teste. Não faça um pagamento real com o QR Code ou boleto.'
                 : `Esta cobrança é de teste. Conclua no ambiente de testes de ${({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter' } as Record<string, string>)[p.test_provider] ?? 'sua conta'}. A situação aparece aqui quando a conta confirmar.`}</span><I.shield width={18} /></div>}
@@ -136,9 +172,9 @@ export function Pay() {
                   {na.due_date && <small className="pay-note">Vence em {date(na.due_date, false)}. A confirmação pode levar até 2 dias úteis.</small>}
                 </div>
               )}
-              {p.status === 'pending' && na?.type === 'redirect' && <div className="pay-body"><h2>Confirme o pagamento</h2><p className="pay-instruction">Seu banco pediu uma confirmação para concluir o pagamento.</p><Button variant="primary" size="lg" block iconRight={<I.external />} onClick={() => openRedirect(na.url)}>Confirmar no banco</Button></div>}
+              {p.status === 'pending' && na?.type === 'redirect' && <div className="pay-body"><h2>{p.method === 'card' ? 'Pagar com cartão' : 'Confirme o pagamento'}</h2><p className="pay-instruction">{p.method === 'card' ? 'Os dados do cartão são preenchidos na página segura de pagamento.' : 'Seu banco pediu uma confirmação para concluir o pagamento.'}</p><Button variant="primary" size="lg" block iconRight={<I.external />} onClick={() => openRedirect(na.url)}>{p.method === 'card' ? 'Abrir pagamento seguro' : 'Confirmar no banco'}</Button></div>}
               {p.status === 'pending' && !p.can_simulate && !['pix_qr', 'boleto', 'redirect'].includes(na?.type) && <div className="pay-state"><Spinner /><h2>Aguardando a conta</h2><p>O status aparecerá aqui quando a conta confirmar o pagamento.</p></div>}
-              <div className="pay-wait"><span className="pay-dot" aria-hidden />{p.status === 'processing' ? 'Processando' : 'Aguardando confirmação'} · atualização automática</div>
+              {p.status !== 'requires_method' && <div className="pay-wait"><span className="pay-dot" aria-hidden />{p.status === 'processing' ? 'Processando' : 'Aguardando confirmação'} · atualização automática</div>}
             </>
           )}
       </main></div>

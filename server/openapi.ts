@@ -19,11 +19,11 @@ export const openapi = {
         type: 'object',
         properties: {
           id: { type: 'string', example: 'pay_3kXy...' }, object: { const: 'payment' }, mode: { enum: ['test', 'live'] },
-          method: { enum: ['pix', 'card', 'boleto'] }, status: { enum: ['pending', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded'] },
+          method: { enum: ['pix', 'card', 'boleto'], nullable: true }, status: { enum: ['requires_method', 'pending', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded'] },
           amount: { type: 'integer', description: 'cents' }, amount_refunded: { type: 'integer' }, currency: { const: 'BRL' }, fee: { type: 'integer' }, net: { type: 'integer' },
           provider: { type: 'string' }, provider_payment_id: { type: 'string' }, next_action: ref('NextAction'), metadata: { type: 'object' },
           failure_reason: { type: 'string' }, failure_code: { type: 'string' }, end_to_end_id: { type: 'string' }, subscription_id: { type: 'string' },
-          payment_url: { type: 'string', description: "Customer page at pay.<domain>/<id> for Pix, boleto or card status and any required bank confirmation. Pix/boleto may use the provider page when checkout = provider. Card details are tokenized by the provider before the charge is created." }, created_at: { type: 'string', format: 'date-time' },
+          payment_url: { type: 'string', description: 'Customer page at pay.<domain>/<id>. When method is omitted, the customer selects an available method there. Stripe collects card and eligible wallet details in its hosted Checkout.' }, created_at: { type: 'string', format: 'date-time' },
         },
       },
       Refund: {
@@ -36,9 +36,9 @@ export const openapi = {
         },
       },
       CreatePayment: {
-        type: 'object', required: ['method', 'amount', 'customer'],
+        type: 'object', required: ['amount', 'customer'],
         properties: {
-          method: { enum: ['pix', 'card', 'boleto'] }, amount: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, description: { type: 'string' },
+          method: { enum: ['pix', 'card', 'boleto'], description: 'Omit to let the customer choose on payment_url.' }, amount: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, description: { type: 'string' },
           customer: ref('Customer'), card: { type: 'object', properties: { token: { type: 'string' }, installments: { type: 'integer' }, brand: { type: 'string' } } },
           expires_in_minutes: { type: 'integer' }, metadata: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 50, description: 'Up to 50 keys (40 chars) with string values (500 chars); copied to the account when it keeps metadata' }, provider_account_id: { type: 'string' },
         },

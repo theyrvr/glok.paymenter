@@ -1,18 +1,18 @@
 # Link de pagamento
 
-Toda cobrança processada tem uma página para o cliente acompanhar a situação, que **atualiza sozinha**. No Pix, ela mostra o QR Code e o botão de copiar. No boleto, mostra a linha digitável e o arquivo quando disponíveis. No cartão, mostra a confirmação bancária quando ela for necessária e depois o resultado.
+Toda cobrança tem uma página para o cliente pagar e acompanhar a situação, que **atualiza sozinha**. Se você não escolher uma forma ao criar, o cliente escolhe entre as disponíveis nas suas contas. No Pix, a página mostra o QR Code e o botão de copiar. No boleto, mostra a linha digitável e o arquivo quando disponíveis. Para cartão pela Stripe, abre o Checkout seguro da Stripe e volta à página da Glok com o resultado.
 
 É o jeito mais rápido de cobrar sem site: crie a cobrança no painel e mande o link pelo WhatsApp.
 
 ## Onde pegar
 
-- **No painel:** ao criar uma cobrança de Pix ou boleto, o link já vai para a área de transferência. Ele também fica na página da cobrança. Para cartão, o link fica na página da cobrança depois que o token for enviado.
-- **Na API:** no campo `payment_url` da cobrança processada.
+- **No painel:** escolha **O cliente, pelo link** e crie a cobrança. O link vai para a área de transferência e fica na página da cobrança.
+- **Na API:** omita `method` ao criar a cobrança; o campo `payment_url` vem na resposta.
 
 ```json
 {
   "id": "pay_3kXy...",
-  "status": "pending",
+  "status": "requires_method",
   "payment_url": "https://pay.SEU-DOMINIO/pay_3kXy...?t=Qm9..."
 }
 ```
@@ -20,11 +20,11 @@ Toda cobrança processada tem uma página para o cliente acompanhar a situação
 ## O que o cliente vê
 
 - O nome da sua empresa e a descrição da cobrança.
-- O QR Code e o botão **Copiar código Pix**, a linha do boleto e o arquivo, ou a etapa de confirmação bancária do cartão, conforme a cobrança.
+- As formas disponíveis e, depois da escolha, o QR Code, a linha do boleto ou o botão para abrir o checkout seguro do cartão.
 - Quanto tempo o Pix ainda vale.
 - **Pagamento confirmado** assim que a conta confirmar.
 
-Para cartão, os dados são preenchidos no formulário da conta e viram um token **antes** da criação da cobrança. A página da Glok não pede número ou código de segurança do cartão.
+Para cartão escolhido pelo cliente, a Stripe coleta os dados no Checkout dela. Apple Pay e Google Pay podem aparecer ali quando a Stripe considerar a carteira elegível para a conta, dispositivo e navegador. Cobranças de cartão criadas diretamente pela API continuam usando token da conta. A página da Glok não recebe número ou código de segurança do cartão.
 
 A página não mostra dados do cliente nem qual conta recebeu. O link tem um código que não dá para adivinhar: só quem recebeu o link consegue abrir.
 

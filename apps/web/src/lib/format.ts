@@ -28,6 +28,7 @@ export function parseMoney(input: string): number {
 
 export const METHOD_LABEL: Record<string, string> = { pix: 'Pix', card: 'Cartão', boleto: 'Boleto' }
 export const STATUS_LABEL: Record<string, string> = {
+  requires_method: 'Aguardando escolha',
   pending: 'Pendente', processing: 'Processando', succeeded: 'Pago', failed: 'Falhou', canceled: 'Cancelado',
   refunded: 'Reembolsado', partially_refunded: 'Reemb. parcial',
 }

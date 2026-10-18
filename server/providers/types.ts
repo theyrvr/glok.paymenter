@@ -110,6 +110,7 @@ export interface ProviderAuthorization {
 
 /** What a provider webhook means, before we map it to our payment */
 export interface ProviderEvent {
+  accountPixAutomaticStatus?: 'available' | 'unavailable'
   /** Empty when the event is only about a dispute or an authorization */
   providerPaymentId: string
   /** Fresh status, usually fetched from the provider API (never trust webhook payload alone) */
@@ -156,6 +157,8 @@ export interface PixAutomaticAdapter {
 
 /** What an account can do beyond the basics — shown in the dashboard and used to validate requests */
 export interface Capabilities {
+  /** The provider safely collects card details for a public Glok payment link. */
+  publicCardCheckout?: boolean
   pixAutomatic?: boolean
   /** Pix Automático is always available on this provider, without account-level activation. */
   pixAutomaticAlways?: boolean

@@ -52,7 +52,7 @@ Os dados do cartão **nunca passam pela Glok**. O seu site usa o formulário de 
 
 | Campo | | |
 |---|---|---|
-| `method` | `pix`, `boleto` ou `card` | obrigatório |
+| `method` | `pix`, `boleto` ou `card` | opcional: omita para o cliente escolher no link |
 | `amount` | valor em centavos | obrigatório |
 | `customer.name` | nome do cliente | obrigatório |
 | `customer.document` | CPF ou CNPJ | boleto, cartão, Asaas e Efí |
@@ -60,7 +60,7 @@ Os dados do cartão **nunca passam pela Glok**. O seu site usa o formulário de 
 | `customer.address` | endereço | boleto |
 | `customer.ip` | IP de quem está comprando | se não mandar, a Glok usa o IP de quem chamou a API |
 | `description` | o que aparece para você | |
-| `expires_in_minutes` | por quanto tempo o Pix vale | |
+| `expires_in_minutes` | prazo do Pix ou, sem `method`, prazo para o cliente escolher no link | |
 | `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras e copiado para a conta |
 
 ## IP do comprador

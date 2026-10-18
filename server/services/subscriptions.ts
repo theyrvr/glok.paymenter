@@ -184,8 +184,13 @@ export async function chargeSubscription(orgId: string, subId: string, input: z.
   const amount = input.amount ?? (s.amount != null ? Number(s.amount) : null)
   if (!amount) throw badRequest('Esse Pix Automático tem valor variável: informe o valor da cobrança.', 'amount')
   const due = input.due_date ?? s.next_charge_date ?? addPeriod(today(), 'weekly')
-  const days = (new Date(`${due}T12:00:00Z`).getTime() - new Date(`${today()}T12:00:00Z`).getTime()) / 86400_000
-  if (days < 2 || days > 14) throw badRequest('O vencimento precisa ficar entre 2 e 10 dias úteis a partir de hoje.', 'due_date')
+  const dueAt = new Date(`${due}T12:00:00Z`)
+  let businessDays = 0
+  for (let d = new Date(`${today()}T12:00:00Z`); d < dueAt && businessDays <= 10; d.setUTCDate(d.getUTCDate() + 1)) {
+    const next = new Date(d.getTime() + 86400_000)
+    if (next.getUTCDay() !== 0 && next.getUTCDay() !== 6) businessDays++
+  }
+  if (!Number.isFinite(dueAt.getTime()) || businessDays < 2 || businessDays > 10) throw badRequest('O vencimento precisa ficar entre 2 e 10 dias úteis a partir de hoje.', 'due_date')
 
   const [c] = await sql`select * from customers where id = ${s.customer_id}`
   const paymentId = id('pay')

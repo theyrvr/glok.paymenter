@@ -101,6 +101,7 @@ inbound.post('/:provider/:accountId', async (c) => {
   try {
     const ev = await adapter.parseWebhook(ctx, { headers, body: raw, query: c.req.query(), webhookSecret: token })
     if (!ev) return c.json({ received: true, ignored: true })
+    if (ev.accountPixAutomaticStatus) await sql`update provider_accounts set pix_automatic_status = ${ev.accountPixAutomaticStatus} where id = ${account.id}`
     if (ev.authorization) await applyAuthorizationUpdate(account, ev.authorization, ev.raw)
     if (ev.recurringCharge) { await recordRecurringCharge(account, ev); return c.json({ received: true }) }
     if (ev.dispute) await upsertDispute(account, ev)

@@ -72,6 +72,19 @@ function normalize(pi: any): ProviderPayment {
   }
 }
 
+async function checkoutPayment(ctx: ProviderContext, session: any): Promise<ProviderPayment> {
+  let intent = session.payment_intent
+  if (typeof intent === 'string') intent = await api(ctx, `/payment_intents/${encodeURIComponent(intent)}?expand[]=latest_charge.balance_transaction&expand[]=latest_charge.refunds`)
+  const base = intent && typeof intent === 'object' ? normalize(intent) : null
+  const status: PaymentStatus = session.payment_status === 'paid' ? 'succeeded' : session.status === 'expired' ? 'canceled' : session.status === 'complete' ? 'processing' : 'pending'
+  return {
+    providerPaymentId: session.id, status: base?.status === 'refunded' || base?.status === 'partially_refunded' ? base.status : status,
+    fee: base?.fee, paidAt: base?.paidAt ?? null, refunds: base?.refunds, amountRefunded: base?.amountRefunded,
+    nextAction: status === 'pending' && session.url ? { type: 'redirect', url: session.url } : { type: 'none' },
+    raw: session,
+  }
+}
+
 export const stripe: ProviderAdapter = {
   id: 'stripe',
   name: 'Stripe',
@@ -81,7 +94,7 @@ export const stripe: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Segredo do webhook', secret: true, optional: true, help: 'Em Desenvolvedores › Webhooks. Começa com whsec_.' },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.99, fixed: 39 }, boleto: { pct: 0, fixed: 345 } },
-  capabilities: { disputes: true, disputeEvidence: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
+  capabilities: { publicCardCheckout: true, disputes: true, disputeEvidence: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
 
   async verify(ctx) {
     await api(ctx, '/balance')
@@ -89,6 +102,17 @@ export const stripe: ProviderAdapter = {
 
   async create(ctx, input) {
     const c = input.customer
+    if (input.method === 'card' && !input.card?.token) {
+      const session = await api(ctx, '/checkout/sessions', {
+        mode: 'payment', payment_method_types: ['card'], client_reference_id: input.reference,
+        customer_email: c.email ?? undefined,
+        line_items: [{ price_data: { currency: 'brl', unit_amount: input.amount,
+          product_data: { name: (input.description || 'Pagamento').slice(0, 100) } }, quantity: 1 }],
+        payment_intent_data: { metadata: { ...input.metadata, glok_payment_id: input.reference } },
+        success_url: input.returnUrl, cancel_url: input.returnUrl,
+      }, input.idempotencyKey)
+      return checkoutPayment(ctx, session)
+    }
     const billing = {
       name: c.name, email: c.email ?? undefined,
       address: c.address ? { line1: [c.address.street, c.address.number].filter(Boolean).join(', '), city: c.address.city, state: c.address.state, postal_code: digits(c.address.zip), country: 'BR' } : undefined,
@@ -126,16 +150,20 @@ export const stripe: ProviderAdapter = {
   },
 
   async retrieve(ctx, id) {
+    if (id.startsWith('cs_')) return checkoutPayment(ctx, await api(ctx, `/checkout/sessions/${encodeURIComponent(id)}`))
     return normalize(await api(ctx, `/payment_intents/${id}?expand[]=latest_charge.balance_transaction&expand[]=latest_charge.refunds`))
   },
 
   async refund(ctx, id, amount) {
-    const r = await api(ctx, '/refunds', { payment_intent: id, amount }, `rf-${id}-${amount}-${Date.now()}`)
+    const pi = id.startsWith('cs_') ? (await api(ctx, `/checkout/sessions/${encodeURIComponent(id)}`)).payment_intent : id
+    if (!pi) throw new ProviderError('stripe', 'Esta sessão ainda não recebeu um pagamento.', false, 400, undefined, 'not_refundable')
+    const r = await api(ctx, '/refunds', { payment_intent: pi, amount }, `rf-${id}-${amount}-${Date.now()}`)
     return { providerRefundId: r.id, status: REFUND[r.status] ?? 'pending' }
   },
 
   // Works while the PaymentIntent still waits for the customer (Pix QR, boleto, card needing action)
   async cancel(ctx, id) {
+    if (id.startsWith('cs_')) { await api(ctx, `/checkout/sessions/${encodeURIComponent(id)}/expire`, {}); return }
     await api(ctx, `/payment_intents/${id}/cancel`, { cancellation_reason: 'requested_by_customer' })
   },
 
@@ -149,8 +177,9 @@ export const stripe: ProviderAdapter = {
     const evt = JSON.parse(wh.body)
     const obj = evt.data?.object
     if (obj?.object === 'dispute') {
+      const session = obj.payment_intent ? (await api(ctx, `/checkout/sessions?payment_intent=${encodeURIComponent(obj.payment_intent)}&limit=1`))?.data?.[0] : null
       return {
-        providerPaymentId: obj.payment_intent, raw: evt,
+        providerPaymentId: session?.id ?? obj.payment_intent, raw: evt,
         dispute: {
           providerDisputeId: obj.id, kind: 'chargeback', status: DISPUTE[obj.status] ?? 'open', amount: obj.amount, reason: obj.reason ?? null,
           dueAt: obj.evidence_details?.due_by ? new Date(obj.evidence_details.due_by * 1000).toISOString() : null,
@@ -158,8 +187,17 @@ export const stripe: ProviderAdapter = {
       }
     }
     // payment_intent.*, charge.refunded and refund.* (a refund made in the Stripe dashboard, or one that failed later)
+    if (obj?.object === 'checkout.session') {
+      const p = await this.retrieve(ctx, obj.id)
+      return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, refunds: p.refunds, amountRefunded: p.amountRefunded, raw: evt }
+    }
     const piId = obj?.object === 'payment_intent' ? obj.id : obj?.payment_intent
     if (!piId) return null
+    const sessions = await api(ctx, `/checkout/sessions?payment_intent=${encodeURIComponent(piId)}&limit=1`)
+    if (sessions?.data?.[0]) {
+      const p = await this.retrieve(ctx, sessions.data[0].id)
+      return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, refunds: p.refunds, amountRefunded: p.amountRefunded, raw: evt }
+    }
     const p = await this.retrieve(ctx, piId)
     return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, refunds: p.refunds, amountRefunded: p.amountRefunded, raw: evt }
   },

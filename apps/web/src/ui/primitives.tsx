@@ -51,7 +51,7 @@ export const Badge = ({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: 
 )
 
 const STATUS_TONE: Record<string, Tone> = {
-  succeeded: 'ok', pending: 'info', processing: 'info', failed: 'bad', canceled: 'neutral', refunded: 'neutral', partially_refunded: 'warn',
+  succeeded: 'ok', requires_method: 'info', pending: 'info', processing: 'info', failed: 'bad', canceled: 'neutral', refunded: 'neutral', partially_refunded: 'warn',
 }
 export const Status = ({ status }: { status: string }) => <Badge tone={STATUS_TONE[status] ?? 'neutral'} dot>{STATUS_LABEL[status] ?? status}</Badge>
 

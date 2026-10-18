@@ -184,6 +184,13 @@ export const asaas: ProviderAdapter = {
     }
     const body = JSON.parse(wh.body || '{}')
     const event = String(body.event ?? '')
+    if (event === 'PIX_AUTOMATIC_RECURRING_ELIGIBILITY_UPDATED') {
+      // Eligibility has no resource to re-fetch. Only trust it when Asaas's webhook token was verified above.
+      if (!ctx.credentials.webhook_token) return null
+      const status = body.eligibility?.status
+      if (status === 'ELIGIBLE' || status === 'INELIGIBLE') return { providerPaymentId: '', accountPixAutomaticStatus: status === 'ELIGIBLE' ? 'available' : 'unavailable', raw: body }
+      return null
+    }
     if (event.startsWith('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_') && body.authorization?.id) {
       const a = await this.pixAutomatic!.retrieveAuthorization(ctx, body.authorization.id)
       return { providerPaymentId: '', authorization: a, raw: body }

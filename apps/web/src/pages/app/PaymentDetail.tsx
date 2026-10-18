@@ -51,7 +51,7 @@ export function PaymentDetail() {
   const na = p.next_action
   const remaining = p.amount - p.amount_refunded
   const canRefund = ['succeeded', 'partially_refunded'].includes(p.status)
-  const canCancel = ['pending', 'processing'].includes(p.status) && !!p.provider_payment_id
+  const canCancel = p.status === 'requires_method' || (['pending', 'processing'].includes(p.status) && !!p.provider_payment_id)
   const cancel = async () => {
     const what = p.method === 'pix' ? 'O QR code' : p.method === 'boleto' ? 'O boleto' : 'O link'
     if (!(await confirm({ title: 'Cancelar esta cobrança?', text: `${what} para de funcionar e o cliente não consegue mais pagar. Não dá para desfazer.`, confirm: 'Cancelar cobrança', cancel: 'Voltar', danger: true }))) return

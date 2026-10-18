@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS payments (
   id                  text PRIMARY KEY,
   org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   mode                text NOT NULL DEFAULT 'test',
-  method              text NOT NULL CHECK (method IN ('pix','card','boleto')),
+  method              text CHECK (method IN ('pix','card','boleto')),
   status              text NOT NULL,  -- pending | processing | succeeded | failed | canceled | refunded | partially_refunded
   amount              bigint NOT NULL CHECK (amount > 0),
   currency            text NOT NULL DEFAULT 'BRL',
@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE INDEX IF NOT EXISTS payments_org_created ON payments(org_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS payments_provider_ref ON payments(provider_account_id, provider_payment_id);
 CREATE UNIQUE INDEX IF NOT EXISTS payments_idem ON payments(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+ALTER TABLE payments ALTER COLUMN method DROP NOT NULL;
 
 -- Every provider tried for a payment (routing + failover audit trail)
 CREATE TABLE IF NOT EXISTS payment_attempts (

@@ -27,6 +27,8 @@ curl https://SEU-DOMINIO/api/v1/payments \
 
 A resposta traz a conta escolhida em `provider`, o que o cliente precisa para pagar em `next_action` e a página para acompanhar a cobrança em `payment_url` (veja [Link de pagamento](/payment-links)). No cartão, o token precisa ser gerado antes pelo formulário da conta.
 
+Se omitir `method`, a resposta vem com `status: "requires_method"` e `payment_url`. Envie esse link ao cliente: ele escolhe entre as formas disponíveis. Para cartão escolhido no link, a Stripe abre seu Checkout seguro, onde também mostra Apple Pay e Google Pay quando elegíveis. O valor e os dados da cobrança são fixados na criação; o cliente só escolhe a forma.
+
 Contas que exigem dados que você não mandou (e-mail, celular, CPF) são puladas, e a venda vai pela próxima. Se nenhuma servir, a cobrança volta com `status: "failed"`, `failure_reason` e `failure_code` (veja [Erros](/errors)).
 
 ## Devolver
@@ -42,7 +44,7 @@ curl -X POST https://SEU-DOMINIO/api/v1/payments/pay_.../cancel \
   -H "Authorization: Bearer glk_test_..."
 ```
 
-- Só vale para cobranças `pending` ou `processing`. Se já foi paga, use [Devolver](#devolver).
+- Vale para links em `requires_method` e cobranças `pending` ou `processing`. Se já foi paga, use [Devolver](#devolver).
 - Se o cliente pagou um instante antes, a resposta é `409` com `code: "already_paid"` e a cobrança já aparece como paga.
 - A Appmax não deixa cancelar pela API: a resposta traz `code: "not_cancelable"`. Cancele pelo painel dela ou espere vencer.
 - Uma parcela de Pix Automático da Woovi não se cancela sozinha: cancele o Pix Automático.

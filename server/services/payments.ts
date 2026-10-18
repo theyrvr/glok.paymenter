@@ -11,7 +11,7 @@ import { describeError, getProvider, ProviderError, type Customer, type FailureC
 import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
-import { decideRoute, estimateFee, type AccountRow, type Mode } from './routing.js'
+import { decideRoute, envForMode, estimateFee, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 
 export const customerSchema = z.object({
@@ -31,18 +31,19 @@ export const metadataSchema = z.record(z.string().max(40, 'Cada chave de metadat
   .refine((m) => Object.keys(m).length <= 50, 'Envie no máximo 50 chaves em metadata.')
 
 export const createPaymentSchema = z.object({
-  method: z.enum(['pix', 'card', 'boleto']),
+  method: z.enum(['pix', 'card', 'boleto']).optional(),
   amount: z.number().int().positive().max(100_000_000),
   currency: z.literal('BRL').default('BRL'),
   description: z.string().max(500).optional(),
   customer: customerSchema,
-  card: z.object({ token: z.string(), installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional() }).optional(),
+  card: z.object({ token: z.string().min(1), installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional() }).optional(),
   expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
   metadata: metadataSchema.default({}),
   /** Skip routing and force a specific connected account */
   provider_account_id: z.string().optional(),
 })
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
+export type SelectedPaymentInput = CreatePaymentInput & { method: Method }
 
 const STATUS_EVENT: Partial<Record<PaymentStatus, EventType>> = {
   processing: 'payment.processing', succeeded: 'payment.succeeded', failed: 'payment.failed', canceled: 'payment.canceled',
@@ -104,19 +105,36 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     if (!locked) throw new ApiError(409, 'conflict', 'Essa cobrança já está sendo criada. Aguarde um instante.')
   }
 
+  if (!input.method && input.provider_account_id) {
+    const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
+    if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
+  }
   const customer = await upsertCustomer(orgId, input.customer)
   const payment = {
-    id: id('pay'), org_id: orgId, mode, method: input.method, status: 'processing', amount: input.amount, currency: input.currency,
+    id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
     description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null,
+    provider_account_id: !input.method ? input.provider_account_id ?? null : null,
     expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
   }
-  await sql`insert into payments ${sql(payment)}`
+  const [created] = await sql<any[]>`insert into payments ${sql(payment)} returning *`
+
+  if (!input.method) {
+    const out = await paymentWithCustomer(created)
+    await emit(orgId, 'payment.created', out, { paymentId: payment.id })
+    return out
+  }
+  return processPayment(orgId, mode, input as SelectedPaymentInput, created, remoteIp)
+}
+
+/** Process a payment already reserved for one method. The public choice route reserves it atomically. */
+export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null }, remoteIp?: string) {
 
   let candidates: AccountRow[]
   let ruleId: string | null = null
   if (input.provider_account_id) {
     const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!a) throw notFound('Conta')
+    if (!a.enabled || a.environment !== envForMode(mode) || !a.methods.includes(input.method)) throw badRequest('Essa conta não está disponível para esta cobrança.', 'provider_account_id')
     candidates = [a]
   } else {
     const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata, input.card?.installments ?? 1)
@@ -132,6 +150,12 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
 
   for (const account of candidates) {
     const adapter = getProvider(account.provider)
+    if (input.method === 'card' && !input.card?.token && !adapter.capabilities?.publicCardCheckout) {
+      lastError = `${adapter.name} não oferece checkout de cartão para este link.`
+      lastCode = 'account_not_enabled'
+      await skip(account, lastError)
+      continue
+    }
     // Rules before calling anyone: an account that can't take this sale is skipped, not failed
     const missing = missingFields(adapter, input.method, input.customer)
     if (missing.length) {
@@ -167,7 +191,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
           checkout_url = ${account.checkout === 'provider' && input.method !== 'card' ? res.checkoutUrl ?? null : null}
         where id = ${payment.id} returning *`
       const out = await paymentWithCustomer(updated)
-      await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })
+      if (payment.method) await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })
       if (STATUS_EVENT[res.status as PaymentStatus] && res.status !== 'pending') await emit(orgId, STATUS_EVENT[res.status as PaymentStatus]!, out, { paymentId: payment.id, provider: account.provider })
       return out
     } catch (e) {
@@ -361,6 +385,12 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
 export async function cancelPayment(orgId: string, paymentId: string) {
   const p = await getPayment(orgId, paymentId)
   if (p.status === 'canceled') return p
+  if (p.status === 'requires_method') {
+    const [canceled] = await sql`update payments set status = 'canceled', updated_at = now() where id = ${p.id} and status = 'requires_method' returning *`
+    if (!canceled) throw new ApiError(409, 'conflict', 'O cliente já está preparando o pagamento. Atualize a cobrança antes de cancelar.')
+    await emit(orgId, 'payment.canceled', await paymentWithCustomer(canceled), { paymentId: p.id })
+    return canceled
+  }
   if (!['pending', 'processing'].includes(p.status)) {
     throw badRequest(p.status === 'failed' ? 'Essa cobrança não foi criada, então não há o que cancelar.' : 'Essa cobrança já foi paga. Para devolver o dinheiro, use Devolver.')
   }

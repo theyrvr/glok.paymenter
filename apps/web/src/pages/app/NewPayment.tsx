@@ -4,10 +4,10 @@ import { I } from '../../components/icons'
 import { requirements, useAccounts } from '../../lib/accounts'
 import { api, ApiError } from '../../lib/api'
 import { useSession } from '../../lib/session'
-import { Button, Dialog, Field, Input, MoneyInput, Notice, Segmented, Stepper, useToast } from '../../ui'
+import { Button, Dialog, Field, Input, MoneyInput, Notice, Segmented, Select, Stepper, useToast } from '../../ui'
 import { CustomerFields, emptyCustomer, toCustomer, type CustomerForm } from './CustomerFields'
 
-type Method = 'pix' | 'boleto' | 'card'
+type Method = 'pix' | 'boleto' | 'card' | 'choose'
 
 const EXPIRY = [{ value: 30, label: '30 min' }, { value: 60, label: '1 hora' }, { value: 1440, label: '1 dia' }, { value: 4320, label: '3 dias' }]
 
@@ -16,7 +16,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const toast = useToast()
   const s = useSession()
   const { ready, list } = useAccounts()
-  const [method, setMethod] = useState<Method>('pix')
+  const [method, setMethod] = useState<Method>('choose')
   const [amount, setAmount] = useState(4990)
   const [description, setDescription] = useState('')
   const [customer, setCustomer] = useState<CustomerForm>(emptyCustomer)
@@ -29,7 +29,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
 
-  const req = requirements(list, method)
+  const req = method === 'choose' ? { able: list.filter((a: any) => a.methods?.length), required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 } : requirements(list, method)
   const missing = req.required.filter((n) => n === 'address' ? false : !customer[n].trim())
   const errors = error?.param ? { [error.param]: error.message } : {}
 
@@ -38,18 +38,18 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       const p = await api('/v1/payments', {
         body: {
-          method, amount, description: description || undefined,
+          method: method === 'choose' ? undefined : method, amount, description: description || undefined,
           customer: { ...toCustomer(customer, false), ip: ip.trim() || undefined },
           metadata: Object.fromEntries(meta.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
-          card: method === 'card' ? { token: token || 'tok_teste', installments } : undefined,
-          expires_in_minutes: method === 'pix' ? expiry : undefined,
+          card: method === 'card' ? { token: token || (s.mode === 'test' ? 'tok_teste' : ''), installments } : undefined,
+          expires_in_minutes: method === 'pix' || method === 'choose' ? expiry : undefined,
         },
         headers: { 'Idempotency-Key': crypto.randomUUID() },
       })
       onClose()
       setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false)
       if (p.status === 'failed') toast('A cobrança não passou. Veja o motivo.', 'bad')
-      else if (method === 'card') toast('Pagamento aprovado')
+      else if (method === 'card' && p.status === 'succeeded') toast('Pagamento aprovado')
       else if (p.payment_url) { navigator.clipboard?.writeText(p.payment_url).catch(() => {}); toast('Cobrança criada. Link de pagamento copiado.') }
       else toast('Cobrança criada')
       nav(`/app/payments/${p.id}`)
@@ -60,24 +60,23 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <Dialog open={open} onClose={onClose} title="Nova cobrança" description={s.mode === 'test' ? 'Modo de teste: nenhum dinheiro de verdade.' : undefined}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (ready && !req.able.length)} onClick={submit}>Criar cobrança</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (ready && !req.able.length) || (method === 'card' && s.mode !== 'test' && !token.trim())} onClick={submit}>Criar cobrança</Button></>}>
       {error && !error.param && <Notice tone="bad">{error.message}</Notice>}
-      <Segmented block value={method} onChange={(m) => { setMethod(m); setError(null) }} options={[
-        { value: 'pix', label: <span className="seg-label"><I.pix width={14} />Pix</span> },
-        { value: 'boleto', label: <span className="seg-label"><I.barcode width={15} />Boleto</span> },
-        { value: 'card', label: <span className="seg-label"><I.card width={15} />Cartão</span> },
-      ]} />
+      <Field label="Quem escolhe a forma de pagamento"><Select block value={method} onChange={(m) => { setMethod(m); setError(null) }} options={[
+        { value: 'choose', label: 'O cliente, pelo link' }, { value: 'pix', label: 'Pix' }, { value: 'boleto', label: 'Boleto' }, { value: 'card', label: 'Cartão' },
+      ]} /></Field>
       {ready && !req.able.length && (
         <Notice tone="warn" action={<Button size="sm" onClick={() => { onClose(); nav('/app/connections?connect=1') }}>Conectar conta</Button>}>
-          Nenhuma conta conectada {s.mode === 'test' ? 'no modo de teste ' : ''}aceita {method === 'card' ? 'cartão' : method === 'pix' ? 'Pix' : 'boleto'}.
+          Nenhuma conta conectada {s.mode === 'test' ? 'no modo de teste ' : ''}aceita {method === 'choose' ? 'pagamentos' : method === 'card' ? 'cartão' : method === 'pix' ? 'Pix' : 'boleto'}.
         </Notice>
       )}
       <Field label="Valor" error={errors.amount}><MoneyInput size="lg" value={amount} onChange={setAmount} /></Field>
       <CustomerFields value={customer} onChange={setCustomer} required={req.required} hints={req.hints} errors={errors} />
       <Field label="Descrição" optional hint="Aparece para o cliente no Pix e no boleto." error={errors.description}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Pedido 1042" /></Field>
-      {method === 'pix' && (
-        <Field label="O Pix vale por"><Segmented size="sm" value={expiry} onChange={setExpiry} options={EXPIRY} /></Field>
+      {(method === 'pix' || method === 'choose') && (
+        <Field label={method === 'choose' ? 'O link vale por' : 'O Pix vale por'}><Segmented size="sm" value={expiry} onChange={setExpiry} options={EXPIRY} /></Field>
       )}
+      {method === 'choose' && <p className="field-msg">O link mostra apenas as formas disponíveis nas contas conectadas. CPF, e-mail e endereço podem ser necessários para boleto e algumas contas.</p>}
       {method === 'card' && (
         <div className="grid grid-2">
           <Field label="Token do cartão" optional={s.mode === 'test'} hint="Vem do formulário de cartão do seu site. O número do cartão nunca passa pela Glok." error={errors['card.token']}>

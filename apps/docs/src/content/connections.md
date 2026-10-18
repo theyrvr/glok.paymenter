@@ -18,7 +18,7 @@ Os avisos são configurados sozinhos, então não precisa fazer mais nada.
 
 1. No Asaas, vá em **Integrações → Chave de API** e gere uma chave.
 2. Cole na Glok.
-3. Em **Integrações → Webhooks**, crie um webhook com o **endereço de avisos** da conta (fica no menu ⋯ dela) e marque os eventos de cobrança e de Pix Automático.
+3. Em **Integrações → Webhooks**, crie um webhook com o **endereço de avisos** da conta (fica no menu ⋯ dela) e marque os eventos de cobrança e de Pix Automático. Configure um token no webhook e informe o mesmo token na conexão Glok para que mudanças de elegibilidade do Pix Automático sejam aceitas.
 
 > **Dica:** o Asaas sempre pede o CPF ou CNPJ do cliente.
 
@@ -32,7 +32,7 @@ Boleto e cartão avisam a Glok sozinhos. Para o Pix, cadastre o endereço de avi
 ## Stripe
 
 1. No Stripe, vá em **Desenvolvedores → Chaves de API** e copie a **chave secreta**.
-2. Em **Desenvolvedores → Webhooks**, adicione o endereço de avisos com os eventos `payment_intent.*`, `charge.refunded` e `charge.dispute.*`.
+2. Em **Desenvolvedores → Webhooks**, adicione o endereço de avisos com os eventos `payment_intent.*`, `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `charge.refunded` e `charge.dispute.*`.
 
 Pix e boleto pelo Stripe exigem uma conta Stripe no Brasil.
 
