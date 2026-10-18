@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { METHOD_LABEL, money, pct } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, Notice, PageHeader, ProviderLogo, providerName, Skeleton, Stepper, Switch, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Skeleton, Stepper, Switch, Textarea, useConfirm, useToast } from '../../ui'
 
 const BLURB: Record<string, string> = {
   mercadopago: 'Pix, cartão e boleto.',
@@ -69,24 +69,27 @@ export function Connections() {
           <div className="conn-grid">
             {accounts.map((a: any) => {
               const h = health(a.health)
+              const tags = capTags(catalog?.data?.find((c: any) => c.id === a.provider)?.capabilities)
+              // the logo is the provider's name; a title only when the merchant named the account something else
+              const own = a.label !== providerName(a.provider) && !(a.provider === 'sandbox' && a.label === 'Conta de teste')
               return (
                 <article key={a.id} className={`conn ${a.enabled ? '' : 'is-off'}`}>
                   <div className="conn-top">
-                    <ProviderLogo provider={a.provider} size="md" />
-                    <div className="grow"><b className="ellipsis">{a.label}</b><small>{providerName(a.provider)}</small></div>
-                    {admin && <Switch checked={a.enabled} onChange={(v) => toggle(a, v)} label="Recebendo" />}
+                    {PROVIDERS[a.provider]?.logo ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
+                    {admin && <Switch checked={a.enabled} onChange={(v) => toggle(a, v)} label={a.enabled ? 'Recebendo' : 'Pausada'} />}
                   </div>
-                  <span className="health" style={{ color: h.tone }}><i style={{ background: h.tone }} /><span style={{ color: 'var(--text-2)' }}>{h.label}</span></span>
-                  {capTags(catalog?.data?.find((c: any) => c.id === a.provider)?.capabilities).length > 0 && (
-                    <div className="row wrap" style={{ gap: 6 }}>{capTags(catalog?.data?.find((c: any) => c.id === a.provider)?.capabilities).map((t) => <Badge key={t} tone="neutral">{t}</Badge>)}</div>
-                  )}
+                  <div className="conn-head">
+                    {own && PROVIDERS[a.provider]?.logo && <b className="ellipsis">{a.label}</b>}
+                    <span className="health" style={{ color: h.tone }}><i style={{ background: h.tone }} /><span style={{ color: 'var(--text-2)' }}>{a.enabled ? h.label : 'Pausada: não recebe vendas novas'}</span></span>
+                  </div>
+                  {tags.length > 0 && <div className="row wrap" style={{ gap: 6 }}>{tags.map((t) => <Badge key={t} tone="neutral">{t}</Badge>)}</div>}
                   <div className="fees">
                     {a.methods.map((m: string) => (
                       <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span>{a.fees?.[m] ? `${String(a.fees[m].pct).replace('.', ',')}%${a.fees[m].fixed ? ` + ${money(a.fees[m].fixed)}` : ''}` : '—'}</span></div>
                     ))}
                   </div>
                   <div className="conn-foot">
-                    <Badge tone={a.priority <= 1 ? 'brand' : 'neutral'}>Preferência {a.priority}</Badge>
+                    <span className="xs muted">Preferência <b className="strong">{a.priority}º</b></span>
                     <span className="grow" />
                     {admin && (
                       <Menu trigger={({ onClick, ref }) => <button ref={ref} className="icon-btn" onClick={onClick} aria-label="Opções"><I.more /></button>} items={[
@@ -101,7 +104,7 @@ export function Connections() {
           </div>
         )}
 
-      {accounts.length === 1 && <Notice tone="brand" icon={<I.sparkle />}>Conecte uma segunda conta: se uma sair do ar, a venda passa pela outra, e cada venda vai para quem cobra menos.</Notice>}
+      {accounts.length === 1 && <Notice tone="brand">Conecte uma segunda conta: se uma sair do ar, a venda passa pela outra, e cada venda vai para quem cobra menos.</Notice>}
 
       {connect && <ConnectDialog catalog={catalog?.data ?? []} env={env} onClose={() => setConnect(false)} onDone={(label) => { setConnect(false); reload(); toast(`${label} conectada`) }} />}
       {edit && <EditDialog account={edit} catalog={catalog?.data ?? []} onClose={() => setEdit(null)} onDone={(msg) => { setEdit(null); reload(); toast(msg) }} />}
@@ -167,19 +170,19 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
         <div className="pick-grid">
           {options.map((c) => (
             <button key={c.id} type="button" className="pick" onClick={() => setProvider(c.id)}>
-              <ProviderLogo provider={c.id} size="md" />
-              <span><b>{c.id === 'sandbox' ? 'Conta de teste' : c.name}</b><p>{BLURB[c.id] ?? c.methods.map((m: string) => METHOD_LABEL[m]).join(', ')}</p></span>
+              {PROVIDERS[c.id]?.logo ? <ProviderLogo provider={c.id} size="md" /> : <b>Conta de teste</b>}
+              <span><p>{BLURB[c.id] ?? c.methods.map((m: string) => METHOD_LABEL[m]).join(', ')}</p></span>
             </button>
           ))}
         </div>
       ) : (
         <>
-          {error && <Notice tone="bad" icon={<I.x />}>{error}</Notice>}
+          {error && <Notice tone="bad">{error}</Notice>}
           <Field label="Nome para você reconhecer"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
           <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
           <FeesEditor methods={p.methods} fees={fees} onChange={setFees} />
           <Field label="Preferência" hint="1 = a primeira opção. Usada para desempatar e na regra “Minha preferência”."><Stepper value={priority} onChange={setPriority} min={1} max={99} /></Field>
-          {WEBHOOK_HELP[p.id] && <Notice tone="info" icon={<I.bolt />}>Depois de conectar, abra a conta em <b>Editar</b> e copie o endereço de avisos. {WEBHOOK_HELP[p.id]}</Notice>}
+          {WEBHOOK_HELP[p.id] && <Notice tone="info">Depois de conectar, abra a conta em <b>Editar</b> e copie o endereço de avisos. {WEBHOOK_HELP[p.id]}</Notice>}
         </>
       )}
     </Dialog>
@@ -220,7 +223,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   return (
     <Dialog open onClose={onClose} size="lg" title={account.label} description={providerName(account.provider)}
       footer={<><Button variant="danger" onClick={remove} style={{ marginRight: 'auto' }}>Desconectar</Button><Button loading={busy === 'test'} onClick={test}>Testar</Button><Button variant="primary" loading={busy === 'save'} onClick={save}>Salvar</Button></>}>
-      {msg && <Notice tone={msg.tone} icon={msg.tone === 'ok' ? <I.check /> : <I.x />}>{msg.text}</Notice>}
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       <Field label="Nome"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
       <Field label="Aceita"><Chips value={methods} onChange={(v) => v.length && setMethods(v)} options={(p?.methods ?? []).map((m: string) => ({ value: m, label: METHOD_LABEL[m] }))} /></Field>
       <FeesEditor methods={methods} fees={fees} onChange={setFees} />

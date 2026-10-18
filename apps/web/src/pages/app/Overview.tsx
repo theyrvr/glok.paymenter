@@ -1,12 +1,12 @@
 import { useNavigate } from 'react-router-dom'
-import { Amount, Method } from '../../components/bits'
+import { PaymentRow, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { VolumeChart } from '../../components/VolumeChart'
-import { money, pct, relative } from '../../lib/format'
+import { money, pct } from '../../lib/format'
 import { rangeQuery, useRange } from '../../lib/range'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Button, Card, CountUp, DataList, DateRangePicker, Empty, Notice, PageHeader, ProviderLogo, providerName, Skeleton, Status } from '../../ui'
+import { Button, Card, CountUp, DateRangePicker, Empty, Notice, PageHeader, seriesVar, Skeleton } from '../../ui'
 
 export function Overview() {
   const s = useSession()
@@ -46,7 +46,7 @@ export function Overview() {
       )}
 
       {openDisputes > 0 && (
-        <Notice tone="warn" icon={<I.alert />} action={<Button size="sm" onClick={() => nav('/app/disputes')}>Ver</Button>}>
+        <Notice tone="warn" action={<Button size="sm" onClick={() => nav('/app/disputes')}>Ver</Button>}>
           {openDisputes === 1 ? 'Um cliente pediu o dinheiro de volta.' : `${openDisputes} clientes pediram o dinheiro de volta.`} Responda antes do prazo.
         </Notice>
       )}
@@ -64,29 +64,20 @@ export function Overview() {
 
       <div className="grid grid-main">
         <Card title="Últimas vendas" actions={<Button size="sm" variant="ghost" iconRight={<I.arrow />} onClick={() => nav('/app/payments')}>Ver todas</Button>} flush>
-          {!recent ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={36} />)}</div>
+          {!recent ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={40} />)}</div>
             : !recent.data.length ? <Empty icon={<I.card />} title="Nenhuma venda ainda" text="Suas cobranças aparecem aqui assim que forem criadas." />
-            : <DataList rows={recent.data} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} dense columns={[
-                { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },
-                { key: 'status', label: 'Situação', render: (p: any) => <Status status={p.status} />, mobile: 'meta' },
-                { key: 'customer', label: 'Cliente', render: (p: any) => <span className="ellipsis" style={{ maxWidth: 180, display: 'block' }}>{p.customer?.name}</span>, mobile: 'sub' },
-                { key: 'method', label: 'Forma', render: (p: any) => <Method method={p.method} />, mobile: 'sub' },
-                { key: 'when', label: 'Quando', render: (p: any) => <span className="muted small">{relative(p.created_at)}</span>, align: 'right', mobile: 'sub' },
-              ]} />}
+            : <ul className="plist">{recent.data.map((p: any) => <li key={p.id}><button type="button" onClick={() => nav(`/app/payments/${p.id}`)}><PaymentRow p={p} /></button></li>)}</ul>}
         </Card>
         <Card title="Por conta" subtitle="Quanto passou por cada uma" flush>
           {data?.by_provider?.length ? (
-            <div className="stack" style={{ gap: 0, padding: '0 var(--s4)' }}>
+            <div className="shares">
               {data.by_provider.map((p: any) => {
                 const share = data.totals.gross ? p.gross / data.totals.gross : 0
                 return (
-                  <div key={p.provider} style={{ padding: '14px 0', borderBottom: '1px solid var(--line)' }}>
-                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-                      <span className="row" style={{ gap: 10 }}><ProviderLogo provider={p.provider} size="sm" /><span className="small">{providerName(p.provider)}</span></span>
-                      <span className="amount small">{money(p.gross)}</span>
-                    </div>
-                    <div style={{ height: 6, borderRadius: 99, background: 'var(--surface-3)', overflow: 'hidden' }}><div style={{ width: `${Math.max(2, share * 100)}%`, height: '100%', borderRadius: 99, background: 'var(--brand)', transition: 'width .6s var(--ease-emph)' }} /></div>
-                    <div className="row xs muted" style={{ justifyContent: 'space-between', marginTop: 8 }}><span>aprovação {pct(p.approval_rate)}</span><span>taxas {money(p.fees)}</span></div>
+                  <div key={p.provider} className="share">
+                    <div className="share-top"><Via provider={p.provider} /><span className="amount small">{money(p.gross)}</span></div>
+                    <div className="share-bar"><i style={{ width: `${Math.max(2, share * 100)}%`, background: seriesVar(p.provider) }} /></div>
+                    <div className="share-foot"><span>aprovação {pct(p.approval_rate)}</span><span>taxas {money(p.fees)}</span></div>
                   </div>
                 )
               })}

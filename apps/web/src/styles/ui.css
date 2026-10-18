@@ -93,10 +93,17 @@
 .copy-ic { display: inline-grid; flex: none; }
 
 /* notice */
-.notice { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border-radius: var(--r-lg); font-size: var(--fs-md); border: 1px solid; }
-.notice-ic { flex: none; margin-top: 2px; }
+/* text on the left, tone icon in the top-right corner, action under the text (beside it from 640px) */
+.notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3) var(--s3); align-items: start; padding: var(--s3) var(--s4); border-radius: var(--r-lg); font-size: var(--fs-md); line-height: 1.5; border: 1px solid; }
+.notice-body { grid-column: 1; grid-row: 1; min-width: 0; }
+.notice-ic { grid-column: 2; grid-row: 1; display: inline-grid; place-items: center; height: 1.5em; }
 .notice-ic svg { width: 16px; height: 16px; }
-.notice-body { flex: 1; min-width: 0; }
+.notice-action { grid-column: 1 / -1; display: flex; gap: var(--s2); }
+@media (min-width: 640px) {
+  .notice:has(.notice-action) { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+  .notice:has(.notice-action) .notice-ic { grid-column: 3; align-self: start; }
+  .notice-action { grid-column: 2; grid-row: 1; }
+}
 .notice-info, .notice-neutral { background: var(--info-soft); color: var(--text-2); border-color: color-mix(in srgb, var(--info) 22%, transparent); }
 .notice-info .notice-ic { color: var(--info); }
 .notice-ok { background: var(--ok-soft); color: var(--text-2); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
@@ -260,7 +267,7 @@
 
 /* data list */
 .dl-table { display: none; }
-.dl-cards { list-style: none; margin: 0; padding: 0 var(--s3); display: flex; flex-direction: column; gap: 2px; }
+.dl-cards { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 2px; }
 .dl-card { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 0; border-radius: var(--r-lg); background: none; text-align: left; cursor: pointer; color: var(--text-2); transition: background var(--t-fast); }
 .dl-card:hover, .dl-card:active { background: var(--surface-2); }
 .dl-card:disabled { cursor: default; }
@@ -290,9 +297,12 @@
 .table tr.is-click:hover td { background: var(--surface-2); }
 
 /* provider logos — official marks as a one-color mask */
+.via { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; vertical-align: middle; }
 .plogo { display: inline-flex; align-items: center; flex: none; color: var(--text-2); }
 .plogo i { display: block; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 .plogo-sm { width: 72px; height: 24px; }
+/* in right-aligned cells the fixed box would leave a gap after the logo */
+.r .plogo, .kv dd .plogo, .dl-card-rows dd .plogo { justify-content: flex-end; }
 .plogo-md { width: 96px; height: 32px; }
 .plogo-lg { width: auto; height: 40px; }
 .plogo-test { justify-content: center; height: 20px; width: auto; padding: 0 7px; border-radius: var(--r-xs); box-shadow: 0 0 0 1px var(--line-2) inset; color: var(--text-3); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }

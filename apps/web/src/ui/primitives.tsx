@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type SVGProps } from 'react'
 import { I } from '../components/icons'
 import { STATUS_LABEL } from '../lib/format'
 
@@ -95,8 +95,21 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   )
 }
 
+// The icon only repeats what the tone says, so it comes from the tone and never from the content
+const NOTICE_ICON: Record<Tone, (p: SVGProps<SVGSVGElement>) => ReactNode> = {
+  ok: I.checkCircle, warn: I.alert, bad: I.xCircle, info: I.info, neutral: I.info, brand: I.info, lime: I.checkCircle,
+}
+
+/** Text first; the icon sits in the top-right corner so no empty column runs down the left. */
 export function Notice({ tone = 'info', icon, children, action }: { tone?: Tone; icon?: ReactNode; children: ReactNode; action?: ReactNode }) {
-  return <div className={`notice notice-${tone}`}>{icon && <span className="notice-ic">{icon}</span>}<div className="notice-body">{children}</div>{action}</div>
+  const Ic = NOTICE_ICON[tone]
+  return (
+    <div className={`notice notice-${tone}`} role={tone === 'bad' || tone === 'warn' ? 'alert' : 'status'}>
+      <div className="notice-body">{children}</div>
+      {action && <div className="notice-action">{action}</div>}
+      <span className="notice-ic" aria-hidden>{icon ?? <Ic />}</span>
+    </div>
+  )
 }
 
 /** Number that eases from 0 → value (stat tiles). */

@@ -1,10 +1,10 @@
 /* ── Landing · mobile-first ───────────────────────────────────── */
 .site { overflow-x: clip; color: var(--text-2); }
-.wrap { width: min(var(--maxw), 100% - 2 * var(--gutter)); margin: 0 auto; }
+.site-wrap { width: min(var(--maxw), 100% - 2 * var(--gutter)); margin: 0 auto; }
 
 /* nav */
 .site-nav { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-.site-nav .wrap { display: flex; align-items: center; gap: var(--s10); height: 64px; }
+.site-nav .site-wrap { display: flex; align-items: center; gap: var(--s10); height: 64px; }
 .site-logo { display: flex; color: var(--text); }
 .site-links { display: none; gap: var(--s6); }
 .site-links a, .site-login { color: var(--text-3); font-size: var(--fs-md); font-weight: 500; transition: color var(--t-fast); }
@@ -166,12 +166,12 @@
 @media (min-width: 940px) { .final-inner { flex-direction: row; align-items: center; justify-content: space-between; } }
 
 .site-foot { padding: var(--s10) 0 var(--s12); border-top: 1px solid var(--line); }
-.site-foot .wrap { display: flex; flex-direction: column; gap: var(--s5); color: var(--text-2); }
+.site-foot .site-wrap { display: flex; flex-direction: column; gap: var(--s5); color: var(--text-2); }
 .site-foot nav { display: flex; flex-wrap: wrap; gap: var(--s5); }
 .site-foot nav a { color: var(--text-3); font-size: var(--fs-sm); }
 .site-foot nav a:hover { color: var(--text); }
 .site-foot small { color: var(--text-4); font-size: var(--fs-xs); }
-@media (min-width: 940px) { .site-foot .wrap { flex-direction: row; align-items: center; justify-content: space-between; } }
+@media (min-width: 940px) { .site-foot .site-wrap { flex-direction: row; align-items: center; justify-content: space-between; } }
 @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
 
 /* "Como você cobra": three plain cards, no code */

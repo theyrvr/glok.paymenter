@@ -14,6 +14,9 @@ export const session = {
   set mode(v) { mode = v; localStorage.setItem('glok-mode', v) },
 }
 
+/** Fired after any change made through the API, so every open screen refetches (see useApi) */
+export const CHANGED = 'glok:changed'
+
 export async function api<T = any>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: init.method ?? (init.body ? 'POST' : 'GET'),
@@ -28,5 +31,6 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
   })
   const json = await res.json().catch(() => null)
   if (!res.ok) throw new ApiError(res.status, json?.error?.type ?? 'api_error', json?.error?.message ?? `HTTP ${res.status}`, json?.error?.param)
+  if ((init.method ?? (init.body ? 'POST' : 'GET')) !== 'GET') setTimeout(() => dispatchEvent(new Event(CHANGED)))
   return json as T
 }

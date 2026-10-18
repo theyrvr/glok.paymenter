@@ -53,7 +53,7 @@ function CreateEndpoint({ onClose, onDone }: { onClose: () => void; onDone: () =
   }
   return (
     <Dialog open onClose={onClose} title="Novo endereço" footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} onClick={save}>Adicionar</Button></>}>
-      {error && <Notice tone="bad" icon={<I.x />}>{error}</Notice>}
+      {error && <Notice tone="bad">{error}</Notice>}
       <Field label="URL do seu sistema" hint="Precisa começar com https://"><Input className="mono" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus /></Field>
       <div className="row" style={{ justifyContent: 'space-between' }}><span className="strong small">Receber todos os avisos</span><Switch checked={all} onChange={setAll} /></div>
       {!all && <div className="stack" style={{ gap: 2 }}>{EVENTS.map((ev) => <Checkbox key={ev.value} checked={events.includes(ev.value)} onChange={(on) => setEvents(on ? [...events, ev.value] : events.filter((x) => x !== ev.value))}>{ev.label}</Checkbox>)}</div>}

@@ -29,7 +29,7 @@ export function Subscriptions() {
       <PageHeader title="Pix Automático" subtitle="O cliente autoriza uma vez no app do banco e paga sozinho em cada ciclo, sem boleto e sem lembrete."
         actions={<Button variant="primary" icon={<I.plus />} onClick={() => setCreating(true)}>Novo Pix Automático</Button>} />
       {ready && !able.length && (
-        <Notice tone="info" icon={<I.repeat />} action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
+        <Notice tone="info" action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
           Para usar o Pix Automático, conecte o Asaas ou a Woovi. No modo de teste, a conta de teste também faz.
         </Notice>
       )}
@@ -91,8 +91,8 @@ function NewSubscription({ accounts, onClose, onDone }: { accounts: any[]; onClo
   return (
     <Dialog open onClose={onClose} title="Novo Pix Automático" description={s.mode === 'test' ? 'Modo de teste: nenhum dinheiro de verdade.' : 'O cliente recebe um QR Code. Ao pagar o primeiro ciclo, ele autoriza os próximos.'}
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!accounts.length || customer.name.trim().length < 2 || !customer.document || amount <= 0} onClick={submit}>Criar e gerar QR Code</Button></>}>
-      {error && !error.param && <Notice tone="bad" icon={<I.x />}>{error.message}</Notice>}
-      {!accounts.length && <Notice tone="warn" icon={<I.alert />}>Nenhuma conta conectada faz Pix Automático.</Notice>}
+      {error && !error.param && <Notice tone="bad">{error.message}</Notice>}
+      {!accounts.length && <Notice tone="warn">Nenhuma conta conectada faz Pix Automático.</Notice>}
       <Field label="Cobrar"><Select block value={frequency} onChange={setFrequency} options={FREQS} /></Field>
       <Field label={variable ? 'Valor do primeiro ciclo' : 'Valor de cada ciclo'} error={errors.amount}>
         <MoneyInput size="lg" value={amount} onChange={setAmount} />
@@ -119,7 +119,7 @@ export function SubscriptionDetail() {
     setBusy(name)
     try { await api(path, { method: 'POST', body }); await reload(); toast(ok) } catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(null) }
   }
-  if (error) return <Notice tone="bad" icon={<I.x />}>{error.message}</Notice>
+  if (error) return <Notice tone="bad">{error.message}</Notice>
   if (!sub) return <div className="stack"><Skeleton h={18} w={120} /><Skeleton h={48} w={260} /><Skeleton h={240} /></div>
 
   const open = ['pending', 'active'].includes(sub.status)
@@ -157,7 +157,7 @@ export function SubscriptionDetail() {
               </div>
             </Card>
           )}
-          {sub.status === 'refused' && <Notice tone="bad" icon={<I.x />}>O cliente não aprovou, ou o banco dele não confirmou a autorização. Crie um novo Pix Automático se quiser tentar de novo.</Notice>}
+          {sub.status === 'refused' && <Notice tone="bad">O cliente não aprovou, ou o banco dele não confirmou a autorização. Crie um novo Pix Automático se quiser tentar de novo.</Notice>}
           <Card title="Ciclos cobrados" flush>
             {!sub.payments.length ? <div className="card-body muted small">{sub.status === 'pending' ? 'O primeiro ciclo aparece aqui quando o cliente aprovar.' : 'Nenhum ciclo ainda.'}</div>
               : <DataList rows={sub.payments} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} dense columns={[
@@ -179,7 +179,7 @@ export function SubscriptionDetail() {
               {sub.description && <div><dt>Descrição</dt><dd>{sub.description}</dd></div>}
             </dl>
           </Card>
-          {sub.provider === 'woovi' && sub.status === 'active' && <Notice tone="info" icon={<I.repeat />}>Na Woovi, cada ciclo é criado sozinho 4 dias antes do vencimento e aparece em Pagamentos.</Notice>}
+          {sub.provider === 'woovi' && sub.status === 'active' && <Notice tone="info">Na Woovi, cada ciclo é criado sozinho 4 dias antes do vencimento e aparece em Pagamentos.</Notice>}
         </div>
       </div>
 

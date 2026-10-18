@@ -11,6 +11,8 @@ export interface Customer {
     street?: string; number?: string; complement?: string; neighborhood?: string
     city?: string; state?: string; zip?: string
   } | null
+  /** Buyer's IP. Falls back to the IP that called the Glok API (Asaas, Appmax and Mercado Pago use it against fraud). */
+  ip?: string | null
 }
 
 export interface CardInput {
@@ -36,6 +38,8 @@ export interface CreateInput {
   idempotencyKey: string
   returnUrl: string
   remoteIp?: string
+  /** The merchant's own key/values, copied to the account when it has a place for them */
+  metadata?: Record<string, string>
 }
 
 export type NextAction =
@@ -298,3 +302,6 @@ function extractMessage(body: any): string | undefined {
 export const toReais = (cents: number) => (cents / 100).toFixed(2)
 export const toCents = (v: number | string) => Math.round(Number(v) * 100)
 export const digits = (s?: string | null) => (s ?? '').replace(/\D/g, '')
+/** Metadata as key/value pairs for accounts that take a list (Efí infoAdicionais, Woovi additionalInfo), within their limits */
+export const metaPairs = (m: Record<string, string> | undefined, max: number, keyLen: number, valueLen: number) =>
+  Object.entries(m ?? {}).slice(0, max).map(([k, v]) => [k.slice(0, keyLen), v.slice(0, valueLen)] as const)

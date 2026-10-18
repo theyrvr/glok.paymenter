@@ -1,29 +1,45 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, session } from "./api"
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, CHANGED, session } from "./api"
 import { useSession } from "./session"
 
-/** Tiny fetch hook; refetches when org/mode change (key includes them). */
-export function useApi<T = any>(path: string | null, deps: unknown[] = []) {
+/**
+ * Tiny fetch hook; refetches when org/mode change (key includes them).
+ * Data stays fresh without F5: it reloads quietly after any change made in the panel (CHANGED),
+ * when the tab comes back into view, and every `every` ms while the tab is visible (0 turns that off).
+ */
+export function useApi<T = any>(path: string | null, deps: unknown[] = [], { every = 30_000, live = true }: { every?: number; live?: boolean } = {}) {
   const { epoch } = useSession()
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<Error | null>(null)
   const [loading, setLoading] = useState(!!path)
   const key = `${session.org}:${session.mode}:${path}`
+  const seq = useRef(0)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!path) return
-    setLoading(true)
+    const n = ++seq.current
+    if (!quiet) setLoading(true)
     try {
-      setData(await api<T>(path))
-      setError(null)
+      const d = await api<T>(path)
+      if (n === seq.current) { setData(d); setError(null) } // a slower, older request never overwrites a newer one
     } catch (e) {
-      setError(e as Error)
+      if (n === seq.current && !quiet) setError(e as Error)
     } finally {
-      setLoading(false)
+      if (n === seq.current) setLoading(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, epoch, ...deps])
 
   useEffect(() => { load() }, [load])
-  return { data, error, loading, reload: load, setData }
+
+  useEffect(() => {
+    if (!path || !live) return
+    const quiet = () => { if (document.visibilityState === 'visible') load(true) }
+    addEventListener(CHANGED, quiet)
+    document.addEventListener('visibilitychange', quiet)
+    const t = every ? setInterval(quiet, every) : undefined
+    return () => { removeEventListener(CHANGED, quiet); document.removeEventListener('visibilitychange', quiet); clearInterval(t) }
+  }, [load, path, live, every])
+
+  return { data, error, loading, reload: () => load(), setData }
 }

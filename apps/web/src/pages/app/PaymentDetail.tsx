@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Method, Via } from '../../components/bits'
 import { I } from '../../components/icons'
@@ -25,7 +25,10 @@ const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I 
 export function PaymentDetail() {
   const { id } = useParams()
   const toast = useToast()
-  const { data: p, reload, error } = useApi(`/v1/payments/${id}`)
+  const [watch, setWatch] = useState(true)
+  // while the customer can still pay, check often so "Pago" shows up without reloading the page
+  const { data: p, reload, error } = useApi(`/v1/payments/${id}`, [], { every: watch ? 8000 : 30_000 })
+  useEffect(() => { if (p) setWatch(['pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
   const [busy, setBusy] = useState<string | null>(null)
   const [refund, setRefund] = useState<number | null>(null)
 
@@ -36,7 +39,7 @@ export function PaymentDetail() {
     finally { setBusy(null) }
   }
 
-  if (error) return <Notice tone="bad" icon={<I.x />}>{error.message}</Notice>
+  if (error) return <Notice tone="bad">{error.message}</Notice>
   if (!p) return <div className="stack"><Skeleton h={18} w={120} /><Skeleton h={48} w={260} /><Skeleton h={240} /></div>
 
   const na = p.next_action
@@ -63,13 +66,13 @@ export function PaymentDetail() {
         </div>
       </div>
 
-      {p.failure_reason && <Notice tone="bad" icon={<I.x />}><b>Por que não passou:</b> {p.failure_reason}</Notice>}
+      {p.failure_reason && <Notice tone="bad"><b>Por que não passou:</b> {p.failure_reason}</Notice>}
       {p.disputes?.filter((d: any) => ['open', 'under_review'].includes(d.status)).map((d: any) => (
-        <Notice key={d.id} tone="warn" icon={<I.alert />} action={<Link to={`/app/disputes?open=${d.id}`} className="btn btn-secondary btn-sm">Responder</Link>}>
+        <Notice key={d.id} tone="warn" action={<Link to={`/app/disputes?open=${d.id}`} className="btn btn-secondary btn-sm">Responder</Link>}>
           <b>{d.kind === 'med' ? 'O cliente pediu o dinheiro de volta pelo MED do Pix.' : 'O cliente contestou a compra no cartão.'}</b> {DISPUTE_STATUS_LABEL[d.status]}{d.due_at ? `, responda até ${date(d.due_at)}` : ''}.
         </Notice>
       ))}
-      {p.subscription_id && <Notice tone="info" icon={<I.repeat />} action={<Link to={`/app/subscriptions/${p.subscription_id}`} className="btn btn-secondary btn-sm">Ver</Link>}>Cobrança de um Pix Automático.</Notice>}
+      {p.subscription_id && <Notice tone="info" action={<Link to={`/app/subscriptions/${p.subscription_id}`} className="btn btn-secondary btn-sm">Ver</Link>}>Cobrança de um Pix Automático.</Notice>}
 
       <div className="grid grid-main">
         <div className="stack">
@@ -99,7 +102,7 @@ export function PaymentDetail() {
               </div>
             </Card>
           )}
-          {na?.type === 'redirect' && <Notice tone="info" icon={<I.shield />} action={<Button size="sm" onClick={() => open(na.url, '_blank')}>Abrir</Button>}>O banco do cliente pediu uma confirmação extra do cartão.</Notice>}
+          {na?.type === 'redirect' && <Notice tone="info" action={<Button size="sm" onClick={() => open(na.url, '_blank')}>Abrir</Button>}>O banco do cliente pediu uma confirmação extra do cartão.</Notice>}
 
           <Card title="Valores">
             <dl className="kv">
@@ -135,13 +138,13 @@ export function PaymentDetail() {
             </dl>
           </Card>
           <Card title="Histórico">
-            <ul className="timeline">
+            {!p.events.length ? <p className="muted small" style={{ margin: 0 }}>Os passos desta cobrança aparecem aqui: criada, paga, devolvida.</p> : <ul className="timeline">
               {p.events.map((e: any) => {
                 const m = EVENT[e.type] ?? { label: e.type, tone: '', icon: 'sparkle' as const }
                 const Ic = I[m.icon]
                 return <li key={e.id}><span className={`tl-dot ${m.tone}`}><Ic /></span><span><b>{m.label}</b><small>{date(e.created_at)}</small></span></li>
               })}
-            </ul>
+            </ul>}
           </Card>
           <Card title="Detalhes">
             <dl className="kv">
@@ -150,16 +153,20 @@ export function PaymentDetail() {
               {p.end_to_end_id && <div><dt>Pix (E2E)</dt><dd><Copy text={p.end_to_end_id} label={p.end_to_end_id} /></dd></div>}
               {p.failure_code && <div><dt>Código do erro</dt><dd className="mono">{p.failure_code}</dd></div>}
               <div><dt>Modo</dt><dd>{p.mode === 'test' ? 'Teste' : 'Real'}</dd></div>
-              {Object.entries(p.metadata ?? {}).map(([k, v]) => <div key={k}><dt className="mono">{k}</dt><dd>{String(v)}</dd></div>)}
             </dl>
           </Card>
+          {Object.keys(p.metadata ?? {}).length > 0 && (
+            <Card title="Informações extras" subtitle="O metadata que veio com a cobrança">
+              <dl className="kv">{Object.entries(p.metadata).map(([k, v]) => <div key={k}><dt className="mono">{k}</dt><dd>{String(v)}</dd></div>)}</dl>
+            </Card>
+          )}
         </div>
       </div>
 
       <Dialog open={refund !== null} onClose={() => setRefund(null)} title="Devolver dinheiro" description={`Você pode devolver até ${money(remaining)}.`} size="sm"
         footer={<><Button variant="ghost" onClick={() => setRefund(null)}>Cancelar</Button><Button variant="danger" loading={busy === 'refund'} disabled={!refund || refund > remaining} onClick={async () => { await act('refund', `/v1/payments/${p.id}/refund`, { amount: refund }, 'Devolução enviada'); setRefund(null) }}>Devolver {money(refund)}</Button></>}>
         <Field label="Quanto devolver"><MoneyInput size="lg" value={refund ?? 0} onChange={setRefund} /></Field>
-        {p.mode === 'live' && <Notice tone="warn" icon={<I.shield />}>O dinheiro volta para o cliente de verdade.</Notice>}
+        {p.mode === 'live' && <Notice tone="warn">O dinheiro volta para o cliente de verdade.</Notice>}
       </Dialog>
     </>
   )

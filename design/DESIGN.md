@@ -21,6 +21,7 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 - **Lima** (`--lime`): destaques positivos, como economia e itens marcados. Usar pouco.
 - **Status** (ok, aviso, erro, info): sempre com texto ou ícone junto, nunca só a cor.
 - **Logos das contas:** os arquivos oficiais de cada marca, desenhados em uma cor só (a do texto) com `ProviderLogo`. Sem quadro branco. O Mercado Pago usa a versão de traço do próprio logo (`mercadopago-mono.svg`).
+- **A logo já é o nome.** Nunca logo e nome da conta lado a lado ("ASAAS Asaas"). Use `Via`: texto só quando a conta não tem logo (conta de teste) ou quando o lojista deu outro nome a ela ("Efí loja 2").
 - **Gradiente:** nenhum em texto, fundo ou card.
 - **Gráficos:** `--series-1..5`, cada cor sempre presa à mesma conta.
 
@@ -47,7 +48,17 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 - **Listas** são tabela no desktop e cards tocáveis no celular (`DataList`).
 - **Painel no celular:** barra inferior com o botão central **Nova cobrança**. No desktop, menu lateral e `⌘K` para buscar.
 - **Toda lista vazia** diz o que fazer e oferece a ação.
-- **Grades de números** (`.stats`) nunca deixam buraco: se sobrar uma célula na linha, a última ocupa a linha inteira.
+- **Nenhum quadrado vazio.** Grade, card ou caixa sem conteúdo aparece como um bloco cinza e parece quebrado. Por isso:
+  - `.stats` é flex com `flex-grow`: a última linha sempre se estica, com qualquer quantidade de números. Não volte para `grid` com regras de `nth-child`, que só funcionam para uma quantidade fixa (foi assim que a Conferência ganhou um buraco cinza).
+  - Todo card que pode ficar sem dados mostra uma frase no lugar (como o Histórico da cobrança), nunca só o título.
+  - Nada de ícone dentro de um quadrado cinza sem significado: número de ordem é número, inclusive o da regra padrão.
+- **Avisos** (`Notice`): texto à esquerda e o ícone no canto superior direito, nunca uma coluna de ícone à esquerda com espaço vazio embaixo. O ícone vem do tom (ok, aviso, erro, info) e não do assunto; não passe ícone próprio. No celular o botão fica embaixo do texto; a partir de 640px, ao lado.
+- **Listas de cobranças** usam `PaymentRow`: cliente e descrição à esquerda, valor e situação à direita, no celular e no desktop. É assim nas Últimas vendas e nos cards de Pagamentos.
+- **Filtros com mais de três opções** viram `Select` no celular; `Segmented` só quando cabe na tela.
+- **Código no celular quebra linha** em vez de esconder o final atrás de rolagem lateral.
+- **Classes do site começam com `site-`** (`.site-wrap`). Site e painel saem no mesmo CSS, e um `.wrap` do site já encolheu todas as linhas `row wrap` do painel.
+- **Nunca pedir F5.** `useApi` recarrega sozinho depois de qualquer alteração feita pelo painel, quando a aba volta a ficar visível e a cada 30 s; telas que esperam pagamento conferem a cada 8 s. Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina.
+- **Teste toda tela em 390px e 1280px** antes de dar como pronta.
 - **Ícone do Pix** é o símbolo oficial (losango de quatro peças, preenchido), sempre em `#32bcad` ao lado do texto "Pix".
 
 ## Texto
@@ -84,4 +95,5 @@ Regras que valem para toda conta, inclusive as que entrarem depois. O código es
 - **Erro tem código.** Todo erro de conta vira um `FailureCode` (`card_declined`, `missing_document`, `invalid_credentials`...) com uma frase em português que diz o que fazer (`FAILURE_MESSAGE`). A mensagem original da conta vai junto, entre parênteses.
 - **Quando tentar a próxima:** fora do ar, lenta, limite de uso ou chaves quebradas → próxima conta. Problema na venda (cartão recusado, CPF inválido) → para, porque outra conta recusaria igual.
 - **Aviso não é confiável sozinho.** Todo webhook é conferido (assinatura quando a conta assina; senão, buscando de novo na API da conta) antes de mudar qualquer coisa.
+- **Metadata e IP.** Se a conta tem onde guardar dados extras, o `metadata` da cobrança vai junto (limites: 50 chaves, 40 letras na chave, 500 no valor). O IP do comprador vem de `customer.ip`; sem ele, do IP de quem chamou a API. Toda conta que usa IP no antifraude recebe esse valor. A tabela de onde cada conta guarda fica em `payments.md`.
 - **Conta nova** precisa de: logo oficial em uma cor (`public/logos`), linha em `PROVIDERS` (`ui/brand.tsx`), ajuda de webhook em `Connections.tsx`, seção em `connections.md` e linha na tabela "O que cada conta faz".

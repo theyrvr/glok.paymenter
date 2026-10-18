@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Amount, Method, Via } from '../../components/bits'
+import { Amount, Method, PaymentRow, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
-import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Skeleton, Status } from '../../ui'
+import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Select, Skeleton, Status, useIsMobile } from '../../ui'
 
 const FILTERS = [
   { value: '', label: 'Todas' }, { value: 'succeeded', label: 'Pagas' }, { value: 'pending', label: 'Em aberto' },
@@ -20,13 +20,19 @@ export function Payments() {
   const [debounced, setDebounced] = useState(q)
   useEffect(() => { const t = setTimeout(() => setDebounced(q), 250); return () => clearTimeout(t) }, [q])
   const qs = new URLSearchParams({ limit: '30', ...(status && { status }), ...(debounced && { q: debounced }) }).toString()
-  const { data, loading, setData } = useApi(`/v1/payments?${qs}`)
   const [more, setMore] = useState(false)
+  const [paged, setPaged] = useState(false)
+  useEffect(() => setPaged(false), [qs])
+  // a refresh would drop the pages loaded with "Mostrar mais", so it stays still once you page
+  const { data, loading, setData } = useApi(`/v1/payments?${qs}`, [], { live: !paged })
+  const mobile = useIsMobile()
+  const setStatus = (v: string) => { const p = new URLSearchParams(params); v ? p.set('status', v) : p.delete('status'); setParams(p, { replace: true }) }
 
   const loadMore = async () => {
     setMore(true)
     const next = await api(`/v1/payments?${qs}&starting_after=${data.data.at(-1).id}`)
     setData({ ...next, data: [...data.data, ...next.data] })
+    setPaged(true)
     setMore(false)
   }
 
@@ -34,8 +40,11 @@ export function Payments() {
     <>
       <PageHeader title="Pagamentos" subtitle="Todas as suas cobranças, de todas as contas." actions={<Button variant="primary" icon={<I.plus />} onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Nova cobrança</Button>} />
       <div className="stack" style={{ gap: 12 }}>
-        <Input prefix={<I.search />} placeholder="Buscar por cliente, e-mail, descrição ou código" value={q} onChange={(e) => setQ(e.target.value)} suffix={q && <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={() => setQ('')} aria-label="Limpar"><I.x width={14} /></button>} />
-        <Segmented value={status} onChange={(v) => { const p = new URLSearchParams(params); v ? p.set('status', v) : p.delete('status'); setParams(p, { replace: true }) }} options={FILTERS} />
+        <Input prefix={<I.search />} placeholder="Buscar cliente, pedido ou código" value={q} onChange={(e) => setQ(e.target.value)} suffix={q && <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={() => setQ('')} aria-label="Limpar"><I.x width={14} /></button>} />
+        {/* five filters don't fit a phone in one row: a select there, tabs from 640px */}
+        {mobile
+          ? <Select block label="Mostrar" value={status} onChange={setStatus} options={FILTERS} />
+          : <Segmented value={status} onChange={setStatus} options={FILTERS} />}
       </div>
       <Card flush>
         {loading && !data ? (
@@ -44,7 +53,7 @@ export function Payments() {
           <Empty icon={<I.card />} title={debounced || status ? 'Nada encontrado' : 'Nenhuma cobrança ainda'} text={debounced || status ? 'Tente outro filtro ou outra busca.' : 'Crie a primeira e ela aparece aqui na hora.'}
             action={!debounced && !status && <Button variant="primary" onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Criar cobrança</Button>} />
         ) : (
-          <DataList rows={data.data} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} columns={[
+          <DataList rows={data.data} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} card={(p: any) => <PaymentRow p={p} />} columns={[
             { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },
             { key: 'status', label: 'Situação', render: (p: any) => <Status status={p.status} />, mobile: 'meta' },
             { key: 'customer', label: 'Cliente', render: (p: any) => <div style={{ maxWidth: 220 }}><div className="ellipsis" style={{ color: 'var(--text)' }}>{p.customer?.name}</div><div className="xs muted ellipsis">{p.description ?? p.customer?.email ?? ''}</div></div>, mobile: 'sub' },

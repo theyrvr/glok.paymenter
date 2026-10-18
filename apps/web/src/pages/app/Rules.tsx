@@ -48,7 +48,7 @@ export function Rules() {
                 </div>
               ))}
               <div className="rule rule-default" style={{ cursor: 'default' }}>
-                <span className="rule-n"><I.check width={14} /></span>
+                <span className="rule-n">{rules.data.length + 1}</span>
                 <div><b>Para todo o resto</b><p>Usar a conta mais barata. Se falhar, tenta a próxima.</p></div>
               </div>
             </div>
@@ -77,7 +77,7 @@ function Simulator() {
         {res && (
           <div className="stack" style={{ gap: 8 }}>
             <p className="small muted" style={{ margin: 0 }}>Regra usada: <span className="strong">{res.rule?.name ?? 'Para todo o resto'}</span></p>
-            {res.candidates.length === 0 && <Notice tone="warn" icon={<I.wallet />}>Nenhuma conta conectada aceita essa venda.</Notice>}
+            {res.candidates.length === 0 && <Notice tone="warn">Nenhuma conta conectada aceita essa venda.</Notice>}
             {res.candidates.map((c: any, i: number) => (
               <div key={c.account_id} className={`sim-row ${i === 0 ? 'is-win' : ''}`} style={{ animationDelay: `${i * 70}ms` }}>
                 <span className="attempt-n">{c.rank}</span>
@@ -127,7 +127,7 @@ function RuleDialog({ rule, accounts, count, onClose, onDone }: { rule: any; acc
   return (
     <Dialog open onClose={onClose} size="lg" title={isNew ? 'Nova regra' : 'Editar regra'}
       footer={<>{!isNew && <Button variant="danger" onClick={remove} style={{ marginRight: 'auto' }}>Apagar</Button>}<Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={save}>Salvar</Button></>}>
-      {error && <Notice tone="bad" icon={<I.x />}>{error}</Notice>}
+      {error && <Notice tone="bad">{error}</Notice>}
       <Field label="Nome"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Cartão acima de R$ 1.000" autoFocus /></Field>
       <Field label="Quando a venda for" hint="Sem nada marcado, vale para Pix, boleto e cartão.">
         <Chips value={methods} onChange={setMethods} options={['pix', 'boleto', 'card'].map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />

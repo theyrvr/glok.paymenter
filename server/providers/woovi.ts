@@ -1,6 +1,6 @@
 import { createHmac, createVerify } from 'node:crypto'
 import { safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderPayment } from './types.js'
+import { digits, http, metaPairs, ProviderError, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderPayment } from './types.js'
 
 // Woovi (ex-OpenPix): Pix only, with Pix Automático and MED. Auth is the AppID in "Authorization".
 // Our payment id goes as correlationID, so retrieve/refund use it directly. Cycles of a Pix Automático are
@@ -88,7 +88,7 @@ export const woovi: ProviderAdapter = {
       comment: input.description?.slice(0, 140) || undefined,
       expiresIn: (input.expires_in_minutes ?? 60 * 24) * 60,
       customer: customer(input.customer),
-      additionalInfo: [{ key: 'glok', value: input.reference }],
+      additionalInfo: [{ key: 'glok', value: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([key, value]) => ({ key, value }))],
     })
     return fromCharge(r.charge)
   },

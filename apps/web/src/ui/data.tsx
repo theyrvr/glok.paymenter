@@ -11,7 +11,8 @@ export interface Column<T> {
 }
 
 /** Table on ≥940px, stacked tappable cards below. */
-export function DataList<T>({ rows, columns, onRow, rowKey, dense }: { rows: T[]; columns: Column<T>[]; onRow?: (r: T) => void; rowKey: (r: T) => string; dense?: boolean }) {
+/** `card` replaces the generic phone card when the list has a better one-line shape (payments). */
+export function DataList<T>({ rows, columns, onRow, rowKey, dense, card }: { rows: T[]; columns: Column<T>[]; onRow?: (r: T) => void; rowKey: (r: T) => string; dense?: boolean; card?: (r: T) => ReactNode }) {
   const title = columns.find((c) => c.mobile === 'title')
   const meta = columns.find((c) => c.mobile === 'meta')
   const subs = columns.filter((c) => c.mobile === 'sub')
@@ -34,6 +35,7 @@ export function DataList<T>({ rows, columns, onRow, rowKey, dense }: { rows: T[]
         {rows.map((r) => (
           <li key={rowKey(r)}>
             <button type="button" className="dl-card" onClick={onRow && (() => onRow(r))} disabled={!onRow}>
+              {card ? card(r) : <>
               <div className="dl-card-top">
                 <div className="dl-card-title">{title?.render(r)}</div>
                 {meta && <div className="dl-card-meta">{meta.render(r)}</div>}
@@ -44,6 +46,7 @@ export function DataList<T>({ rows, columns, onRow, rowKey, dense }: { rows: T[]
                   {rest.map((c) => <div key={c.key}><dt>{c.label}</dt><dd>{c.render(r)}</dd></div>)}
                 </dl>
               )}
+              </>}
             </button>
           </li>
         ))}

@@ -71,6 +71,8 @@ export const mercadopago: ProviderAdapter = {
       description: input.description ?? `Pagamento ${input.reference}`,
       external_reference: input.reference,
       notification_url: input.notificationUrl,
+      metadata: input.metadata,
+      additional_info: input.remoteIp ? { ip_address: input.remoteIp } : undefined,
       payer: {
         email: input.customer.email,
         first_name: first,

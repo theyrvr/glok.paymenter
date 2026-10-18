@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { z } from 'zod'
 import { env } from '../env.js'
 import { decrypt } from '../lib/crypto.js'
@@ -22,7 +23,12 @@ export const customerSchema = z.object({
     street: z.string().optional(), number: z.string().optional(), complement: z.string().optional(), neighborhood: z.string().optional(),
     city: z.string().optional(), state: z.string().length(2, 'Use a sigla do estado, como SP.').optional(), zip: z.string().optional(),
   }).optional(),
+  ip: z.string().trim().optional().refine((ip) => !ip || isIP(ip) > 0, 'Esse IP não parece certo. Use o IP do comprador, como 177.12.34.56.'),
 })
+
+// Same limits as Stripe, the strictest account that keeps metadata: 50 keys, 40-char keys, 500-char values
+export const metadataSchema = z.record(z.string().max(40, 'Cada chave de metadata tem até 40 letras.'), z.string().max(500, 'Cada valor de metadata tem até 500 letras.'))
+  .refine((m) => Object.keys(m).length <= 50, 'Envie no máximo 50 chaves em metadata.')
 
 export const createPaymentSchema = z.object({
   method: z.enum(['pix', 'card', 'boleto']),
@@ -32,7 +38,7 @@ export const createPaymentSchema = z.object({
   customer: customerSchema,
   card: z.object({ token: z.string(), installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional() }).optional(),
   expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
-  metadata: z.record(z.string()).default({}),
+  metadata: metadataSchema.default({}),
   /** Skip routing and force a specific connected account */
   provider_account_id: z.string().optional(),
 })
@@ -147,7 +153,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
         reference: payment.id, method: input.method, amount: input.amount, currency: input.currency, description: input.description,
         customer: input.customer, card: input.card, expires_in_minutes: input.expires_in_minutes,
         notificationUrl: notificationUrl(account), idempotencyKey: `${payment.id}:${account.id}`,
-        returnUrl: `${env.APP_URL}/app/payments/${payment.id}`, remoteIp,
+        returnUrl: `${env.APP_URL}/app/payments/${payment.id}`, remoteIp: input.customer.ip || remoteIp, metadata: input.metadata,
       })
       const latency = Date.now() - started
       await recordSuccess(account.id, latency)

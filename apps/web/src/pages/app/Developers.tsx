@@ -40,7 +40,7 @@ export function Developers() {
       <PageHeader title="Chaves e MCP" subtitle="Ligue o Glok no seu sistema ou num assistente de IA." actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setCreate(true)}>Criar chave</Button>} />
 
       {created && (
-        <Notice tone="ok" icon={<I.check />} action={<Button size="sm" variant="ghost" onClick={() => setCreated(null)}>Pronto</Button>}>
+        <Notice tone="ok" action={<Button size="sm" variant="ghost" onClick={() => setCreated(null)}>Pronto</Button>}>
           <b>Copie agora: ela não aparece de novo.</b>
           <div className="secret" style={{ marginTop: 10 }}><span>{created.secret}</span><Copy text={created.secret} /></div>
         </Notice>
@@ -59,7 +59,7 @@ export function Developers() {
       </Card>
 
       <div className="grid grid-2">
-        <Card title={<span className="row" style={{ gap: 8 }}><I.sparkle width={16} />Use num assistente de IA</span>} subtitle="Funciona com qualquer cliente MCP. Peça em português: “cria um Pix de R$ 50 para a Ana” ou “quanto vendi essa semana?”">
+        <Card title="Use num assistente de IA" subtitle="Funciona com qualquer cliente MCP. Peça em português: “cria um Pix de R$ 50 para a Ana” ou “quanto vendi essa semana?”">
           <div className="stack">
             <div className="secret"><span>{origin}/mcp</span><Copy text={`${origin}/mcp`} /></div>
             <Segmented size="sm" value={client} onChange={setClient} options={[{ value: 'claude', label: 'Claude' }, { value: 'code', label: 'Claude Code' }, { value: 'json', label: 'Outros (JSON)' }]} />

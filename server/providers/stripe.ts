@@ -93,7 +93,7 @@ export const stripe: ProviderAdapter = {
       description: input.description ?? undefined,
       confirm: true,
       payment_method_types: [input.method],
-      metadata: { glok_payment_id: input.reference },
+      metadata: { ...input.metadata, glok_payment_id: input.reference },
       return_url: input.method === 'card' ? input.returnUrl : undefined,
     }
     if (input.method === 'pix') {

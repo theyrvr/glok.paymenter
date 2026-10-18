@@ -22,7 +22,7 @@ export function Login() {
           <h1>Entre no Glok</h1>
           <p>Use sua conta do GitHub. No primeiro acesso, sua empresa é criada na hora.</p>
         </div>
-        {error && <Notice tone="bad" icon={<I.x />}>{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
+        {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
         <a className="btn btn-github" href={`/api/auth/github?redirect=${encodeURIComponent(redirect)}`}><I.github /> Continuar com GitHub</a>
         <p className="xs muted" style={{ margin: 0 }}>Só pedimos seu nome, foto e e-mail. Nada dos seus repositórios.</p>
       </div>

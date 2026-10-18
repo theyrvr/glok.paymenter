@@ -53,9 +53,11 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
 export const FLAT = NAV.flatMap((s) => s.items.map((i) => ({ ...i, section: s.section, tab: s.tab })))
 export const tabOf = (slug: string): Tab => FLAT.find((p) => p.slug === slug)?.tab ?? 'guides'
 
-const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/`/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-export { slugify }
+export function slugify(s: string) {
+  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/`/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
 
+// INDEX runs at import time and calls page() → apiUrl() → rootHost(), so those must stay hoisted `function`s (a `const` arrow here blanked the docs).
 /** Search index: every page + its ## headings */
 export const INDEX = FLAT.flatMap((p) => {
   const md = page(p.slug) ?? ''
@@ -64,7 +66,7 @@ export const INDEX = FLAT.flatMap((p) => {
 })
 
 /** The domain without docs./www. (docs.meudominio.com.br → meudominio.com.br) */
-const rootHost = () => location.host.replace(/^(docs|www)\./, '')
+function rootHost() { return location.host.replace(/^(docs|www)\./, '') }
 
 export function apiUrl(path = '') {
   const env = import.meta.env.VITE_API_URL as string | undefined

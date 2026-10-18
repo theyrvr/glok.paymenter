@@ -1,5 +1,5 @@
-import { METHOD_LABEL, money } from '../lib/format'
-import { ProviderLogo, providerName } from '../ui'
+import { METHOD_LABEL, money, relative } from '../lib/format'
+import { PROVIDERS, ProviderLogo, providerName, Status } from '../ui'
 import { I } from './icons'
 
 export const Amount = ({ cents, currency }: { cents: number | null | undefined; currency?: boolean }) => (
@@ -12,7 +12,32 @@ export function Method({ method }: { method: string }) {
   return <span className={`method method-${method}`}><Ic />{METHOD_LABEL[method] ?? method}</span>
 }
 
+/** The logo already says the name. Text only when there is no logo, or for a name the merchant gave the account. */
 export function Via({ provider, label }: { provider: string | null; label?: string }) {
   if (!provider) return <span className="muted">—</span>
-  return <span className="row" style={{ gap: 10 }}><ProviderLogo provider={provider} size="sm" /><span className="ellipsis">{label ?? providerName(provider)}</span></span>
+  const own = label && label !== providerName(provider) ? label : null
+  if (!PROVIDERS[provider]?.logo) return <span className="ellipsis">{own ?? providerName(provider)}</span>
+  return <span className="via"><ProviderLogo provider={provider} size="sm" />{own && <span className="ellipsis">{own}</span>}</span>
+}
+
+/**
+ * One sale as people scan it: who paid and for what on the left, how much and where it stands on the right.
+ * Used by "Últimas vendas" and by the payment cards on phones.
+ */
+export function PaymentRow({ p }: { p: any }) {
+  const Ic = METHOD_ICON[p.method as keyof typeof METHOD_ICON] ?? I.card
+  const what = p.description ?? p.customer?.email
+  return (
+    <span className="prow">
+      <span className={`prow-ic method-${p.method}`} title={METHOD_LABEL[p.method]}><Ic /></span>
+      <span className="prow-main">
+        <b className="ellipsis">{p.customer?.name ?? 'Sem nome'}</b>
+        <small className="ellipsis">{[what, relative(p.created_at)].filter(Boolean).join(' · ')}</small>
+      </span>
+      <span className="prow-end">
+        <Amount cents={p.amount} />
+        <Status status={p.status} />
+      </span>
+    </span>
+  )
 }

@@ -58,9 +58,30 @@ Os dados do cartão **nunca passam pelo Glok**. O seu site usa o formulário de 
 | `customer.document` | CPF ou CNPJ | boleto, cartão, Asaas e Efí |
 | `customer.email` | e-mail | recomendado |
 | `customer.address` | endereço | boleto |
+| `customer.ip` | IP de quem está comprando | se não mandar, o Glok usa o IP de quem chamou a API |
 | `description` | o que aparece para você | |
 | `expires_in_minutes` | por quanto tempo o Pix vale | |
-| `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras |
+| `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras e copiado para a conta |
+
+## IP do comprador
+
+Asaas, Appmax e Mercado Pago usam o IP de quem compra para barrar fraude no cartão. Se você cria a cobrança do seu servidor, mande o IP do cliente em `customer.ip`. Sem ele, o Glok usa o IP de quem chamou a API, que nesse caso é o do seu servidor.
+
+```json
+"customer": { "name": "Ana Lima", "document": "12345678909", "ip": "177.12.34.56" }
+```
+
+## Metadata
+
+Até 50 chaves, cada uma com até 40 letras, e valores em texto de até 500 letras. O Glok guarda tudo na cobrança, usa nas [regras](/rules) e copia para a conta quando ela tem onde guardar:
+
+| Conta | Onde aparece |
+|---|---|
+| Stripe | `metadata` do pagamento |
+| Mercado Pago | `metadata` do pagamento |
+| Efí (Pix) | informações adicionais do Pix |
+| Woovi | informações adicionais da cobrança |
+| Asaas, Appmax | não têm onde guardar (fica só no Glok) |
 
 ## Sem cobrança em dobro
 

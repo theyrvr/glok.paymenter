@@ -23,6 +23,9 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [token, setToken] = useState('')
   const [installments, setInstallments] = useState(1)
   const [expiry, setExpiry] = useState(60)
+  const [more, setMore] = useState(false)
+  const [meta, setMeta] = useState<[string, string][]>([])
+  const [ip, setIp] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
 
@@ -36,14 +39,15 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       const p = await api('/v1/payments', {
         body: {
           method, amount, description: description || undefined,
-          customer: toCustomer(customer, false),
+          customer: { ...toCustomer(customer, false), ip: ip.trim() || undefined },
+          metadata: Object.fromEntries(meta.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
           card: method === 'card' ? { token: token || 'tok_teste', installments } : undefined,
           expires_in_minutes: method === 'pix' ? expiry : undefined,
         },
         headers: { 'Idempotency-Key': crypto.randomUUID() },
       })
       onClose()
-      setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1)
+      setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false)
       if (p.status === 'failed') toast('A cobrança não passou. Veja o motivo.', 'bad')
       else if (method === 'card') toast('Pagamento aprovado')
       else if (p.payment_url) { navigator.clipboard?.writeText(p.payment_url).catch(() => {}); toast('Cobrança criada. Link de pagamento copiado.') }
@@ -57,14 +61,14 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <Dialog open={open} onClose={onClose} title="Nova cobrança" description={s.mode === 'test' ? 'Modo de teste: nenhum dinheiro de verdade.' : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (ready && !req.able.length)} onClick={submit}>Criar cobrança</Button></>}>
-      {error && !error.param && <Notice tone="bad" icon={<I.x />}>{error.message}</Notice>}
+      {error && !error.param && <Notice tone="bad">{error.message}</Notice>}
       <Segmented block value={method} onChange={(m) => { setMethod(m); setError(null) }} options={[
         { value: 'pix', label: <span className="seg-label"><I.pix width={14} />Pix</span> },
         { value: 'boleto', label: <span className="seg-label"><I.barcode width={15} />Boleto</span> },
         { value: 'card', label: <span className="seg-label"><I.card width={15} />Cartão</span> },
       ]} />
       {ready && !req.able.length && (
-        <Notice tone="warn" icon={<I.alert />} action={<Button size="sm" onClick={() => { onClose(); nav('/app/connections?connect=1') }}>Conectar conta</Button>}>
+        <Notice tone="warn" action={<Button size="sm" onClick={() => { onClose(); nav('/app/connections?connect=1') }}>Conectar conta</Button>}>
           Nenhuma conta conectada {s.mode === 'test' ? 'no modo de teste ' : ''}aceita {method === 'card' ? 'cartão' : method === 'pix' ? 'Pix' : 'boleto'}.
         </Notice>
       )}
@@ -84,7 +88,34 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
           </Field>
         </div>
       )}
+      {!(more || /^(metadata|customer\.ip)/.test(error?.param ?? '')) ? <Button variant="ghost" size="sm" icon={<I.plus />} onClick={() => setMore(true)} style={{ alignSelf: 'flex-start' }}>Mais opções</Button> : (
+        <>
+          <MetadataEditor value={meta} onChange={setMeta} error={Object.entries(errors).find(([k]) => k.startsWith('metadata'))?.[1]} />
+          <Field label="IP do comprador" optional hint="Ajuda o antifraude no cartão. Se ficar vazio, o Glok usa o IP de quem criou a cobrança." error={errors['customer.ip']}>
+            <Input className="mono" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="177.12.34.56" inputMode="decimal" autoComplete="off" />
+          </Field>
+        </>
+      )}
       {s.mode === 'test' && <p className="xs muted" style={{ margin: 0 }}>Para testar: valores terminados em ,99 simulam uma conta fora do ar, e cartão com final ,13 é recusado.</p>}
     </Dialog>
+  )
+}
+
+/** Key/value pairs saved on the payment, used by rules and copied to the account when it keeps them */
+function MetadataEditor({ value, onChange, error }: { value: [string, string][]; onChange: (v: [string, string][]) => void; error?: string }) {
+  const set = (i: number, k: 0 | 1, v: string) => onChange(value.map((row, j) => (j === i ? (k ? [row[0], v] : [v, row[1]]) : row)))
+  return (
+    <Field label="Informações extras" optional error={error} hint="Ficam na cobrança, valem nas regras e vão junto para a conta quando ela guarda (Stripe, Mercado Pago, Efí e Woovi).">
+      <div className="meta-edit">
+        {value.map(([k, v], i) => (
+          <div key={i} className="meta-row">
+            <Input className="mono" value={k} maxLength={40} onChange={(e) => set(i, 0, e.target.value)} placeholder="pedido" aria-label="Nome" />
+            <Input value={v} maxLength={500} onChange={(e) => set(i, 1, e.target.value)} placeholder="1042" aria-label="Valor" />
+            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => onChange(value.filter((_, j) => j !== i))}><I.x /></button>
+          </div>
+        ))}
+        {value.length < 50 && <Button size="sm" icon={<I.plus />} onClick={() => onChange([...value, ['', '']])} style={{ alignSelf: 'flex-start' }}>Adicionar</Button>}
+      </div>
+    </Field>
   )
 }

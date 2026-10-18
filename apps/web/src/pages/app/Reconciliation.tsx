@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Amount, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
-import { date, money } from '../../lib/format'
+import { date, money, STATUS_LABEL } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range } from '../../ui'
@@ -11,6 +11,9 @@ import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHead
 const ISSUE: Record<string, string> = {
   status_mismatch: 'A situação estava diferente', fee_mismatch: 'A taxa real era outra', unreachable: 'A conta não respondeu', missing_at_provider: 'Não existe na conta',
 }
+
+/** Fees come in cents, situations as API codes ("pending"): show both the way the rest of the panel does */
+const shown = (v: unknown) => typeof v === 'number' ? money(v) : STATUS_LABEL[String(v)] ?? String(v)
 
 export function Reconciliation() {
   const s = useSession()
@@ -53,15 +56,15 @@ export function Reconciliation() {
               { key: 'ref', label: 'Devolvido', render: (p: any) => money(p.refunded), align: 'right' },
             ]} />
           </Card>
-          {run.items.length === 0 ? <Notice tone="ok" icon={<I.check />}>Tudo bate. Nenhuma diferença entre o Glok e as suas contas.</Notice> : (
+          {run.items.length === 0 ? <Notice tone="ok">Tudo bate. Nenhuma diferença entre o Glok e as suas contas.</Notice> : (
             <Card title="O que estava diferente" flush>
               <DataList rows={run.items} rowKey={(i: any) => i.payment_id + i.issue} columns={[
                 { key: 'what', label: 'O quê', render: (i: any) => ISSUE[i.issue] ?? i.issue, mobile: 'title' },
                 { key: 'fix', label: '', render: (i: any) => i.fixed ? <Badge tone="ok" dot>Corrigido</Badge> : <Badge tone="warn" dot>Olhe com calma</Badge>, mobile: 'meta' },
                 { key: 'pay', label: 'Venda', render: (i: any) => <Link className="link mono small" to={`/app/payments/${i.payment_id}`}>{i.payment_id.slice(0, 14)}…</Link>, mobile: 'sub' },
                 { key: 'acc', label: 'Conta', render: (i: any) => <Via provider={i.provider} /> },
-                { key: 'was', label: 'No Glok', render: (i: any) => <span className="small">{typeof i.glok === 'number' ? money(i.glok) : String(i.glok)}</span> },
-                { key: 'is', label: 'Na conta', render: (i: any) => <span className="small ellipsis" style={{ maxWidth: 200, display: 'block' }}>{typeof i.provider_value === 'number' ? money(i.provider_value) : String(i.provider_value)}</span> },
+                { key: 'was', label: 'No Glok', render: (i: any) => <span className="small">{shown(i.glok)}</span> },
+                { key: 'is', label: 'Na conta', render: (i: any) => <span className="small ellipsis" style={{ maxWidth: 200, display: 'block' }}>{shown(i.provider_value)}</span> },
               ]} />
             </Card>
           )}

@@ -1,5 +1,5 @@
 import { request } from 'node:https'
-import { digits, http, ProviderError, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
+import { digits, http, metaPairs, ProviderError, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
 
 // Efí has two APIs: "Cobranças" (boleto/cartão, OAuth basic) and "Pix" (OAuth + mTLS with a .p12 certificate).
 // Provider payment ids are namespaced so we know which API owns them: "charge:<id>" | "pix:<txid>".
@@ -127,7 +127,7 @@ export const efi: ProviderAdapter = {
         valor: { original: toReais(input.amount) },
         chave: ctx.credentials.pix_key,
         solicitacaoPagador: input.description?.slice(0, 140),
-        infoAdicionais: [{ nome: 'glok', valor: input.reference }],
+        infoAdicionais: [{ nome: 'glok', valor: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([nome, valor]) => ({ nome, valor }))],
       })
       return normalizeCob(ctx, c)
     }

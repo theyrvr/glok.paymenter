@@ -40,6 +40,7 @@ const tools: Tool[] = [
       customer: obj({
         name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ (required for boleto and card on most accounts)' },
         phone: { type: 'string', description: 'With area code. Some accounts (Appmax) require it' },
+        ip: { type: 'string', description: "Buyer's IP, used against fraud. Leave out if you don't know it" },
       }, ['name']),
       card_token: { type: 'string', description: 'Required for card: token from the account card form (the card number never goes through Glok)' },
       installments: { type: 'integer', minimum: 1, maximum: 21 },

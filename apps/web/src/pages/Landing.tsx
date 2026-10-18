@@ -109,7 +109,7 @@ export function Landing() {
   return (
     <div className="site">
       <header className="site-nav">
-        <div className="wrap">
+        <div className="site-wrap">
           <a href="/" className="site-logo"><Logo height={22} /></a>
           <nav className="site-links">{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
           <div className="site-cta">
@@ -129,7 +129,7 @@ export function Landing() {
       </Sheet>
 
       <section className="hero">
-        <div className="wrap">
+        <div className="site-wrap">
           <div className="hero-copy">
             <h1>Cada venda pela conta que cobra menos.</h1>
             <div className="hero-side">
@@ -149,13 +149,13 @@ export function Landing() {
       </section>
 
       <section className="section statement">
-        <div className="wrap">
+        <div className="site-wrap">
           <p>O Glok fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez. Ele escolhe a conta, desvia de quem está fora do ar, avisa quando o dinheiro entra e confere tudo de madrugada.</span></p>
         </div>
       </section>
 
       <section className="section" id="como-funciona">
-        <div className="wrap">
+        <div className="site-wrap">
           <header className="sec-head">
             <span className="kicker">Como funciona</span>
             <h2>Conecte uma vez. O Glok escolhe em cada cobrança.</h2>
@@ -173,7 +173,7 @@ export function Landing() {
       </section>
 
       <section className="section" id="recursos">
-        <div className="wrap">
+        <div className="site-wrap">
           <header className="sec-head">
             <span className="kicker">Recursos</span>
             <h2>O que acontece depois que você conecta.</h2>
@@ -191,7 +191,7 @@ export function Landing() {
       </section>
 
       <section className="section">
-        <div className="wrap">
+        <div className="site-wrap">
           <header className="sec-head">
             <span className="kicker">Faça a conta</span>
             <h2>Quanto você paga a mais usando uma conta só.</h2>
@@ -201,7 +201,7 @@ export function Landing() {
       </section>
 
       <section className="section" id="cobrar">
-        <div className="wrap">
+        <div className="site-wrap">
           <header className="sec-head">
             <span className="kicker">Como cobrar</span>
             <h2>Três jeitos de cobrar. Todos passam pela conta mais barata.</h2>
@@ -223,14 +223,14 @@ export function Landing() {
       </section>
 
       <section className="section">
-        <div className="wrap faq-wrap">
+        <div className="site-wrap faq-wrap">
           <header className="sec-head"><span className="kicker">Perguntas</span><h2>Antes de começar.</h2></header>
           <Faq />
         </div>
       </section>
 
       <section className="final">
-        <div className="wrap final-inner">
+        <div className="site-wrap final-inner">
           <div>
             <h2>Faça a primeira cobrança de teste agora.</h2>
             <p>Entre com o GitHub. A conta de teste já vem pronta, sem cadastro em lugar nenhum.</p>
@@ -240,7 +240,7 @@ export function Landing() {
       </section>
 
       <footer className="site-foot">
-        <div className="wrap">
+        <div className="site-wrap">
           <Logo height={18} />
           <nav>{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
           <small>© {new Date().getFullYear()} Glok. Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi são marcas dos seus donos.</small>

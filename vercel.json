@@ -4,10 +4,7 @@
     "api": {
       "root": ".",
       "framework": "hono",
-      "entrypoint": "server/index.ts",
-      "functions": {
-        "server/index.ts": { "maxDuration": 60 }
-      }
+      "entrypoint": "server/index.ts"
     },
     "web": {
       "root": "apps/web",

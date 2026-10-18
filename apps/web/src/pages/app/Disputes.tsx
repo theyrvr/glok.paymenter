@@ -58,7 +58,7 @@ export function Disputes() {
             ]} />
           )}
       </Card>
-      <Notice tone="neutral" icon={<I.book />}>
+      <Notice tone="neutral">
         Pelo Glok você responde contestações do Stripe e da Woovi. Nas outras contas, o aviso chega aqui e a resposta é feita no painel delas.
       </Notice>
       {answer && <AnswerDialog dispute={answer} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
@@ -83,8 +83,8 @@ function AnswerDialog({ dispute, onClose, onDone }: { dispute: any; onClose: () 
   return (
     <Dialog open onClose={onClose} title="Responder contestação" description={`${KIND[dispute.kind]} de ${money(dispute.amount ?? dispute.payment?.amount)}${dispute.reason ? ` · motivo: ${dispute.reason}` : ''}`}
       footer={<><Button variant="ghost" onClick={() => dispute.payment && nav(`/app/payments/${dispute.payment.id}`)}>Ver pagamento</Button><Button variant="primary" loading={busy} disabled={text.trim().length < 10} onClick={submit}>Enviar defesa</Button></>}>
-      {error && <Notice tone="bad" icon={<I.x />}>{error}</Notice>}
-      {dispute.due_at && <Notice tone="warn" icon={<I.alert />}>{deadline(dispute.due_at)} (até {date(dispute.due_at)}).</Notice>}
+      {error && <Notice tone="bad">{error}</Notice>}
+      {dispute.due_at && <Notice tone="warn">{deadline(dispute.due_at)} (até {date(dispute.due_at)}).</Notice>}
       <Field label="Por que a venda é legítima" hint="Conte o que foi vendido, quando foi entregue e como o cliente confirmou. Seja direto.">
         <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: O cliente comprou o plano anual em 12/10, acessou o produto 8 vezes e recebeu a nota fiscal por e-mail." style={{ fontFamily: 'var(--font)' }} />
       </Field>

@@ -13,7 +13,7 @@ export const openapi = {
     securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'glk_test_... or glk_live_...' } },
     schemas: {
       Error: { type: 'object', properties: { error: { type: 'object', properties: { type: { type: 'string' }, message: { type: 'string', description: 'Portuguese, says what to do' }, code: { type: 'string', description: 'Normalized reason, e.g. card_declined, missing_document, invalid_credentials' }, param: { type: 'string' } } } } },
-      Customer: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ' }, phone: { type: 'string' }, address: { type: 'object' } } },
+      Customer: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ' }, phone: { type: 'string' }, address: { type: 'object' }, ip: { type: 'string', description: 'Buyer IP; defaults to the IP that called the API' } } },
       NextAction: { type: 'object', properties: { type: { enum: ['pix_qr', 'boleto', 'redirect', 'none'] }, qr_code: { type: 'string' }, qr_code_base64: { type: 'string' }, digitable_line: { type: 'string' }, url: { type: 'string' } } },
       Payment: {
         type: 'object',
@@ -31,7 +31,7 @@ export const openapi = {
         properties: {
           method: { enum: ['pix', 'card', 'boleto'] }, amount: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, description: { type: 'string' },
           customer: ref('Customer'), card: { type: 'object', properties: { token: { type: 'string' }, installments: { type: 'integer' }, brand: { type: 'string' } } },
-          expires_in_minutes: { type: 'integer' }, metadata: { type: 'object', additionalProperties: { type: 'string' } }, provider_account_id: { type: 'string' },
+          expires_in_minutes: { type: 'integer' }, metadata: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 50, description: 'Up to 50 keys (40 chars) with string values (500 chars); copied to the account when it keeps metadata' }, provider_account_id: { type: 'string' },
         },
       },
       Subscription: {
