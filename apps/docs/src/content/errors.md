@@ -12,7 +12,7 @@ A `message` está sempre em português e diz o que fazer, então dá para mostra
 |---|---|
 | `400` | falta um campo ou ele está errado (veja `param`) |
 | `401` | chave inválida ou revogada |
-| `403` | essa chave ou pessoa não pode fazer isso |
+| `403` | essa chave ou pessoa não pode fazer isso (veja `code`: `restricted_key`, `payouts_api_disabled`) |
 | `404` | não existe, ou é de outra empresa |
 | `409` | essa cobrança já está sendo criada (mesma `Idempotency-Key`) |
 | `422` | não conseguimos entrar na conta conectada: confira as chaves |
@@ -41,7 +41,16 @@ São os mesmos para todas as contas. A Glok traduz o erro de cada uma para esta 
 | `already_paid` | a cobrança já foi paga | nada |
 | `not_refundable` | a conta não devolve isso pela API | devolver pelo painel da conta |
 | `not_cancelable` | a conta não cancela isso pela API | cancelar pelo painel da conta ou esperar vencer |
+| `insufficient_balance` | a conta não tem saldo para o saque ou a devolução | conferir o saldo e o que está retido por MED |
+| `invalid_pix_key` | a chave Pix não confere com o tipo | corrigir a chave salva |
+| `payout_blocked` | saques bloqueados na conta (KYC, bloqueio do provedor) | resolver no painel da conta |
+| `limit_exceeded` | passa do limite de saque (da conta ou o limite de 24 horas da empresa) | sacar menos ou ajustar o limite |
+| `missing_scope` | a chave da conta não tem a permissão (por exemplo, de transferência) | criar uma chave com a permissão e atualizar a conta |
+| `restricted_key` | a sua chave Glok é **só cobranças** e a rota pede uma chave completa | usar uma chave completa no seu servidor |
+| `payouts_api_disabled` | saques pela API estão desligados | o dono liga em **Saques → Segurança** |
 
 ## Quando a Glok tenta a próxima conta
 
 Erros de **infraestrutura** (`provider_unavailable`, `timeout`, `rate_limited`) e chaves quebradas (`invalid_credentials`) fazem a Glok tentar a próxima conta na hora. Erros sobre a **venda** (cartão recusado, documento inválido) não: outra conta recusaria pelo mesmo motivo.
+
+Saques **nunca** trocam de conta nem se repetem sozinhos. Se a conta não responder, o saque fica com `uncertain: true` e a Glok consulta de novo, sem enviar outra vez. Veja [Saques](/payouts).

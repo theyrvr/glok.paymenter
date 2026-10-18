@@ -6,7 +6,7 @@ const idParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'stri
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'Glok API', version: '2026-10-01', description: 'Payment Orchestration Platform — one API for Mercado Pago, Asaas, Efí, Stripe, Appmax and Woovi.' },
+  info: { title: 'Glok API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
   servers: [{ url: '/api/v1' }],
   security: [{ bearer: [] }],
   components: {
@@ -14,7 +14,7 @@ export const openapi = {
     schemas: {
       Error: { type: 'object', properties: { error: { type: 'object', properties: { type: { type: 'string' }, message: { type: 'string', description: 'Portuguese, says what to do' }, code: { type: 'string', description: 'Normalized reason, e.g. card_declined, missing_document, invalid_credentials' }, param: { type: 'string' } } } } },
       Customer: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ' }, phone: { type: 'string' }, address: { type: 'object' }, ip: { type: 'string', description: 'Buyer IP; defaults to the IP that called the API' } } },
-      NextAction: { type: 'object', properties: { type: { enum: ['pix_qr', 'boleto', 'redirect', 'none'] }, qr_code: { type: 'string' }, qr_code_base64: { type: 'string' }, digitable_line: { type: 'string' }, url: { type: 'string' } } },
+      NextAction: { type: 'object', properties: { type: { enum: ['pix_qr', 'boleto', 'redirect', 'none'] }, qr_code: { type: 'string' }, qr_code_base64: { type: 'string' }, qr_code_url: { type: 'string', description: 'Public image of the open Pix QR code (Discord embeds, e-mail)' }, digitable_line: { type: 'string' }, url: { type: 'string' } } },
       Payment: {
         type: 'object',
         properties: {
@@ -67,6 +67,16 @@ export const openapi = {
           amount: { type: 'integer' }, reason: { type: 'string' }, due_at: { type: 'string', format: 'date-time' }, payment_id: { type: 'string' }, provider: { type: 'string' },
         },
       },
+      Payout: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'po_7Rt...' }, object: { const: 'payout' }, status: { enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] },
+          amount: { type: 'integer', description: 'cents' }, fee: { type: ['integer', 'null'] }, provider: { type: 'string' }, provider_account_id: { type: 'string' },
+          destination: { type: 'object', description: '{ type: "account" } or { type: "pix_key", key_type, key (masked), label }' },
+          uncertain: { type: 'boolean', description: 'The account did not confirm: do not create another payout, Glok keeps checking' },
+          failure_code: { type: ['string', 'null'] }, failure_reason: { type: ['string', 'null'] }, paid_at: { type: ['string', 'null'], format: 'date-time' },
+        },
+      },
       Event: { type: 'object', properties: { id: { type: 'string' }, object: { const: 'event' }, type: { type: 'string' }, created: { type: 'integer' }, data: { type: 'object', properties: { object: {} } } } },
     },
   },
@@ -79,7 +89,7 @@ export const openapi = {
     '/payments/{id}/refund': { post: { summary: 'Refund (full or partial). Send Idempotency-Key to retry safely.', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, reason: { type: 'string' } } }), responses: { 201: ok({ type: 'object', properties: { refund: ref('Refund'), payment: ref('Payment') } }) } } },
     '/payments/{id}/cancel': { post: { summary: 'Cancel a payment nobody paid yet (the Pix QR or boleto stops working)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/sync': { post: { summary: 'Re-fetch status from the provider', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
-    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (Glok Sandbox, Asaas sandbox or Inter sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
+    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (Glok Sandbox, or the Asaas, Inter or RivooPay sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/simulate-dispute': { post: { summary: 'Test mode: open a MED/chargeback on a paid sandbox payment', parameters: idParam, responses: { 201: ok(ref('Dispute')) } } },
     '/subscriptions': {
       get: { summary: 'List Pix Automático', parameters: ['status', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },
@@ -92,6 +102,22 @@ export const openapi = {
     '/disputes': { get: { summary: 'List MED and chargebacks', parameters: ['status', 'payment_id'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Dispute') } } }) } } },
     '/disputes/{id}': { get: { summary: 'Retrieve a dispute', parameters: idParam, responses: { 200: ok(ref('Dispute')) } } },
     '/disputes/{id}/evidence': { post: { summary: 'Send your defense (Stripe, Woovi)', parameters: idParam, requestBody: json({ type: 'object', required: ['text'], properties: { text: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } } } }), responses: { 200: ok(ref('Dispute')) } } },
+    '/balances': { get: { summary: 'Balance of each active account in the key mode, and which ones pay out by API', responses: { 200: ok({ type: 'object' }) } } },
+    '/payouts': {
+      get: { summary: 'List payouts', parameters: ['status', 'provider_account_id', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payout') } } }) } },
+      post: {
+        summary: 'Pay out to the account registered in the provider or to a saved Pix key. Requires Idempotency-Key and, by API, payouts turned on by the owner.',
+        parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } }],
+        requestBody: json({ type: 'object', required: ['provider_account_id', 'amount', 'destination'], properties: {
+          provider_account_id: { type: 'string' }, amount: { type: 'integer', minimum: 1 }, description: { type: 'string', maxLength: 140 }, metadata: { type: 'object' },
+          destination: { oneOf: [{ type: 'object', properties: { type: { const: 'account' } } }, { type: 'object', properties: { type: { const: 'pix_key' }, destination_id: { type: 'string' } } }] },
+        } }),
+        responses: { 201: ok(ref('Payout'), 'Created'), 403: ok(ref('Error'), 'payouts_api_disabled or restricted_key'), 422: ok(ref('Error'), 'Daily limit or provider refusal') },
+      },
+    },
+    '/payouts/{id}': { get: { summary: 'Retrieve a payout', parameters: idParam, responses: { 200: ok(ref('Payout')) } } },
+    '/payouts/{id}/sync': { post: { summary: 'Ask the account for the payout state now', parameters: idParam, responses: { 200: ok(ref('Payout')) } } },
+    '/payout-destinations': { get: { summary: 'Saved Pix keys (masked). Created only by the owner in the dashboard.', responses: { 200: ok({ type: 'object' }) } } },
     '/routing/simulate': { post: { summary: 'Dry-run routing for a method/amount', requestBody: json({ type: 'object', required: ['method', 'amount'], properties: { method: { type: 'string' }, amount: { type: 'integer' }, metadata: { type: 'object' } } }), responses: { 200: ok({ type: 'object' }) } } },
     '/providers': { get: { summary: 'Supported providers and their credential fields', responses: { 200: ok({ type: 'object' }) } } },
     '/provider-accounts': { get: { summary: 'Connected gateway accounts', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Connect a gateway account', requestBody: json({ type: 'object' }), responses: { 201: ok({ type: 'object' }) } } },

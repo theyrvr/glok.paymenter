@@ -12,6 +12,7 @@ import { deliver, emit, EVENT_TYPES } from '../services/events.js'
 import { upsertDispute } from '../services/disputes.js'
 import { applyProviderUpdate, contextFor } from '../services/payments.js'
 import { applyAuthorizationUpdate, recordRecurringCharge } from '../services/subscriptions.js'
+import { applyPayoutEvent } from '../services/payouts.js'
 import type { AccountRow } from '../services/routing.js'
 
 // ── Outbound: merchant endpoints ──────────────────────────────
@@ -104,6 +105,7 @@ inbound.post('/:provider/:accountId', async (c) => {
     if (ev.accountPixAutomaticStatus) await sql`update provider_accounts set pix_automatic_status = ${ev.accountPixAutomaticStatus} where id = ${account.id}`
     if (ev.authorization) await applyAuthorizationUpdate(account, ev.authorization, ev.raw)
     if (ev.recurringCharge) { await recordRecurringCharge(account, ev); return c.json({ received: true }) }
+    if (ev.payout) await applyPayoutEvent(account, ev.payout, ev.raw)
     if (ev.dispute) await upsertDispute(account, ev)
     if (!ev.providerPaymentId || !ev.status) return c.json({ received: true })
     const [payment] = await sql`select * from payments where provider_account_id = ${account.id} and provider_payment_id = ${ev.providerPaymentId}`

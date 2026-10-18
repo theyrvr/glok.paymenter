@@ -1,5 +1,5 @@
 import { hmacHex, safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
+import { digits, http, ProviderError, type DisputeStatus, type FailureCode, type PaymentStatus, type PayoutStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout, type RefundStatus } from './types.js'
 
 const BASE = 'https://api.stripe.com/v1'
 
@@ -20,6 +20,18 @@ const DECLINE: Record<string, FailureCode> = {
   fraudulent: 'fraud_suspected', stolen_card: 'fraud_suspected', lost_card: 'fraud_suspected', merchant_blacklist: 'fraud_suspected',
   generic_decline: 'card_declined', do_not_honor: 'card_declined', card_not_supported: 'card_declined', card_velocity_exceeded: 'card_declined',
 }
+
+const PAYOUT: Record<string, PayoutStatus> = { pending: 'pending', in_transit: 'processing', paid: 'paid', failed: 'failed', canceled: 'canceled' }
+
+function payout(p: any): ProviderPayout {
+  return {
+    providerPayoutId: p.id, status: PAYOUT[p.status] ?? 'processing', fee: null,
+    failureReason: p.failure_message ?? p.failure_code ?? null,
+    paidAt: p.status === 'paid' && p.arrival_date ? new Date(p.arrival_date * 1000).toISOString() : null, raw: p,
+  }
+}
+
+const brl = (list: any[] | undefined) => (list ?? []).filter((b) => b.currency === 'brl').reduce((s, b) => s + Number(b.amount ?? 0), 0)
 
 /** Stripe wants application/x-www-form-urlencoded with bracket notation: a[b][0]=c */
 function form(obj: Record<string, unknown>, prefix = '', out = new URLSearchParams()) {
@@ -176,6 +188,7 @@ export const stripe: ProviderAdapter = {
     }
     const evt = JSON.parse(wh.body)
     const obj = evt.data?.object
+    if (obj?.object === 'payout' && obj.id) return { providerPaymentId: '', payout: await this.payouts!.retrieve(ctx, obj.id), raw: evt }
     if (obj?.object === 'dispute') {
       const session = obj.payment_intent ? (await api(ctx, `/checkout/sessions?payment_intent=${encodeURIComponent(obj.payment_intent)}&limit=1`))?.data?.[0] : null
       return {
@@ -200,6 +213,23 @@ export const stripe: ProviderAdapter = {
     }
     const p = await this.retrieve(ctx, piId)
     return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, refunds: p.refunds, amountRefunded: p.amountRefunded, raw: evt }
+  },
+
+  async balance(ctx) {
+    const b = await api(ctx, '/balance')
+    return { available: brl(b.available), pending: brl(b.pending) }
+  },
+
+  // Stripe pays out to the bank account registered in the Stripe dashboard, never to an address sent by API
+  payouts: {
+    destinations: ['account'],
+    feeMode: 'added',
+    idempotent: true,
+    async create(ctx, input) {
+      if (input.destination.type !== 'account') throw new ProviderError('stripe', 'A Stripe saca só para a conta bancária cadastrada nela.', false, 400, undefined, 'invalid_data')
+      return payout(await api(ctx, '/payouts', { amount: input.amount, currency: 'brl', description: input.description?.slice(0, 200) || undefined, metadata: { glok_payout: input.reference } }, input.idempotencyKey))
+    },
+    async retrieve(ctx, id) { return payout(await api(ctx, `/payouts/${encodeURIComponent(id)}`)) },
   },
 
   async submitDisputeEvidence(ctx, id, evidence) {

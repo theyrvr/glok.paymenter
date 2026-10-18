@@ -25,6 +25,14 @@ export const EVENT_GROUPS: { group: string; events: { value: string; label: stri
     { value: 'subscription.canceled', label: 'Cancelado' },
     { value: 'subscription.expired', label: 'Chegou ao fim' },
   ] },
+  { group: 'Saques e transferências', events: [
+    { value: 'payout.created', label: 'Saque pedido' },
+    { value: 'payout.updated', label: 'Saque em andamento' },
+    { value: 'payout.paid', label: 'Saque concluído' },
+    { value: 'payout.failed', label: 'Saque falhou' },
+    { value: 'payout.canceled', label: 'Saque cancelado' },
+    { value: 'payout_destination.created', label: 'Chave Pix salva para saques' },
+  ] },
   { group: 'Sistema', events: [
     { value: 'reconciliation.completed', label: 'Conferência feita' },
   ] },

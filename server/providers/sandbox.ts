@@ -1,6 +1,6 @@
 import { redis } from '../lib/redis.js'
 import { randomString } from '../lib/ids.js'
-import { ProviderError, type PaymentStatus, type ProviderAdapter, type ProviderPayment } from './types.js'
+import { ProviderError, type PaymentStatus, type ProviderAdapter, type ProviderPayment, type ProviderPayout } from './types.js'
 
 /**
  * Glok Sandbox — a fake gateway so the whole platform (routing, failover, webhooks, reconciliation)
@@ -107,6 +107,37 @@ export const sandbox: ProviderAdapter = {
 
   async submitDisputeEvidence() {
     // accepted; the outcome is decided when the dashboard simulates it
+  },
+
+  // A fictitious balance: enough to try payouts, never real money
+  async balance() {
+    return { available: 1_000_000, pending: 0, blocked: 0 }
+  },
+
+  // Magic amounts: ...99 → the destination bank refuses (failed); anything else is paid at once
+  payouts: {
+    destinations: ['account', 'pix_key'],
+    feeMode: 'added',
+    idempotent: true,
+    async create(_ctx, input) {
+      // the same idempotency key returns the same payout, like the real accounts
+      const known = await redis().get(`sandbox:po:idem:${input.idempotencyKey}`)
+      if (known) return this.retrieve(_ctx, known)
+      const p: ProviderPayout = {
+        providerPayoutId: `sbx_po_${randomString(16)}`, fee: 0,
+        status: input.amount % 100 === 99 ? 'failed' : 'paid',
+        failureReason: input.amount % 100 === 99 ? 'Conta de destino recusou (simulado)' : null,
+        paidAt: input.amount % 100 === 99 ? null : new Date().toISOString(),
+      }
+      await redis().set(`sandbox:po:${p.providerPayoutId}`, JSON.stringify(p), 'EX', 30 * 86400)
+      await redis().set(`sandbox:po:idem:${input.idempotencyKey}`, p.providerPayoutId, 'EX', 30 * 86400)
+      return p
+    },
+    async retrieve(_ctx, id) {
+      const raw = await redis().get(`sandbox:po:${id}`)
+      if (!raw) throw new ProviderError('sandbox', `payout ${id} not found`, false, 404)
+      return JSON.parse(raw)
+    },
   },
 }
 

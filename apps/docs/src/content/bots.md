@@ -1,0 +1,99 @@
+# Bots de vendas (Discord e outros)
+
+Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do gateway" para gerar o Pix, esperar o pagamento e entregar o produto. A Glok foi pensada para esse uso: uma chave, um Pix, a imagem do QR Code e um aviso quando pagar, passando pela conta mais barata e seguindo por outra se uma cair.
+
+## 1. Crie uma chave só para o bot
+
+Em **Chaves e MCP → Criar chave**, escolha **Só cobranças**. Essa chave:
+
+- cria cobranças e consulta as que criou, pelo id;
+- **não** lista os seus clientes, **não** devolve dinheiro, **não** saca e **não** mexe em contas ou webhooks.
+
+Se o bot for de outra pessoa (um bot público ou comprado numa comunidade), use sempre essa chave. Se ela vazar, o pior que dá para fazer com ela é gerar cobranças **para você receber**. Revogue em um clique quando quiser.
+
+> **Atenção:** nunca cole uma chave **Completa** num bot de terceiros. E nunca cole as chaves do Mercado Pago, Asaas ou outra conta diretamente num bot: elas devolvem dinheiro e às vezes sacam.
+
+## 2. Crie o Pix quando alguém comprar
+
+```bash
+curl https://SEU-DOMINIO/api/v1/payments \
+  -H "Authorization: Bearer glk_live_..." \
+  -H "Idempotency-Key: pedido-discord-81723" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "method": "pix",
+    "amount": 2990,
+    "description": "VIP 30 dias",
+    "customer": { "name": "fulano#1234" },
+    "expires_in_minutes": 30,
+    "metadata": { "discord_user": "123456789012345678", "guild": "987654321", "produto": "vip-30" }
+  }'
+```
+
+Use o id do pedido do bot na `Idempotency-Key`: se o bot repetir a chamada (queda, clique duplo), a Glok devolve o mesmo Pix em vez de criar outro.
+
+A resposta traz tudo que o bot mostra:
+
+| Campo | Para quê |
+|---|---|
+| `next_action.qr_code` | o Pix copia e cola (mande num bloco de código para copiar fácil) |
+| `next_action.qr_code_url` | a **imagem** do QR Code, pronta para `embed.image` no Discord |
+| `payment_url` | uma página de pagamento com QR Code e situação ao vivo |
+| `expires_at` | até quando o Pix vale |
+
+Se a venda precisar de CPF, e-mail ou celular para alguma conta, mande em `customer`. Sem eles, a Glok usa as contas que não pedem; se nenhuma servir, a resposta diz qual dado falta.
+
+## 3. Saiba quando pagou
+
+O jeito certo é o [webhook](/webhooks): cadastre o endereço do bot, assine `payment.succeeded` e confira a assinatura `Glok-Signature`. Os `metadata` voltam no aviso, então o bot sabe quem comprou o quê.
+
+Se o bot não tiver um endereço público, consulte a cobrança a cada 5 a 10 segundos enquanto ela estiver aberta:
+
+```bash
+curl https://SEU-DOMINIO/api/v1/payments/pay_... -H "Authorization: Bearer glk_live_..."
+```
+
+Entregue o produto só com `status: "succeeded"`. Pare de consultar quando o status for `failed` ou `canceled` (venceu).
+
+## Exemplo com discord.js
+
+```js
+const glok = (rota, corpo, chave) =>
+  fetch(`https://SEU-DOMINIO/api/v1${rota}`, {
+    method: corpo ? 'POST' : 'GET',
+    headers: {
+      Authorization: `Bearer ${process.env.GLOK_KEY}`,
+      'Content-Type': 'application/json',
+      ...(chave ? { 'Idempotency-Key': chave } : {}),
+    },
+    body: corpo && JSON.stringify(corpo),
+  }).then((r) => r.json())
+
+// dentro do comando /comprar
+const pedido = `${interaction.id}`
+const pix = await glok('/payments', {
+  method: 'pix', amount: 2990, description: 'VIP 30 dias', expires_in_minutes: 30,
+  customer: { name: interaction.user.username },
+  metadata: { discord_user: interaction.user.id, produto: 'vip-30' },
+}, pedido)
+
+if (pix.status === 'failed') return interaction.reply({ content: pix.failure_reason, ephemeral: true })
+
+await interaction.reply({
+  ephemeral: true,
+  content: 'Pix copia e cola:\n```' + pix.next_action.qr_code + '```',
+  embeds: [{ title: 'Pague R$ 29,90 com Pix', image: { url: pix.next_action.qr_code_url }, url: pix.payment_url }],
+})
+```
+
+## Para quem vende bots
+
+Se você desenvolve um bot de vendas e quer oferecer a Glok como gateway, peça ao seu cliente só duas coisas: a chave **Só cobranças** e (opcional) o segredo do webhook. Funciona igual para todas as contas que ele conectar na Glok, e ele troca de conta sem mexer no bot.
+
+## Erros comuns
+
+| Mensagem | O que fazer |
+|---|---|
+| `restricted_key` | a rota pede uma chave completa; bots só precisam criar e consultar cobranças |
+| `missing_document` / `missing_email` | peça o dado ao comprador ou conecte uma conta que não exige |
+| `Nenhuma conta conectada aceita Pix` | conecte uma conta no modo da chave (`glk_test_` usa contas de teste) |

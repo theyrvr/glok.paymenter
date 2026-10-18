@@ -16,6 +16,12 @@ const BLURB: Record<string, string> = {
   woovi: 'Pix com taxa baixa, Pix Automático e MED.',
   evopay: 'Pix imediato com confirmação automática.',
   inter: 'Pix imediato com certificado da conta Inter.',
+  wyvipay: 'Pix e cartão em página segura, com saques por Pix.',
+  pagmaster: 'Pix e cartão em página segura, com saques automáticos.',
+  clownpay: 'Pix com MED e saques para a sua conta ou terceiros.',
+  invictuspay: 'Pix e boleto, com saques por chave Pix.',
+  tribopay: 'Pix e boleto, com saque para a conta cadastrada.',
+  rivoopay: 'Pix com página própria e modo de teste.',
   sandbox: 'Para testar tudo sem cadastro e sem dinheiro de verdade.',
 }
 
@@ -24,6 +30,11 @@ const WEBHOOK_HELP: Record<string, string> = {
   asaas: 'No Asaas: Integrações › Webhooks › Adicionar.',
   stripe: 'No Stripe: Desenvolvedores › Webhooks › Adicionar destino.',
   appmax: 'Na Appmax: API › Webhooks. Escolha a loja.',
+  wyvipay: 'Na Wyvi Pay: Webhooks › Novo destino. Cole o segredo whsec_ em Editar › Chaves.',
+  pagmaster: 'Na Pagmaster: Integrações › Webhooks. Cole o segredo whsec_ em Editar › Chaves.',
+  clownpay: 'Na ClownPay: Integrações › Webhooks › Criar webhook. Cole o segredo em Editar › Chaves.',
+  invictuspay: 'A Glok manda o endereço em cada cobrança. Para saques, cadastre-o também em Webhooks com o evento de saque.',
+  rivoopay: 'Na RivooPay: Webhooks › Novo webhook, com os eventos de cobrança.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
   inter: 'No Inter: configure o webhook Pix da chave recebedora com o endereço desta conta.',
 }
@@ -35,7 +46,7 @@ function capTags(c: any, a: any) {
     : !a.methods.includes('pix') ? 'Pix Automático pausado'
       : a.pix_automatic_status === 'available' ? 'Pix Automático'
         : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
-  return [recurring, c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`].filter(Boolean) as string[]
+  return [recurring, c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API'].filter(Boolean) as string[]
 }
 
 function health(h: any): { tone: string; label: string } {

@@ -1,5 +1,5 @@
 import { safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, toCents, toReais, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderEvent, type ProviderPayment } from './types.js'
+import { digits, http, ProviderError, toCents, toReais, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderEvent, type ProviderPayment, type ProviderPayout } from './types.js'
 
 const base = (env: string) => (env === 'production' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3')
 
@@ -40,6 +40,17 @@ async function customerId(ctx: ProviderContext, c: Customer) {
 
 function authorization(a: any): ProviderAuthorization {
   return { providerAuthorizationId: a.id, status: AUTH_STATUS[a.status] ?? 'pending', qrCode: a.payload ?? null, qrCodeBase64: a.encodedImage ?? null, raw: a }
+}
+
+const TRANSFER: Record<string, PayoutStatus> = { PENDING: 'pending', BLOCKED: 'pending', BANK_PROCESSING: 'processing', DONE: 'paid', FAILED: 'failed', CANCELLED: 'canceled' }
+const KEY_TYPE: Record<PixKeyType, string> = { cpf: 'CPF', cnpj: 'CNPJ', email: 'EMAIL', phone: 'PHONE', random: 'EVP' }
+
+function transfer(t: any): ProviderPayout {
+  return {
+    providerPayoutId: t.id, status: TRANSFER[t.status] ?? 'processing',
+    fee: t.transferFee != null ? toCents(t.transferFee) : null, failureReason: t.failReason ?? null,
+    paidAt: t.status === 'DONE' ? t.effectiveDate ?? null : null, endToEndId: t.endToEndIdentifier ?? null, raw: t,
+  }
 }
 
 const FREQ = { weekly: 'WEEKLY', monthly: 'MONTHLY', quarterly: 'QUARTERLY', semiannually: 'SEMIANNUALLY', annually: 'ANNUALLY' } as const
@@ -85,6 +96,32 @@ export const asaas: ProviderAdapter = {
 
   async verify(ctx) {
     await api(ctx, '/myAccount')
+  },
+
+  async balance(ctx) {
+    const r = await api(ctx, '/finance/balance')
+    return { available: toCents(r.balance ?? 0) }
+  },
+
+  // Transfers can need an extra approval in the Asaas account (token by SMS/app or the withdrawal webhook):
+  // they then stay pending until someone approves them there.
+  payouts: {
+    destinations: ['pix_key'],
+    feeMode: 'added',
+    async create(ctx, input) {
+      if (input.destination.type !== 'pix_key') throw new ProviderError('asaas', 'O Asaas envia para uma chave Pix.', false, 400, undefined, 'invalid_data')
+      const d = input.destination
+      const t = await api(ctx, '/transfers', {
+        method: 'POST',
+        body: JSON.stringify({
+          value: Number(toReais(input.amount)), operationType: 'PIX',
+          pixAddressKey: ['cpf', 'cnpj', 'phone'].includes(d.keyType) ? digits(d.key).replace(/^55(?=\d{10,11}$)/, '') : d.key,
+          pixAddressKeyType: KEY_TYPE[d.keyType], description: input.description?.slice(0, 140) || undefined, externalReference: input.reference,
+        }),
+      })
+      return transfer(t)
+    },
+    async retrieve(ctx, id) { return transfer(await api(ctx, `/transfers/${encodeURIComponent(id)}`)) },
   },
 
   async fetchFees(ctx) {
@@ -194,6 +231,10 @@ export const asaas: ProviderAdapter = {
     if (event.startsWith('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_') && body.authorization?.id) {
       const a = await this.pixAutomatic!.retrieveAuthorization(ctx, body.authorization.id)
       return { providerPaymentId: '', authorization: a, raw: body }
+    }
+    if (event.startsWith('TRANSFER_') && body.transfer?.id) {
+      // only transfers Glok asked for are matched later; the state is read back from the API either way
+      return { providerPaymentId: '', payout: await this.payouts!.retrieve(ctx, body.transfer.id), raw: body }
     }
     if (!body.payment?.id || !event.startsWith('PAYMENT_')) return null
     const p = await this.retrieve(ctx, body.payment.id)

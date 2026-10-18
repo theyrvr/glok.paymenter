@@ -9,6 +9,13 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; ratio?: nu
   woovi: { name: 'Woovi', logo: '/logos/woovi.svg', ratio: 356 / 107, scale: .78, series: 7 },
   evopay: { name: 'EvoPay', logo: '/logos/evopay.png', ratio: 785 / 179, scale: .86, series: 1 },
   inter: { name: 'Inter', logo: '/logos/inter.svg', ratio: 1720 / 450, scale: .78, series: 2 },
+  wyvipay: { name: 'Wyvi Pay', logo: '/logos/wyvipay.png', ratio: 900 / 151, scale: 1, series: 3 },
+  clownpay: { name: 'ClownPay', logo: '/logos/clownpay.png', ratio: 2172 / 724, scale: 1.7, series: 4 },
+  // no official file with a transparent background yet: the name is set in type, in the same single color
+  pagmaster: { name: 'Pagmaster', series: 6 },
+  invictuspay: { name: 'InvictusPay', series: 7 },
+  tribopay: { name: 'TriboPay', series: 1 },
+  rivoopay: { name: 'RivooPay', series: 2 },
   sandbox: { name: 'Conta de teste', series: 5 },
 }
 export const providerName = (p: string | null | undefined) => (p ? PROVIDERS[p]?.name ?? p : '—')
@@ -31,7 +38,8 @@ const HEIGHT = { sm: 18, md: 24, lg: 32 }
 /** Provider logo in one color (currentColor), no tile. Fixed box per size so lists line up. */
 export function ProviderLogo({ provider, size = 'md' }: { provider: string; size?: keyof typeof HEIGHT }) {
   const p = PROVIDERS[provider]
-  if (!p?.logo) return <span className={`plogo plogo-${size} plogo-test`} title={p?.name ?? provider}>{provider === 'sandbox' ? 'teste' : p?.name ?? provider}</span>
+  if (provider === 'sandbox' || !p) return <span className={`plogo plogo-${size} plogo-test`} title={p?.name ?? provider}>{provider === 'sandbox' ? 'teste' : provider}</span>
+  if (!p.logo) return <span className={`plogo plogo-${size} plogo-word`} role="img" aria-label={p.name} title={p.name}>{p.name}</span>
   const h = Math.round(HEIGHT[size] * (p.scale ?? 1))
   return (
     <span className={`plogo plogo-${size}`} role="img" aria-label={p.name} title={p.name}>

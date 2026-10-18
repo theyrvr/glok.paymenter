@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
-import { requireAuth, sessionOnly, type AppEnv } from './auth.js'
+import { enforceScope, requireAuth, sessionOnly, type AppEnv } from './auth.js'
 import { env } from './env.js'
 import { sql } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
@@ -14,9 +14,11 @@ import { paymentRoutes } from './routes/payments.js'
 import { publicRoutes } from './routes/public.js'
 import { recurring } from './routes/recurring.js'
 import { providerRoutes } from './routes/providers.js'
+import { payoutRoutes } from './routes/payouts.js'
 import { inbound, webhookEndpoints } from './routes/webhooks.js'
 import { retryDueDeliveries } from './services/events.js'
 import { syncPendingRefunds } from './services/payments.js'
+import { syncOpenPayouts } from './services/payouts.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
 import { openapi } from './openapi.js'
@@ -25,11 +27,13 @@ import { stream } from './services/live.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
+v1.use('*', enforceScope)
 v1.get('/stream', sessionOnly, stream)
 v1.route('/orgs', orgs)
 v1.route('/', providerRoutes)
 v1.route('/', paymentRoutes)
 v1.route('/', recurring)
+v1.route('/', payoutRoutes)
 v1.route('/', webhookEndpoints)
 v1.route('/', misc)
 
@@ -48,7 +52,9 @@ cron.get('/reconcile', async (c) => {
   const cycles = await runDueCycles()
   // refunds older than the window above that the account hasn't confirmed yet
   const refunds = await syncPendingRefunds()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds })
+  // saques/transferências still open: a webhook may have been lost
+  const payouts = await syncOpenPayouts()
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts })
 })
 
 export const app = new Hono().basePath('/api')

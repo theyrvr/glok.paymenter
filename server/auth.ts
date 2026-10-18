@@ -15,6 +15,8 @@ export interface AuthCtx {
   userId?: string
   apiKeyId?: string
   via: 'session' | 'api_key'
+  /** API keys only. "charges": create and read charges, nothing else */
+  scope?: 'full' | 'charges'
 }
 
 export type AppEnv = { Variables: { auth: AuthCtx } }
@@ -33,12 +35,37 @@ export async function resolveApiKey(raw: string): Promise<AuthCtx | null> {
   const m = /^glk_(test|live)_[A-Za-z0-9]{32}$/.exec(raw)
   if (!m) return null
   const hash = sha256(raw)
-  const [k] = await sql`select id, org_id, mode from api_keys where hash = ${hash} and revoked_at is null`
+  const [k] = await sql`select id, org_id, mode, scope from api_keys where hash = ${hash} and revoked_at is null`
   if (!k) return null
   // touch last_used_at at most once a minute
   if (await redis().set(`keytouch:${k.id}`, '1', 'EX', 60, 'NX')) await sql`update api_keys set last_used_at = now() where id = ${k.id}`
-  return { orgId: k.org_id, mode: k.mode, role: 'admin', apiKeyId: k.id, via: 'api_key' }
+  return { orgId: k.org_id, mode: k.mode, role: 'admin', apiKeyId: k.id, via: 'api_key', scope: k.scope === 'charges' ? 'charges' : 'full' }
 }
+
+/**
+ * What a restricted key ("charges") may call: create a charge and follow the ones it knows the id of. No listing
+ * (customer data of every sale), no refunds, payouts, accounts or webhooks. Meant for code the merchant doesn't
+ * control: a sales bot on Discord, a plugin, a site someone else built.
+ */
+const CHARGES_SCOPE: [string, RegExp][] = [
+  ['POST', /^\/payments$/],
+  ['GET', /^\/payments\/[\w-]+$/],
+  ['POST', /^\/payments\/[\w-]+\/(sync|cancel|simulate)$/],
+]
+
+export const enforceScope: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const a = c.get('auth')
+  if (a.via === 'api_key' && a.scope === 'charges') {
+    const path = c.req.path.replace(/^\/api\/v1/, '')
+    if (!CHARGES_SCOPE.some(([m, re]) => m === c.req.method && re.test(path))) {
+      throw new ApiError(403, 'permission', 'Esta chave é restrita a cobranças: ela cria e consulta pagamentos pelo id, e nada além disso. Use uma chave completa para o resto.', { code: 'restricted_key' })
+    }
+  }
+  return next()
+}
+
+/** The same rule for MCP tools */
+export const allowedForScope = (a: AuthCtx, tool: string) => a.scope !== 'charges' || ['create_payment', 'get_payment', 'cancel_payment', 'simulate_test_payment'].includes(tool)
 
 /**
  * Dashboard (cookie) or API key. Dashboard picks the org with "Glok-Org" and the mode with "Glok-Mode".

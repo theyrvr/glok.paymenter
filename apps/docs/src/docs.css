@@ -145,3 +145,6 @@
 .prose code.verb-post { background: var(--ok-soft); color: var(--ok); }
 .prose code.verb-patch { background: var(--warn-soft); color: var(--warn); }
 .prose code.verb-delete { background: var(--bad-soft); color: var(--bad); }
+
+/* static copy of the page for crawlers; the app replaces it as soon as it loads */
+.prerender { max-width: 760px; margin: 0 auto; padding: 48px 16px; color: var(--text-2); }

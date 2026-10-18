@@ -28,6 +28,12 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 | `subscription.refused` | o cliente não aprovou, ou o banco não confirmou |
 | `subscription.canceled` | o Pix Automático foi cancelado (por você ou pelo cliente) |
 | `subscription.expired` | chegou a data de fim |
+| `payout.created` | um [saque](/payouts) foi pedido |
+| `payout.updated` | o saque está a caminho, ou a conta ainda não confirmou (`uncertain: true`) |
+| `payout.paid` | o dinheiro chegou ao destino |
+| `payout.failed` | a conta recusou ou o banco devolveu; veja `failure_reason` |
+| `payout.canceled` | o saque foi cancelado antes de sair |
+| `payout_destination.created` | o dono salvou uma chave Pix para saques. Se não foi alguém da equipe, remova em **Saques** |
 
 ## O que chega
 

@@ -6,6 +6,11 @@ import { tokenOf } from '../lib/secrets.js'
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
 export const paymentUrl = (paymentId: string) => `${env.PAY_URL}/${paymentId}?t=${payToken(paymentId)}`
+/** The Pix QR code as an image anyone with the link can open (Discord embeds, e-mails, chats) */
+export const qrImageUrl = (paymentId: string) => `${env.APP_URL}/api/public/payments/${paymentId}/qr?t=${payToken(paymentId)}`
+
+/** next_action as stored, plus the image URL of an open Pix QR code */
+const nextAction = (p: any) => (p.next_action?.type === 'pix_qr' && p.status === 'pending' ? { ...p.next_action, qr_code_url: qrImageUrl(p.id) } : p.next_action)
 
 export function serializePayment(p: any, customer?: any) {
   return {
@@ -25,7 +30,7 @@ export function serializePayment(p: any, customer?: any) {
     provider_account_id: p.provider_account_id,
     provider_payment_id: p.provider_payment_id,
     routing_rule_id: p.rule_id,
-    next_action: p.next_action,
+    next_action: nextAction(p),
     metadata: p.metadata,
     failure_reason: p.failure_reason,
     failure_code: p.failure_code ?? null,

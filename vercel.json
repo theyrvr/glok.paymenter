@@ -11,10 +11,57 @@
       "framework": "vite",
       "installCommand": "cd ../.. && npm install",
       "outputDirectory": "dist",
-      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ],
       "headers": [
-        { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-        { "source": "/(.*)", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }] }
+        {
+          "source": "/assets/(.*)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        },
+        {
+          "source": "/(.*)",
+          "headers": [
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            }
+          ]
+        },
+        {
+          "source": "/(.*)",
+          "has": [
+            {
+              "type": "host",
+              "value": {
+                "pre": "pay."
+              }
+            }
+          ],
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
+            }
+          ]
+        },
+        {
+          "source": "/(app|pay|login|convite)(.*)",
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
+            }
+          ]
+        }
       ]
     },
     "docs": {
@@ -22,38 +69,146 @@
       "framework": "vite",
       "installCommand": "cd ../.. && npm install",
       "outputDirectory": "dist",
-      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ],
       "headers": [
-        { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+        {
+          "source": "/assets/(.*)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        }
       ]
     }
   },
   "crons": [
-    { "path": "/api/cron/webhooks", "schedule": "0 4 * * *" },
-    { "path": "/api/cron/reconcile", "schedule": "0 5 * * *" }
+    {
+      "path": "/api/cron/webhooks",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/reconcile",
+      "schedule": "0 5 * * *"
+    }
   ],
   "redirects": [
     {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "(?<host>.+)" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "(?<host>.+)"
+        }
+      ],
       "missing": [
-        { "type": "host", "value": { "pre": "www." } },
-        { "type": "host", "value": { "pre": "api." } },
-        { "type": "host", "value": { "pre": "docs." } },
-        { "type": "host", "value": { "pre": "pay." } },
-        { "type": "host", "value": { "suf": ".vercel.app" } },
-        { "type": "host", "value": { "pre": "localhost" } }
+        {
+          "type": "host",
+          "value": {
+            "pre": "www."
+          }
+        },
+        {
+          "type": "host",
+          "value": {
+            "pre": "api."
+          }
+        },
+        {
+          "type": "host",
+          "value": {
+            "pre": "docs."
+          }
+        },
+        {
+          "type": "host",
+          "value": {
+            "pre": "pay."
+          }
+        },
+        {
+          "type": "host",
+          "value": {
+            "suf": ".vercel.app"
+          }
+        },
+        {
+          "type": "host",
+          "value": {
+            "pre": "localhost"
+          }
+        }
       ],
       "destination": "https://www.:host/:path*",
       "permanent": true
     }
   ],
   "rewrites": [
-    { "source": "/(.*)", "has": [{ "type": "host", "value": { "pre": "api." } }], "destination": { "service": "api" } },
-    { "source": "/(.*)", "has": [{ "type": "host", "value": { "pre": "docs." } }], "destination": { "service": "docs" } },
-    { "source": "/api/(.*)", "destination": { "service": "api" } },
-    { "source": "/mcp", "destination": { "service": "api" } },
-    { "source": "/(.*)", "has": [{ "type": "host", "value": { "pre": "pay." } }], "destination": { "service": "web" } },
-    { "source": "/(.*)", "destination": { "service": "web" } }
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": {
+            "pre": "api."
+          }
+        }
+      ],
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": {
+            "pre": "docs."
+          }
+        }
+      ],
+      "destination": {
+        "service": "docs"
+      }
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/mcp",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": {
+            "pre": "pay."
+          }
+        }
+      ],
+      "destination": {
+        "service": "web"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
   ]
 }

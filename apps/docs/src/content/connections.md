@@ -67,18 +67,71 @@ A EvoPay recebe o endereço de avisos em cada cobrança Pix e tenta entregar cad
 
 O Inter usa OAuth e certificado mTLS. A Glok guarda as credenciais criptografadas, reutiliza o token até perto de expirar e confere os avisos na API antes de atualizar pagamentos. No modo de teste, o botão **Simular pagamento** paga a cobrança pelo sandbox do Inter. O Inter publica Pix Automático, mas a integração Glok desta conta ainda não expõe a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
 
+## Wyvi Pay
+
+1. No painel da Wyvi Pay, abra **Chaves de API** e crie uma chave. Use `wy_test_…` no modo de teste e `wy_live_…` no modo real (o endereço da API é o mesmo; a chave decide o ambiente). Para fazer [saques](/payouts), marque o escopo `transferencia:criar`.
+2. Cole na Glok.
+3. Em **Webhooks**, crie um destino com o **endereço de avisos** e os eventos `cobranca.*`, `reembolso.*` e `transferencia.*`. Copie o segredo `whsec_…` (ele aparece uma vez só) e cole em **Editar → Chaves**.
+
+A Wyvi Pay recebe Pix e cartão. O cartão abre a página segura da Wyvi Pay, não existe no modo de teste e não é devolvido pela API. Pix pode ser devolvido no todo ou em parte.
+
+## Pagmaster
+
+1. Na Pagmaster, abra **Integrações → Keys** e crie uma chave `mk_live_…` com as permissões `read` e `charges` (e `transfers`, para [saques](/payouts)).
+2. Cole na Glok. Se quiser receber por uma subconta, informe o UUID dela.
+3. Em **Integrações → Webhooks**, cadastre o endereço de avisos e cole o segredo `whsec_…` na Glok.
+
+A Pagmaster recebe Pix de R$ 2 a R$ 2.000 e cartão de R$ 5 a R$ 2.000 numa página segura. Não publica ambiente de testes nem devolução pela API.
+
+## ClownPay
+
+1. Na ClownPay, com o KYC aprovado, abra **Integrações → Credenciais** e copie a credencial `cp_live_…`.
+2. Cole na Glok.
+3. Em **Integrações → Webhooks**, crie o webhook com o endereço de avisos, marque os eventos de pagamento, saque e MED e cole o segredo mostrado na Glok.
+
+A ClownPay pede **nome, CPF/CNPJ, celular e e-mail** em toda cobrança. As chaves `cp_test_` só consultam dados, então a conta funciona no modo real. MED aparece em [Contestações](/disputes) e pode ser respondido pela Glok.
+
+## InvictusPay
+
+1. Na InvictusPay, abra **Configurações → Credenciais de API** e gere uma chave (ela aparece uma vez só).
+2. Cole na Glok.
+
+A Glok manda o endereço de avisos em cada cobrança. Para acompanhar [saques](/payouts), cadastre o mesmo endereço em **Webhooks** com o evento de saque. A InvictusPay recebe Pix e boleto pela Glok e pede nome, e-mail, CPF/CNPJ e celular. O cartão dela exige o número do cartão na chamada, e a Glok nunca recebe números de cartão.
+
+## TriboPay
+
+1. Na TriboPay, abra **Configurações → API** e copie o token.
+2. A TriboPay só vende por uma **oferta**: crie um produto e uma oferta no painel e copie os hashes dos dois. O valor de cada cobrança vem da Glok, não do preço cadastrado.
+3. Cole o token e os dois hashes na Glok.
+
+A TriboPay recebe o endereço de avisos em cada cobrança. Recebe Pix e boleto (boleto pede endereço) e saca para a conta bancária cadastrada no painel dela.
+
+## RivooPay
+
+1. Copie a chave de API no painel da RivooPay.
+2. Cole na Glok. A mesma chave serve aos dois modos: no modo de teste a Glok cria as cobranças como teste (`devMode`) e o botão **Simular pagamento** confirma pela API da RivooPay.
+3. Em **Webhooks**, cadastre o endereço de avisos com os eventos de cobrança.
+
+A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
+
 ## O que cada conta faz
 
-| Conta | Pix | Boleto | Cartão | Pix Automático | Contestações | Parcelas |
-|---|---|---|---|---|---|---|
-| Mercado Pago | sim | sim | sim | | aviso | até 12x |
-| Asaas | sim | sim | sim | sim | aviso | até 21x |
-| Efí | sim | sim | sim | | | até 12x |
-| Stripe | sim | sim | sim | | aviso e resposta | até 12x |
-| Appmax | sim | sim | sim | | aviso | até 12x |
-| Woovi | sim | | | sim | aviso e resposta | |
-| EvoPay | sim | | | | | |
-| Inter | sim | | | | | |
+| Conta | Pix | Boleto | Cartão | Pix Automático | Contestações | Parcelas | Saques pela API |
+|---|---|---|---|---|---|---|---|
+| Mercado Pago | sim | sim | sim | | aviso | até 12x | |
+| Asaas | sim | sim | sim | sim | aviso | até 21x | chave Pix |
+| Efí | sim | sim | sim | | | até 12x | |
+| Stripe | sim | sim | sim | | aviso e resposta | até 12x | conta bancária cadastrada |
+| Appmax | sim | sim | sim | | aviso | até 12x | |
+| Woovi | sim | | | sim | aviso e resposta | | |
+| EvoPay | sim | | | | | | |
+| Inter | sim | | | | | | |
+| Wyvi Pay | sim | | página segura | | | | chave Pix |
+| Pagmaster | sim | | página segura | | | | chave Pix |
+| ClownPay | sim | | | | aviso e resposta | | conta cadastrada e chave Pix |
+| InvictusPay | sim | sim | | | aviso | | chave Pix |
+| TriboPay | sim | sim | | | | | conta cadastrada |
+| RivooPay | sim | | | | | | |
 
 ## Contas que pedem mais dados
 
@@ -91,6 +144,9 @@ Algumas contas não aceitam a venda sem certos dados do cliente. A Glok sabe dis
 | Efí | CPF ou CNPJ em boleto e cartão; no cartão, e-mail e celular |
 | Stripe | no boleto, CPF/CNPJ, e-mail e endereço |
 | Appmax | e-mail e celular; CPF ou CNPJ em boleto e cartão |
+| Wyvi Pay | CPF ou CNPJ no cartão |
+| ClownPay, InvictusPay, RivooPay | CPF ou CNPJ, e-mail e celular |
+| TriboPay | CPF ou CNPJ, e-mail e celular; boleto também pede endereço |
 
 ## Taxas
 

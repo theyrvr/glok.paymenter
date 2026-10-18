@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { resolveApiKey, type AuthCtx } from '../auth.js'
+import { allowedForScope, resolveApiKey, type AuthCtx } from '../auth.js'
 import { env } from '../env.js'
 import { num, sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
@@ -9,6 +9,7 @@ import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
 import { decideRoute } from '../services/routing.js'
 import { serializeAccount, serializePayment } from '../services/serialize.js'
+import { balances, serializePayout } from '../services/payouts.js'
 
 /**
  * Glok MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
@@ -69,7 +70,7 @@ const tools: Tool[] = [
   {
     name: 'simulate_test_payment',
     title: 'Confirm a sandbox payment',
-    description: 'Confirm a pending test payment using the Glok test account or the Asaas sandbox API. Requires a test API key. Other providers must use their own documented sandbox flow.',
+    description: 'Confirm a pending test payment through the Glok test account or the sandbox endpoint of the account (Asaas, Inter, RivooPay). Requires a test API key. Other providers must use their own documented sandbox flow.',
     inputSchema: obj({ id: { type: 'string', description: 'pay_... payment id' } }, ['id']),
     run: async (a, { id }) => {
       if (a.mode !== 'test') throw new ApiError(400, 'invalid_request', 'Use uma chave de teste para simular pagamentos.')
@@ -220,6 +221,25 @@ const tools: Tool[] = [
     },
   },
   {
+    name: 'get_balances',
+    title: 'Get account balances',
+    description: 'Balance of every connected account in this mode (available, pending, blocked), in cents, and which ones can pay out by API.',
+    inputSchema: obj({}),
+    annotations: { readOnlyHint: true },
+    run: async (a) => ({ data: await balances(a.orgId, a.mode) }),
+  },
+  {
+    name: 'list_payouts',
+    title: 'List payouts',
+    description: 'Recent payouts (saques and Pix transfers) with status: pending, processing, paid, failed or canceled. "uncertain": true means the account did not confirm and the merchant should check its statement before trying again.',
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }),
+    annotations: { readOnlyHint: true },
+    run: async (a, { status, limit }) => {
+      const rows = await sql`select * from payouts where org_id = ${a.orgId} and mode = ${a.mode} ${status ? sql`and status = ${status}` : sql``} order by created_at desc limit ${Math.min(Number(limit ?? 20) || 20, 100)}`
+      return { data: rows.map(serializePayout) }
+    },
+  },
+  {
     name: 'run_reconciliation',
     title: 'Run reconciliation',
     description: 'Compare Glok records with each gateway for the last N days; fixes status drift from missed webhooks and reports fee divergences.',
@@ -243,15 +263,15 @@ async function handle(msg: any, auth: AuthCtx) {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'glok', title: 'Glok Payments', version: '1.1.0' },
-        instructions: `Glok orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Error messages are in Portuguese and say what to do.`,
+        instructions: `Glok orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, RivooPay). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
       })
     }
     case 'ping':
       return rpc(id, {})
     case 'tools/list':
-      return rpc(id, { tools: tools.map(({ run, ...t }) => t) })
+      return rpc(id, { tools: tools.filter((t) => allowedForScope(auth, t.name)).map(({ run, ...t }) => t) })
     case 'tools/call': {
-      const tool = tools.find((t) => t.name === params?.name)
+      const tool = tools.find((t) => t.name === params?.name && allowedForScope(auth, t.name))
       if (!tool) return rpcError(id, -32602, `Unknown tool ${params?.name}`)
       try {
         const out = await tool.run(auth, params.arguments ?? {})

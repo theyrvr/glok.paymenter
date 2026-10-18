@@ -4,7 +4,7 @@ import { api } from '../../lib/api'
 import { date, docsUrl, relative, apiUrl } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, useConfirm, useToast } from '../../ui'
 
 export function Developers() {
   const s = useSession()
@@ -13,14 +13,15 @@ export function Developers() {
   const { data, reload } = useApi('/v1/api-keys')
   const [create, setCreate] = useState(false)
   const [name, setName] = useState('')
+  const [scope, setScope] = useState<'charges' | 'full'>('charges')
   const [created, setCreated] = useState<any>(null)
   const admin = s.org?.role !== 'member'
   const keys = (data?.data ?? []).filter((k: any) => k.mode === s.mode && !k.revoked_at)
   const origin = apiUrl()
 
   const mint = async () => {
-    const k = await api('/v1/api-keys', { body: { name, mode: s.mode } })
-    setCreated(k); setCreate(false); setName(''); reload()
+    const k = await api('/v1/api-keys', { body: { name, mode: s.mode, scope } })
+    setCreated(k); setCreate(false); setName(''); setScope('charges'); reload()
   }
   const revoke = async (k: any) => {
     if (!(await confirm({ title: `Revogar “${k.name}”?`, text: 'Tudo que usa essa chave para de funcionar na hora.', confirm: 'Revogar', danger: true }))) return
@@ -42,6 +43,7 @@ export function Developers() {
         {!keys.length ? <Empty icon={<I.code />} title="Nenhuma chave" text="Crie uma para o seu sistema (ou um assistente de IA) criar cobranças." action={admin && <Button variant="primary" onClick={() => setCreate(true)}>Criar chave</Button>} /> : (
           <DataList rows={keys} rowKey={(k: any) => k.id} columns={[
             { key: 'n', label: 'Nome', render: (k: any) => <span className="strong">{k.name}</span>, mobile: 'title' },
+            { key: 's', label: 'Acesso', render: (k: any) => k.scope === 'charges' ? <Badge tone="info">Só cobranças</Badge> : <Badge>Completa</Badge>, mobile: 'sub' },
             { key: 'x', label: '', render: (k: any) => admin && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); revoke(k) }}>Revogar</Button>, align: 'right', mobile: 'meta' },
             { key: 'k', label: 'Chave', render: (k: any) => <span className="mono small">{k.prefix}</span>, mobile: 'sub' },
             { key: 'u', label: 'Último uso', render: (k: any) => <span className="muted small">{k.last_used_at ? relative(k.last_used_at) : 'nunca usada'}</span>, mobile: 'sub' },
@@ -58,13 +60,19 @@ export function Developers() {
           <div className="row wrap" style={{ gap: 20 }}>
             <a className="link small" href={docsUrl('/quickstart')} target="_blank" rel="noreferrer">Guia de 5 minutos <I.arrow /></a>
             <a className="link small" href={docsUrl('/mcp')} target="_blank" rel="noreferrer">Como conectar um assistente <I.arrow /></a>
+            <a className="link small" href={docsUrl('/bots')} target="_blank" rel="noreferrer">Usar num bot de vendas (Discord) <I.arrow /></a>
           </div>
         </div>
       </Card>
 
-      <Dialog open={create} onClose={() => setCreate(false)} title="Nova chave" description={s.mode === 'test' ? 'Chave de teste: não movimenta dinheiro.' : 'Chave real: pode criar cobranças e devolver dinheiro.'} size="sm"
+      <Dialog open={create} onClose={() => setCreate(false)} title="Nova chave" description={s.mode === 'test' ? 'Chave de teste: não movimenta dinheiro.' : 'Chave real: cria cobranças com dinheiro de verdade.'} size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreate(false)}>Cancelar</Button><Button variant="primary" disabled={!name.trim()} onClick={mint}>Criar</Button></>}>
-        <Field label="Onde você vai usar?"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: site da loja, ERP" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim() && mint()} /></Field>
+        <Field label="Onde você vai usar?"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: bot do Discord, site da loja, ERP" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim() && mint()} /></Field>
+        <Field label="O que ela pode fazer" hint={scope === 'charges'
+          ? 'Cria cobranças e consulta as que criou. Não devolve dinheiro, não saca, não lista seus clientes. Use em bots, plugins e sistemas de terceiros.'
+          : 'Tudo pela API: devoluções, contas, regras, webhooks e saques (se ligados em Saques). Use só no seu próprio servidor.'}>
+          <Segmented block size="sm" value={scope} onChange={setScope} options={[{ value: 'charges', label: 'Só cobranças' }, { value: 'full', label: 'Completa' }]} />
+        </Field>
         {s.mode === 'live' && <Badge tone="warn">Guarde num lugar seguro</Badge>}
       </Dialog>
     </>

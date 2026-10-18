@@ -318,6 +318,8 @@
 .r .plogo, .kv dd .plogo, .dl-card-rows dd .plogo { justify-content: flex-end; }
 .plogo-md { width: 96px; height: 32px; }
 .plogo-lg { width: auto; height: 40px; }
+.plogo-word { font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
+.plogo-sm.plogo-word { font-size: 13px; } .plogo-md.plogo-word { font-size: 16px; } .plogo-lg.plogo-word { font-size: 21px; }
 .plogo-test { justify-content: center; height: 20px; width: auto; padding: 0 7px; border-radius: var(--r-xs); box-shadow: 0 0 0 1px var(--line-2) inset; color: var(--text-3); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 
 /* command palette */

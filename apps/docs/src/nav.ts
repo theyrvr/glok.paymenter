@@ -26,14 +26,16 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'pix-automatico', title: 'Pix Automático', desc: 'Mensalidades que o cliente aprova uma vez' },
     { slug: 'refunds', title: 'Devoluções', desc: 'Devolva tudo ou parte' },
     { slug: 'disputes', title: 'Contestações', desc: 'MED no Pix e chargeback no cartão' },
+    { slug: 'payouts', title: 'Saques e transferências', desc: 'Tire dinheiro das contas com chaves salvas e limite diário' },
   ] },
   { tab: 'guides', section: 'Contas e roteamento', items: [
-    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi' },
+    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, Wyvi Pay, ClownPay e outras' },
     { slug: 'rules', title: 'Regras', desc: 'Escolha por qual conta cada venda passa' },
     { slug: 'reconciliation', title: 'Conferência', desc: 'Tudo conferido com as contas, todo dia' },
   ] },
   { tab: 'guides', section: 'Integrar', items: [
     { slug: 'webhooks', title: 'Webhooks', desc: 'Avisos de pagamento no seu sistema' },
+    { slug: 'bots', title: 'Bots de vendas (Discord)', desc: 'Pix com QR Code em imagem e chave restrita para bots' },
     { slug: 'mcp', title: 'Usar com IA (MCP)', desc: 'Crie cobranças e veja relatórios conversando' },
   ] },
   { tab: 'guides', section: 'Sua empresa', items: [
@@ -47,6 +49,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'api-payments', title: 'Cobranças', desc: 'Criar, listar, devolver e simular' },
     { slug: 'api-recurring', title: 'Pix Automático e contestações', desc: 'Recorrência, MED e chargeback' },
     { slug: 'api-accounts', title: 'Contas e regras', desc: 'Contas conectadas e roteamento' },
+    { slug: 'api-payouts', title: 'Saques', desc: 'Saldo, saques e chaves Pix salvas' },
     { slug: 'api-events', title: 'Avisos e relatórios', desc: 'Eventos, webhooks, resumo e conferência' },
   ] },
 ]

@@ -5,13 +5,52 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#07080b" />
-    <meta name="description" content="Pix, boleto e cartão numa conta só. A Glok escolhe o caminho mais barato para cada venda e, se algo sair do ar, a venda segue por outro." />
+    <title>Glok: Pix, boleto e cartão em todas as suas contas de pagamento</title>
+    <meta name="description" content="Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Glok escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques." />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="Glok" />
+    <meta name="keywords" content="orquestrador de pagamentos, gateway de pagamento, API Pix, Pix Automático, boleto, cartão, Mercado Pago, Asaas, Efí, Stripe, Woovi, bot de vendas Discord, MED Pix, split, saques" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Glok" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="Glok: Pix, boleto e cartão em todas as suas contas de pagamento" />
+    <meta property="og:description" content="Uma API para todas as suas contas de pagamento. A venda vai pela conta mais barata e segue por outra se uma sair do ar." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Glok: Pix, boleto e cartão em todas as suas contas de pagamento" />
+    <meta name="twitter:description" content="Uma API para todas as suas contas de pagamento. A venda vai pela conta mais barata e segue por outra se uma sair do ar." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Glok — receba Pix, boleto e cartão sem depender de ninguém</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Glok",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "pt-BR",
+        "description": "Orquestrador de pagamentos: conecta várias contas (Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras) numa API só, com roteamento pela menor taxa, troca automática de conta, link de pagamento, Pix Automático, MED e saques.",
+        "featureList": ["Pix, boleto e cartão", "Roteamento pela menor taxa", "Troca automática de conta", "Link de pagamento", "Pix Automático", "MED e chargeback", "Saques e transferências", "API e MCP"],
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+      }
+    </script>
     <script>try{document.documentElement.dataset.theme=localStorage.getItem("glok-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- What crawlers and link previews read before JavaScript runs; React replaces it on load -->
+    <div id="root">
+      <main style="max-width:720px;margin:0 auto;padding:48px 16px;font-family:system-ui,sans-serif">
+        <h1>Glok: receba Pix, boleto e cartão por todas as suas contas, numa API só</h1>
+        <p>Conecte Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay e RivooPay. Cada venda vai pela conta que cobra menos e, se uma sair do ar, segue por outra.</p>
+        <ul>
+          <li>Link de pagamento pronto para enviar ao cliente</li>
+          <li>Pix Automático para mensalidades</li>
+          <li>MED, chargeback e devoluções num lugar só</li>
+          <li>Saques e transferências com chaves salvas e limite diário</li>
+          <li>API, webhooks e MCP, com chave restrita para bots de vendas no Discord</li>
+        </ul>
+        <p><a href="/login">Entrar no painel</a></p>
+      </main>
+    </div>
+    <script>if(/^pay\./.test(location.hostname)||/^\/(pay|app|login|convite)(\/|$)/.test(location.pathname))document.getElementById("root").innerHTML=""</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

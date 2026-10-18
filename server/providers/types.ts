@@ -1,3 +1,4 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 export type Method = 'pix' | 'card' | 'boleto'
 export type PaymentStatus = 'pending' | 'processing' | 'succeeded' | 'failed' | 'canceled' | 'refunded' | 'partially_refunded'
 export type Environment = 'sandbox' | 'production'
@@ -108,6 +109,61 @@ export interface ProviderAuthorization {
   raw?: unknown
 }
 
+export type PayoutStatus = 'pending' | 'processing' | 'paid' | 'failed' | 'canceled'
+export type PixKeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random'
+
+/**
+ * Where a payout goes. "account": the bank account or Pix key the merchant registered inside the provider's own
+ * dashboard (the provider decides the destination, nothing to tamper with). "pix_key": a key saved in Glok.
+ */
+export type PayoutDestination =
+  | { type: 'account' }
+  | { type: 'pix_key'; keyType: PixKeyType; key: string; holderName?: string | null; holderDocument?: string | null }
+
+export interface PayoutInput {
+  /** Glok payout id, sent as the provider's external reference */
+  reference: string
+  /** Cents asked to the provider. Whether its fee comes on top or out of it is the adapter's `feeMode`. */
+  amount: number
+  destination: PayoutDestination
+  description?: string | null
+  /** Stable for this payout: a retry after a timeout must return the same transfer, never a second one */
+  idempotencyKey: string
+  notificationUrl: string
+}
+
+export interface ProviderPayout {
+  providerPayoutId: string
+  status: PayoutStatus
+  fee?: number | null
+  /** Why it failed, in the provider's words */
+  failureReason?: string | null
+  paidAt?: string | null
+  endToEndId?: string | null
+  raw?: unknown
+}
+
+export interface ProviderBalance {
+  /** What can leave the account now, in cents */
+  available: number
+  /** Sales still settling */
+  pending?: number | null
+  /** Held by disputes or the provider */
+  blocked?: number | null
+}
+
+export interface PayoutAdapter {
+  destinations: PayoutDestination['type'][]
+  /** Smallest amount the provider accepts, in cents */
+  minAmount?: number
+  /** "added": the provider's fee is charged on top of `amount` · "included": it comes out of `amount` */
+  feeMode: 'added' | 'included'
+  /** The same idempotency key returns the same transfer. Only then can a payout left uncertain by a timeout be asked again. */
+  idempotent?: boolean
+  create(ctx: ProviderContext, input: PayoutInput): Promise<ProviderPayout>
+  retrieve(ctx: ProviderContext, providerPayoutId: string): Promise<ProviderPayout>
+}
+
 /** What a provider webhook means, before we map it to our payment */
 export interface ProviderEvent {
   accountPixAutomaticStatus?: 'available' | 'unavailable'
@@ -126,6 +182,8 @@ export interface ProviderEvent {
   authorization?: ProviderAuthorization
   /** A recurring charge of an authorization was created by the provider (Woovi creates them itself) */
   recurringCharge?: { providerAuthorizationId: string; payment: ProviderPayment; amount: number }
+  /** A payout (saque/transferência) changed. Always fetched from the provider API, never taken from the body alone. */
+  payout?: ProviderPayout
   raw: unknown
 }
 
@@ -203,6 +261,10 @@ export interface ProviderAdapter {
   fetchFees?(ctx: ProviderContext): Promise<{ fees: Partial<Record<Method, { pct: number; fixed: number; min?: number; max?: number; installments?: Record<string, { pct: number; fixed: number; min?: number; max?: number }> }>>; notes: string[] }>
   capabilities?: Capabilities
   pixAutomatic?: PixAutomaticAdapter
+  /** Money out of the account: saques to the merchant's own account and Pix transfers. Absent when the API has none. */
+  payouts?: PayoutAdapter
+  /** Balance of the connected account, when the API exposes it */
+  balance?(ctx: ProviderContext): Promise<ProviderBalance>
   /** Send a defense for a dispute (text + public document URLs) */
   submitDisputeEvidence?(ctx: ProviderContext, providerDisputeId: string, evidence: { text: string; urls: string[] }): Promise<void>
   /** Optional: verify credentials when connecting */
@@ -226,7 +288,8 @@ export type FailureCode =
   | 'card_declined' | 'insufficient_funds' | 'card_expired' | 'invalid_card' | 'fraud_suspected'
   | 'invalid_document' | 'missing_document' | 'missing_email' | 'missing_phone' | 'invalid_data'
   | 'invalid_credentials' | 'account_not_enabled' | 'provider_unavailable' | 'rate_limited' | 'timeout'
-  | 'already_paid' | 'not_refundable' | 'not_cancelable' | 'not_found' | 'unknown'
+  | 'already_paid' | 'not_refundable' | 'not_cancelable' | 'not_found'
+  | 'insufficient_balance' | 'invalid_pix_key' | 'payout_blocked' | 'limit_exceeded' | 'missing_scope' | 'unknown'
 
 /** Thrown by adapters. `retriable` = safe to fail over to another provider. */
 export class ProviderError extends Error {
@@ -245,6 +308,12 @@ export class ProviderError extends Error {
 }
 
 const PATTERNS: [RegExp, FailureCode][] = [
+  // the account's own balance (payouts, refunds) before the buyer's card limit
+  [/saldo_insuficiente|insufficient_available_balance|insufficient balance|saldo dispon[ií]vel insuficiente|balance_insufficient/i, 'insufficient_balance'],
+  [/chave.{0,20}(inv[aá]lid|n[aã]o (encontrad|confere))|invalid.{0,10}pix.?key|tipo_chave|chave_nao_confere|key_type|pix_key/i, 'invalid_pix_key'],
+  [/saque.{0,20}bloquead|withdrawals?.?frozen|conta_bloqueada|recurso_desligado|kyc|withdraw(al)?s? (are )?(blocked|disabled)|transfers?.?frozen/i, 'payout_blocked'],
+  [/limite_(diario|mensal|por_transacao)|limit exceeded|limite (di[aá]rio|mensal) /i, 'limit_exceeded'],
+  [/sem_escopo|insufficient_scope|missing scope|permiss[aã]o insuficiente/i, 'missing_scope'],
   [/insufficient|saldo insuficiente|sem saldo/i, 'insufficient_funds'],
   [/expired card|cart[aã]o (vencido|expirado)|expiration/i, 'card_expired'],
   [/fraud|risco|risk|high_risk/i, 'fraud_suspected'],
@@ -256,6 +325,8 @@ const PATTERNS: [RegExp, FailureCode][] = [
 ]
 
 function classify(status: number | undefined, message: string, retriable: boolean): FailureCode {
+  if (status === 403 && /sem_escopo|insufficient_scope|missing.?scope|permiss[aã]o insuficiente/i.test(message)) return 'missing_scope'
+  if (status === 403 && /kyc|recurso_desligado|operation_not_allowed|frozen|bloquead/i.test(message)) return 'payout_blocked'
   if (status === 401 || status === 403) return 'invalid_credentials'
   if (status === 429) return 'rate_limited'
   if (/timeout|timed out|aborted/i.test(message)) return 'timeout'
@@ -286,6 +357,11 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   not_refundable: 'Essa conta não deixa devolver esse pagamento por aqui. Devolva pelo painel dela.',
   not_cancelable: 'Essa conta não deixa cancelar essa cobrança por aqui. Cancele pelo painel dela ou espere vencer.',
   not_found: 'A conta não encontrou essa cobrança.',
+  insufficient_balance: 'A conta não tem saldo disponível para isso. Confira o saldo e o que está retido por contestações.',
+  invalid_pix_key: 'A chave Pix não confere com o tipo informado. Confira a chave e o tipo (CPF, CNPJ, e-mail, celular ou aleatória).',
+  payout_blocked: 'Os saques estão bloqueados nessa conta. Confira a verificação (KYC) e os bloqueios no painel dela.',
+  limit_exceeded: 'O valor passa do limite de saque da conta. Tente um valor menor ou peça aumento do limite.',
+  missing_scope: 'A chave dessa conta não tem permissão para isso. Crie uma chave com a permissão de saque/transferência e atualize em Contas conectadas.',
   unknown: 'A conta recusou o pedido.',
 }
 
@@ -338,9 +414,17 @@ export async function http(provider: string, url: string, init: RequestInit & { 
     // 5xx / 429 / timeouts are infrastructure problems, and 401/403 means this account's keys are broken:
     // in all of these another account may succeed. 4xx about the data would fail anywhere.
     const retriable = res.status >= 500 || res.status === 429 || res.status === 401 || res.status === 403 || res.status === 408
-    throw new ProviderError(provider, msg, retriable, res.status, body)
+    // the provider's stable error code ("saldo_insuficiente", "kyc_required"...) says more than its message
+    const code = extractCode(body)
+    throw new ProviderError(provider, msg, retriable, res.status, body, classify(res.status, code ? `${msg} ${code}` : msg, retriable))
   }
   return body
+}
+
+function extractCode(body: any): string | undefined {
+  if (!body || typeof body !== 'object') return undefined
+  const code = body.erro?.codigo ?? body.error?.code ?? (typeof body.error === 'string' ? body.error : undefined) ?? body.code
+  return typeof code === 'string' ? code : undefined
 }
 
 function extractMessage(body: any): string | undefined {
@@ -348,7 +432,7 @@ function extractMessage(body: any): string | undefined {
   // Laravel-style validation (Appmax): { errors: { message: { field: ["..."] } } }
   const nested = body.errors && !Array.isArray(body.errors) ? Object.values(body.errors.message ?? body.errors).flat()[0] : undefined
   return (
-    body.error?.message ?? body.errors?.[0]?.description ?? body.errors?.[0]?.message ?? (typeof nested === 'string' ? nested : undefined) ??
+    body.error?.message ?? body.erro?.mensagem ?? body.errors?.[0]?.description ?? body.errors?.[0]?.message ?? (typeof nested === 'string' ? nested : undefined) ??
     body.error_description ?? body.cause?.[0]?.description ?? body.mensagem ?? body.message ?? (typeof body.error === 'string' ? body.error : undefined)
   )
 }
@@ -359,3 +443,35 @@ export const digits = (s?: string | null) => (s ?? '').replace(/\D/g, '')
 /** Metadata as key/value pairs for accounts that take a list (Efí infoAdicionais, Woovi additionalInfo), within their limits */
 export const metaPairs = (m: Record<string, string> | undefined, max: number, keyLen: number, valueLen: number) =>
   Object.entries(m ?? {}).slice(0, max).map(([k, v]) => [k.slice(0, keyLen), v.slice(0, valueLen)] as const)
+
+/** Pix "copia e cola" anywhere in a provider answer, for APIs that don't document the field name */
+export function findPixCode(obj: unknown, depth = 0): string | null {
+  if (typeof obj === 'string') return /^000201/.test(obj) && /br\.gov\.bcb\.pix/i.test(obj) ? obj : null
+  if (!obj || typeof obj !== 'object' || depth > 4) return null
+  for (const v of Object.values(obj)) { const found = findPixCode(v, depth + 1); if (found) return found }
+  return null
+}
+
+/** A base64 QR image without the "data:image/png;base64," prefix (the payment page and the QR endpoint add it back) */
+export const bareBase64 = (v: unknown) => (typeof v === 'string' && v ? v.replace(/^data:image\/[a-z]+;base64,/i, '') : null)
+
+/** A UUID derived from any string, for APIs whose idempotency key must be a UUID: the same input always maps to the same key */
+export function uuidFrom(input: string) {
+  const h = createHash('sha256').update(input).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
+}
+
+/** HMAC-SHA256 over "<timestamp>.<raw body>", the scheme most of the newer Brazilian gateways use, with a 5-minute window */
+export function verifyTimestampedHmac(provider: string, secret: string, timestamp: string | undefined, signature: string | undefined, body: string) {
+  const sig = (signature ?? '').replace(/^(sha256|v1)=/, '')
+  if (!timestamp || !/^\d{1,12}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) throw new ProviderError(provider, 'stale or missing signature timestamp', false, 401)
+  const expected = createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')
+  const a = Buffer.from(expected), b = Buffer.from(sig)
+  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ProviderError(provider, 'invalid webhook signature', false, 401)
+}
+
+/** Glok's Pix key type in the spelling each provider wants */
+export const PIX_KEY_TYPES: PixKeyType[] = ['cpf', 'cnpj', 'email', 'phone', 'random']
+
+/** Phone keys always go with +55: without it eleven digits can't be told apart from a CPF */
+export const pixPhone = (key: string) => { const d = digits(key).replace(/^55(?=\d{10,11}$)/, ''); return `+55${d}` }

@@ -8,6 +8,7 @@ import { Kbd } from '../../web/src/ui/primitives'
 import { Sheet } from '../../web/src/ui/overlay'
 import { Logo, ProviderLogo } from '../../web/src/ui/brand'
 import { appUrl, FLAT, INDEX, NAV, page, slugify, TABS, tabOf, type Tab } from './nav'
+import { setMeta } from '../../web/src/lib/seo'
 
 /* ── markdown ─────────────────────────────────────────────── */
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -107,7 +108,7 @@ const START = [
 ]
 
 function Home({ onSearch }: { onSearch: () => void }) {
-  useEffect(() => { document.title = 'Documentação · Glok' }, [])
+  useEffect(() => { setMeta({ title: 'Documentação · Glok', description: 'Guias e referência da API da Glok: cobranças Pix, boleto e cartão, link de pagamento, Pix Automático, saques, webhooks, MCP e bots de vendas.', path: '/' }) }, [])
   return (
     <div className="home">
       <section className="home-hero">
@@ -139,7 +140,7 @@ function Home({ onSearch }: { onSearch: () => void }) {
       </section>
       <section className="home-logos">
         <span>Contas que você pode conectar</span>
-        <div>{['mercadopago', 'asaas', 'efi', 'stripe'].map((p) => <ProviderLogo key={p} provider={p} size="md" />)}</div>
+        <div>{['mercadopago', 'asaas', 'efi', 'stripe', 'woovi', 'inter', 'wyvipay', 'clownpay'].map((p) => <ProviderLogo key={p} provider={p} size="md" />)}</div>
       </section>
     </div>
   )
@@ -162,7 +163,7 @@ function Doc() {
   const article = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    document.title = LIST[i] ? `${LIST[i].title} · Glok Docs` : 'Glok Docs'
+    setMeta(LIST[i] ? { title: `${LIST[i].title} · Glok Docs`, description: LIST[i].desc, path: `/${slug}` } : { title: 'Página não encontrada · Glok Docs', noindex: true })
     if (loc.hash) setTimeout(() => document.getElementById(decodeURIComponent(loc.hash.slice(1)))?.scrollIntoView({ behavior: 'smooth' }), 30)
     else window.scrollTo(0, 0)
   }, [slug, loc.hash]) // eslint-disable-line

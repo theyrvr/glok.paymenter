@@ -11,17 +11,17 @@ export const misc = new Hono<AppEnv>()
 
 // ── API keys (dashboard only — a key can't mint keys) ─────────
 misc.get('/api-keys', sessionOnly, async (c) => {
-  const rows = await sql`select id, name, mode, prefix, last_used_at, revoked_at, created_at from api_keys where org_id = ${c.get('auth').orgId} order by created_at desc`
+  const rows = await sql`select id, name, mode, scope, prefix, last_used_at, revoked_at, created_at from api_keys where org_id = ${c.get('auth').orgId} order by created_at desc`
   return c.json({ data: rows })
 })
 
 misc.post('/api-keys', sessionOnly, requireRole('admin'), async (c) => {
-  const { name, mode } = await body(c, z.object({ name: z.string().min(1).max(60), mode: z.enum(['test', 'live']) }))
+  const { name, mode, scope } = await body(c, z.object({ name: z.string().min(1).max(60), mode: z.enum(['test', 'live']), scope: z.enum(['full', 'charges']).default('full') }))
   const secret = `glk_${mode}_${randomString(32)}`
-  const row = { id: id('key'), org_id: c.get('auth').orgId, name, mode, prefix: `${secret.slice(0, 13)}…${secret.slice(-4)}`, hash: sha256(secret) }
+  const row = { id: id('key'), org_id: c.get('auth').orgId, name, mode, scope, prefix: `${secret.slice(0, 13)}…${secret.slice(-4)}`, hash: sha256(secret) }
   await sql`insert into api_keys ${sql(row)}`
   // the only time the full secret is ever returned
-  return c.json({ id: row.id, name, mode, prefix: row.prefix, secret, created_at: new Date() }, 201)
+  return c.json({ id: row.id, name, mode, scope, prefix: row.prefix, secret, created_at: new Date() }, 201)
 })
 
 misc.delete('/api-keys/:id', sessionOnly, requireRole('admin'), async (c) => {

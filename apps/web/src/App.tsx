@@ -1,4 +1,6 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { setMeta } from './lib/seo'
 import { useSession } from './lib/session'
 import { Spinner } from './ui'
 import { Landing } from './pages/Landing'
@@ -19,6 +21,7 @@ import { Developers } from './pages/app/Developers'
 import { Webhooks } from './pages/app/Webhooks'
 import { Events } from './pages/app/Events'
 import { Settings } from './pages/app/Settings'
+import { Payouts } from './pages/app/Payouts'
 
 function Protected({ children }: { children: React.ReactNode }) {
   const { status } = useSession()
@@ -27,7 +30,25 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+export const SITE_TITLE = 'Glok: Pix, boleto e cartão em todas as suas contas de pagamento'
+export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Glok escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
+
+/** Only the public site is indexed; the panel, payment links and invites are private by nature */
+function useRouteMeta() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const pay = window.location.hostname.startsWith('pay.') || pathname.startsWith('/pay/')
+    if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
+    setMeta({
+      title: pay ? 'Pagamento · Glok' : pathname.startsWith('/login') ? 'Entrar · Glok' : pathname.startsWith('/convite') ? 'Convite · Glok' : 'Painel · Glok',
+      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : SITE_DESCRIPTION,
+      noindex: true,
+    })
+  }, [pathname])
+}
+
 export function App() {
+  useRouteMeta()
   if (window.location.hostname.startsWith('pay.')) return <Routes>
     <Route path="/:id" element={<Pay />} />
     <Route path="/pay/:id" element={<Pay />} />
@@ -47,6 +68,7 @@ export function App() {
         <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
         <Route path="disputes" element={<Disputes />} />
         <Route path="customers" element={<Customers />} />
+        <Route path="payouts" element={<Payouts />} />
         <Route path="connections" element={<Connections />} />
         <Route path="rules" element={<Rules />} />
         <Route path="reconciliation" element={<Reconciliation />} />

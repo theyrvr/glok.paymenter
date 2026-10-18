@@ -12,7 +12,7 @@ Pix, boleto ou cartão, sempre do mesmo jeito: `POST /v1/payments`.
 }
 ```
 
-Mostre para o cliente o `next_action.qr_code` (copia e cola). Quando a conta manda a imagem do QR Code, ela vem em `next_action.qr_code_base64`.
+Mostre para o cliente o `next_action.qr_code` (copia e cola). Quando a conta manda a imagem do QR Code, ela vem em `next_action.qr_code_base64`. Em `next_action.qr_code_url` fica a imagem do QR Code num endereço público, pronta para um e-mail, um chat ou um [bot do Discord](/bots).
 
 ## Boleto
 

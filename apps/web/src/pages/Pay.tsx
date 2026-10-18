@@ -5,7 +5,12 @@ import { Qr } from '../components/Qr'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { date, maskDocument, maskPhone, maskZip, money } from '../lib/format'
 import { Button, Field, Input, Logo, Spinner } from '../ui'
+import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
+
+const TEST_PROVIDER: Record<string, string> = {
+  woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter', wyvipay: 'Wyvi Pay', rivoopay: 'RivooPay', asaas: 'Asaas',
+}
 
 /**
  * The page a merchant sends to the customer: amount, Pix QR code or boleto, and the status updating by itself.
@@ -50,6 +55,11 @@ export function Pay() {
     void poll()
     return () => { controller.abort(); clearTimeout(timer) }
   }, [load])
+
+  // The tab and a shared link say who is charging and how much, never anything about the buyer
+  useEffect(() => {
+    if (p) setMeta({ title: `${money(p.amount)} para ${p.merchant} · Pagamento`, description: `Pague ${money(p.amount)} para ${p.merchant} por Pix, boleto ou cartão.`, noindex: true })
+  }, [p?.amount, p?.merchant]) // eslint-disable-line
 
   useEffect(() => {
     if (!p || !['succeeded', 'partially_refunded'].includes(p.status)) return
@@ -147,6 +157,16 @@ export function Pay() {
           ) : (
             <>
               {summary}
+              {p.mode === 'test' && <section className="pay-sandbox" aria-label="Pagamento de teste">
+                <div className="pay-sandbox-text">
+                  <b>Pagamento de teste</b>
+                  <p>{p.status === 'requires_method'
+                    ? 'Escolha uma forma para testar. Não use dinheiro real.'
+                    : p.can_simulate ? 'Não pague com dinheiro real. Confirme esta cobrança fictícia pela simulação.'
+                      : `Conclua no ambiente de teste ${p.test_provider ? `de ${TEST_PROVIDER[p.test_provider] ?? 'sua conta'}` : 'da conta'}. A situação aparece aqui após a confirmação.`}</p>
+                </div>
+                {p.can_simulate && <Button variant="primary" loading={simulating} onClick={simulate}>Simular pagamento</Button>}
+              </section>}
               {error && <p className="pay-error" role="status">Não foi possível atualizar agora. Tentando novamente.</p>}
               {p.status === 'requires_method' && <div className="pay-body pay-choose">
                 <h2>Escolha como pagar</h2>
@@ -170,11 +190,6 @@ export function Pay() {
                   </button>)}
                 </div> : <p className="pay-instruction">Não foi possível carregar as formas de pagamento deste link. Peça à loja para verificar as contas conectadas.</p>}
               </div>}
-              {p.mode === 'test' && <div className="pay-test-note"><I.shield width={18} /><span><b>Pagamento de teste</b><small>{p.status === 'requires_method'
-                ? 'Escolha uma forma para testar. Não use dinheiro real.'
-                : p.can_simulate ? 'Não pague o QR Code ou boleto com dinheiro real. Use a simulação abaixo.'
-                  : `Conclua no ambiente de teste ${p.test_provider ? `de ${({ woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter' } as Record<string, string>)[p.test_provider] ?? 'sua conta'}` : 'da conta'}. A situação aparece aqui após a confirmação.`}</small></span></div>}
-              {p.can_simulate && <div className="pay-simulate"><div><b>Concluir teste</b><p>Confirme esta cobrança fictícia e acompanhe os avisos de pagamento.</p></div><Button variant="primary" loading={simulating} onClick={simulate}>Simular pagamento</Button></div>}
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
               {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando pagamento</h2><p>A conta está processando. Esta página atualiza automaticamente.</p></div>}
               {p.status === 'pending' && na?.type === 'pix_qr' && p.test_provider !== 'sandbox' && (

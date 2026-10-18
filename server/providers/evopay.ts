@@ -26,7 +26,9 @@ async function api(ctx: ProviderContext, path: string, body?: unknown) {
 function payment(r: any): ProviderPayment {
   if (!r?.id || !r.status) throw new ProviderError('evopay', 'Resposta incompleta da EvoPay.', true, 502, undefined, 'provider_unavailable')
   const status = STATUS[r.status] ?? 'pending'
-  const refund = r.status === 'WAITING_FOR_REFUND' ? 'pending' : r.status === 'REFUNDED' ? 'succeeded' : null
+  // A refund EvoPay turns down sends the charge back to COMPLETED: report it as failed, so the pending one recorded
+  // during WAITING_FOR_REFUND is closed and the payment returns to paid. With nothing recorded, a failed entry is ignored.
+  const refund = r.status === 'WAITING_FOR_REFUND' ? 'pending' : r.status === 'REFUNDED' ? 'succeeded' : r.status === 'COMPLETED' ? 'failed' : null
   // creation answers with taxAmount; the Transaction object (GET /v1/pix) calls it taxValue
   const tax = r.taxAmount ?? r.taxValue
   return {

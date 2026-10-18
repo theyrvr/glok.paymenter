@@ -14,15 +14,19 @@ import { recordFailure, recordSuccess } from './health.js'
 import { decideRoute, envForMode, estimateFee, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 
+// Every text field has a ceiling: these values reach the accounts and the customer record, also from the public page
+export const addressSchema = z.object({
+  street: z.string().max(120).optional(), number: z.string().max(20).optional(), complement: z.string().max(80).optional(),
+  neighborhood: z.string().max(80).optional(), city: z.string().max(80).optional(),
+  state: z.string().length(2, 'Use a sigla do estado, como SP.').optional(), zip: z.string().max(10).optional(),
+})
+
 export const customerSchema = z.object({
-  name: z.string().trim().min(2, 'Escreva o nome do cliente.'),
-  email: z.string().trim().email('Esse e-mail não parece certo.').optional(),
-  document: z.string().optional().refine((d) => !d || isValidDocument(d), 'Esse CPF ou CNPJ não é válido. Confira os números.'),
-  phone: z.string().optional().refine((p) => !p || isValidPhone(p), 'Escreva o celular com DDD, como (11) 91234-5678.'),
-  address: z.object({
-    street: z.string().optional(), number: z.string().optional(), complement: z.string().optional(), neighborhood: z.string().optional(),
-    city: z.string().optional(), state: z.string().length(2, 'Use a sigla do estado, como SP.').optional(), zip: z.string().optional(),
-  }).optional(),
+  name: z.string().trim().min(2, 'Escreva o nome do cliente.').max(160, 'O nome pode ter até 160 letras.'),
+  email: z.string().trim().max(254).email('Esse e-mail não parece certo.').optional(),
+  document: z.string().max(24).optional().refine((d) => !d || isValidDocument(d), 'Esse CPF ou CNPJ não é válido. Confira os números.'),
+  phone: z.string().max(24).optional().refine((p) => !p || isValidPhone(p), 'Escreva o celular com DDD, como (11) 91234-5678.'),
+  address: addressSchema.optional(),
   ip: z.string().trim().optional().refine((ip) => !ip || isIP(ip) > 0, 'Esse IP não parece certo. Use o IP do comprador, como 177.12.34.56.'),
 })
 
@@ -80,6 +84,26 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   return { methods, requirements, wallets }
 }
 
+/**
+ * Write what the payer typed on the public page onto the payment's own customer, only where it is empty.
+ * What the merchant stored is never replaced, and a CPF/CNPJ that already belongs to another customer of the
+ * merchant is left off the record (the charge still carries it to the account).
+ */
+export async function fillCustomer(orgId: string, customerId: string, c: Customer) {
+  const document = c.document?.replace(/\D/g, '') || null
+  const address = c.address ? sql.json(c.address as any) : null
+  const fill = (withDocument: boolean) => sql`
+    update customers set email = coalesce(email, ${c.email ?? null}), phone = coalesce(phone, ${c.phone ?? null}),
+      address = coalesce(address, ${address}) ${withDocument ? sql`, document = coalesce(document, ${document})` : sql``}
+    where id = ${customerId} and org_id = ${orgId}`
+  try {
+    await fill(!!document)
+  } catch (e) {
+    if ((e as { code?: string }).code !== '23505') throw e
+    await fill(false)
+  }
+}
+
 const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular', address: 'endereço' } as const
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
@@ -120,10 +144,9 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   if (idempotencyKey) {
     const [existing] = await sql`select * from payments where org_id = ${orgId} and idempotency_key = ${idempotencyKey}`
     if (existing) return paymentWithCustomer(existing)
-    const locked = await redis().set(`idem:${orgId}:${idempotencyKey}`, '1', 'EX', 60, 'NX')
-    if (!locked) throw new ApiError(409, 'conflict', 'Essa cobrança já está sendo criada. Aguarde um instante.')
   }
 
+  // Checked before taking the Idempotency-Key: a request turned down here leaves the key free for the corrected retry
   if (!input.method && input.provider_account_id) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
@@ -131,14 +154,25 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id }, input.customer)).methods.length) {
     throw badRequest('Nenhuma conta conectada aceita pagamentos por este link. Confira as contas e as regras de roteamento.', 'provider_account_id')
   }
-  const customer = await upsertCustomer(orgId, input.customer)
-  const payment = {
-    id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
-    description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null,
-    provider_account_id: !input.method ? input.provider_account_id ?? null : null,
-    expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
+
+  const lock = idempotencyKey ? `idem:${orgId}:${idempotencyKey}` : null
+  if (lock && !(await redis().set(lock, '1', 'EX', 60, 'NX'))) throw new ApiError(409, 'conflict', 'Essa cobrança já está sendo criada. Aguarde um instante.')
+  let created: any
+  try {
+    const customer = await upsertCustomer(orgId, input.customer)
+    const payment = {
+      id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
+      description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null,
+      provider_account_id: !input.method ? input.provider_account_id ?? null : null,
+      expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
+    };
+    [created] = await sql<any[]>`insert into payments ${sql(payment)} returning *`
+  } catch (e) {
+    // nothing was stored under this key: free it so a retry isn't answered with "already being created"
+    if (lock) await redis().del(lock).catch(() => null)
+    throw e
   }
-  const [created] = await sql<any[]>`insert into payments ${sql(payment)} returning *`
+  const payment = created
 
   if (!input.method) {
     const out = await paymentWithCustomer(created)
@@ -148,8 +182,11 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   return processPayment(orgId, mode, input as SelectedPaymentInput, created, remoteIp)
 }
 
-/** Process a payment already reserved for one method. The public choice route reserves it atomically. */
-export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null }, remoteIp?: string) {
+/**
+ * Process a payment already reserved for one method. The public choice route reserves it atomically and has
+ * already told the merchant it is processing (`announced`), so that event is not sent twice.
+ */
+export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null }, remoteIp?: string, opts: { announced?: PaymentStatus } = {}) {
 
   let candidates: AccountRow[]
   let ruleId: string | null = null
@@ -214,7 +251,7 @@ export async function processPayment(orgId: string, mode: Mode, input: SelectedP
         where id = ${payment.id} returning *`
       const out = await paymentWithCustomer(updated)
       if (payment.method) await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })
-      if (STATUS_EVENT[res.status as PaymentStatus] && res.status !== 'pending') await emit(orgId, STATUS_EVENT[res.status as PaymentStatus]!, out, { paymentId: payment.id, provider: account.provider })
+      if (STATUS_EVENT[res.status as PaymentStatus] && res.status !== 'pending' && res.status !== opts.announced) await emit(orgId, STATUS_EVENT[res.status as PaymentStatus]!, out, { paymentId: payment.id, provider: account.provider })
       return out
     } catch (e) {
       const err = e instanceof ProviderError ? e : new ProviderError(account.provider, (e as Error).message, false)

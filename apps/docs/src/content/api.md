@@ -18,6 +18,15 @@ Authorization: Bearer glk_test_...
 
 Chaves `glk_test_` usam o modo de teste, e chaves `glk_live_`, o modo real. A chave já diz qual é a empresa.
 
+Toda chave tem um acesso:
+
+| Acesso | Pode | Use em |
+|---|---|---|
+| **Completa** | tudo da API (saques só se ligados em **Saques → Segurança**) | o seu próprio servidor |
+| **Só cobranças** | `POST /payments`, `GET /payments/:id`, `POST /payments/:id/cancel` e `/sync` | bots de vendas, plugins, sistemas de terceiros ([veja o guia](/bots)) |
+
+Uma chave **Só cobranças** recebe `403` com `code: "restricted_key"` nas outras rotas.
+
 ## Valores
 
 Valores são sempre em **centavos**, em reais: `4990` é R$ 49,90.
@@ -57,5 +66,6 @@ console.log(venda.next_action.qr_code)
 |---|---|
 | [Cobranças](/api-payments) | criar, listar, devolver, sincronizar e simular |
 | [Contas e regras](/api-accounts) | conectar contas e decidir o caminho de cada venda |
+| [Saques](/api-payouts) | saldo das contas, saques e chaves Pix salvas |
 | [Avisos e relatórios](/api-events) | eventos, webhooks, resumo e conferência |
 | [Erros](/errors) | o que cada código quer dizer |

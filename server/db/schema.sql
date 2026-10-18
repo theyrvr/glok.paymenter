@@ -282,3 +282,62 @@ UPDATE provider_accounts SET pix_automatic_status = 'available' WHERE provider =
 -- Duplicate account credentials are compared with keyed HMAC inside a transaction. No new
 -- fingerprint column is needed; installations predating that column work without a migration.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_url text;
+
+-- ── 2026-10: saques e transferências, chaves de API restritas ──
+
+-- Pix keys the owner saved in the dashboard. Payouts by API can only go to one of these (or to the account the merchant
+-- registered inside the provider), so a leaked API key can't send money to an address of the attacker's choosing.
+CREATE TABLE IF NOT EXISTS payout_destinations (
+  id              text PRIMARY KEY,
+  org_id          text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  label           text NOT NULL,
+  key_type        text NOT NULL CHECK (key_type IN ('cpf','cnpj','email','phone','random')),
+  pix_key         text NOT NULL,
+  holder_name     text,
+  holder_document text,
+  created_by      text REFERENCES users(id) ON DELETE SET NULL,
+  usable_at       timestamptz NOT NULL,   -- a new key waits before it can receive money (time to notice a stolen login)
+  disabled_at     timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payout_destinations_org ON payout_destinations(org_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS payout_destinations_key ON payout_destinations(org_id, key_type, pix_key) WHERE disabled_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS payouts (
+  id                  text PRIMARY KEY,
+  org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  mode                text NOT NULL DEFAULT 'test',
+  status              text NOT NULL CHECK (status IN ('pending','processing','paid','failed','canceled')),
+  amount              bigint NOT NULL CHECK (amount > 0),
+  fee                 bigint,
+  provider            text NOT NULL,
+  provider_account_id text REFERENCES provider_accounts(id) ON DELETE SET NULL,
+  provider_payout_id  text,
+  destination         jsonb NOT NULL,     -- { type: 'account' } | { type: 'pix_key', key_type, key (masked), label }
+  destination_id      text REFERENCES payout_destinations(id) ON DELETE SET NULL,
+  description         text,
+  idempotency_key     text,
+  requested_by        text NOT NULL,      -- 'user:<id>' | 'key:<id>'
+  uncertain           boolean NOT NULL DEFAULT false, -- the account didn't answer: never sent again before it is cleared up
+  failure_code        text,
+  failure_reason      text,
+  end_to_end_id       text,
+  metadata            jsonb NOT NULL DEFAULT '{}'::jsonb,
+  paid_at             timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payouts_org_created ON payouts(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS payouts_open ON payouts(created_at) WHERE status IN ('pending','processing');
+CREATE UNIQUE INDEX IF NOT EXISTS payouts_provider_ref ON payouts(provider_account_id, provider_payout_id) WHERE provider_payout_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS payouts_idem ON payouts(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- { api_enabled: false, daily_limit: <cents> } — off by default: payouts by API key must be turned on by the owner
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payout_settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- 'full': everything a key can do · 'charges': create and read charges only, for code you don't control (sales bots,
+-- plugins, a freelancer's site). A leaked restricted key can't refund, move money or change accounts.
+ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'full';
+DO $$ BEGIN
+  ALTER TABLE api_keys ADD CONSTRAINT api_keys_scope CHECK (scope IN ('full','charges'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;

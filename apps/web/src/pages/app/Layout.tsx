@@ -15,10 +15,11 @@ const MAIN: Item[] = [
   { to: '/app/payments', label: 'Pagamentos', icon: I.card },
   { to: '/app/subscriptions', label: 'Pix Automático', icon: I.repeat },
   { to: '/app/disputes', label: 'Contestações', icon: I.alert },
+  { to: '/app/payouts', label: 'Saques', icon: I.wallet },
   { to: '/app/customers', label: 'Clientes', icon: I.users },
 ]
 const SETUP: Item[] = [
-  { to: '/app/connections', label: 'Contas conectadas', icon: I.wallet },
+  { to: '/app/connections', label: 'Contas conectadas', icon: I.plug },
   { to: '/app/rules', label: 'Regras', icon: I.route },
   { to: '/app/reconciliation', label: 'Conferência', icon: I.scale },
 ]
@@ -149,7 +150,7 @@ export function Layout() {
       <nav className="tabbar">
         {MAIN.slice(0, 2).map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="tab"><i.icon /><span>{i.label}</span></NavLink>)}
         <button className="tab tab-fab" onClick={() => setNewPay(true)} aria-label="Nova cobrança"><span><I.plus /></span></button>
-        <NavLink to="/app/connections" className="tab"><I.wallet /><span>Contas</span></NavLink>
+        <NavLink to="/app/connections" className="tab"><I.plug /><span>Contas</span></NavLink>
         <button className={`tab ${more ? 'active' : ''}`} onClick={() => setMore(true)}><I.menu /><span>Mais</span></button>
       </nav>
 

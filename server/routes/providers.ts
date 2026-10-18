@@ -79,6 +79,8 @@ providerRoutes.get('/providers', (c) =>
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
         public_card_checkout: !!p.capabilities?.publicCardCheckout, simulate_payment: p.id === 'sandbox' || !!p.simulatePayment,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
+        payouts: p.payouts ? { destinations: p.payouts.destinations, min_amount: p.payouts.minAmount ?? null, fee_mode: p.payouts.feeMode } : null,
+        balance: !!p.balance,
       },
     })),
   }),
