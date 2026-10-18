@@ -79,4 +79,14 @@ Ao conectar, coloque as taxas que você paga em cada conta. O Glok usa esses val
 
 Para cada forma de pagamento, informe o percentual e o valor fixo. Se o contrato cobrar pelo menos um valor ou limitar a taxa a um teto, adicione a **taxa mínima** e a **taxa máxima**. Esses limites são opcionais e valem para qualquer conta conectada. O Glok estima a taxa como percentual mais valor fixo, respeitando os limites que você informou.
 
+No Asaas, depois de informar a chave de API, toque em **Buscar taxas da conta**. O Glok consulta as condições da sua conta e preenche os campos que a API devolver. Confira antes de conectar ou salvar: cartão usa a taxa de uma parcela, e franquias mensais gratuitas de Pix não entram na estimativa. Nos outros provedores, preencha as taxas conforme seu contrato; valores de uma transação isolada não representam necessariamente as taxas da conta.
+
 Em **Contas conectadas**, arraste as contas pela alça ao lado da posição para mudar a preferência. A conta no topo vem primeiro na regra **Minha preferência** e serve de desempate quando duas contas têm o mesmo custo. Pelo teclado, use as setas para cima e para baixo com a alça selecionada.
+
+## Eventos do webhook
+
+Ao editar uma conta, o Glok mostra o endereço de avisos e os **nomes exatos dos eventos** separados por função: pagamentos, estornos, contestações e Pix Automático, quando disponíveis. Copie o endereço e marque no provedor os grupos que você quer usar. Na Efí, boleto e cartão recebem o endereço junto com cada cobrança; para Pix, cadastre o webhook da chave Pix.
+
+Cada grupo funciona de forma independente. Se você não configurar eventos de contestação, por exemplo, os avisos de pagamento configurados continuam chegando; a parte de contestações pode ficar sem atualização. O Glok também faz a [conferência](/reconciliation) das cobranças, mas ela não substitui todos os tipos de aviso.
+
+No celular, a lista de contas rola verticalmente e só a alça fina na borda esquerda arrasta uma conta. Os formulários abrem como folhas com conteúdo rolável; os campos de taxa ficam em uma coluna para caber na tela.

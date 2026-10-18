@@ -15,12 +15,14 @@ export function useIsMobile(q = '(max-width: 639px)') {
   return m
 }
 
+let scrollLocks = 0
+let previousBodyOverflow = ''
 function useLockScroll(on: boolean) {
   useEffect(() => {
     if (!on) return
-    const prev = document.body.style.overflow
+    if (scrollLocks++ === 0) previousBodyOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prev }
+    return () => { if (--scrollLocks === 0) document.body.style.overflow = previousBodyOverflow }
   }, [on])
 }
 

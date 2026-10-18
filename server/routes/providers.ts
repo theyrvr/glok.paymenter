@@ -8,6 +8,7 @@ import { id, randomString } from '../lib/ids.js'
 import { accountCredentials, accountToken, credentialsOf } from '../lib/secrets.js'
 import { body } from '../lib/validate.js'
 import { describeError, providers, ProviderError } from '../providers/index.js'
+import { webhookEvents } from '../providers/webhook-events.js'
 import { getHealth } from '../services/health.js'
 import { decideRoute } from '../services/routing.js'
 import { serializeAccount } from '../services/serialize.js'
@@ -29,6 +30,7 @@ providerRoutes.get('/providers', (c) =>
     data: Object.values(providers).map((p) => ({
       id: p.id, name: p.name, methods: p.methods, default_fees: p.defaultFees,
       credential_fields: p.credentialFields,
+      fee_lookup: !!p.fetchFees, webhook_events: webhookEvents[p.id] ?? [],
       capabilities: {
         pix_automatic: !!p.pixAutomatic, disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
@@ -37,6 +39,14 @@ providerRoutes.get('/providers', (c) =>
     })),
   }),
 )
+
+providerRoutes.post('/providers/:provider/fees/preview', requireRole('admin'), async (c) => {
+  const input = await body(c, z.object({ environment: z.enum(['sandbox', 'production']), credentials: z.record(z.string()) }))
+  const provider = providers[c.req.param('provider')]
+  if (!provider?.fetchFees) throw badRequest('Essa conta não oferece consulta de taxas pela API.', 'provider')
+  for (const f of provider.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}” antes de buscar as taxas.`, `credentials.${f.key}`)
+  return c.json(await provider.fetchFees({ environment: input.environment, credentials: input.credentials }))
+})
 
 providerRoutes.get('/provider-accounts', async (c) => {
   const rows = await sql`select * from provider_accounts where org_id = ${c.get('auth').orgId} order by priority, created_at`
@@ -97,6 +107,14 @@ providerRoutes.put('/provider-accounts/order', requireRole('admin'), async (c) =
     }
   })
   return c.json({ data: input.ids })
+})
+
+providerRoutes.post('/provider-accounts/:id/fees/preview', requireRole('admin'), async (c) => {
+  const [account] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!account) throw notFound('Conta')
+  const provider = providers[account.provider]
+  if (!provider?.fetchFees) throw badRequest('Essa conta não oferece consulta de taxas pela API.', 'provider')
+  return c.json(await provider.fetchFees({ environment: account.environment, credentials: credentialsOf(account as any) }))
 })
 
 providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) => {

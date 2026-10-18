@@ -87,6 +87,42 @@ export const asaas: ProviderAdapter = {
     await api(ctx, '/myAccount')
   },
 
+  async fetchFees(ctx) {
+    const response = await api(ctx, '/myAccount/fees/')
+    const payment = response.payment ?? {}
+    const fees: Partial<Record<'pix' | 'card' | 'boleto', { pct: number; fixed: number; min?: number; max?: number }>> = {}
+    const notes: string[] = []
+    const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? toCents(value) : null
+    const rate = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+    const active = (date: unknown) => typeof date === 'string' && new Date(date.replace(' ', 'T')).getTime() > Date.now()
+    const pix = payment.pix
+    if (pix) {
+      const fixed = active(pix.discountExpiration) ? amount(pix.fixedFeeValueWithDiscount) ?? amount(pix.fixedFeeValue) : amount(pix.fixedFeeValue)
+      const pct = rate(pix.percentageFee)
+      if (fixed != null || pct != null) {
+        fees.pix = { pct: pct ?? 0, fixed: fixed ?? 0 }
+        const min = amount(pix.minimumFeeValue), max = amount(pix.maximumFeeValue)
+        if (pct != null && min != null) fees.pix.min = min
+        if (pct != null && max != null) fees.pix.max = max
+      }
+      if (Number(pix.monthlyCreditsWithoutFee) > 0) notes.push('O Pix inclui uma franquia mensal gratuita; a estimativa não desconta essa franquia.')
+    }
+    const card = payment.creditCard
+    if (card) {
+      const pct = active(card.discountExpiration) ? rate(card.discountOneInstallmentPercentage) ?? rate(card.oneInstallmentPercentage) : rate(card.oneInstallmentPercentage)
+      const fixed = amount(card.operationValue)
+      if (pct != null) fees.card = { pct, fixed: fixed ?? 0 }
+      if (['upToSixInstallmentsPercentage', 'upToTwelveInstallmentsPercentage', 'upToTwentyOneInstallmentsPercentage'].some((key) => rate(card[key]) != null && rate(card[key]) !== pct)) notes.push('O cartão foi preenchido com a taxa de 1 parcela. Confira as taxas de parcelamento no Asaas.')
+    }
+    const boleto = payment.bankSlip
+    if (boleto) {
+      const fixed = active(boleto.expirationDate) ? amount(boleto.discountValue) ?? amount(boleto.defaultValue) : amount(boleto.defaultValue)
+      if (fixed != null) fees.boleto = { pct: 0, fixed }
+    }
+    if (!Object.keys(fees).length) throw new ProviderError('asaas', 'A API não retornou taxas de cobrança utilizáveis.', false, 422)
+    return { fees, notes }
+  },
+
   async create(ctx, input) {
     const customer = { id: await customerId(ctx, input.customer) }
     const due = new Date(Date.now() + (input.method === 'boleto' ? 3 * 86400_000 : 86400_000)).toISOString().slice(0, 10)
@@ -140,6 +176,7 @@ export const asaas: ProviderAdapter = {
     if (!body.payment?.id || !event.startsWith('PAYMENT_')) return null
     const p = await this.retrieve(ctx, body.payment.id)
     const out: ProviderEvent = { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, amountRefunded: p.amountRefunded, raw: body }
+    if (event === 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED') out.status = 'failed'
     const raw = p.raw as any
     const ds = DISPUTE_STATUS[raw.status] ?? (event === 'PAYMENT_REFUNDED' && raw.chargeback ? 'lost' : undefined)
     if (ds) {

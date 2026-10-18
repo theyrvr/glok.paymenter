@@ -13,6 +13,7 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 - **Escuro por padrão.** Fundo `#07080b` com superfícies em camadas (`--surface`, `-2`, `-3`). O tema claro é opcional.
 - **Fundo liso.** Sem grade, bolhas desfocadas, gradiente ou brilho atrás do conteúdo. Cor e movimento ficam no produto.
 - **Mobile-first.** O CSS começa no celular e cresce em `640`, `940` e `1264px`, os mesmos breakpoints do Stripe.
+- **Rolagem no celular.** Conteúdo comprido de qualquer diálogo ou folha rola dentro dele; a página volta a rolar ao fechar, inclusive depois de abrir diálogos sobrepostos. Grades e campos devem caber em 390px sem rolagem horizontal. Alças de arraste ocupam só a borda do item, deixando o restante livre para rolar a lista.
 - **Fluido.** Tipografia e espaçamentos com `clamp()`, e laterais com `--gutter` (16–40px). Nada de rolagem horizontal.
 
 ## Cor
