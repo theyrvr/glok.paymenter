@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { requireRole, type AppEnv } from '../auth.js'
 import { env } from '../env.js'
@@ -24,6 +25,35 @@ const fee = z.object({
   min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
 }).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
 const fees = z.record(method, fee)
+
+// The required fields identify the gateway account; optional webhook tokens do not.
+// A keyed digest avoids storing a reusable hash of a secret or client ID in the database.
+function credentialFingerprint(provider: string, credentials: Record<string, string>): string | null {
+  const fields = providers[provider]?.credentialFields.filter((f) => !f.optional).map((f) => f.key) ?? []
+  if (!fields.length || fields.some((key) => !credentials[key]?.trim())) return null
+  const identity = JSON.stringify(fields.map((key) => credentials[key].trim()))
+  const secret = env.ENCRYPTION_KEYS.get(1)
+  if (!secret) throw new Error('ENCRYPTION_KEY is required for account fingerprints')
+  return createHmac('sha256', Buffer.from(secret, 'base64')).update(`${provider}:${identity}`).digest('hex')
+}
+
+async function rejectDuplicateCredentials(orgId: string, provider: string, environment: string, credentials: Record<string, string>, exceptId?: string) {
+  const fingerprint = credentialFingerprint(provider, credentials)
+  if (!fingerprint) return null
+  const existing = await sql`select * from provider_accounts where org_id = ${orgId} and provider = ${provider} and environment = ${environment}
+    and (credential_fingerprint is null or credential_fingerprint = ${fingerprint})`
+  if (existing.some((account) => account.id !== exceptId &&
+    (account.credential_fingerprint === fingerprint || credentialFingerprint(provider, credentialsOf(account as any)) === fingerprint))) {
+    throw new ApiError(409, 'conflict', 'Esta chave de acesso já está conectada a outra conta deste provedor.', { param: 'credentials' })
+  }
+  return fingerprint
+}
+
+const duplicateCredentialError = () => new ApiError(409, 'conflict', 'Esta chave de acesso já está conectada a outra conta deste provedor.', { param: 'credentials' })
+function rethrowCredentialConflict(error: unknown): never {
+  if ((error as { code?: string }).code === '23505' && (error as { constraint_name?: string }).constraint_name === 'provider_accounts_credential_fingerprint_unique') throw duplicateCredentialError()
+  throw error
+}
 
 providerRoutes.get('/providers', (c) =>
   c.json({
@@ -72,6 +102,7 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   if (!adapter) throw badRequest(`Não conhecemos a conta “${input.provider}”.`, 'provider')
   if (adapter.id === 'sandbox' && input.environment !== 'sandbox') throw badRequest('A conta de teste só funciona no modo de teste.', 'environment')
   for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
+  const fingerprint = await rejectDuplicateCredentials(c.get('auth').orgId, adapter.id, input.environment, input.credentials)
   const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
   if (input.checkout === 'provider' && !adapter.capabilities?.hostedCheckout) throw checkoutError(adapter.name)
   if (input.verify && adapter.verify) {
@@ -89,9 +120,11 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
     ...ref, provider: adapter.id, label: input.label, environment: input.environment,
     credentials: accountCredentials.seal(ref, input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any,
     priority: input.priority ?? (await sql`select coalesce(max(priority), 0) + 1 as next from provider_accounts where org_id = ${ref.org_id} and environment = ${input.environment}`)[0].next,
-    webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout,
+    webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout, credential_fingerprint: fingerprint,
   }
-  const [a] = await sql`insert into provider_accounts ${sql(row)} returning *`
+  let a: any
+  try { [a] = await sql`insert into provider_accounts ${sql(row)} returning *` }
+  catch (error) { rethrowCredentialConflict(error) }
   return c.json(serializeAccount(a, env.APP_URL), 201)
 })
 
@@ -135,9 +168,15 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
     patch.checkout = input.checkout
   }
   // merge so the dashboard can send only the fields that changed (secrets are never sent back)
-  if (input.credentials) patch.credentials = accountCredentials.seal(cur as any, { ...credentialsOf(cur as any), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) })
+  if (input.credentials) {
+    const merged = { ...credentialsOf(cur as any), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) }
+    patch.credential_fingerprint = await rejectDuplicateCredentials(cur.org_id, cur.provider, cur.environment, merged, cur.id)
+    patch.credentials = accountCredentials.seal(cur as any, merged)
+  }
   if (!Object.keys(patch).length) return c.json(serializeAccount(cur, env.APP_URL))
-  const [a] = await sql`update provider_accounts set ${sql(patch as any)} where id = ${cur.id} returning *`
+  let a: any
+  try { [a] = await sql`update provider_accounts set ${sql(patch as any)} where id = ${cur.id} returning *` }
+  catch (error) { rethrowCredentialConflict(error) }
   return c.json(serializeAccount(a, env.APP_URL))
 })
 

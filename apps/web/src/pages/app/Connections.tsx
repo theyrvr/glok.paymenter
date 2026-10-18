@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { METHOD_LABEL, money, pct } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Switch, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Checkbox, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Switch, Textarea, useConfirm, useToast } from '../../ui'
 
 const BLURB: Record<string, string> = {
   mercadopago: 'Pix, cartão e boleto.',
@@ -66,6 +66,9 @@ export function Connections() {
   const [order, setOrder] = useState<string[]>([])
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
+  const [revealed, setRevealed] = useState<string | null>(null)
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
   const drag = useRef<{ id: string; x: number; y: number; active: boolean } | null>(null)
   const ordering = useRef(false)
   useEffect(() => { if (params.get('connect')) { setConnect(true); params.delete('connect'); setParams(params, { replace: true }) } }, [params, setParams])
@@ -96,6 +99,7 @@ export function Connections() {
 
   const pointerStart = (e: PointerEvent<HTMLButtonElement>, id: string) => {
     if (e.button !== 0) return
+    setRevealed(id)
     drag.current = { id, x: e.clientX, y: e.clientY, active: false }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -112,11 +116,14 @@ export function Connections() {
     drag.current = null
     setDragging(null)
     setOver(null)
+    if (e.pointerType === 'mouse') setRevealed(null)
     if (!d?.active) return
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-account-id]')?.getAttribute('data-account-id')
     if (target) void reorder(d.id, target)
   }
-  const pointerCancel = () => { drag.current = null; setDragging(null); setOver(null) }
+  const pointerCancel = () => { drag.current = null; setDragging(null); setOver(null); setRevealed(null) }
+  const stopRevealTimer = () => { if (revealTimer.current) clearTimeout(revealTimer.current); revealTimer.current = null }
+  useEffect(() => () => stopRevealTimer(), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = async (a: any, enabled: boolean) => {
     await api(`/v1/provider-accounts/${a.id}`, { method: 'PATCH', body: { enabled } })
@@ -141,7 +148,11 @@ export function Connections() {
               // the logo is the provider's name; a title only when the merchant named the account something else
               const own = a.label !== providerName(a.provider) && !(a.provider === 'sandbox' && a.label === 'Conta de teste')
               return (
-                <article key={a.id} data-account-id={a.id} className={`conn ${admin && accounts.length > 1 ? 'has-handle' : ''} ${a.enabled ? '' : 'is-off'} ${dragging === a.id ? 'is-dragging' : ''} ${over === a.id && dragging !== a.id ? 'is-over' : ''}`}>
+                <article key={a.id} data-account-id={a.id} className={`conn ${admin && accounts.length > 1 ? 'has-handle' : ''} ${revealed === a.id ? 'is-handle-revealed' : ''} ${a.enabled ? '' : 'is-off'} ${dragging === a.id ? 'is-dragging' : ''} ${over === a.id && dragging !== a.id ? 'is-over' : ''}`}
+                  onTouchStart={(e) => { if (!admin || accounts.length < 2) return; stopRevealTimer(); touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; revealTimer.current = setTimeout(() => setRevealed(a.id), 350) }}
+                  onTouchMove={(e) => { if (touchStart.current && Math.hypot(e.touches[0].clientX - touchStart.current.x, e.touches[0].clientY - touchStart.current.y) > 8) stopRevealTimer() }}
+                  onTouchEnd={() => { stopRevealTimer(); touchStart.current = null; setTimeout(() => setRevealed((current) => current === a.id ? null : current), 2200) }}
+                  onTouchCancel={stopRevealTimer}>
                   {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮<br />⋮</button>}
                   <div className="conn-top">
                     {PROVIDERS[a.provider]?.logo ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
@@ -192,8 +203,8 @@ function FeesEditor({ methods, fees, onChange }: { methods: string[]; fees: any;
               <div className="fee-input-label">Valor fixo<Input aria-label={`Valor fixo de ${METHOD_LABEL[m]}`} inputMode="numeric" prefix="R$" value={((fees[m]?.fixed ?? 0) / 100).toFixed(2).replace('.', ',')} onChange={(e) => change(m, 'fixed', Number(e.target.value.replace(/\D/g, '') || 0))} /></div>
             </div>
             <div className="fee-edit-row">
-              <div className="fee-limit"><span className="fee-input-label">Taxa mínima</span>{fees[m]?.min == null ? <Button size="sm" variant="ghost" onClick={() => change(m, 'min', 0)}>Adicionar mínimo</Button> : <><MoneyInput label={`Taxa mínima de ${METHOD_LABEL[m]}`} value={fees[m].min} onChange={(v) => change(m, 'min', v)} /><button type="button" className="fee-remove" onClick={() => change(m, 'min', null)}>Remover</button></>}</div>
-              <div className="fee-limit"><span className="fee-input-label">Taxa máxima</span>{fees[m]?.max == null ? <Button size="sm" variant="ghost" onClick={() => change(m, 'max', fees[m]?.min ?? 0)}>Adicionar máximo</Button> : <><MoneyInput label={`Taxa máxima de ${METHOD_LABEL[m]}`} value={fees[m].max} onChange={(v) => change(m, 'max', v)} /><button type="button" className="fee-remove" onClick={() => change(m, 'max', null)}>Remover</button></>}</div>
+              <div className="fee-limit"><Checkbox checked={fees[m]?.min != null} onChange={(on) => change(m, 'min', on ? 0 : null)}>Usar taxa mínima</Checkbox>{fees[m]?.min != null && <MoneyInput label={`Taxa mínima de ${METHOD_LABEL[m]}`} value={fees[m].min} onChange={(v) => change(m, 'min', v)} />}</div>
+              <div className="fee-limit"><Checkbox checked={fees[m]?.max != null} onChange={(on) => change(m, 'max', on ? (fees[m]?.min ?? 0) : null)}>Usar taxa máxima</Checkbox>{fees[m]?.max != null && <MoneyInput label={`Taxa máxima de ${METHOD_LABEL[m]}`} value={fees[m].max} onChange={(v) => change(m, 'max', v)} />}</div>
             </div>
           </div>
         ))}
@@ -241,6 +252,13 @@ function WebhookEvents({ groups }: { groups: { feature: string; events: string[]
   </div>
 }
 
+function FeeLookupButton({ available, ready, loading, onClick }: { available: boolean; ready: boolean; loading: boolean; onClick: () => void }) {
+  return <Button className="fee-lookup-btn" loading={loading} disabled={!available || !ready} onClick={onClick}>
+    <span>Buscar taxas da conta</span>
+    {(!available || !ready) && <small>{!ready ? 'Configure primeiro' : 'Consulta indisponível neste provedor'}</small>}
+  </Button>
+}
+
 function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env: string; onClose: () => void; onDone: (label: string) => void }) {
   const [provider, setProvider] = useState<string | null>(null)
   const p = catalog.find((c) => c.id === provider)
@@ -252,6 +270,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [fetchingFees, setFetchingFees] = useState(false)
   const [feeNotes, setFeeNotes] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
+  const readyForFees = !!p?.credential_fields.every((f: any) => f.optional || !!creds[f.key]?.trim())
   useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setError(null); setFeeNotes([]) } }, [provider]) // eslint-disable-line
 
   const fetchFees = async () => {
@@ -260,7 +279,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
     try {
       const result = await api(`/v1/providers/${p.id}/fees/preview`, { body: { environment: env, credentials: creds } })
       setFees((current: any) => ({ ...current, ...result.fees }))
-      setFeeNotes(result.notes ?? [])
+      setFeeNotes(['Taxas encontradas. Abra os valores abaixo para conferir antes de conectar.', ...(result.notes ?? [])])
     } catch (e) { setError((e as Error).message) } finally { setFetchingFees(false) }
   }
 
@@ -287,13 +306,20 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
       ) : (
         <>
           {error && <Notice tone="bad">{error}</Notice>}
-          <Field label="Nome para você reconhecer"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-          <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
-          {p.fee_lookup && <div className="fee-fetch"><Button size="sm" loading={fetchingFees} onClick={fetchFees}>Buscar taxas da conta</Button><span className="field-msg">Usa as chaves acima e preenche as taxas encontradas. Confira antes de conectar.</span></div>}
-          {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-          <FeesEditor methods={p.methods} fees={fees} onChange={setFees} />
-          {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
-          {WEBHOOK_HELP[p.id] && <Notice tone="info">Depois de conectar, abra a conta em <b>Editar</b> para copiar o endereço de avisos e ver os eventos dessa conta.</Notice>}
+          <section className="conn-form-section"><div className="conn-form-intro"><b>1. Identifique e conecte</b><span>Use um nome fácil de reconhecer e cole as chaves do painel {p.name}.</span></div>
+            <Field label="Nome da conta"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
+            <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
+          </section>
+          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>O Glok usa esses valores para escolher a conta mais barata.</span></div>
+            <FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} />
+            <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
+            {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
+            <details className="conn-details"><summary>Ver ou preencher taxas manualmente</summary><FeesEditor methods={p.methods} fees={fees} onChange={setFees} /></details>
+          </section>
+          {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id]) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Escolha a página de pagamento e configure os avisos após conectar.</span></div>
+            {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
+            {WEBHOOK_HELP[p.id] && <p className="field-msg">Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.</p>}
+          </section>}
         </>
       )}
     </Dialog>
@@ -346,18 +372,23 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
     <Dialog open onClose={onClose} size="lg" title={account.label} description={providerName(account.provider)}
       footer={<><Button variant="danger" onClick={remove} style={{ marginRight: 'auto' }}>Desconectar</Button><Button loading={busy === 'test'} onClick={test}>Testar</Button><Button variant="primary" loading={busy === 'save'} disabled={busy === 'fees'} onClick={save}>Salvar</Button></>}>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      <Field label="Nome"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-      <Field label="Aceita"><Chips value={methods} onChange={(v) => v.length && setMethods(v)} options={(p?.methods ?? []).map((m: string) => ({ value: m, label: METHOD_LABEL[m] }))} /></Field>
-      {p?.fee_lookup && <div className="fee-fetch"><Button size="sm" loading={busy === 'fees'} onClick={fetchFees}>Buscar taxas da conta</Button><span className="field-msg">Busca pelas chaves salvas. Confira os valores e clique em Salvar.</span></div>}
-      {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-      <FeesEditor methods={methods} fees={fees} onChange={setFees} />
-      {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
-      <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
-        <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
-      </Field>
-      <WebhookEvents groups={p?.webhook_events ?? []} />
-      {!showCreds ? <Button variant="ghost" icon={<I.shield />} onClick={() => setShowCreds(true)} style={{ alignSelf: 'flex-start' }}>Trocar chaves de acesso</Button>
-        : <Credentials fields={p?.credential_fields ?? []} value={creds} onChange={setCreds} editing />}
+      <section className="conn-form-section"><div className="conn-form-intro"><b>Conta</b><span>Nome e formas de pagamento aceitas.</span></div>
+        <Field label="Nome"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
+        <Field label="Aceita"><Chips value={methods} onChange={(v) => v.length && setMethods(v)} options={(p?.methods ?? []).map((m: string) => ({ value: m, label: METHOD_LABEL[m] }))} /></Field>
+      </section>
+      <section className="conn-form-section"><div className="conn-form-intro"><b>Taxas</b><span>Busque os valores da sua conta ou preencha manualmente.</span></div>
+        <FeeLookupButton available={!!p?.fee_lookup} ready loading={busy === 'fees'} onClick={fetchFees} />
+        {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
+        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} onChange={setFees} /></details>
+      </section>
+      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>Copie o endereço abaixo para receber atualizações da conta.</span></div>
+        {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
+        <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
+          <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
+        </Field>
+        {(p?.webhook_events?.length ?? 0) > 0 && <details className="conn-details"><summary>Quais eventos configurar?</summary><WebhookEvents groups={p?.webhook_events ?? []} /></details>}
+      </section>
+      <details className="conn-details" open={showCreds} onToggle={(e) => setShowCreds(e.currentTarget.open)}><summary>Trocar chaves de acesso</summary><Credentials fields={p?.credential_fields ?? []} value={creds} onChange={setCreds} editing /></details>
     </Dialog>
   )
 }

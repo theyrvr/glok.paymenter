@@ -1,6 +1,6 @@
 # Conectar contas
 
-Em **Contas conectadas → Conectar conta**, escolha onde você recebe e cole as chaves de acesso. O Glok testa a conexão na hora e guarda as chaves com criptografia. Elas nunca voltam para a tela.
+Em **Contas conectadas → Conectar conta**, escolha onde você recebe, dê um nome à conta e cole as chaves de acesso. O Glok testa a conexão na hora e guarda as chaves com criptografia. Elas nunca voltam para a tela. Se as mesmas chaves já estiverem conectadas a outra conta do mesmo provedor e ambiente na sua organização, o Glok impede o cadastro. A comparação usa uma assinatura criptográfica das chaves de autenticação; chaves diferentes da mesma conta no provedor ainda podem passar.
 
 Cada conta conectada tem um **endereço de avisos**. É por ele que a conta conta ao Glok quando o cliente paga.
 
@@ -75,18 +75,18 @@ Algumas contas não aceitam a venda sem certos dados do cliente. O Glok sabe dis
 
 ## Taxas
 
-Ao conectar, coloque as taxas que você paga em cada conta. O Glok usa esses valores para escolher a mais barata, e a [conferência](/reconciliation) diária ajusta tudo com o valor real cobrado.
+Ao conectar, confira as taxas que você paga em cada conta. O Glok usa esses valores para escolher a mais barata, e a [conferência](/reconciliation) diária ajusta tudo com o valor real cobrado. O formulário mostra primeiro as chaves de acesso e a opção de buscar taxas. Abra **Ver ou preencher taxas manualmente** quando precisar editar os valores.
 
-Para cada forma de pagamento, informe o percentual e o valor fixo. Se o contrato cobrar pelo menos um valor ou limitar a taxa a um teto, adicione a **taxa mínima** e a **taxa máxima**. Esses limites são opcionais e valem para qualquer conta conectada. O Glok estima a taxa como percentual mais valor fixo, respeitando os limites que você informou.
+Para cada forma de pagamento, informe o percentual e o valor fixo. Se o contrato cobrar pelo menos um valor ou limitar a taxa a um teto, marque **Usar taxa mínima** e/ou **Usar taxa máxima** e informe os valores. Desmarque para remover um limite. Eles são opcionais e valem para qualquer conta conectada. O Glok estima a taxa como percentual mais valor fixo, respeitando os limites que você informou.
 
-No Asaas, depois de informar a chave de API, toque em **Buscar taxas da conta**. O Glok consulta as condições da sua conta e preenche os campos que a API devolver. Confira antes de conectar ou salvar: cartão usa a taxa de uma parcela, e franquias mensais gratuitas de Pix não entram na estimativa. Nos outros provedores, preencha as taxas conforme seu contrato; valores de uma transação isolada não representam necessariamente as taxas da conta.
+No Asaas, depois de informar a chave de API, toque em **Buscar taxas da conta**. O botão indica **Configure primeiro** enquanto faltarem chaves. O Glok usa a autenticação da sua conta para consultar as condições e preencher os campos que a API devolver. Confira antes de conectar ou salvar: cartão usa a taxa de uma parcela, e franquias mensais gratuitas de Pix não entram na estimativa. O botão também aparece nos outros provedores, mas indica quando a consulta de taxas da conta ainda não está disponível; nesses casos, preencha as taxas conforme seu contrato. Valores de uma transação isolada não representam necessariamente as taxas da conta.
 
-Em **Contas conectadas**, arraste as contas pela alça ao lado da posição para mudar a preferência. A conta no topo vem primeiro na regra **Minha preferência** e serve de desempate quando duas contas têm o mesmo custo. Pelo teclado, use as setas para cima e para baixo com a alça selecionada.
+Em **Contas conectadas**, passe o mouse sobre a conta ou toque e segure para revelar a alça dentro da borda esquerda. Arraste por ela para mudar a preferência. A conta no topo vem primeiro na regra **Minha preferência** e serve de desempate quando duas contas têm o mesmo custo. Pelo teclado, use as setas para cima e para baixo com a alça selecionada.
 
 ## Eventos do webhook
 
-Ao editar uma conta, o Glok mostra o endereço de avisos e os **nomes exatos dos eventos** separados por função: pagamentos, estornos, contestações e Pix Automático, quando disponíveis. Copie o endereço e marque no provedor os grupos que você quer usar. Na Efí, boleto e cartão recebem o endereço junto com cada cobrança; para Pix, cadastre o webhook da chave Pix.
+Ao editar uma conta, o Glok mostra o endereço de avisos. Abra **Quais eventos configurar?** para ver os **nomes exatos dos eventos** separados por função: pagamentos, estornos, contestações e Pix Automático, quando disponíveis. Copie o endereço e marque no provedor os grupos que você quer usar. Na Efí, boleto e cartão recebem o endereço junto com cada cobrança; para Pix, cadastre o webhook da chave Pix.
 
 Cada grupo funciona de forma independente. Se você não configurar eventos de contestação, por exemplo, os avisos de pagamento configurados continuam chegando; a parte de contestações pode ficar sem atualização. O Glok também faz a [conferência](/reconciliation) das cobranças, mas ela não substitui todos os tipos de aviso.
 
-No celular, a lista de contas rola verticalmente e só a alça fina na borda esquerda arrasta uma conta. Os formulários abrem como folhas com conteúdo rolável; os campos de taxa ficam em uma coluna para caber na tela.
+No celular, a lista de contas rola verticalmente. Toque e segure uma conta para revelar a alça; só a alça arrasta a conta. Os formulários abrem como folhas com conteúdo rolável, agrupadas por tarefa, e os campos de taxa ficam em uma coluna para caber na tela.
