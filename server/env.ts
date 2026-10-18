@@ -10,6 +10,12 @@ export const env = {
   get GITHUB_CLIENT_ID() { return required('GITHUB_CLIENT_ID') },
   get GITHUB_CLIENT_SECRET() { return required('GITHUB_CLIENT_SECRET') },
   get ENCRYPTION_KEY() { return required('ENCRYPTION_KEY') },
+  /** Key 1 is ENCRYPTION_KEY, key n is ENCRYPTION_KEY_V<n>. The newest encrypts, all of them decrypt. */
+  get ENCRYPTION_KEYS() {
+    const keys = new Map<number, string>([[1, required('ENCRYPTION_KEY')]])
+    for (let n = 2; process.env[`ENCRYPTION_KEY_V${n}`]; n++) keys.set(n, process.env[`ENCRYPTION_KEY_V${n}`]!)
+    return keys
+  },
   get CRON_SECRET() { return process.env.CRON_SECRET ?? '' },
   get APP_URL() {
     if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')

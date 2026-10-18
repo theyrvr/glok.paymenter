@@ -1,5 +1,5 @@
 import { hmacHex, safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, toCents, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderPayment } from './types.js'
+import { digits, http, ProviderError, toCents, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderPayment, type RefundStatus } from './types.js'
 
 const BASE = 'https://api.mercadopago.com'
 
@@ -7,6 +7,8 @@ const STATUS: Record<string, PaymentStatus> = {
   pending: 'pending', in_process: 'processing', authorized: 'processing', in_mediation: 'processing',
   approved: 'succeeded', rejected: 'failed', cancelled: 'canceled', refunded: 'refunded', charged_back: 'refunded',
 }
+
+const REFUND: Record<string, RefundStatus> = { approved: 'succeeded', rejected: 'failed', cancelled: 'failed' }
 
 // status_detail of a rejected card → our reason
 const DECLINE: Record<string, FailureCode> = {
@@ -42,6 +44,9 @@ function normalize(p: any): ProviderPayment {
         : p.three_ds_info?.external_resource_url
           ? { type: 'redirect', url: p.three_ds_info.external_resource_url }
           : { type: 'none' },
+    refunds: Array.isArray(p.refunds) ? p.refunds.map((r: any) => ({ providerRefundId: String(r.id), amount: toCents(r.amount), status: REFUND[r.status] ?? 'pending' })) : undefined,
+    amountRefunded: toCents(p.transaction_amount_refunded ?? 0),
+    checkoutUrl: tx?.ticket_url ?? (p.payment_type_id === 'ticket' ? p.transaction_details?.external_resource_url : null) ?? null,
     raw: p,
   }
 }
@@ -55,7 +60,7 @@ export const mercadopago: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Assinatura secreta', secret: true, optional: true, help: 'Fica em Webhooks, no painel do Mercado Pago. Deixa os avisos de pagamento mais seguros.' },
   ],
   defaultFees: { pix: { pct: 0.99, fixed: 0 }, card: { pct: 4.98, fixed: 0 }, boleto: { pct: 0, fixed: 349 } },
-  capabilities: { disputes: true, partialRefund: true, maxInstallments: 12, requires: { card: ['email'], boleto: ['document', 'email', 'address'], pix: ['email'] } },
+  capabilities: { disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['email'], boleto: ['document', 'email', 'address'], pix: ['email'] } },
 
   async verify({ credentials }) {
     await http('mercadopago', `${BASE}/users/me`, { headers: { Authorization: `Bearer ${credentials.access_token}` } })
@@ -111,7 +116,7 @@ export const mercadopago: ProviderAdapter = {
       headers: { Authorization: `Bearer ${credentials.access_token}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': `rf-${id}-${amount}-${Date.now()}` },
       body: JSON.stringify({ amount: amount / 100 }),
     })
-    return { providerRefundId: String(r.id), status: r.status === 'approved' ? 'succeeded' : 'pending' }
+    return { providerRefundId: String(r.id), status: REFUND[r.status] ?? 'pending' }
   },
 
   // Only pending / in_process payments accept this; a paid one answers 400, classified as already_paid
@@ -144,6 +149,6 @@ export const mercadopago: ProviderAdapter = {
     }
     if (type && type !== 'payment') return null
     const p = await this.retrieve(ctx, dataId)
-    return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, raw: body }
+    return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, refunds: p.refunds, amountRefunded: p.amountRefunded, raw: body }
   },
 }

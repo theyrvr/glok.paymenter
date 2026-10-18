@@ -1,0 +1,20 @@
+import { bound, decrypt, encrypt, openSecret } from './crypto.js'
+
+// Every secret Glok stores, encrypted and bound to its own row: provider keys, the token in each account's
+// notification URL and the signing secret of each webhook endpoint. Reading the database alone gives none of them.
+type Row = { id: string; org_id: string }
+
+const at = (table: string, column: string) => ({
+  seal: (r: Row, value: unknown) => encrypt(value, bound(table, r.org_id, r.id, column)),
+  aad: (r: Row) => bound(table, r.org_id, r.id, column),
+})
+
+export const accountCredentials = at('provider_accounts', 'credentials')
+export const accountToken = at('provider_accounts', 'webhook_secret')
+export const endpointSecret = at('webhook_endpoints', 'secret')
+
+export const credentialsOf = (a: Row & { credentials: string }) => decrypt<Record<string, string>>(a.credentials, accountCredentials.aad(a))
+/** The token in the account's notification URL (?token=) */
+export const tokenOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, accountToken.aad(a))
+/** The whsec_ that signs what Glok sends to this endpoint */
+export const secretOf = (e: Row & { secret: string }) => openSecret(e.secret, endpointSecret.aad(e))

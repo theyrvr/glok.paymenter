@@ -59,7 +59,8 @@ export const sandbox: ProviderAdapter = {
   },
 
   async retrieve(_ctx, id) {
-    return load(id)
+    const p = await load(id)
+    return { ...p, amountRefunded: (p.raw as { refunded?: number } | undefined)?.refunded ?? 0 }
   },
 
   async refund(_ctx, id, amount) {

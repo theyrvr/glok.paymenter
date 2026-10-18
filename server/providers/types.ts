@@ -56,12 +56,24 @@ export interface ProviderPayment {
   paidAt?: string | null
   /** Pix end-to-end id once paid — disputes (MED) and refunds point to it */
   endToEndId?: string | null
+  /** Every refund the account knows for this payment, with its id: also the ones made in the account's own dashboard */
+  refunds?: ProviderRefundState[]
+  /** Total the account says was given back, when it doesn't list refunds one by one. Chargebacks don't count. */
+  amountRefunded?: number | null
+  /** The account's own page for this charge (with the brand the merchant set up there), when it has one */
+  checkoutUrl?: string | null
   raw?: unknown
 }
 
+export type RefundStatus = 'succeeded' | 'pending' | 'failed'
+
 export interface ProviderRefund {
   providerRefundId: string
-  status: 'succeeded' | 'pending' | 'failed'
+  status: RefundStatus
+}
+
+export interface ProviderRefundState extends ProviderRefund {
+  amount: number
 }
 
 export interface WebhookContext {
@@ -105,6 +117,8 @@ export interface ProviderEvent {
   fee?: number | null
   paidAt?: string | null
   endToEndId?: string | null
+  refunds?: ProviderRefundState[]
+  amountRefunded?: number | null
   /** A MED or chargeback opened/changed on this payment (or on the Pix end-to-end id) */
   dispute?: ProviderDispute & { endToEndId?: string | null }
   /** A Pix Automático authorization changed */
@@ -148,6 +162,8 @@ export interface Capabilities {
   disputeEvidence?: boolean
   refundBoleto?: boolean
   partialRefund?: boolean
+  /** The account has its own page for Pix/boleto charges, which the merchant customizes there */
+  hostedCheckout?: boolean
   maxInstallments?: number
   /** Fields the provider needs that Glok treats as optional */
   requires?: Partial<Record<Method, ('document' | 'email' | 'phone' | 'address')[]>>
@@ -267,6 +283,25 @@ export function describeError(e: ProviderError, providerName: string) {
   return `${base}${detail}`
 }
 
+/** What goes to the logs for an error: never the provider's raw body, which can carry customer data */
+export const logLine = (e: unknown) => (e instanceof ProviderError ? `${e.provider} ${e.status ?? '-'} [${e.code}] ${e.message}` : e)
+
+/** Values a request carries that must never show up in an error: keys in headers, client_secret in the body */
+function secretsOf(init: RequestInit): string[] {
+  const out: string[] = []
+  for (const [k, v] of Object.entries((init.headers ?? {}) as Record<string, string>)) {
+    if (/authorization|token|secret|key/i.test(k) && typeof v === 'string') out.push(v, v.replace(/^(Bearer|Basic)\s+/i, ''))
+  }
+  if (typeof init.body === 'string') {
+    let fields: [string, unknown][]
+    try { fields = Object.entries(JSON.parse(init.body) ?? {}) } catch { fields = [...new URLSearchParams(init.body)] }
+    for (const [k, v] of fields) if (/secret|token|password|key/i.test(k) && typeof v === 'string') out.push(v)
+  }
+  return out.filter((v) => v.length >= 8)
+}
+
+const redact = (text: string, secrets: string[]) => secrets.reduce((t, v) => t.split(v).join('[redacted]'), text)
+
 export async function http(provider: string, url: string, init: RequestInit & { timeoutMs?: number } = {}) {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 15_000)
@@ -283,7 +318,10 @@ export async function http(provider: string, url: string, init: RequestInit & { 
   let body: any = text
   try { body = text ? JSON.parse(text) : null } catch { /* keep text */ }
   if (!res.ok) {
-    const msg = extractMessage(body) ?? `HTTP ${res.status}`
+    // the message reaches the merchant (dashboard, API details) and the logs: a provider that echoes the key must not leak it
+    const secrets = secretsOf(init)
+    const msg = redact(extractMessage(body) ?? `HTTP ${res.status}`, secrets)
+    if (secrets.length && body && text.length && secrets.some((v) => text.includes(v))) body = JSON.parse(redact(JSON.stringify(body), secrets))
     // 5xx / 429 / timeouts are infrastructure problems, and 401/403 means this account's keys are broken:
     // in all of these another account may succeed. 4xx about the data would fail anywhere.
     const retriable = res.status >= 500 || res.status === 429 || res.status === 401 || res.status === 403 || res.status === 408

@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { METHOD_LABEL, money, pct } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Skeleton, Stepper, Switch, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Stepper, Switch, Textarea, useConfirm, useToast } from '../../ui'
 
 const BLURB: Record<string, string> = {
   mercadopago: 'Pix, cartão e boleto.',
@@ -20,7 +20,7 @@ const BLURB: Record<string, string> = {
 // Where the merchant pastes the notification address. Mercado Pago and Efí get it with each charge.
 const WEBHOOK_HELP: Record<string, string> = {
   asaas: 'No Asaas: Integrações › Webhooks › Adicionar. Marque os eventos de cobrança e de Pix Automático.',
-  stripe: 'No Stripe: Desenvolvedores › Webhooks › Adicionar destino. Marque payment_intent.* e charge.dispute.*.',
+  stripe: 'No Stripe: Desenvolvedores › Webhooks › Adicionar destino. Marque payment_intent.*, charge.refunded, refund.* e charge.dispute.*.',
   appmax: 'Na Appmax: menu API › Webhooks. Escolha a loja e marque os eventos de Pedidos e Pagamentos.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um para cobranças, um para Pix Automático e um para disputas, todos com este endereço.',
 }
@@ -130,6 +130,17 @@ function FeesEditor({ methods, fees, onChange }: { methods: string[]; fees: any;
   )
 }
 
+/** Glok's page has no customization: whoever wants their own brand on it uses the account's page, set up there */
+function CheckoutField({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="Página de pagamento" hint={value === 'provider'
+      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. O Glok continua acompanhando o pagamento.`
+      : 'O link de Pix e boleto abre a página do Glok: valor, QR Code ou boleto e a situação ao vivo.'}>
+      <Segmented value={value} onChange={onChange} options={[{ value: 'glok', label: 'Do Glok' }, { value: 'provider', label: 'Da própria conta' }]} />
+    </Field>
+  )
+}
+
 function Credentials({ fields, value, onChange, editing }: { fields: any[]; value: Record<string, string>; onChange: (v: Record<string, string>) => void; editing?: boolean }) {
   return (
     <>
@@ -151,14 +162,15 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [fees, setFees] = useState<any>({})
   const [priority, setPriority] = useState(1)
+  const [checkout, setCheckout] = useState('glok')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setError(null) } }, [provider]) // eslint-disable-line
+  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setError(null) } }, [provider]) // eslint-disable-line
 
   const options = catalog.filter((c) => env === 'sandbox' || c.id !== 'sandbox').sort((a, b) => (a.id === 'sandbox' ? -1 : b.id === 'sandbox' ? 1 : 0))
   const submit = async () => {
     setBusy(true); setError(null)
-    try { await api('/v1/provider-accounts', { body: { provider, label, environment: env, credentials: creds, fees, priority } }); onDone(label) }
+    try { await api('/v1/provider-accounts', { body: { provider, label, environment: env, credentials: creds, fees, priority, checkout } }); onDone(label) }
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -182,6 +194,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
           <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
           <FeesEditor methods={p.methods} fees={fees} onChange={setFees} />
           <Field label="Preferência" hint="1 = a primeira opção. Usada para desempatar e na regra “Minha preferência”."><Stepper value={priority} onChange={setPriority} min={1} max={99} /></Field>
+          {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
           {WEBHOOK_HELP[p.id] && <Notice tone="info">Depois de conectar, abra a conta em <b>Editar</b> e copie o endereço de avisos. {WEBHOOK_HELP[p.id]}</Notice>}
         </>
       )}
@@ -196,6 +209,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const [priority, setPriority] = useState(account.priority)
   const [fees, setFees] = useState(account.fees)
   const [methods, setMethods] = useState<string[]>(account.methods)
+  const [checkout, setCheckout] = useState<string>(account.checkout ?? 'glok')
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [showCreds, setShowCreds] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -204,7 +218,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const save = async () => {
     setBusy('save')
     try {
-      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, priority, fees, methods, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
+      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, priority, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
       onDone('Alterações salvas')
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
   }
@@ -228,6 +242,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       <Field label="Aceita"><Chips value={methods} onChange={(v) => v.length && setMethods(v)} options={(p?.methods ?? []).map((m: string) => ({ value: m, label: METHOD_LABEL[m] }))} /></Field>
       <FeesEditor methods={methods} fees={fees} onChange={setFees} />
       <Field label="Preferência"><Stepper value={priority} onChange={setPriority} min={1} max={99} /></Field>
+      {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
       <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
         <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
       </Field>

@@ -53,6 +53,11 @@ async function enrich(ctx: ProviderContext, p: any): Promise<ProviderPayment> {
     fee: p.netValue != null ? toCents(p.value) - toCents(p.netValue) : null,
     paidAt: p.confirmedDate ?? p.paymentDate ?? null,
     nextAction: { type: 'none' },
+    // Asaas lists refunds without an id: only the confirmed total counts. A lost chargeback is REFUNDED too, with no refunds.
+    amountRefunded: Array.isArray(p.refunds) && p.refunds.length
+      ? p.refunds.filter((r: any) => r.status === 'DONE').reduce((s: number, r: any) => s + toCents(r.value), 0)
+      : p.status === 'REFUNDED' && !p.chargeback ? toCents(p.value) : 0,
+    checkoutUrl: p.invoiceUrl ?? null,
     raw: p,
   }
   if (p.pixTransaction?.endToEndIdentifier) out.endToEndId = p.pixTransaction.endToEndIdentifier
@@ -76,7 +81,7 @@ export const asaas: ProviderAdapter = {
     { key: 'webhook_token', label: 'Token dos avisos', secret: true, optional: true, help: 'O mesmo token que você escolher ao criar o webhook no Asaas.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 199 }, card: { pct: 2.99, fixed: 49 }, boleto: { pct: 0, fixed: 199 } },
-  capabilities: { pixAutomatic: true, disputes: true, partialRefund: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] } },
+  capabilities: { pixAutomatic: true, disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] } },
 
   async verify(ctx) {
     await api(ctx, '/myAccount')
@@ -134,7 +139,7 @@ export const asaas: ProviderAdapter = {
     }
     if (!body.payment?.id || !event.startsWith('PAYMENT_')) return null
     const p = await this.retrieve(ctx, body.payment.id)
-    const out: ProviderEvent = { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, raw: body }
+    const out: ProviderEvent = { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, amountRefunded: p.amountRefunded, raw: body }
     const raw = p.raw as any
     const ds = DISPUTE_STATUS[raw.status] ?? (event === 'PAYMENT_REFUNDED' && raw.chargeback ? 'lost' : undefined)
     if (ds) {

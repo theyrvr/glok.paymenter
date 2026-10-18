@@ -54,6 +54,8 @@ function fromOrder(d: any): ProviderPayment {
     providerPaymentId: String(o.id),
     status: STATUS[o.status] ?? 'pending',
     paidAt: brTime(d.payment?.paid_at),
+    // "estornado" is a refund (in Glok or in the Appmax dashboard); a lost chargeback has its own status
+    amountRefunded: o.status === 'estornado' && o.total_paid ? Number(o.total_paid) : undefined,
     raw: d,
   }
 }
@@ -148,7 +150,7 @@ export const appmax: ProviderAdapter = {
     const raw = p.raw as any
     const total = body.data?.total, net = body.data?.merchant_total
     const out: ProviderEvent = {
-      providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt ?? brTime(body.data?.paid_at),
+      providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt ?? brTime(body.data?.paid_at), amountRefunded: p.amountRefunded,
       fee: total != null && net != null ? toCents(total) - toCents(net) : null,
       endToEndId: body.data?.payment_info?.pix?.end_to_end_id ?? null,
       raw: body,

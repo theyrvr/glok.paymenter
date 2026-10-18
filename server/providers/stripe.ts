@@ -1,5 +1,5 @@
 import { hmacHex, safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
+import { digits, http, ProviderError, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
 
 const BASE = 'https://api.stripe.com/v1'
 
@@ -7,6 +7,8 @@ const STATUS: Record<string, PaymentStatus> = {
   requires_payment_method: 'failed', requires_confirmation: 'pending', requires_action: 'pending',
   processing: 'processing', requires_capture: 'processing', succeeded: 'succeeded', canceled: 'canceled',
 }
+
+const REFUND: Record<string, RefundStatus> = { succeeded: 'succeeded', failed: 'failed', canceled: 'failed', pending: 'pending', requires_action: 'pending' }
 
 const DISPUTE: Record<string, DisputeStatus> = {
   warning_needs_response: 'open', needs_response: 'open', warning_under_review: 'under_review', under_review: 'under_review',
@@ -50,6 +52,7 @@ function normalize(pi: any): ProviderPayment {
   let status = STATUS[pi.status] ?? 'pending'
   if (charge?.refunded) status = 'refunded'
   else if (charge?.amount_refunded > 0) status = 'partially_refunded'
+  const refunds = charge?.refunds?.data
   return {
     providerPaymentId: pi.id,
     status,
@@ -62,6 +65,9 @@ function normalize(pi: any): ProviderPayment {
         : na?.redirect_to_url
           ? { type: 'redirect', url: na.redirect_to_url.url }
           : { type: 'none' },
+    refunds: Array.isArray(refunds) ? refunds.map((r: any) => ({ providerRefundId: r.id, amount: r.amount, status: REFUND[r.status] ?? 'pending' })) : undefined,
+    amountRefunded: charge ? charge.amount_refunded ?? 0 : undefined,
+    checkoutUrl: na?.pix_display_qr_code?.hosted_instructions_url ?? na?.boleto_display_details?.hosted_voucher_url ?? null,
     raw: pi,
   }
 }
@@ -75,7 +81,7 @@ export const stripe: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Segredo do webhook', secret: true, optional: true, help: 'Em Desenvolvedores › Webhooks. Começa com whsec_.' },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.99, fixed: 39 }, boleto: { pct: 0, fixed: 345 } },
-  capabilities: { disputes: true, disputeEvidence: true, partialRefund: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
+  capabilities: { disputes: true, disputeEvidence: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
 
   async verify(ctx) {
     await api(ctx, '/balance')
@@ -120,12 +126,12 @@ export const stripe: ProviderAdapter = {
   },
 
   async retrieve(ctx, id) {
-    return normalize(await api(ctx, `/payment_intents/${id}?expand[]=latest_charge.balance_transaction`))
+    return normalize(await api(ctx, `/payment_intents/${id}?expand[]=latest_charge.balance_transaction&expand[]=latest_charge.refunds`))
   },
 
   async refund(ctx, id, amount) {
     const r = await api(ctx, '/refunds', { payment_intent: id, amount }, `rf-${id}-${amount}-${Date.now()}`)
-    return { providerRefundId: r.id, status: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending' }
+    return { providerRefundId: r.id, status: REFUND[r.status] ?? 'pending' }
   },
 
   // Works while the PaymentIntent still waits for the customer (Pix QR, boleto, card needing action)
@@ -151,10 +157,11 @@ export const stripe: ProviderAdapter = {
         },
       }
     }
+    // payment_intent.*, charge.refunded and refund.* (a refund made in the Stripe dashboard, or one that failed later)
     const piId = obj?.object === 'payment_intent' ? obj.id : obj?.payment_intent
     if (!piId) return null
     const p = await this.retrieve(ctx, piId)
-    return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, raw: evt }
+    return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, refunds: p.refunds, amountRefunded: p.amountRefunded, raw: evt }
   },
 
   async submitDisputeEvidence(ctx, id, evidence) {

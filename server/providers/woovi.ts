@@ -46,6 +46,7 @@ function fromCharge(ch: any): ProviderPayment {
     fee: ch.paymentMethods?.pix?.fee ?? null,
     paidAt: status === 'succeeded' ? ch.paidAt ?? ch.updatedAt ?? null : null,
     nextAction: status === 'pending' && ch.brCode ? { type: 'pix_qr', qr_code: ch.brCode, qr_code_base64: null, expires_at: ch.expiresDate ?? null } : { type: 'none' },
+    checkoutUrl: ch.paymentLinkUrl ?? null,
     raw: ch,
   }
 }
@@ -75,7 +76,7 @@ export const woovi: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Chave HMAC do webhook', secret: true, optional: true, help: 'Opcional. Os avisos já vêm assinados pela Woovi; com esta chave conferimos também o seu webhook.' },
   ],
   defaultFees: { pix: { pct: 0.8, fixed: 0 } },
-  capabilities: { pixAutomatic: true, disputes: true, disputeEvidence: true, partialRefund: true },
+  capabilities: { pixAutomatic: true, disputes: true, disputeEvidence: true, partialRefund: true, hostedCheckout: true },
 
   async verify(ctx) {
     await api(ctx, '/api/v1/charge?limit=1')

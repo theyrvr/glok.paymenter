@@ -17,7 +17,8 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 | `payment.canceled` | venceu ou você cancelou |
 | `payment.refunded` | devolvido por completo |
 | `payment.partially_refunded` | devolvido em parte |
-| `refund.created` | uma devolução foi pedida |
+| `refund.created` | uma devolução foi pedida, ou feita direto no painel da conta |
+| `refund.updated` | a conta confirmou ou recusou uma devolução |
 | `reconciliation.completed` | a conferência do dia terminou |
 | `dispute.created` | o cliente contestou (MED ou chargeback) |
 | `dispute.updated` | a contestação mudou, por exemplo, você respondeu |

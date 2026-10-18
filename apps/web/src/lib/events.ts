@@ -8,7 +8,8 @@ export const EVENT_GROUPS: { group: string; events: { value: string; label: stri
     { value: 'payment.canceled', label: 'Cobrança cancelada ou vencida' },
   ] },
   { group: 'Devoluções', events: [
-    { value: 'refund.created', label: 'Devolução pedida' },
+    { value: 'refund.created', label: 'Devolução pedida ou feita no painel da conta' },
+    { value: 'refund.updated', label: 'Devolução confirmada ou recusada' },
     { value: 'payment.refunded', label: 'Devolvido' },
     { value: 'payment.partially_refunded', label: 'Devolvido em parte' },
   ] },

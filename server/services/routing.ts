@@ -8,7 +8,7 @@ export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'fixed'
 export interface AccountRow {
   id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
   credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number }>
-  priority: number; enabled: boolean; webhook_secret: string
+  priority: number; enabled: boolean; webhook_secret: string; checkout: 'glok' | 'provider'
 }
 
 export interface RuleRow {

@@ -2,13 +2,13 @@ import { sql, num } from '../lib/db.js'
 import { id } from '../lib/ids.js'
 import { getProvider } from '../providers/index.js'
 import { emit } from './events.js'
-import { contextFor, applyProviderUpdate } from './payments.js'
+import { contextFor, applyProviderUpdate, applyRefunds } from './payments.js'
 import type { AccountRow } from './routing.js'
 
 interface Item {
   payment_id: string
   provider: string
-  issue: 'status_mismatch' | 'fee_mismatch' | 'unreachable' | 'missing_at_provider'
+  issue: 'status_mismatch' | 'fee_mismatch' | 'refund_mismatch' | 'unreachable' | 'missing_at_provider'
   glok: unknown
   provider_value: unknown
   fixed: boolean
@@ -40,9 +40,14 @@ export async function runReconciliation(orgId: string, start: Date, end: Date, l
     if (!a) return items.push({ payment_id: p.id, provider: p.provider, issue: 'unreachable', glok: p.status, provider_value: 'account removed', fixed: false })
     try {
       const remote = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
-      if (remote.status !== p.status) {
-        await applyProviderUpdate(p, { status: remote.status, fee: remote.fee, paidAt: remote.paidAt, raw: { reconciliation: true } })
-        items.push({ payment_id: p.id, provider: a.provider, issue: 'status_mismatch', glok: p.status, provider_value: remote.status, fixed: true })
+      // refunds made in the account's dashboard, or confirmed/turned down after Glok asked
+      const synced = await applyRefunds(p, remote)
+      if (num(synced.amount_refunded) !== num(p.amount_refunded)) {
+        items.push({ payment_id: p.id, provider: a.provider, issue: 'refund_mismatch', glok: num(p.amount_refunded), provider_value: num(synced.amount_refunded), fixed: true })
+      }
+      if (remote.status !== synced.status) {
+        await applyProviderUpdate(synced, { status: remote.status, fee: remote.fee, paidAt: remote.paidAt, raw: { reconciliation: true } })
+        items.push({ payment_id: p.id, provider: a.provider, issue: 'status_mismatch', glok: synced.status, provider_value: remote.status, fixed: true })
       }
       if (remote.fee != null && p.fee != null && remote.fee !== num(p.fee)) {
         await sql`update payments set fee = ${remote.fee}, net = ${Number(p.amount) - remote.fee} where id = ${p.id}`

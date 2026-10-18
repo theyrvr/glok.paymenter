@@ -13,6 +13,7 @@
     "dev:docs": "npm run dev -w apps/docs",
     "build": "npm run build -w apps/web && npm run build -w apps/docs",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
+    "db:reencrypt": "tsx --env-file=.env scripts/reencrypt.ts",
     "typecheck": "tsc --noEmit && npm run typecheck -w apps/web && npm run typecheck -w apps/docs"
   },
   "dependencies": {

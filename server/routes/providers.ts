@@ -2,10 +2,10 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { requireRole, type AppEnv } from '../auth.js'
 import { env } from '../env.js'
-import { decrypt, encrypt } from '../lib/crypto.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id, randomString } from '../lib/ids.js'
+import { accountCredentials, accountToken, credentialsOf } from '../lib/secrets.js'
 import { body } from '../lib/validate.js'
 import { describeError, providers, ProviderError } from '../providers/index.js'
 import { getHealth } from '../services/health.js'
@@ -15,6 +15,9 @@ import { serializeAccount } from '../services/serialize.js'
 export const providerRoutes = new Hono<AppEnv>()
 
 const method = z.enum(['pix', 'card', 'boleto'])
+// Glok's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
+const checkout = z.enum(['glok', 'provider'])
+const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página do Glok.`, 'checkout')
 const fees = z.record(method, z.object({ pct: z.number().min(0).max(100), fixed: z.number().int().min(0) }))
 
 providerRoutes.get('/providers', (c) =>
@@ -24,7 +27,7 @@ providerRoutes.get('/providers', (c) =>
       credential_fields: p.credentialFields,
       capabilities: {
         pix_automatic: !!p.pixAutomatic, disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
-        partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto,
+        partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
       },
     })),
@@ -45,6 +48,7 @@ const createSchema = z.object({
   methods: z.array(method).min(1).optional(),
   fees: fees.optional(),
   priority: z.number().int().min(0).max(1000).default(100),
+  checkout: checkout.default('glok'),
   verify: z.boolean().default(true),
 })
 
@@ -55,6 +59,7 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   if (adapter.id === 'sandbox' && input.environment !== 'sandbox') throw badRequest('A conta de teste só funciona no modo de teste.', 'environment')
   for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
   const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
+  if (input.checkout === 'provider' && !adapter.capabilities?.hostedCheckout) throw checkoutError(adapter.name)
   if (input.verify && adapter.verify) {
     try {
       await adapter.verify({ credentials: input.credentials, environment: input.environment })
@@ -65,10 +70,11 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
       throw new ApiError(422, 'provider_error', `Não conseguimos entrar na sua conta ${adapter.name}. ${why}`, { code: e instanceof ProviderError ? e.code : 'unknown', details: (e as Error).message })
     }
   }
+  const ref = { id: id('pa'), org_id: c.get('auth').orgId }
   const row = {
-    id: id('pa'), org_id: c.get('auth').orgId, provider: adapter.id, label: input.label, environment: input.environment,
-    credentials: encrypt(input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any, priority: input.priority,
-    webhook_secret: randomString(32),
+    ...ref, provider: adapter.id, label: input.label, environment: input.environment,
+    credentials: accountCredentials.seal(ref, input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any, priority: input.priority,
+    webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout,
   }
   const [a] = await sql`insert into provider_accounts ${sql(row)} returning *`
   return c.json(serializeAccount(a, env.APP_URL), 201)
@@ -77,7 +83,7 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
 providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) => {
   const input = await body(c, z.object({
     label: z.string().min(1).max(80).optional(), enabled: z.boolean().optional(), priority: z.number().int().min(0).max(1000).optional(),
-    methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string()).optional(),
+    methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string()).optional(), checkout: checkout.optional(),
   }))
   const [cur] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!cur) throw notFound('Conta')
@@ -87,8 +93,12 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   if (input.priority !== undefined) patch.priority = input.priority
   if (input.methods) patch.methods = sql.array(input.methods)
   if (input.fees) patch.fees = sql.json(input.fees as any)
+  if (input.checkout) {
+    if (input.checkout === 'provider' && !providers[cur.provider]?.capabilities?.hostedCheckout) throw checkoutError(providers[cur.provider]?.name ?? cur.provider)
+    patch.checkout = input.checkout
+  }
   // merge so the dashboard can send only the fields that changed (secrets are never sent back)
-  if (input.credentials) patch.credentials = encrypt({ ...decrypt<Record<string, string>>(cur.credentials as string), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) })
+  if (input.credentials) patch.credentials = accountCredentials.seal(cur as any, { ...credentialsOf(cur as any), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) })
   if (!Object.keys(patch).length) return c.json(serializeAccount(cur, env.APP_URL))
   const [a] = await sql`update provider_accounts set ${sql(patch as any)} where id = ${cur.id} returning *`
   return c.json(serializeAccount(a, env.APP_URL))
@@ -106,7 +116,7 @@ providerRoutes.post('/provider-accounts/:id/verify', requireRole('admin'), async
   const adapter = providers[a.provider]
   const started = Date.now()
   try {
-    await adapter.verify?.({ credentials: decrypt(a.credentials), environment: a.environment })
+    await adapter.verify?.({ credentials: credentialsOf(a as any), environment: a.environment })
     return c.json({ ok: true, latency_ms: Date.now() - started })
   } catch (e) {
     return c.json({ ok: false, code: e instanceof ProviderError ? e.code : 'unknown', error: e instanceof ProviderError ? describeError(e, adapter.name) : (e as Error).message, latency_ms: Date.now() - started })

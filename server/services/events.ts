@@ -1,18 +1,19 @@
 import { sql } from '../lib/db.js'
 import { hmacHex } from '../lib/crypto.js'
 import { id } from '../lib/ids.js'
+import { secretOf } from '../lib/secrets.js'
 import { publish } from './live.js'
 
 export type EventType =
   | 'payment.created' | 'payment.processing' | 'payment.succeeded' | 'payment.failed' | 'payment.canceled'
-  | 'payment.refunded' | 'payment.partially_refunded' | 'refund.created' | 'reconciliation.completed'
+  | 'payment.refunded' | 'payment.partially_refunded' | 'refund.created' | 'refund.updated' | 'reconciliation.completed'
   | 'dispute.created' | 'dispute.updated' | 'dispute.closed'
   | 'subscription.created' | 'subscription.activated' | 'subscription.canceled' | 'subscription.refused' | 'subscription.expired'
   | 'ping'
 
 export const EVENT_TYPES: EventType[] = [
   'payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.canceled',
-  'payment.refunded', 'payment.partially_refunded', 'refund.created', 'reconciliation.completed',
+  'payment.refunded', 'payment.partially_refunded', 'refund.created', 'refund.updated', 'reconciliation.completed',
   'dispute.created', 'dispute.updated', 'dispute.closed',
   'subscription.created', 'subscription.activated', 'subscription.canceled', 'subscription.refused', 'subscription.expired',
 ]
@@ -50,7 +51,7 @@ export function eventPayload(e: any) {
 
 export async function deliver(deliveryId: string) {
   const [d] = await sql`
-    select d.*, e.url, e.secret, ev.id as evt_id, ev.type, ev.data, ev.created_at as evt_created
+    select d.*, e.url, e.secret, e.org_id, ev.id as evt_id, ev.type, ev.data, ev.created_at as evt_created
     from webhook_deliveries d join webhook_endpoints e on e.id = d.endpoint_id join events ev on ev.id = d.event_id
     where d.id = ${deliveryId}`
   if (!d) return
@@ -60,7 +61,7 @@ export async function deliver(deliveryId: string) {
   try {
     const res = await fetch(d.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Glok-Webhooks/1.0', 'Glok-Signature': sign(d.secret, body), 'Glok-Event-Id': d.evt_id },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Glok-Webhooks/1.0', 'Glok-Signature': sign(secretOf({ id: d.endpoint_id, org_id: d.org_id, secret: d.secret }), body), 'Glok-Event-Id': d.evt_id },
       body,
       signal: AbortSignal.timeout(8000),
     })

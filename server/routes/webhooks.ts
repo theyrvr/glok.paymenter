@@ -5,8 +5,9 @@ import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { id, randomString } from '../lib/ids.js'
+import { endpointSecret, secretOf, tokenOf } from '../lib/secrets.js'
 import { body } from '../lib/validate.js'
-import { getProvider, ProviderError } from '../providers/index.js'
+import { getProvider, logLine, ProviderError } from '../providers/index.js'
 import { deliver, emit, EVENT_TYPES } from '../services/events.js'
 import { upsertDispute } from '../services/disputes.js'
 import { applyProviderUpdate, contextFor } from '../services/payments.js'
@@ -15,6 +16,9 @@ import type { AccountRow } from '../services/routing.js'
 
 // ── Outbound: merchant endpoints ──────────────────────────────
 export const webhookEndpoints = new Hono<AppEnv>()
+
+// The secret is stored encrypted; the dashboard and the API show it in the clear to whoever can see the endpoint
+const serializeEndpoint = (r: any) => ({ object: 'webhook_endpoint', ...r, secret: secretOf(r), org_id: undefined })
 
 const endpointSchema = z.object({
   url: z.string().url().refine((u) => u.startsWith('https://') || u.startsWith('http://localhost'), 'O endereço precisa começar com https://'),
@@ -27,13 +31,14 @@ webhookEndpoints.get('/webhook-endpoints', async (c) => {
   const rows = await sql`
     select e.*, (select count(*)::int from webhook_deliveries d where d.endpoint_id = e.id and d.status = 'failed') as failed_count
     from webhook_endpoints e where org_id = ${c.get('auth').orgId} order by created_at`
-  return c.json({ data: rows.map((r) => ({ object: 'webhook_endpoint', ...r, org_id: undefined })) })
+  return c.json({ data: rows.map(serializeEndpoint) })
 })
 
 webhookEndpoints.post('/webhook-endpoints', requireRole('admin'), async (c) => {
   const input = await body(c, endpointSchema)
-  const [r] = await sql`insert into webhook_endpoints ${sql({ id: id('we'), org_id: c.get('auth').orgId, ...input, events: input.events, secret: `whsec_${randomString(32)}` })} returning *`
-  return c.json({ object: 'webhook_endpoint', ...r, org_id: undefined }, 201)
+  const ref = { id: id('we'), org_id: c.get('auth').orgId }
+  const [r] = await sql`insert into webhook_endpoints ${sql({ ...ref, ...input, events: input.events, secret: endpointSecret.seal(ref, `whsec_${randomString(32)}`) })} returning *`
+  return c.json(serializeEndpoint(r), 201)
 })
 
 webhookEndpoints.patch('/webhook-endpoints/:id', requireRole('admin'), async (c) => {
@@ -43,7 +48,7 @@ webhookEndpoints.patch('/webhook-endpoints/:id', requireRole('admin'), async (c)
   if (!Object.keys(patch).length) throw badRequest('Nothing to update')
   const [r] = await sql`update webhook_endpoints set ${sql(patch as any)} where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} returning *`
   if (!r) throw notFound('Endereço')
-  return c.json({ object: 'webhook_endpoint', ...r, org_id: undefined })
+  return c.json(serializeEndpoint(r))
 })
 
 webhookEndpoints.delete('/webhook-endpoints/:id', requireRole('admin'), async (c) => {
@@ -84,7 +89,9 @@ export const inbound = new Hono()
 inbound.post('/:provider/:accountId', async (c) => {
   const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${c.req.param('accountId')} and provider = ${c.req.param('provider')}`
   // Unknown account / bad token: 404 so the gateway stops retrying a URL that will never work
-  if (!account || !safeEqual(c.req.query('token') ?? '', account.webhook_secret)) return c.json({ error: 'not found' }, 404)
+  if (!account) return c.json({ error: 'not found' }, 404)
+  const token = tokenOf(account)
+  if (!safeEqual(c.req.query('token') ?? '', token)) return c.json({ error: 'not found' }, 404)
 
   const raw = await c.req.text()
   const headers: Record<string, string> = {}
@@ -92,7 +99,7 @@ inbound.post('/:provider/:accountId', async (c) => {
   const adapter = getProvider(account.provider)
   const ctx = contextFor(account)
   try {
-    const ev = await adapter.parseWebhook(ctx, { headers, body: raw, query: c.req.query(), webhookSecret: account.webhook_secret })
+    const ev = await adapter.parseWebhook(ctx, { headers, body: raw, query: c.req.query(), webhookSecret: token })
     if (!ev) return c.json({ received: true, ignored: true })
     if (ev.authorization) await applyAuthorizationUpdate(account, ev.authorization, ev.raw)
     if (ev.recurringCharge) { await recordRecurringCharge(account, ev); return c.json({ received: true }) }
@@ -107,7 +114,7 @@ inbound.post('/:provider/:accountId', async (c) => {
     return c.json({ received: true })
   } catch (e) {
     if (e instanceof ProviderError && e.status === 401) return c.json({ error: e.message }, 401)
-    console.error(`[webhook ${account.provider}]`, e)
+    console.error(`[webhook ${account.provider} ${account.id}]`, logLine(e))
     return c.json({ error: 'processing failed' }, 500) // 5xx → gateway retries later
   }
 })

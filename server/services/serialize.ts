@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { env } from '../env.js'
 import { num } from '../lib/db.js'
+import { tokenOf } from '../lib/secrets.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
@@ -30,12 +31,28 @@ export function serializePayment(p: any, customer?: any) {
     failure_code: p.failure_code ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
     subscription_id: p.subscription_id ?? null,
-    /** Page to send to the customer: Pix QR code, boleto line, live status */
-    payment_url: ['pix', 'boleto'].includes(p.method) && p.provider ? paymentUrl(p.id) : null,
+    /** Page to send to the customer: Glok's (Pix QR code, boleto line, live status) or the account's own, when chosen */
+    payment_url: p.checkout_url ?? (['pix', 'boleto'].includes(p.method) && p.provider ? paymentUrl(p.id) : null),
     paid_at: p.paid_at,
     expires_at: p.expires_at,
     created_at: p.created_at,
     updated_at: p.updated_at,
+  }
+}
+
+export function serializeRefund(r: any) {
+  return {
+    id: r.id,
+    object: 'refund',
+    payment_id: r.payment_id,
+    amount: num(r.amount),
+    status: r.status,
+    reason: r.reason,
+    /** "glok": asked through Glok · "provider": made in the account's own dashboard */
+    source: r.source ?? 'glok',
+    provider_refund_id: r.provider_refund_id,
+    created_at: r.created_at,
+    updated_at: r.updated_at ?? r.created_at,
   }
 }
 
@@ -54,7 +71,9 @@ export function serializeAccount(a: any, appUrl: string) {
     fees: a.fees,
     priority: a.priority,
     enabled: a.enabled,
-    webhook_url: `${appUrl}/api/webhooks/${a.provider}/${a.id}?token=${a.webhook_secret}`,
+    /** Where payment_url sends the customer: "glok" (Glok's page) or "provider" (the account's own page) */
+    checkout: a.checkout ?? 'glok',
+    webhook_url: `${appUrl}/api/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
     created_at: a.created_at,
   }
 }

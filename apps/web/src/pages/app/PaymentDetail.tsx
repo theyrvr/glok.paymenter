@@ -16,10 +16,15 @@ const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I 
   'payment.canceled': { label: 'Cancelada', tone: '', icon: 'x' },
   'payment.refunded': { label: 'Devolvido ao cliente', tone: '', icon: 'back' },
   'payment.partially_refunded': { label: 'Devolução parcial', tone: '', icon: 'back' },
-  'refund.created': { label: 'Devolução pedida', tone: '', icon: 'back' },
+  'refund.created': { label: 'Devolução registrada', tone: '', icon: 'back' },
+  'refund.updated': { label: 'Devolução atualizada', tone: '', icon: 'back' },
   'dispute.created': { label: 'Cliente contestou', tone: 'bad', icon: 'alert' },
   'dispute.updated': { label: 'Contestação atualizada', tone: '', icon: 'alert' },
   'dispute.closed': { label: 'Contestação encerrada', tone: '', icon: 'check' },
+}
+
+const REFUND: Record<string, { label: string; tone: 'ok' | 'bad' | 'neutral' }> = {
+  pending: { label: 'Em andamento', tone: 'neutral' }, succeeded: { label: 'Devolvido', tone: 'ok' }, failed: { label: 'Recusada', tone: 'bad' },
 }
 
 export function PaymentDetail() {
@@ -120,6 +125,19 @@ export function PaymentDetail() {
               <div><dt className="strong">Você recebe</dt><dd className="num strong" style={{ fontSize: 'var(--fs-lg)' }}>{money(p.net != null ? p.net - p.amount_refunded : null)}</dd></div>
             </dl>
           </Card>
+
+          {p.refunds?.length > 0 && (
+            <Card title="Devoluções" subtitle={p.refunds.some((r: any) => r.source === 'provider') ? 'Inclui devoluções feitas direto no painel da conta' : undefined}>
+              <dl className="kv">
+                {p.refunds.map((r: any) => (
+                  <div key={r.id}>
+                    <dt>{date(r.created_at)}<div className="xs muted">{r.source === 'provider' ? 'Pelo painel da conta' : r.reason || 'Pelo Glok'}</div></dt>
+                    <dd className="row" style={{ gap: 8, justifyContent: 'flex-end' }}><span className="num">{money(r.amount)}</span><Badge tone={REFUND[r.status]?.tone ?? 'neutral'} dot>{REFUND[r.status]?.label ?? r.status}</Badge></dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
+          )}
 
           <Card title="Por onde passou" subtitle={p.attempts.some((a: any) => a.status === 'skipped') ? 'Contas que não aceitam os dados desta venda foram puladas' : p.attempts.length > 1 ? 'Uma conta falhou e o Glok tentou a próxima automaticamente' : 'A conta escolhida para esta venda'}>
             {p.attempts.length ? (

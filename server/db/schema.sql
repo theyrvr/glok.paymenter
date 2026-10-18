@@ -259,3 +259,18 @@ CREATE TABLE IF NOT EXISTS disputes (
 );
 CREATE INDEX IF NOT EXISTS disputes_org ON disputes(org_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS disputes_provider_ref ON disputes(provider_account_id, provider_dispute_id);
+
+-- ── 2026-10: devoluções feitas no painel da conta, situação das devoluções, página de pagamento da conta ──
+
+-- source: 'glok' (asked through Glok) | 'provider' (made in the account's own dashboard, found by webhook/sync)
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'glok';
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS idempotency_key text;
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS refunds_payment ON refunds(payment_id, created_at);
+CREATE INDEX IF NOT EXISTS refunds_pending ON refunds(created_at) WHERE status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS refunds_provider_ref ON refunds(payment_id, provider_refund_id) WHERE provider_refund_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS refunds_idem ON refunds(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- Where payment_url points: Glok's page (default) or the account's own page, customized in the account
+ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS checkout text NOT NULL DEFAULT 'glok' CHECK (checkout IN ('glok','provider'));
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS checkout_url text;

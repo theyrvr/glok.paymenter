@@ -16,9 +16,11 @@ import { recurring } from './routes/recurring.js'
 import { providerRoutes } from './routes/providers.js'
 import { inbound, webhookEndpoints } from './routes/webhooks.js'
 import { retryDueDeliveries } from './services/events.js'
+import { syncPendingRefunds } from './services/payments.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
 import { openapi } from './openapi.js'
+import { logLine } from './providers/index.js'
 import { stream } from './services/live.js'
 
 const v1 = new Hono<AppEnv>()
@@ -44,7 +46,9 @@ cron.get('/reconcile', async (c) => {
   for (const o of orgsWithPayments) await runReconciliation(o.org_id, start, end)
   // same daily slot: create the next cycle of each Pix Automático that is due
   const cycles = await runDueCycles()
-  return c.json({ organizations: orgsWithPayments.length, cycles })
+  // refunds older than the window above that the account hasn't confirmed yet
+  const refunds = await syncPendingRefunds()
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds })
 })
 
 export const app = new Hono().basePath('/api')
@@ -70,6 +74,6 @@ app.route('/cron', cron)
 app.notFound((c) => c.json({ error: { type: 'not_found', message: `Essa rota não existe: ${c.req.method} ${c.req.path}` } }, 404))
 app.onError((err, c) => {
   if (err instanceof ApiError) return c.json(err.toJSON(), err.status)
-  console.error(err)
+  console.error(logLine(err))
   return c.json({ error: { type: 'api_error', message: 'Algo deu errado do nosso lado. Tente de novo; se continuar, fale com o suporte.' } }, 500)
 })

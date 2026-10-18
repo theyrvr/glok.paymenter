@@ -1,5 +1,5 @@
 import { request } from 'node:https'
-import { digits, http, metaPairs, ProviderError, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
+import { digits, http, metaPairs, ProviderError, toCents, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
 
 // Efí has two APIs: "Cobranças" (boleto/cartão, OAuth basic) and "Pix" (OAuth + mTLS with a .p12 certificate).
 // Provider payment ids are namespaced so we know which API owns them: "charge:<id>" | "pix:<txid>".
@@ -13,6 +13,8 @@ const CHARGE_STATUS: Record<string, PaymentStatus> = {
 const COB_STATUS: Record<string, PaymentStatus> = {
   ATIVA: 'pending', CONCLUIDA: 'succeeded', REMOVIDA_PELO_USUARIO_RECEBEDOR: 'canceled', REMOVIDA_PELO_PSP: 'canceled',
 }
+
+const DEVOLUCAO: Record<string, RefundStatus> = { DEVOLVIDO: 'succeeded', NAO_REALIZADO: 'failed', EM_PROCESSAMENTO: 'pending' }
 
 const tokens = new Map<string, { token: string; exp: number }>()
 
@@ -85,13 +87,21 @@ function normalizeCharge(d: any): ProviderPayment {
     nextAction: billet?.barcode
       ? { type: 'boleto', barcode: billet.barcode, digitable_line: billet.barcode, url: billet.link ?? d.link, pdf: billet.pdf?.charge ?? d.pdf?.charge, due_date: billet.expire_at ?? d.expire_at }
       : { type: 'none' },
+    amountRefunded: d.status === 'refunded' && d.total ? Number(d.total) : undefined,
+    checkoutUrl: billet?.link ?? d.link ?? null,
     raw: d,
   }
 }
 
 async function normalizeCob(ctx: ProviderContext, c: any): Promise<ProviderPayment> {
   const status = COB_STATUS[c.status] ?? 'pending'
-  const out: ProviderPayment = { providerPaymentId: `pix:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c }
+  // each devolução has the id Glok chose when asking for it (or the one made in the Efí app)
+  const devolucoes = c.pix?.[0]?.devolucoes
+  const out: ProviderPayment = {
+    providerPaymentId: `pix:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c,
+    endToEndId: c.pix?.[0]?.endToEndId ?? null,
+    refunds: Array.isArray(devolucoes) ? devolucoes.map((d: any) => ({ providerRefundId: String(d.id), amount: toCents(d.valor), status: DEVOLUCAO[d.status] ?? 'pending' })) : undefined,
+  }
   if (status === 'pending' && c.loc?.id) {
     const qr = await pix(ctx, 'GET', `/v2/loc/${c.loc.id}/qrcode`)
     out.nextAction = { type: 'pix_qr', qr_code: qr.qrcode ?? c.pixCopiaECola, qr_code_base64: String(qr.imagemQrcode ?? '').replace(/^data:image\/png;base64,/, '') }
@@ -111,7 +121,7 @@ export const efi: ProviderAdapter = {
     { key: 'certificate_password', label: 'Senha do certificado', secret: true, optional: true },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.49, fixed: 29 }, boleto: { pct: 0, fixed: 345 } },
-  capabilities: { partialRefund: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] } },
+  capabilities: { partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] } },
 
   async verify(ctx) {
     await cobToken(ctx)
@@ -174,7 +184,7 @@ export const efi: ProviderAdapter = {
       if (!e2e) throw new ProviderError('efi', 'Esse Pix ainda não foi pago.', false, 400, undefined, 'not_refundable')
       const rid = `rf${Date.now()}`
       const r = await pix(ctx, 'PUT', `/v2/pix/${e2e}/devolucao/${rid}`, { valor: toReais(amount) })
-      return { providerRefundId: r.rtrId ?? rid, status: r.status === 'DEVOLVIDO' ? 'succeeded' : 'pending' }
+      return { providerRefundId: rid, status: DEVOLUCAO[r.status] ?? 'pending' }
     }
     if (method !== 'card') throw new ProviderError('efi', 'A Efí não permite devolver boleto por aqui.', false, 400, undefined, 'not_refundable')
     await cob(ctx, `/v1/charge/card/${ref}/refund`, { method: 'POST', body: JSON.stringify({ amount }) })
@@ -192,14 +202,14 @@ export const efi: ProviderAdapter = {
     try { body = JSON.parse(wh.body || '{}') } catch { body = Object.fromEntries(new URLSearchParams(wh.body)) }
     if (Array.isArray(body.pix) && body.pix[0]?.txid) {
       const p = await this.retrieve(ctx, `pix:${body.pix[0].txid}`)
-      return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, raw: body }
+      return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, endToEndId: p.endToEndId, refunds: p.refunds, raw: body }
     }
     if (body.notification) {
       const changes = await cob(ctx, `/v1/notification/${body.notification}`)
       const last = Array.isArray(changes) ? changes.at(-1) : null
       if (!last?.identifiers?.charge_id) return null
       const p = await this.retrieve(ctx, `charge:${last.identifiers.charge_id}`)
-      return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, raw: body }
+      return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, amountRefunded: p.amountRefunded, raw: body }
     }
     return null
   },

@@ -1,18 +1,18 @@
 import { isIP } from 'node:net'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { decrypt } from '../lib/crypto.js'
 import { sql } from '../lib/db.js'
 import { isValidDocument, isValidPhone } from '../lib/br.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
-import { describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent } from '../providers/index.js'
+import { credentialsOf, tokenOf } from '../lib/secrets.js'
+import { describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus } from '../providers/index.js'
 import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
 import { decideRoute, estimateFee, type AccountRow, type Mode } from './routing.js'
-import { serializePayment } from './serialize.js'
+import { serializePayment, serializeRefund } from './serialize.js'
 
 export const customerSchema = z.object({
   name: z.string().trim().min(2, 'Escreva o nome do cliente.'),
@@ -50,7 +50,7 @@ const STATUS_EVENT: Partial<Record<PaymentStatus, EventType>> = {
 }
 
 export function contextFor(a: AccountRow): ProviderContext {
-  return { credentials: decrypt(a.credentials), environment: a.environment }
+  return { credentials: credentialsOf(a), environment: a.environment }
 }
 
 /** Fields the provider needs that this customer is missing ("document", "email"...) */
@@ -63,8 +63,8 @@ export function missingFields(adapter: ProviderAdapter, method: Method, c: Custo
 const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular', address: 'endereço' } as const
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
-export const notificationUrl = (a: Pick<AccountRow, 'id' | 'provider' | 'webhook_secret'>) =>
-  `${env.APP_URL}/api/webhooks/${a.provider}/${a.id}?token=${a.webhook_secret}`
+export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret'>) =>
+  `${env.APP_URL}/api/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`
 
 export async function upsertCustomer(orgId: string, c: CreatePaymentInput['customer']) {
   const document = c.document?.replace(/\D/g, '') || null
@@ -163,7 +163,8 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
         update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
           fee = ${fee}, net = ${input.amount - fee}, rule_id = ${ruleId}, paid_at = ${res.paidAt ? new Date(res.paidAt) : null},
-          end_to_end_id = ${res.endToEndId ?? null}, updated_at = now()
+          end_to_end_id = ${res.endToEndId ?? null}, updated_at = now(),
+          checkout_url = ${account.checkout === 'provider' && input.method !== 'card' ? res.checkoutUrl ?? null : null}
         where id = ${payment.id} returning *`
       const out = await paymentWithCustomer(updated)
       await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })
@@ -194,8 +195,13 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
 const STAGE: Record<PaymentStatus, number> = { pending: 0, processing: 0, failed: 1, canceled: 1, succeeded: 2, partially_refunded: 3, refunded: 4 }
 const settle = (from: PaymentStatus, to: PaymentStatus) => (STAGE[to] < STAGE[from] ? from : to)
 
+type ProviderState = Pick<ProviderEvent, 'status' | 'fee' | 'paidAt' | 'raw' | 'endToEndId' | 'refunds' | 'amountRefunded'>
+
 /** Apply a fresh provider state to our payment; emits an event only when status actually changes. */
-export async function applyProviderUpdate(payment: any, ev: Pick<ProviderEvent, 'status' | 'fee' | 'paidAt' | 'raw' | 'endToEndId'>) {
+export async function applyProviderUpdate(payment: any, ev: ProviderState) {
+  // refunds first: a refund made in the account's dashboard arrives as status "refunded", and the event for it
+  // should already carry amount_refunded
+  payment = await applyRefunds(payment, ev)
   if (!ev.status) return payment
   const fee = ev.fee ?? payment.fee
   // Lock the row and read its current status inside the update: two copies of the same webhook arriving together
@@ -218,6 +224,66 @@ export async function applyProviderUpdate(payment: any, ev: Pick<ProviderEvent, 
   return row
 }
 
+/**
+ * Bring Glok's refunds in line with what the account reports: refunds asked through Glok that the account confirmed
+ * or turned down later, and refunds made straight in the account's dashboard (recorded with source "provider").
+ * amount_refunded counts every refund that hasn't failed. Returns the payment row, fresh when something changed.
+ */
+export async function applyRefunds(payment: any, remote: Pick<ProviderEvent, 'refunds' | 'amountRefunded'>) {
+  if (!remote.refunds && remote.amountRefunded == null) return payment
+  const changes: { refund: any; created: boolean }[] = []
+  const row = await sql.begin(async (tx): Promise<any> => {
+    // same lock refundPayment holds while the account answers: a refund Glok is asking for right now is never
+    // mistaken for one made outside
+    const [p] = await tx`select * from payments where id = ${payment.id} for update`
+    const mine = await tx`select * from refunds where payment_id = ${p.id} order by created_at`
+    const set = async (r: any, status: RefundStatus) => {
+      const [u] = await tx`update refunds set status = ${status}, updated_at = now() where id = ${r.id} returning *`
+      changes.push({ refund: u, created: false })
+    }
+    const add = async (amount: number, providerRefundId: string | null, status: RefundStatus) => {
+      const r = { id: id('re'), org_id: p.org_id, payment_id: p.id, amount, status, reason: null, provider_refund_id: providerRefundId, source: 'provider' }
+      const [created] = await tx`insert into refunds ${tx(r)} returning *`
+      changes.push({ refund: created, created: true })
+    }
+
+    if (remote.refunds) {
+      for (const r of remote.refunds) {
+        const known = mine.find((m) => m.provider_refund_id === r.providerRefundId)
+        if (!known) { if (r.status !== 'failed' && r.amount > 0) await add(r.amount, r.providerRefundId, r.status) }
+        else if (known.status !== r.status && known.status !== 'failed') await set(known, r.status)
+      }
+    } else {
+      // Only a confirmed total: Glok's refunds it covers (oldest first) are done, and what is left over was made outside
+      const confirmed = remote.amountRefunded!
+      let covered = 0
+      for (const r of mine.filter((m) => m.status !== 'failed')) {
+        covered += Number(r.amount)
+        if (r.status === 'pending' && covered <= confirmed) await set(r, 'succeeded')
+      }
+      if (confirmed > covered) await add(confirmed - covered, null, 'succeeded')
+    }
+    if (!changes.length) return p
+
+    const [{ total }] = await tx`select coalesce(sum(amount), 0)::bigint as total from refunds where payment_id = ${p.id} and status <> 'failed'`
+    const refunded = Number(total)
+    const status = refunded >= Number(p.amount) ? 'refunded' : refunded > 0 ? 'partially_refunded' : 'succeeded'
+    const [u] = await tx`update payments set amount_refunded = ${refunded}, status = ${status}, updated_at = now() where id = ${p.id} returning *`
+    return { ...u, previous_status: p.status }
+  })
+  if (!changes.length) return row
+
+  const { previous_status, ...updated } = row
+  for (const c of changes) {
+    await emit(updated.org_id, c.created ? 'refund.created' : 'refund.updated', serializeRefund(c.refund), { paymentId: updated.id, provider: updated.provider })
+  }
+  // back to "succeeded" means a refund failed: refund.updated already says it, a second payment.succeeded would mislead
+  if (updated.status !== previous_status && updated.status !== 'succeeded') {
+    await emit(updated.org_id, STATUS_EVENT[updated.status as PaymentStatus]!, await paymentWithCustomer(updated), { paymentId: updated.id, provider: updated.provider })
+  }
+  return updated
+}
+
 export async function syncPayment(orgId: string, paymentId: string) {
   const p = await getPayment(orgId, paymentId)
   if (!p.provider_account_id) throw badRequest('Esta cobrança não chegou a passar por nenhuma conta.')
@@ -225,39 +291,67 @@ export async function syncPayment(orgId: string, paymentId: string) {
   if (!a) throw badRequest('A conta que recebeu esta cobrança foi desconectada.')
   try {
     const res = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
-    return await applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: res.raw, endToEndId: res.endToEndId })
+    return await applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: res.raw, endToEndId: res.endToEndId, refunds: res.refunds, amountRefunded: res.amountRefunded })
   } catch (e) {
     if (e instanceof ProviderError) throw new ApiError(502, 'provider_error', describeError(e, getProvider(a.provider).name), { code: e.code })
     throw e
   }
 }
 
-export async function refundPayment(orgId: string, paymentId: string, amount?: number, reason?: string) {
-  const p = await getPayment(orgId, paymentId)
-  if (!['succeeded', 'partially_refunded'].includes(p.status)) throw badRequest('Só dá para devolver pagamentos já recebidos.')
-  const remaining = Number(p.amount) - Number(p.amount_refunded)
-  const value = amount ?? remaining
-  if (value <= 0 || value > remaining) throw badRequest(`O valor da devolução precisa ser de até R$ ${(remaining / 100).toFixed(2).replace('.', ',')}.`, 'amount')
-  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
-  if (!a) throw badRequest('A conta que recebeu este pagamento foi desconectada.')
-  const adapter = getProvider(a.provider)
-  if (value < remaining && adapter.capabilities?.partialRefund === false) throw badRequest(`${adapter.name} só devolve o valor inteiro.`, 'amount')
-  let res
-  try {
-    res = await getProvider(a.provider).refund(contextFor(a), p.provider_payment_id, value, p.method)
-  } catch (e) {
-    if (e instanceof ProviderError) throw new ApiError(e.code === 'not_refundable' ? 400 : 502, 'provider_error', describeError(e, adapter.name), { code: e.code })
-    throw e
+/** Refunds the account hasn't confirmed yet: asked again until they settle (runs from the daily cron) */
+export async function syncPendingRefunds(limit = 200) {
+  const rows = await sql`
+    select distinct p.org_id, p.id from refunds r join payments p on p.id = r.payment_id
+    where r.status = 'pending' and r.created_at > now() - interval '30 days' limit ${limit}`
+  const results = await Promise.allSettled(rows.map((r) => syncPayment(r.org_id, r.id)))
+  return { checked: rows.length, failed: results.filter((r) => r.status === 'rejected').length }
+}
+
+export async function refundPayment(orgId: string, paymentId: string, amount?: number, reason?: string, idempotencyKey?: string) {
+  const p0 = await getPayment(orgId, paymentId)
+  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p0.provider_account_id}`
+  if (!a && ['succeeded', 'partially_refunded'].includes(p0.status)) throw badRequest('A conta que recebeu este pagamento foi desconectada. Devolva pelo painel dela.')
+  const adapter = a ? getProvider(a.provider) : null
+
+  // The payment stays locked while the account answers: two refunds at once can't both fit in what is left, and the
+  // account's webhook about this refund waits until the row below exists.
+  const result = await sql.begin(async (tx): Promise<{ refund: any; payment: any; replayed: boolean }> => {
+    const [p] = await tx`select * from payments where id = ${p0.id} for update`
+    if (idempotencyKey) {
+      const [done] = await tx`select * from refunds where org_id = ${orgId} and idempotency_key = ${idempotencyKey}`
+      if (done && done.payment_id !== p.id) throw new ApiError(409, 'conflict', 'Essa Idempotency-Key já foi usada em outra devolução.')
+      if (done) return { refund: done, payment: p, replayed: true }
+    }
+    if (!['succeeded', 'partially_refunded'].includes(p.status) || !adapter) throw badRequest('Só dá para devolver pagamentos já recebidos.')
+    const remaining = Number(p.amount) - Number(p.amount_refunded)
+    const value = amount ?? remaining
+    if (value <= 0 || value > remaining) throw badRequest(`O valor da devolução precisa ser de até R$ ${(remaining / 100).toFixed(2).replace('.', ',')}.`, 'amount')
+    if (value < remaining && adapter.capabilities?.partialRefund === false) throw badRequest(`${adapter.name} só devolve o valor inteiro.`, 'amount')
+    let res
+    try {
+      res = await adapter.refund(contextFor(a), p.provider_payment_id, value, p.method)
+    } catch (e) {
+      if (e instanceof ProviderError) throw new ApiError(e.code === 'not_refundable' ? 400 : 502, 'provider_error', describeError(e, adapter.name), { code: e.code })
+      throw e
+    }
+    if (res.status === 'failed') throw new ApiError(422, 'provider_error', `${adapter.name} recusou a devolução. Tente pelo painel dela.`, { code: 'not_refundable' })
+    const refund = {
+      id: id('re'), org_id: orgId, payment_id: p.id, amount: value, status: res.status, reason: reason ?? null,
+      provider_refund_id: res.providerRefundId, source: 'glok', idempotency_key: idempotencyKey ?? null,
+    }
+    const [created] = await tx`insert into refunds ${tx(refund)} returning *`
+    const total = Number(p.amount_refunded) + value
+    const status = total >= Number(p.amount) ? 'refunded' : 'partially_refunded'
+    const [updated] = await tx`update payments set amount_refunded = ${total}, status = ${status}, updated_at = now() where id = ${p.id} returning *`
+    return { refund: created, payment: updated, replayed: false }
+  })
+
+  const out = await paymentWithCustomer(result.payment)
+  if (!result.replayed) {
+    await emit(orgId, 'refund.created', serializeRefund(result.refund), { paymentId: p0.id, provider: a.provider })
+    await emit(orgId, STATUS_EVENT[result.payment.status as PaymentStatus]!, out, { paymentId: p0.id, provider: a.provider })
   }
-  const refund = { id: id('re'), org_id: orgId, payment_id: p.id, amount: value, status: res.status, reason: reason ?? null, provider_refund_id: res.providerRefundId }
-  await sql`insert into refunds ${sql(refund)}`
-  const total = Number(p.amount_refunded) + value
-  const status = total >= Number(p.amount) ? 'refunded' : 'partially_refunded'
-  const [updated] = await sql`update payments set amount_refunded = ${total}, status = ${status}, updated_at = now() where id = ${p.id} returning *`
-  const out = await paymentWithCustomer(updated)
-  await emit(orgId, 'refund.created', { ...refund, object: 'refund' }, { paymentId: p.id, provider: a.provider })
-  await emit(orgId, STATUS_EVENT[status]!, out, { paymentId: p.id, provider: a.provider })
-  return { refund: { ...refund, object: 'refund', created_at: new Date() }, payment: out }
+  return { refund: serializeRefund(result.refund), payment: out }
 }
 
 /**

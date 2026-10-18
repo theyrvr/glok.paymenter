@@ -9,7 +9,7 @@ import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range } from '../../ui'
 
 const ISSUE: Record<string, string> = {
-  status_mismatch: 'A situação estava diferente', fee_mismatch: 'A taxa real era outra', unreachable: 'A conta não respondeu', missing_at_provider: 'Não existe na conta',
+  status_mismatch: 'A situação estava diferente', fee_mismatch: 'A taxa real era outra', refund_mismatch: 'Havia devolução que o Glok não sabia', unreachable: 'A conta não respondeu', missing_at_provider: 'Não existe na conta',
 }
 
 /** Fees come in cents, situations as API codes ("pending"): show both the way the rest of the panel does */

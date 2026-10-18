@@ -67,7 +67,7 @@ function OrgSwitcher() {
         <I.chevron width={16} className="org-chev" />
       </button>
       {mobile ? <Sheet open={open} onClose={() => setOpen(false)} title="Empresas">{list}</Sheet>
-        : <Popover anchor={ref.current} open={open} onClose={() => setOpen(false)} width={260} className="popover-menu">{list}</Popover>}
+        : <Popover anchor={ref.current} open={open} onClose={() => setOpen(false)} width="anchor" className="popover-menu">{list}</Popover>}
       <Dialog open={creating} onClose={() => setCreating(false)} title="Nova empresa" description="Cada empresa tem as próprias contas, equipe e dados." size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancelar</Button><Button variant="primary" loading={busy} disabled={name.trim().length < 2} onClick={create}>Criar empresa</Button></>}>
         <Field label="Nome"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja da Maria" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim().length >= 2 && create()} /></Field>
