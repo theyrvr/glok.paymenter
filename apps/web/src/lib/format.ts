@@ -1,0 +1,69 @@
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
+
+export const money = (cents: number | null | undefined) => (cents == null ? '—' : brl.format(cents / 100))
+export const moneyCompact = (cents: number) => `R$ ${compact.format(cents / 100)}`
+export const pct = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1).replace('.', ',')}%`)
+
+export function date(v: string | Date | null | undefined, withTime = true) {
+  if (!v) return '—'
+  const d = new Date(v)
+  return d.toLocaleString('pt-BR', withTime ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+export function relative(v: string | Date) {
+  const s = (Date.now() - new Date(v).getTime()) / 1000
+  if (s < 60) return 'agora'
+  if (s < 3600) return `há ${Math.floor(s / 60)} min`
+  if (s < 86400) return `há ${Math.floor(s / 3600)} h`
+  return date(v, false)
+}
+
+/** "123,45" | "123.45" | "R$ 1.234,56" → cents */
+export function parseMoney(input: string): number {
+  const clean = input.replace(/[^\d,.-]/g, '')
+  const normalized = clean.includes(',') ? clean.replace(/\./g, '').replace(',', '.') : clean
+  return Math.round(Number(normalized) * 100)
+}
+
+export const METHOD_LABEL: Record<string, string> = { pix: 'Pix', card: 'Cartão', boleto: 'Boleto' }
+export const STATUS_LABEL: Record<string, string> = {
+  pending: 'Pendente', processing: 'Processando', succeeded: 'Pago', failed: 'Falhou', canceled: 'Cancelado',
+  refunded: 'Reembolsado', partially_refunded: 'Reemb. parcial',
+}
+export const STRATEGY_LABEL: Record<string, string> = {
+  lowest_cost: 'A mais barata', priority: 'Minha preferência', availability: 'A mais estável agora', fixed: 'Sempre nesta ordem',
+}
+export const STRATEGY_HELP: Record<string, string> = {
+  lowest_cost: 'Calcula a taxa de cada conta para o valor da venda e usa a que cobra menos.',
+  priority: 'Usa as contas na ordem de preferência que você definiu.',
+  availability: 'Usa a conta que está aprovando mais e respondendo mais rápido nos últimos minutos.',
+  fixed: 'Usa exatamente as contas escolhidas, na ordem escolhida.',
+}
+
+/** docs live on their own host: docs.<host> (override with VITE_DOCS_URL) */
+export function docsUrl(path = '') {
+  const base = (import.meta.env.VITE_DOCS_URL as string | undefined) || `${location.protocol}//docs.${location.host}`
+  return `${base.replace(/\/$/, '')}${path}`
+}
+
+/** 12345678909 → 123.456.789-09; 14 digits → 12.345.678/0001-90 (formats while typing) */
+export function maskDocument(v: string) {
+  const d = v.replace(/\D/g, '').slice(0, 14)
+  if (d.length <= 11) return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2')
+  return d.replace(/(\d{2})(\d)/, '$1.$2').replace(/(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d{1,2})$/, '$1-$2')
+}
+
+/** 11912345678 → (11) 91234-5678 */
+export function maskPhone(v: string) {
+  const d = v.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11)
+  if (d.length < 3) return d
+  const mid = d.length > 10 ? 7 : 6
+  return `(${d.slice(0, 2)}) ${d.slice(2, mid)}${d.length > mid ? `-${d.slice(mid)}` : ''}`
+}
+
+export const maskZip = (v: string) => v.replace(/\D/g, '').slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2')
+
+export const FREQUENCY_LABEL: Record<string, string> = { weekly: 'Toda semana', monthly: 'Todo mês', quarterly: 'A cada 3 meses', semiannually: 'A cada 6 meses', annually: 'Todo ano' }
+export const SUB_STATUS_LABEL: Record<string, string> = { pending: 'Esperando o cliente', active: 'Ativo', canceled: 'Cancelado', refused: 'Recusado', expired: 'Encerrado' }
+export const DISPUTE_STATUS_LABEL: Record<string, string> = { open: 'Aguardando resposta', under_review: 'Em análise', won: 'Ganha', lost: 'Perdida', canceled: 'Cancelada' }

@@ -1,0 +1,264 @@
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { I } from '../components/icons'
+import { Button } from './primitives'
+
+/* ── media ─────────────────────────────────────────────────── */
+export function useIsMobile(q = '(max-width: 639px)') {
+  const [m, setM] = useState(() => matchMedia(q).matches)
+  useEffect(() => {
+    const mq = matchMedia(q)
+    const h = () => setM(mq.matches)
+    mq.addEventListener('change', h)
+    return () => mq.removeEventListener('change', h)
+  }, [q])
+  return m
+}
+
+function useLockScroll(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [on])
+}
+
+/* ── popover (anchored, flips when out of room) ─────────────── */
+export function Popover({ anchor, open, onClose, children, align = 'start', width, className = '' }:
+  { anchor: HTMLElement | null; open: boolean; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; width?: number | 'anchor'; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{ top: number; left: number; w?: number; up: boolean } | null>(null)
+
+  useLayoutEffect(() => {
+    if (!open || !anchor) return
+    const place = () => {
+      const r = anchor.getBoundingClientRect()
+      const h = ref.current?.offsetHeight ?? 240
+      const w = width === 'anchor' ? r.width : (width ?? ref.current?.offsetWidth ?? 220)
+      const up = r.bottom + h + 12 > innerHeight && r.top > h + 12
+      let left = align === 'end' ? r.right - w : r.left
+      left = Math.max(8, Math.min(left, innerWidth - w - 8))
+      setPos({ top: up ? r.top - h - 6 : r.bottom + 6, left, w: width === 'anchor' ? r.width : undefined, up })
+    }
+    place()
+    addEventListener('resize', place)
+    addEventListener('scroll', place, true)
+    return () => { removeEventListener('resize', place); removeEventListener('scroll', place, true) }
+  }, [open, anchor, align, width])
+
+  useEffect(() => {
+    if (!open) return
+    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose() }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { onClose(); anchor?.focus() } }
+    document.addEventListener('pointerdown', down)
+    document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key) }
+  }, [open, onClose, anchor])
+
+  if (!open) return null
+  return createPortal(
+    <div ref={ref} className={`popover ${pos?.up ? 'is-up' : ''} ${className}`} style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.w ?? (typeof width === 'number' ? width : undefined) }}>
+      {children}
+    </div>,
+    document.body,
+  )
+}
+
+/* ── select (popover on desktop, bottom sheet on mobile) ────── */
+export interface Option<T> { value: T; label: ReactNode; hint?: ReactNode; icon?: ReactNode }
+
+export function Select<T extends string>({ value, onChange, options, placeholder = 'Selecionar', label, block }:
+  { value: T | null; onChange: (v: T) => void; options: Option<T>[]; placeholder?: string; label?: string; block?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const btn = useRef<HTMLButtonElement>(null)
+  const mobile = useIsMobile()
+  const current = options.find((o) => o.value === value)
+
+  useEffect(() => { if (open) setActive(Math.max(0, options.findIndex((o) => o.value === value))) }, [open]) // eslint-disable-line
+
+  const pick = (v: T) => { onChange(v); setOpen(false); btn.current?.focus() }
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); setOpen(true); return }
+    if (!open) return
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % options.length) }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + options.length) % options.length) }
+    if (e.key === 'Enter') { e.preventDefault(); pick(options[active].value) }
+  }
+
+  const list = (
+    <div role="listbox" className="menu-list">
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="option" aria-selected={o.value === value} className={`menu-item ${i === active ? 'is-active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => pick(o.value)}>
+          {o.icon && <span className="menu-ic">{o.icon}</span>}
+          <span className="menu-text">{o.label}{o.hint && <small>{o.hint}</small>}</span>
+          {o.value === value && <I.check width={16} className="menu-check" />}
+        </button>
+      ))}
+    </div>
+  )
+
+  return (
+    <>
+      <button ref={btn} type="button" className={`select ${open ? 'is-open' : ''} ${block ? 'select-block' : ''}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)} onKeyDown={onKey}>
+        {current?.icon && <span className="menu-ic">{current.icon}</span>}
+        <span className={`select-value ${current ? '' : 'is-placeholder'}`}>{current?.label ?? placeholder}</span>
+        <I.chevron width={16} className="select-chev" />
+      </button>
+      {mobile
+        ? <Sheet open={open} onClose={() => setOpen(false)} title={label ?? placeholder}>{list}</Sheet>
+        : <Popover anchor={btn.current} open={open} onClose={() => setOpen(false)} width="anchor" className="popover-menu">{list}</Popover>}
+    </>
+  )
+}
+
+/* ── menu (action list) ─────────────────────────────────────── */
+export function Menu({ trigger, items, align = 'end' }: { trigger: (p: { onClick: () => void; ref: React.Ref<HTMLButtonElement> }) => ReactNode; items: { label: ReactNode; icon?: ReactNode; danger?: boolean; onSelect: () => void }[]; align?: 'start' | 'end' }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLButtonElement>(null)
+  const mobile = useIsMobile()
+  const list = (
+    <div className="menu-list" role="menu">
+      {items.map((it, i) => (
+        <button key={i} type="button" role="menuitem" className={`menu-item ${it.danger ? 'is-danger' : ''}`} onClick={() => { setOpen(false); it.onSelect() }}>
+          {it.icon && <span className="menu-ic">{it.icon}</span>}<span className="menu-text">{it.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+  return (
+    <>
+      {trigger({ onClick: () => setOpen(!open), ref })}
+      {mobile ? <Sheet open={open} onClose={() => setOpen(false)}>{list}</Sheet>
+        : <Popover anchor={ref.current} open={open} onClose={() => setOpen(false)} align={align} width={220} className="popover-menu">{list}</Popover>}
+    </>
+  )
+}
+
+/* ── dialog: centered on ≥640px, draggable bottom sheet below ── */
+export function Dialog({ open, onClose, title, description, children, footer, size = 'md' }:
+  { open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' }) {
+  const mobile = useIsMobile()
+  if (mobile) return <Sheet open={open} onClose={onClose} title={title} description={description} footer={footer}>{children}</Sheet>
+  return <Modal open={open} onClose={onClose} title={title} description={description} footer={footer} size={size}>{children}</Modal>
+}
+
+function useClosing(open: boolean, ms = 220) {
+  const [render, setRender] = useState(open)
+  const [closing, setClosing] = useState(false)
+  useEffect(() => {
+    if (open) { setRender(true); setClosing(false); return }
+    if (!render) return
+    setClosing(true)
+    const t = setTimeout(() => { setRender(false); setClosing(false) }, ms)
+    return () => clearTimeout(t)
+  }, [open]) // eslint-disable-line
+  return { render, closing }
+}
+
+function useEscape(open: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    addEventListener('keydown', h)
+    return () => removeEventListener('keydown', h)
+  }, [open, onClose])
+}
+
+function Modal({ open, onClose, title, description, children, footer, size }: { open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; size: string }) {
+  const { render, closing } = useClosing(open)
+  useLockScroll(render)
+  useEscape(open, onClose)
+  if (!render) return null
+  return createPortal(
+    <div className={`layer ${closing ? 'is-closing' : ''}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal modal-${size}`} role="dialog" aria-modal>
+        {title && (
+          <header className="modal-head">
+            <div><h2>{title}</h2>{description && <p>{description}</p>}</div>
+            <button className="icon-btn" onClick={onClose} aria-label="Fechar"><I.x /></button>
+          </header>
+        )}
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+export function Sheet({ open, onClose, title, description, children, footer }: { open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode }) {
+  const { render, closing } = useClosing(open, 260)
+  const [drag, setDrag] = useState(0)
+  const start = useRef<number | null>(null)
+  useLockScroll(render)
+  useEscape(open, onClose)
+  if (!render) return null
+  const end = () => { if (drag > 90) onClose(); setDrag(0); start.current = null }
+  return createPortal(
+    <div className={`layer layer-sheet ${closing ? 'is-closing' : ''}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet" role="dialog" aria-modal style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
+        <div className="sheet-grab" onPointerDown={(e) => { start.current = e.clientY; (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
+          onPointerMove={(e) => start.current != null && setDrag(Math.max(0, e.clientY - start.current))} onPointerUp={end} onPointerCancel={end}>
+          <i />
+        </div>
+        {title && <header className="sheet-head"><h2>{title}</h2>{description && <p>{description}</p>}</header>}
+        <div className="sheet-body">{children}</div>
+        {footer && <footer className="sheet-foot">{footer}</footer>}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/* ── confirm (replaces window.confirm) ──────────────────────── */
+interface ConfirmOpts { title: string; text?: ReactNode; confirm?: string; danger?: boolean }
+const ConfirmCtx = createContext<(o: ConfirmOpts) => Promise<boolean>>(async () => false)
+export const useConfirm = () => useContext(ConfirmCtx)
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<(ConfirmOpts & { resolve: (v: boolean) => void }) | null>(null)
+  const ask = useCallback((o: ConfirmOpts) => new Promise<boolean>((resolve) => setState({ ...o, resolve })), [])
+  const done = (v: boolean) => { state?.resolve(v); setState(null) }
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      <Dialog open={!!state} onClose={() => done(false)} title={state?.title} size="sm"
+        footer={<><Button variant="ghost" onClick={() => done(false)}>Cancelar</Button><Button variant={state?.danger ? 'danger' : 'primary'} onClick={() => done(true)} autoFocus>{state?.confirm ?? 'Confirmar'}</Button></>}>
+        {state?.text && <p className="muted" style={{ margin: 0 }}>{state.text}</p>}
+      </Dialog>
+    </ConfirmCtx.Provider>
+  )
+}
+
+/* ── toasts ─────────────────────────────────────────────────── */
+type ToastTone = 'ok' | 'bad' | 'info'
+const ToastCtx = createContext<(msg: ReactNode, tone?: ToastTone) => void>(() => {})
+export const useToast = () => useContext(ToastCtx)
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<{ id: number; msg: ReactNode; tone: ToastTone; out?: boolean }[]>([])
+  const push = useCallback((msg: ReactNode, tone: ToastTone = 'ok') => {
+    const id = Date.now() + Math.random()
+    setItems((x) => [...x.slice(-2), { id, msg, tone }])
+    setTimeout(() => setItems((x) => x.map((t) => (t.id === id ? { ...t, out: true } : t))), 3600)
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 3900)
+  }, [])
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      {createPortal(
+        <div className="toasts" aria-live="polite">
+          {items.map((t) => (
+            <div key={t.id} className={`toast toast-${t.tone} ${t.out ? 'is-out' : ''}`}>
+              <span className="toast-ic">{t.tone === 'ok' ? <I.check width={16} /> : t.tone === 'bad' ? <I.x width={16} /> : <I.sparkle width={16} />}</span>
+              <span>{t.msg}</span>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </ToastCtx.Provider>
+  )
+}

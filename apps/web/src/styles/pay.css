@@ -1,0 +1,29 @@
+/* Public payment page: one card, centered, readable on any phone. */
+.pay-page { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 0 var(--gutter) var(--s6); background: var(--bg); }
+.pay-top { width: 100%; max-width: 440px; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.pay-merchant { font-weight: 600; color: var(--text); letter-spacing: -.01em; }
+.pay-card { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; }
+.pay-head { display: flex; flex-direction: column; gap: 6px; padding: var(--s6) var(--s6) var(--s4); border-bottom: 1px solid var(--line); }
+.pay-test { align-self: flex-start; font-size: var(--fs-xs); font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: 3px 8px; border-radius: 99px; margin-bottom: 6px; }
+.pay-label { color: var(--text-3); font-size: var(--fs-md); }
+.pay-amount { font-size: clamp(2rem, 1.6rem + 2vw, 2.6rem); font-weight: 650; letter-spacing: -.045em; color: var(--text); line-height: 1.05; }
+.pay-body { display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: var(--s6); }
+.pay-body .qr-img { border-radius: var(--r-lg); background: #fff; padding: 10px; width: 220px; height: 220px; }
+.pay-steps { margin: 0; padding-left: 1.2em; align-self: stretch; color: var(--text-2); font-size: var(--fs-md); display: flex; flex-direction: column; gap: 6px; }
+.pay-steps b { color: var(--text); font-weight: 600; }
+.pay-line { align-self: stretch; padding: var(--s4); border-radius: var(--r-md); background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); font-size: 15px; line-height: 1.5; word-break: break-all; text-align: center; }
+.pay-note { color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
+.pay-wait { display: flex; align-items: center; justify-content: center; gap: 8px; padding: var(--s4); border-top: 1px solid var(--line); color: var(--text-3); font-size: var(--fs-sm); }
+/* the one moving thing: says the page is listening for the payment */
+.pay-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: pay-pulse 1.6s var(--ease) infinite; }
+@keyframes pay-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .pay-dot { animation: none; } }
+.pay-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); padding: var(--s10) var(--s6); }
+.pay-state h1 { font-size: var(--fs-xl); margin: var(--s2) 0 0; letter-spacing: -.03em; }
+.pay-state p { margin: 0; color: var(--text-2); max-width: 32ch; }
+.pay-ic { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; }
+.pay-ic svg { width: 26px; height: 26px; }
+.pay-ic.is-ok { background: var(--ok-soft); color: var(--ok); }
+.pay-ic.is-bad { background: var(--bad-soft); color: var(--bad); }
+.pay-foot { display: flex; align-items: center; gap: 6px; margin-top: var(--s5); color: var(--text-4); font-size: var(--fs-xs); }
+.pay-foot .logo { color: var(--text-3); }

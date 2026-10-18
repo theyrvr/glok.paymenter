@@ -1,0 +1,170 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { requireRole, type AppEnv } from '../auth.js'
+import { env } from '../env.js'
+import { decrypt, encrypt } from '../lib/crypto.js'
+import { sql } from '../lib/db.js'
+import { ApiError, badRequest, notFound } from '../lib/errors.js'
+import { id, randomString } from '../lib/ids.js'
+import { body } from '../lib/validate.js'
+import { describeError, providers, ProviderError } from '../providers/index.js'
+import { getHealth } from '../services/health.js'
+import { decideRoute } from '../services/routing.js'
+import { serializeAccount } from '../services/serialize.js'
+
+export const providerRoutes = new Hono<AppEnv>()
+
+const method = z.enum(['pix', 'card', 'boleto'])
+const fees = z.record(method, z.object({ pct: z.number().min(0).max(100), fixed: z.number().int().min(0) }))
+
+providerRoutes.get('/providers', (c) =>
+  c.json({
+    data: Object.values(providers).map((p) => ({
+      id: p.id, name: p.name, methods: p.methods, default_fees: p.defaultFees,
+      credential_fields: p.credentialFields,
+      capabilities: {
+        pix_automatic: !!p.pixAutomatic, disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
+        partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto,
+        max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
+      },
+    })),
+  }),
+)
+
+providerRoutes.get('/provider-accounts', async (c) => {
+  const rows = await sql`select * from provider_accounts where org_id = ${c.get('auth').orgId} order by priority, created_at`
+  const health = await getHealth(rows.map((r) => r.id))
+  return c.json({ data: rows.map((r) => ({ ...serializeAccount(r, env.APP_URL), health: health[r.id] })) })
+})
+
+const createSchema = z.object({
+  provider: z.string(),
+  label: z.string().min(1).max(80),
+  environment: z.enum(['sandbox', 'production']).default('sandbox'),
+  credentials: z.record(z.string()),
+  methods: z.array(method).min(1).optional(),
+  fees: fees.optional(),
+  priority: z.number().int().min(0).max(1000).default(100),
+  verify: z.boolean().default(true),
+})
+
+providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
+  const input = await body(c, createSchema)
+  const adapter = providers[input.provider]
+  if (!adapter) throw badRequest(`Não conhecemos a conta “${input.provider}”.`, 'provider')
+  if (adapter.id === 'sandbox' && input.environment !== 'sandbox') throw badRequest('A conta de teste só funciona no modo de teste.', 'environment')
+  for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
+  const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
+  if (input.verify && adapter.verify) {
+    try {
+      await adapter.verify({ credentials: input.credentials, environment: input.environment })
+    } catch (e) {
+      const why = e instanceof ProviderError && e.code === 'invalid_credentials'
+        ? `As chaves não funcionaram${input.environment === 'sandbox' ? ' no modo de teste. Elas são de teste mesmo?' : ' em produção. Elas são de produção mesmo?'}`
+        : e instanceof ProviderError && e.code === 'provider_unavailable' ? `${adapter.name} não respondeu agora. Tente de novo em instantes.` : 'Confira as chaves.'
+      throw new ApiError(422, 'provider_error', `Não conseguimos entrar na sua conta ${adapter.name}. ${why}`, { code: e instanceof ProviderError ? e.code : 'unknown', details: (e as Error).message })
+    }
+  }
+  const row = {
+    id: id('pa'), org_id: c.get('auth').orgId, provider: adapter.id, label: input.label, environment: input.environment,
+    credentials: encrypt(input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any, priority: input.priority,
+    webhook_secret: randomString(32),
+  }
+  const [a] = await sql`insert into provider_accounts ${sql(row)} returning *`
+  return c.json(serializeAccount(a, env.APP_URL), 201)
+})
+
+providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) => {
+  const input = await body(c, z.object({
+    label: z.string().min(1).max(80).optional(), enabled: z.boolean().optional(), priority: z.number().int().min(0).max(1000).optional(),
+    methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string()).optional(),
+  }))
+  const [cur] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!cur) throw notFound('Conta')
+  const patch: Record<string, unknown> = {}
+  if (input.label !== undefined) patch.label = input.label
+  if (input.enabled !== undefined) patch.enabled = input.enabled
+  if (input.priority !== undefined) patch.priority = input.priority
+  if (input.methods) patch.methods = sql.array(input.methods)
+  if (input.fees) patch.fees = sql.json(input.fees as any)
+  // merge so the dashboard can send only the fields that changed (secrets are never sent back)
+  if (input.credentials) patch.credentials = encrypt({ ...decrypt<Record<string, string>>(cur.credentials as string), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) })
+  if (!Object.keys(patch).length) return c.json(serializeAccount(cur, env.APP_URL))
+  const [a] = await sql`update provider_accounts set ${sql(patch as any)} where id = ${cur.id} returning *`
+  return c.json(serializeAccount(a, env.APP_URL))
+})
+
+providerRoutes.delete('/provider-accounts/:id', requireRole('admin'), async (c) => {
+  const r = await sql`delete from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!r.count) throw notFound('Conta')
+  return c.json({ deleted: true })
+})
+
+providerRoutes.post('/provider-accounts/:id/verify', requireRole('admin'), async (c) => {
+  const [a] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!a) throw notFound('Conta')
+  const adapter = providers[a.provider]
+  const started = Date.now()
+  try {
+    await adapter.verify?.({ credentials: decrypt(a.credentials), environment: a.environment })
+    return c.json({ ok: true, latency_ms: Date.now() - started })
+  } catch (e) {
+    return c.json({ ok: false, code: e instanceof ProviderError ? e.code : 'unknown', error: e instanceof ProviderError ? describeError(e, adapter.name) : (e as Error).message, latency_ms: Date.now() - started })
+  }
+})
+
+// ── Routing rules ─────────────────────────────────────────────
+const ruleSchema = z.object({
+  name: z.string().min(1).max(80),
+  position: z.number().int().min(0).default(0),
+  enabled: z.boolean().default(true),
+  strategy: z.enum(['lowest_cost', 'priority', 'availability', 'fixed']),
+  conditions: z.object({
+    methods: z.array(method).optional(), min_amount: z.number().int().min(0).optional(), max_amount: z.number().int().min(0).optional(),
+    metadata: z.record(z.string()).optional(),
+  }).default({}),
+  accounts: z.array(z.string()).default([]),
+  failover: z.boolean().default(true),
+})
+
+providerRoutes.get('/routing-rules', async (c) => {
+  const rows = await sql`select * from routing_rules where org_id = ${c.get('auth').orgId} order by position, created_at`
+  return c.json({ data: rows.map((r) => ({ object: 'routing_rule', ...r, org_id: undefined })) })
+})
+
+providerRoutes.post('/routing-rules', requireRole('admin'), async (c) => {
+  const input = await body(c, ruleSchema)
+  const [r] = await sql`insert into routing_rules ${sql({ id: id('rr'), org_id: c.get('auth').orgId, ...input, conditions: input.conditions as any })} returning *`
+  return c.json({ object: 'routing_rule', ...r, org_id: undefined }, 201)
+})
+
+providerRoutes.patch('/routing-rules/:id', requireRole('admin'), async (c) => {
+  const input = await body(c, ruleSchema.partial())
+  const patch: Record<string, unknown> = { ...input }
+  if (input.conditions) patch.conditions = sql.json(input.conditions as any)
+  if (input.accounts) patch.accounts = sql.array(input.accounts)
+  for (const k of Object.keys(patch)) if (patch[k] === undefined) delete patch[k]
+  if (!Object.keys(patch).length) throw badRequest('Nothing to update')
+  const [r] = await sql`update routing_rules set ${sql(patch as any)} where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} returning *`
+  if (!r) throw notFound('Regra')
+  return c.json({ object: 'routing_rule', ...r, org_id: undefined })
+})
+
+providerRoutes.delete('/routing-rules/:id', requireRole('admin'), async (c) => {
+  const r = await sql`delete from routing_rules where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!r.count) throw notFound('Regra')
+  return c.json({ deleted: true })
+})
+
+/** Dry-run: which provider would take this payment, and why */
+providerRoutes.post('/routing/simulate', async (c) => {
+  const input = await body(c, z.object({ method, amount: z.number().int().positive(), metadata: z.record(z.string()).default({}) }))
+  const d = await decideRoute(c.get('auth').orgId, c.get('auth').mode, input.method, input.amount, input.metadata)
+  return c.json({
+    rule: d.rule, strategy: d.strategy, failover: d.failover, excluded: d.excluded,
+    candidates: d.candidates.map((x, i) => ({
+      rank: i + 1, account_id: x.account.id, provider: x.account.provider, label: x.account.label,
+      estimated_fee: x.estimatedFee, net: input.amount - x.estimatedFee, priority: x.account.priority, health: x.health,
+    })),
+  })
+})

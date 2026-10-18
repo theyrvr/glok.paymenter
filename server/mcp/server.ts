@@ -1,0 +1,276 @@
+import { Hono } from 'hono'
+import { resolveApiKey, type AuthCtx } from '../auth.js'
+import { env } from '../env.js'
+import { num, sql } from '../lib/db.js'
+import { ApiError } from '../lib/errors.js'
+import { createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, syncPayment } from '../services/payments.js'
+import { evidenceSchema, listDisputes, submitEvidence } from '../services/disputes.js'
+import { runReconciliation } from '../services/reconcile.js'
+import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
+import { decideRoute } from '../services/routing.js'
+import { serializeAccount, serializePayment } from '../services/serialize.js'
+
+/**
+ * Glok MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
+ * POST /mcp with JSON-RPC 2.0; auth with the same API key as the REST API.
+ */
+const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
+
+type Tool = {
+  name: string
+  title: string
+  description: string
+  inputSchema: Record<string, unknown>
+  annotations?: Record<string, boolean>
+  run: (auth: AuthCtx, args: any) => Promise<unknown>
+}
+
+const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
+const brl = (cents: number | null) => (cents == null ? '-' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
+
+const tools: Tool[] = [
+  {
+    name: 'create_payment',
+    title: 'Create payment',
+    description: 'Create a Pix, boleto or card charge. Glok routes it to the best connected gateway (cost/availability rules) with automatic failover, skipping accounts that need customer data you did not send. Amount in cents (BRL). Returns the payment with next_action (Pix QR code, boleto line) and payment_url, a page you can send to the customer. If status is "failed", read failure_reason (plain Portuguese) and failure_code.',
+    inputSchema: obj({
+      method: { type: 'string', enum: ['pix', 'boleto', 'card'] },
+      amount: { type: 'integer', minimum: 1, description: 'Cents. 1990 = R$ 19,90' },
+      description: { type: 'string' },
+      customer: obj({
+        name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ (required for boleto and card on most accounts)' },
+        phone: { type: 'string', description: 'With area code. Some accounts (Appmax) require it' },
+      }, ['name']),
+      card_token: { type: 'string', description: 'Required for card: token from the account card form (the card number never goes through Glok)' },
+      installments: { type: 'integer', minimum: 1, maximum: 21 },
+      expires_in_minutes: { type: 'integer', minimum: 5 },
+      metadata: { type: 'object', additionalProperties: { type: 'string' } },
+      idempotency_key: { type: 'string' },
+    }, ['method', 'amount', 'customer']),
+    run: async (a, args) => {
+      const { card_token, installments, idempotency_key, ...rest } = args
+      const input = createPaymentSchema.parse({ ...rest, card: card_token ? { token: card_token, installments } : undefined })
+      return createPayment(a.orgId, a.mode, input, args.idempotency_key)
+    },
+  },
+  {
+    name: 'get_payment',
+    title: 'Get payment',
+    description: 'Retrieve a payment by id (pay_...), including every provider attempt and refunds.',
+    inputSchema: obj({ id: { type: 'string' }, sync: { type: 'boolean', description: 'Re-fetch status from the gateway first' } }, ['id']),
+    annotations: { readOnlyHint: true },
+    run: async (a, { id, sync }) => {
+      const p = sync ? await syncPayment(a.orgId, id) : await getPayment(a.orgId, id)
+      const attempts = await sql`select provider, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`
+      return { ...(await paymentWithCustomer(p)), attempts }
+    },
+  },
+  {
+    name: 'list_payments',
+    title: 'List payments',
+    description: 'List recent payments, newest first. Filter by status, method or provider.',
+    inputSchema: obj({
+      status: { type: 'string', enum: ['pending', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded'] },
+      method: { type: 'string', enum: ['pix', 'boleto', 'card'] }, provider: { type: 'string' }, limit: { type: 'integer', maximum: 100 },
+    }),
+    annotations: { readOnlyHint: true },
+    run: async (a, q) => {
+      const rows = await sql`
+        select * from payments where org_id = ${a.orgId} and mode = ${a.mode}
+          ${q.status ? sql`and status = ${q.status}` : sql``} ${q.method ? sql`and method = ${q.method}` : sql``} ${q.provider ? sql`and provider = ${q.provider}` : sql``}
+        order by created_at desc limit ${Math.min(q.limit ?? 20, 100)}`
+      return { data: rows.map((p) => serializePayment(p)) }
+    },
+  },
+  {
+    name: 'refund_payment',
+    title: 'Refund payment',
+    description: 'Refund a succeeded payment fully, or partially when amount (cents) is given. This moves real money in live mode.',
+    inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, reason: { type: 'string' } }, ['id']),
+    annotations: { destructiveHint: true },
+    run: (a, { id, amount, reason }) => refundPayment(a.orgId, id, amount, reason),
+  },
+  {
+    name: 'list_providers',
+    title: 'List connected gateways',
+    description: 'Connected gateway accounts for the current mode with methods, fees and health.',
+    inputSchema: obj({}),
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const rows = await sql`select * from provider_accounts where org_id = ${a.orgId} and environment = ${a.mode === 'live' ? 'production' : 'sandbox'} order by priority`
+      return { data: rows.map((r) => serializeAccount(r, env.APP_URL)) }
+    },
+  },
+  {
+    name: 'simulate_routing',
+    title: 'Simulate routing',
+    description: 'Dry-run: which gateway would process a payment of this method and amount, in which failover order, and the estimated fee of each.',
+    inputSchema: obj({ method: { type: 'string', enum: ['pix', 'boleto', 'card'] }, amount: { type: 'integer' }, metadata: { type: 'object' } }, ['method', 'amount']),
+    annotations: { readOnlyHint: true },
+    run: async (a, { method, amount, metadata }) => {
+      const d = await decideRoute(a.orgId, a.mode, method, amount, metadata ?? {})
+      return {
+        rule: d.rule?.name ?? 'default (lowest_cost)', strategy: d.strategy, failover: d.failover,
+        order: d.candidates.map((c, i) => `${i + 1}. ${c.account.label} (${c.account.provider}) — fee ${brl(c.estimatedFee)}${c.health.circuitOpen ? ' [circuit open]' : ''}`),
+        excluded: d.excluded,
+      }
+    },
+  },
+  {
+    name: 'create_pix_automatic',
+    title: 'Create Pix Automático',
+    description: 'Start a recurring Pix (Pix Automático). Returns approval.qr_code: the customer scans it in the bank app, pays the first cycle and authorizes the next ones; later cycles are debited automatically. Needs a connected account that supports it (Asaas, Woovi or the test account). Customer document (CPF/CNPJ) is required; Woovi also needs the full address.',
+    inputSchema: obj({
+      customer: obj({ name: { type: 'string' }, document: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, address: { type: 'object' } }, ['name', 'document']),
+      frequency: { type: 'string', enum: ['weekly', 'monthly', 'quarterly', 'semiannually', 'annually'] },
+      amount: { type: 'integer', description: 'Cents per cycle. Omit for a variable amount' },
+      first_amount: { type: 'integer', description: 'Cents charged on approval. Defaults to amount' },
+      description: { type: 'string' },
+      start_date: { type: 'string', description: 'YYYY-MM-DD, defaults to today' },
+      retry: { type: 'boolean', description: 'Let the bank retry a failed cycle (up to 3 times in 7 days)' },
+    }, ['customer', 'frequency']),
+    run: (a, args) => createSubscription(a.orgId, a.mode, createSubscriptionSchema.parse(args)),
+  },
+  {
+    name: 'list_pix_automatic',
+    title: 'List Pix Automático',
+    description: 'Recurring Pix authorizations, newest first. status: pending (waiting the customer), active, canceled, refused, expired.',
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'canceled', 'refused', 'expired'] }, limit: { type: 'integer', maximum: 100 } }),
+    annotations: { readOnlyHint: true },
+    run: (a, q) => listSubscriptions(a.orgId, a.mode, { status: q.status, limit: String(q.limit ?? 20) }),
+  },
+  {
+    name: 'get_pix_automatic',
+    title: 'Get Pix Automático',
+    description: 'One recurring Pix (sub_...) with the cycles charged so far.',
+    inputSchema: obj({ id: { type: 'string' } }, ['id']),
+    annotations: { readOnlyHint: true },
+    run: (a, { id }) => subscriptionDetail(a.orgId, id),
+  },
+  {
+    name: 'charge_pix_automatic',
+    title: 'Charge a Pix Automático cycle',
+    description: 'Create the next cycle of an active Pix Automático now (accounts where Glok creates the cycles, such as Asaas). due_date must be 2 to 10 business days ahead. Fixed-amount authorizations are charged automatically every day by Glok; use this for variable amounts.',
+    inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, due_date: { type: 'string', description: 'YYYY-MM-DD' } }, ['id']),
+    run: (a, { id, ...rest }) => chargeSubscription(a.orgId, id, chargeSchema.parse(rest)),
+  },
+  {
+    name: 'cancel_pix_automatic',
+    title: 'Cancel Pix Automático',
+    description: 'Cancel a recurring Pix. No further cycles are charged. Confirm with the user first.',
+    inputSchema: obj({ id: { type: 'string' } }, ['id']),
+    annotations: { destructiveHint: true },
+    run: (a, { id }) => cancelSubscription(a.orgId, id),
+  },
+  {
+    name: 'list_disputes',
+    title: 'List disputes (MED and chargebacks)',
+    description: 'Pix MED requests and card chargebacks reported by the connected accounts. Open ones come first, ordered by deadline (due_at).',
+    inputSchema: obj({ status: { type: 'string', enum: ['open', 'under_review', 'won', 'lost', 'canceled'] }, payment_id: { type: 'string' } }),
+    annotations: { readOnlyHint: true },
+    run: async (a, q) => ({ data: await listDisputes(a.orgId, q) }),
+  },
+  {
+    name: 'submit_dispute_evidence',
+    title: 'Answer a dispute',
+    description: 'Send the merchant defense for a dispute (dp_...): a short explanation and public links to proof (invoice, delivery, chat). Supported on Stripe and Woovi; other accounts are answered in their own panel. Confirm the text with the user first.',
+    inputSchema: obj({ id: { type: 'string' }, text: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } } }, ['id', 'text']),
+    run: (a, { id, ...rest }) => submitEvidence(a.orgId, id, evidenceSchema.parse(rest)),
+  },
+  {
+    name: 'get_overview',
+    title: 'Financial overview',
+    description: 'Gross volume, fees, net, refunds and approval rate per gateway for the last N days.',
+    inputSchema: obj({ days: { type: 'integer', minimum: 1, maximum: 365 } }),
+    annotations: { readOnlyHint: true },
+    run: async (a, { days = 30 }) => {
+      const since = new Date(Date.now() - days * 86400_000)
+      const rows = await sql`
+        select provider, count(*)::int as count, count(*) filter (where status in ('succeeded','partially_refunded','refunded'))::int as paid,
+          coalesce(sum(amount) filter (where status in ('succeeded','partially_refunded','refunded')),0)::bigint as gross,
+          coalesce(sum(fee) filter (where status in ('succeeded','partially_refunded','refunded')),0)::bigint as fees,
+          coalesce(sum(amount_refunded),0)::bigint as refunded
+        from payments where org_id = ${a.orgId} and mode = ${a.mode} and created_at >= ${since} group by provider`
+      return {
+        days, mode: a.mode,
+        providers: rows.map((r) => ({
+          provider: r.provider ?? '(unrouted)', payments: r.count, approval_rate: r.count ? `${Math.round((r.paid / r.count) * 100)}%` : '-',
+          gross: brl(num(r.gross)), fees: brl(num(r.fees)), refunded: brl(num(r.refunded)), net: brl(Number(r.gross) - Number(r.fees) - Number(r.refunded)),
+        })),
+      }
+    },
+  },
+  {
+    name: 'run_reconciliation',
+    title: 'Run reconciliation',
+    description: 'Compare Glok records with each gateway for the last N days; fixes status drift from missed webhooks and reports fee divergences.',
+    inputSchema: obj({ days: { type: 'integer', minimum: 1, maximum: 31 } }),
+    run: async (a, { days = 7 }) => {
+      const r = await runReconciliation(a.orgId, new Date(Date.now() - days * 86400_000), new Date())
+      return { id: r.id, summary: r.summary, items: (r.items as unknown[]).slice(0, 50) }
+    },
+  },
+]
+
+const rpc = (id: unknown, result: unknown) => ({ jsonrpc: '2.0', id, result })
+const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
+
+async function handle(msg: any, auth: AuthCtx) {
+  const { id, method, params } = msg ?? {}
+  switch (method) {
+    case 'initialize': {
+      const v = SUPPORTED.includes(params?.protocolVersion) ? params.protocolVersion : SUPPORTED[0]
+      return rpc(id, {
+        protocolVersion: v,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'glok', title: 'Glok Payments', version: '1.1.0' },
+        instructions: `Glok orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Error messages are in Portuguese and say what to do.`,
+      })
+    }
+    case 'ping':
+      return rpc(id, {})
+    case 'tools/list':
+      return rpc(id, { tools: tools.map(({ run, ...t }) => t) })
+    case 'tools/call': {
+      const tool = tools.find((t) => t.name === params?.name)
+      if (!tool) return rpcError(id, -32602, `Unknown tool ${params?.name}`)
+      try {
+        const out = await tool.run(auth, params.arguments ?? {})
+        return rpc(id, { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }], structuredContent: out, isError: false })
+      } catch (e) {
+        const message = e instanceof ApiError
+          ? `${e.message}${e.extra.code ? ` [${e.extra.code}]` : ''}${e.extra.param ? ` (campo: ${e.extra.param})` : ''}`
+          : e instanceof Error && 'issues' in e ? `Invalid arguments: ${(e as any).issues.map((i: any) => `${i.path.join('.')}: ${i.message}`).join('; ')}` : (e as Error).message
+        return rpc(id, { content: [{ type: 'text', text: message }], isError: true })
+      }
+    }
+    default:
+      if (id === undefined) return null // notification (e.g. notifications/initialized)
+      return rpcError(id, -32601, `Method not found: ${method}`)
+  }
+}
+
+export const mcp = new Hono()
+
+const paths = ['/mcp', '/api/mcp']
+for (const p of paths) {
+  mcp.post(p, async (c) => {
+    const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
+    const auth = await resolveApiKey(key)
+    if (!auth) {
+      c.header('WWW-Authenticate', 'Bearer realm="glok", error="invalid_token"')
+      return c.json(rpcError(null, -32001, 'Unauthorized: pass a Glok API key as Authorization: Bearer glk_...'), 401)
+    }
+    let body: any
+    try { body = await c.req.json() } catch { return c.json(rpcError(null, -32700, 'Parse error'), 400) }
+    if (Array.isArray(body)) {
+      const out = (await Promise.all(body.map((m) => handle(m, auth)))).filter(Boolean)
+      return out.length ? c.json(out) : c.body(null, 202)
+    }
+    const out = await handle(body, auth)
+    return out ? c.json(out) : c.body(null, 202)
+  })
+  // Stateless server: no server-initiated SSE stream, no sessions to delete
+  mcp.get(p, (c) => c.json(rpcError(null, -32000, 'Method not allowed — use POST'), 405))
+  mcp.delete(p, (c) => c.body(null, 405))
+}

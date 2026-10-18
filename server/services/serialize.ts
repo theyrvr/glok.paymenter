@@ -1,0 +1,106 @@
+import { createHmac } from 'node:crypto'
+import { env } from '../env.js'
+import { num } from '../lib/db.js'
+
+/** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
+export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
+export const paymentUrl = (paymentId: string) => `${env.APP_URL}/pay/${paymentId}?t=${payToken(paymentId)}`
+
+export function serializePayment(p: any, customer?: any) {
+  return {
+    id: p.id,
+    object: 'payment',
+    mode: p.mode,
+    method: p.method,
+    status: p.status,
+    amount: num(p.amount),
+    amount_refunded: num(p.amount_refunded),
+    currency: p.currency,
+    fee: num(p.fee),
+    net: num(p.net),
+    description: p.description,
+    customer: customer ? serializeCustomer(customer) : p.customer_id,
+    provider: p.provider,
+    provider_account_id: p.provider_account_id,
+    provider_payment_id: p.provider_payment_id,
+    routing_rule_id: p.rule_id,
+    next_action: p.next_action,
+    metadata: p.metadata,
+    failure_reason: p.failure_reason,
+    failure_code: p.failure_code ?? null,
+    end_to_end_id: p.end_to_end_id ?? null,
+    subscription_id: p.subscription_id ?? null,
+    /** Page to send to the customer: Pix QR code, boleto line, live status */
+    payment_url: ['pix', 'boleto'].includes(p.method) && p.provider ? paymentUrl(p.id) : null,
+    paid_at: p.paid_at,
+    expires_at: p.expires_at,
+    created_at: p.created_at,
+    updated_at: p.updated_at,
+  }
+}
+
+export function serializeCustomer(c: any) {
+  return { id: c.id, object: 'customer', name: c.name, email: c.email, document: c.document, phone: c.phone, address: c.address }
+}
+
+export function serializeAccount(a: any, appUrl: string) {
+  return {
+    id: a.id,
+    object: 'provider_account',
+    provider: a.provider,
+    label: a.label,
+    environment: a.environment,
+    methods: a.methods,
+    fees: a.fees,
+    priority: a.priority,
+    enabled: a.enabled,
+    webhook_url: `${appUrl}/api/webhooks/${a.provider}/${a.id}?token=${a.webhook_secret}`,
+    created_at: a.created_at,
+  }
+}
+
+export function serializeSubscription(s: any, customer?: any) {
+  return {
+    id: s.id,
+    object: 'subscription',
+    mode: s.mode,
+    status: s.status,
+    description: s.description,
+    amount: num(s.amount),
+    first_amount: num(s.first_amount),
+    frequency: s.frequency,
+    start_date: s.start_date,
+    end_date: s.end_date,
+    next_charge_date: s.next_charge_date,
+    retry: s.retry,
+    customer: customer ? serializeCustomer(customer) : s.customer_id,
+    provider: s.provider,
+    provider_account_id: s.provider_account_id,
+    provider_authorization_id: s.provider_authorization_id,
+    /** What the customer scans (or opens) to approve the Pix Automático */
+    approval: s.status === 'pending' ? { qr_code: s.qr_code, qr_code_base64: s.qr_code_base64, url: s.approval_url } : null,
+    metadata: s.metadata,
+    canceled_at: s.canceled_at,
+    created_at: s.created_at,
+    updated_at: s.updated_at,
+  }
+}
+
+export function serializeDispute(d: any) {
+  return {
+    id: d.id,
+    object: 'dispute',
+    kind: d.kind,
+    status: d.status,
+    amount: num(d.amount),
+    reason: d.reason,
+    due_at: d.due_at,
+    payment_id: d.payment_id,
+    provider: d.provider,
+    provider_dispute_id: d.provider_dispute_id,
+    evidence: d.evidence,
+    evidence_sent_at: d.evidence_sent_at,
+    created_at: d.created_at,
+    updated_at: d.updated_at,
+  }
+}

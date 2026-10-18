@@ -1,0 +1,86 @@
+import { sql } from '../lib/db.js'
+import { getProvider, type Method } from '../providers/index.js'
+import { getHealth, type Health } from './health.js'
+
+export type Mode = 'test' | 'live'
+export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'fixed'
+
+export interface AccountRow {
+  id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
+  credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number }>
+  priority: number; enabled: boolean; webhook_secret: string
+}
+
+export interface RuleRow {
+  id: string; name: string; position: number; enabled: boolean; strategy: Strategy; accounts: string[]; failover: boolean
+  conditions: { methods?: Method[]; min_amount?: number; max_amount?: number; metadata?: Record<string, string> }
+}
+
+export interface Candidate {
+  account: AccountRow
+  estimatedFee: number
+  health: Health
+}
+
+export interface RouteDecision {
+  rule: Pick<RuleRow, 'id' | 'name' | 'strategy' | 'failover'> | null
+  strategy: Strategy
+  failover: boolean
+  candidates: Candidate[]
+  excluded: { account_id: string; label: string; reason: string }[]
+}
+
+export const envForMode = (mode: Mode) => (mode === 'live' ? 'production' : 'sandbox')
+
+export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, amount: number) {
+  const f = account.fees?.[method] ?? getProvider(account.provider).defaultFees[method] ?? { pct: 0, fixed: 0 }
+  return Math.round((amount * Number(f.pct)) / 100) + Number(f.fixed)
+}
+
+function matches(rule: RuleRow, method: Method, amount: number, metadata: Record<string, unknown>) {
+  const c = rule.conditions ?? {}
+  if (c.methods?.length && !c.methods.includes(method)) return false
+  if (c.min_amount != null && amount < c.min_amount) return false
+  if (c.max_amount != null && amount > c.max_amount) return false
+  if (c.metadata) for (const [k, v] of Object.entries(c.metadata)) if (String(metadata[k] ?? '') !== String(v)) return false
+  return true
+}
+
+/**
+ * Picks an ordered list of provider accounts for a payment.
+ * 1. first enabled rule (by position) whose conditions match — or the default (lowest_cost + failover)
+ * 2. candidates = enabled accounts of this mode supporting the method (optionally restricted by the rule)
+ * 3. accounts with an open circuit go to the back of the line
+ * 4. order by the strategy
+ */
+export async function decideRoute(orgId: string, mode: Mode, method: Method, amount: number, metadata: Record<string, unknown> = {}): Promise<RouteDecision> {
+  const [accounts, rules] = await Promise.all([
+    sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId} and environment = ${envForMode(mode)}`,
+    sql<RuleRow[]>`select * from routing_rules where org_id = ${orgId} and enabled order by position, created_at`,
+  ])
+  const rule = rules.find((r) => matches(r, method, amount, metadata)) ?? null
+  const strategy: Strategy = rule?.strategy ?? 'lowest_cost'
+  const failover = rule?.failover ?? true
+
+  const excluded: RouteDecision['excluded'] = []
+  let pool = accounts.filter((a) => {
+    const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}` : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"` : null
+    if (reason) excluded.push({ account_id: a.id, label: a.label, reason })
+    return !reason
+  })
+
+  const health = await getHealth(pool.map((a) => a.id))
+  let candidates: Candidate[] = pool.map((a) => ({ account: a, estimatedFee: estimateFee(a, method, amount), health: health[a.id] }))
+
+  const byPriority = (x: Candidate, y: Candidate) => x.account.priority - y.account.priority
+  if (strategy === 'lowest_cost') candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))
+  else if (strategy === 'priority') candidates.sort(byPriority)
+  else if (strategy === 'availability') candidates.sort((x, y) => y.health.successRate - x.health.successRate || (x.health.avgLatencyMs ?? 1e9) - (y.health.avgLatencyMs ?? 1e9) || byPriority(x, y))
+  else if (strategy === 'fixed' && rule) candidates.sort((x, y) => rule.accounts.indexOf(x.account.id) - rule.accounts.indexOf(y.account.id))
+
+  // Circuit breaker: keep open accounts only as a last resort
+  candidates = [...candidates.filter((c) => !c.health.circuitOpen), ...candidates.filter((c) => c.health.circuitOpen)]
+  if (!failover) candidates = candidates.slice(0, 1)
+
+  return { rule: rule && { id: rule.id, name: rule.name, strategy: rule.strategy, failover: rule.failover }, strategy, failover, candidates, excluded }
+}

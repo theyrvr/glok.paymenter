@@ -1,0 +1,61 @@
+# Visão geral da API
+
+A API do Glok segue REST: endereços previsíveis, corpo em JSON e códigos HTTP comuns. Tudo o que o painel faz, a API também faz.
+
+```bash
+https://SEU-DOMINIO/api/v1
+```
+
+A especificação completa em OpenAPI, para gerar clientes automaticamente, fica em [`/api/openapi.json`](/api/openapi.json).
+
+## Autenticação
+
+Crie uma chave em **Chaves e MCP**, no painel, e mande no cabeçalho `Authorization`:
+
+```bash
+Authorization: Bearer glk_test_...
+```
+
+Chaves `glk_test_` usam o modo de teste, e chaves `glk_live_`, o modo real. A chave já diz qual é a empresa.
+
+## Valores
+
+Valores são sempre em **centavos**, em reais: `4990` é R$ 49,90.
+
+## Sem cobrança em dobro
+
+Mande um `Idempotency-Key` ao criar cobranças. Se a mesma chamada chegar duas vezes, o Glok devolve a cobrança que já criou em vez de cobrar de novo.
+
+## Listas e páginas
+
+Listas vêm como `{ "data": [...], "has_more": true }`. Para a próxima página, use `?starting_after=<último id>`.
+
+## Exemplo em Node.js
+
+```js
+const glok = (rota, corpo) =>
+  fetch(`https://SEU-DOMINIO/api/v1${rota}`, {
+    method: corpo ? 'POST' : 'GET',
+    headers: {
+      Authorization: `Bearer ${process.env.GLOK_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: corpo && JSON.stringify(corpo),
+  }).then((r) => r.json())
+
+const venda = await glok('/payments', {
+  method: 'pix',
+  amount: 4990,
+  customer: { name: 'Maria Silva' },
+})
+console.log(venda.next_action.qr_code)
+```
+
+## Recursos
+
+| Recurso | O que tem |
+|---|---|
+| [Cobranças](/api-payments) | criar, listar, devolver, sincronizar e simular |
+| [Contas e regras](/api-accounts) | conectar contas e decidir o caminho de cada venda |
+| [Avisos e relatórios](/api-events) | eventos, webhooks, resumo e conferência |
+| [Erros](/errors) | o que cada código quer dizer |

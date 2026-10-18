@@ -1,0 +1,177 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { Method, Via } from '../../components/bits'
+import { I } from '../../components/icons'
+import { Qr } from '../../components/Qr'
+import { api } from '../../lib/api'
+import { date, DISPUTE_STATUS_LABEL, money } from '../../lib/format'
+import { useApi } from '../../lib/useApi'
+import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, Skeleton, Status, useToast } from '../../ui'
+
+const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I }> = {
+  'payment.created': { label: 'Cobrança criada', tone: 'brand', icon: 'plus' },
+  'payment.processing': { label: 'Em análise', tone: '', icon: 'refresh' },
+  'payment.succeeded': { label: 'Pagamento recebido', tone: 'ok', icon: 'check' },
+  'payment.failed': { label: 'Não foi aprovado', tone: 'bad', icon: 'x' },
+  'payment.canceled': { label: 'Cancelado', tone: '', icon: 'x' },
+  'payment.refunded': { label: 'Devolvido ao cliente', tone: '', icon: 'back' },
+  'payment.partially_refunded': { label: 'Devolução parcial', tone: '', icon: 'back' },
+  'refund.created': { label: 'Devolução pedida', tone: '', icon: 'back' },
+  'dispute.created': { label: 'Cliente contestou', tone: 'bad', icon: 'alert' },
+  'dispute.updated': { label: 'Contestação atualizada', tone: '', icon: 'alert' },
+  'dispute.closed': { label: 'Contestação encerrada', tone: '', icon: 'check' },
+}
+
+export function PaymentDetail() {
+  const { id } = useParams()
+  const toast = useToast()
+  const { data: p, reload, error } = useApi(`/v1/payments/${id}`)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [refund, setRefund] = useState<number | null>(null)
+
+  const act = async (name: string, path: string, body: unknown, ok: string) => {
+    setBusy(name)
+    try { await api(path, { method: 'POST', body }); await reload(); toast(ok) }
+    catch (e) { toast((e as Error).message, 'bad') }
+    finally { setBusy(null) }
+  }
+
+  if (error) return <Notice tone="bad" icon={<I.x />}>{error.message}</Notice>
+  if (!p) return <div className="stack"><Skeleton h={18} w={120} /><Skeleton h={48} w={260} /><Skeleton h={240} /></div>
+
+  const na = p.next_action
+  const remaining = p.amount - p.amount_refunded
+  const canRefund = ['succeeded', 'partially_refunded'].includes(p.status)
+  const winner = p.attempts.find((a: any) => a.status === 'succeeded')
+
+  return (
+    <>
+      <Link to="/app/payments" className="back"><I.back />Pagamentos</Link>
+      <div className="pay-hero">
+        <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount">{money(p.amount)}</span><Status status={p.status} /></div>
+        <div className="pay-meta">
+          <Method method={p.method} />
+          <span>{p.customer?.name}</span>
+          <span>{date(p.created_at)}</span>
+          <Copy text={p.id} label={p.id} />
+        </div>
+        <div className="row wrap">
+          {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
+          {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'succeeded' && !p.disputes?.length && <Button icon={<I.alert />} loading={busy === 'dsp'} onClick={() => act('dsp', `/v1/payments/${p.id}/simulate-dispute`, {}, p.method === 'pix' ? 'MED aberto (teste)' : 'Chargeback aberto (teste)')}>Simular contestação</Button>}
+          {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
+          {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}
+        </div>
+      </div>
+
+      {p.failure_reason && <Notice tone="bad" icon={<I.x />}><b>Por que não passou:</b> {p.failure_reason}</Notice>}
+      {p.disputes?.filter((d: any) => ['open', 'under_review'].includes(d.status)).map((d: any) => (
+        <Notice key={d.id} tone="warn" icon={<I.alert />} action={<Link to={`/app/disputes?open=${d.id}`} className="btn btn-secondary btn-sm">Responder</Link>}>
+          <b>{d.kind === 'med' ? 'O cliente pediu o dinheiro de volta pelo MED do Pix.' : 'O cliente contestou a compra no cartão.'}</b> {DISPUTE_STATUS_LABEL[d.status]}{d.due_at ? `, responda até ${date(d.due_at)}` : ''}.
+        </Notice>
+      ))}
+      {p.subscription_id && <Notice tone="info" icon={<I.repeat />} action={<Link to={`/app/subscriptions/${p.subscription_id}`} className="btn btn-secondary btn-sm">Ver</Link>}>Cobrança de um Pix Automático.</Notice>}
+
+      <div className="grid grid-main">
+        <div className="stack">
+          {na?.type === 'pix_qr' && p.status === 'pending' && (
+            <Card title="Pix para o cliente pagar" subtitle={na.expires_at ? `Vale até ${date(na.expires_at)}` : undefined}>
+              <div className="qr">
+                <Qr value={na.qr_code} image={na.qr_code_base64} />
+                <div className="stack grow" style={{ gap: 10, width: '100%', minWidth: 0 }}>
+                  <div className="payload">{na.qr_code}</div>
+                  <div className="row wrap">
+                    <Button icon={<I.copy />} onClick={() => { navigator.clipboard.writeText(na.qr_code); toast('Código Pix copiado') }}>Copiar Pix copia e cola</Button>
+                    {p.payment_url && <ShareLink url={p.payment_url} />}
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+          {na?.type === 'boleto' && p.status === 'pending' && (
+            <Card title="Boleto" subtitle={na.due_date ? `Vence em ${date(na.due_date, false)}` : undefined}>
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="payload" style={{ fontSize: 14 }}>{na.digitable_line ?? na.barcode}</div>
+                <div className="row wrap">
+                  <Button icon={<I.copy />} onClick={() => { navigator.clipboard.writeText(na.digitable_line ?? na.barcode ?? ''); toast('Linha digitável copiada') }}>Copiar código</Button>
+                  {na.url && <Button variant="ghost" iconRight={<I.external />} onClick={() => open(na.url, '_blank')}>Abrir boleto</Button>}
+                  {p.payment_url && <ShareLink url={p.payment_url} />}
+                </div>
+              </div>
+            </Card>
+          )}
+          {na?.type === 'redirect' && <Notice tone="info" icon={<I.shield />} action={<Button size="sm" onClick={() => open(na.url, '_blank')}>Abrir</Button>}>O banco do cliente pediu uma confirmação extra do cartão.</Notice>}
+
+          <Card title="Valores">
+            <dl className="kv">
+              <div><dt>Valor da venda</dt><dd className="num">{money(p.amount)}</dd></div>
+              <div><dt>Taxa</dt><dd className="num">− {money(p.fee)}</dd></div>
+              {p.amount_refunded > 0 && <div><dt>Devolvido</dt><dd className="num">− {money(p.amount_refunded)}</dd></div>}
+              <div><dt className="strong">Você recebe</dt><dd className="num strong" style={{ fontSize: 'var(--fs-lg)' }}>{money(p.net != null ? p.net - p.amount_refunded : null)}</dd></div>
+            </dl>
+          </Card>
+
+          <Card title="Por onde passou" subtitle={p.attempts.some((a: any) => a.status === 'skipped') ? 'Contas que não aceitam os dados desta venda foram puladas' : p.attempts.length > 1 ? 'Uma conta falhou e o Glok tentou a próxima automaticamente' : 'A conta escolhida para esta venda'}>
+            {p.attempts.length ? (
+              <div className="attempts">
+                {p.attempts.map((a: any, i: number) => (
+                  <div key={a.id} className={`attempt ${a.status === 'succeeded' ? 'is-win' : ''}`}>
+                    <span className="attempt-n">{i + 1}</span>
+                    <span className="grow"><Via provider={a.provider} />{a.error && <div className="xs muted" style={{ marginTop: 4 }}>{a.error}</div>}</span>
+                    {a.status === 'succeeded' ? <Badge tone="ok" dot>Aceitou</Badge> : a.status === 'skipped' ? <Badge tone="neutral" dot>Pulada</Badge> : <Badge tone="bad" dot>Falhou</Badge>}
+                  </div>
+                ))}
+              </div>
+            ) : <p className="muted small" style={{ margin: 0 }}>Nenhuma conta conectada aceita {p.method === 'pix' ? 'Pix' : p.method === 'card' ? 'cartão' : 'boleto'}. <Link to="/app/connections" className="link">Conectar conta</Link></p>}
+          </Card>
+        </div>
+
+        <div className="stack">
+          <Card title="Cliente">
+            <dl className="kv">
+              <div><dt>Nome</dt><dd>{p.customer?.name}</dd></div>
+              <div><dt>E-mail</dt><dd>{p.customer?.email ?? '—'}</dd></div>
+              <div><dt>Documento</dt><dd className="mono">{p.customer?.document ?? '—'}</dd></div>
+              {p.customer?.phone && <div><dt>Celular</dt><dd>{p.customer.phone}</dd></div>}
+            </dl>
+          </Card>
+          <Card title="Histórico">
+            <ul className="timeline">
+              {p.events.map((e: any) => {
+                const m = EVENT[e.type] ?? { label: e.type, tone: '', icon: 'sparkle' as const }
+                const Ic = I[m.icon]
+                return <li key={e.id}><span className={`tl-dot ${m.tone}`}><Ic /></span><span><b>{m.label}</b><small>{date(e.created_at)}</small></span></li>
+              })}
+            </ul>
+          </Card>
+          <Card title="Detalhes">
+            <dl className="kv">
+              <div><dt>Recebido por</dt><dd><Via provider={winner?.provider ?? p.provider} /></dd></div>
+              <div><dt>Código na conta</dt><dd>{p.provider_payment_id ? <Copy text={p.provider_payment_id} label={p.provider_payment_id} /> : '—'}</dd></div>
+              {p.end_to_end_id && <div><dt>Pix (E2E)</dt><dd><Copy text={p.end_to_end_id} label={p.end_to_end_id} /></dd></div>}
+              {p.failure_code && <div><dt>Código do erro</dt><dd className="mono">{p.failure_code}</dd></div>}
+              <div><dt>Modo</dt><dd>{p.mode === 'test' ? 'Teste' : 'Real'}</dd></div>
+              {Object.entries(p.metadata ?? {}).map(([k, v]) => <div key={k}><dt className="mono">{k}</dt><dd>{String(v)}</dd></div>)}
+            </dl>
+          </Card>
+        </div>
+      </div>
+
+      <Dialog open={refund !== null} onClose={() => setRefund(null)} title="Devolver dinheiro" description={`Você pode devolver até ${money(remaining)}.`} size="sm"
+        footer={<><Button variant="ghost" onClick={() => setRefund(null)}>Cancelar</Button><Button variant="danger" loading={busy === 'refund'} disabled={!refund || refund > remaining} onClick={async () => { await act('refund', `/v1/payments/${p.id}/refund`, { amount: refund }, 'Devolução enviada'); setRefund(null) }}>Devolver {money(refund)}</Button></>}>
+        <Field label="Quanto devolver"><MoneyInput size="lg" value={refund ?? 0} onChange={setRefund} /></Field>
+        {p.mode === 'live' && <Notice tone="warn" icon={<I.shield />}>O dinheiro volta para o cliente de verdade.</Notice>}
+      </Dialog>
+    </>
+  )
+}
+
+/** The public page the customer opens: QR code, boleto and live status. */
+function ShareLink({ url }: { url: string }) {
+  const toast = useToast()
+  const share = async () => {
+    if (navigator.share) { try { await navigator.share({ title: 'Pagamento', url }); return } catch { /* cancelled */ } }
+    await navigator.clipboard.writeText(url)
+    toast('Link de pagamento copiado')
+  }
+  return <Button variant="ghost" icon={<I.share />} onClick={share}>Enviar link de pagamento</Button>
+}

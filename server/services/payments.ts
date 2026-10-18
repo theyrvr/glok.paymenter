@@ -1,0 +1,267 @@
+import { z } from 'zod'
+import { env } from '../env.js'
+import { decrypt } from '../lib/crypto.js'
+import { sql } from '../lib/db.js'
+import { isValidDocument, isValidPhone } from '../lib/br.js'
+import { ApiError, badRequest, notFound } from '../lib/errors.js'
+import { id } from '../lib/ids.js'
+import { redis } from '../lib/redis.js'
+import { describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent } from '../providers/index.js'
+import { sandboxMarkPaid } from '../providers/sandbox.js'
+import { emit, type EventType } from './events.js'
+import { recordFailure, recordSuccess } from './health.js'
+import { decideRoute, estimateFee, type AccountRow, type Mode } from './routing.js'
+import { serializePayment } from './serialize.js'
+
+export const customerSchema = z.object({
+  name: z.string().trim().min(2, 'Escreva o nome do cliente.'),
+  email: z.string().trim().email('Esse e-mail não parece certo.').optional(),
+  document: z.string().optional().refine((d) => !d || isValidDocument(d), 'Esse CPF ou CNPJ não é válido. Confira os números.'),
+  phone: z.string().optional().refine((p) => !p || isValidPhone(p), 'Escreva o celular com DDD, como (11) 91234-5678.'),
+  address: z.object({
+    street: z.string().optional(), number: z.string().optional(), complement: z.string().optional(), neighborhood: z.string().optional(),
+    city: z.string().optional(), state: z.string().length(2, 'Use a sigla do estado, como SP.').optional(), zip: z.string().optional(),
+  }).optional(),
+})
+
+export const createPaymentSchema = z.object({
+  method: z.enum(['pix', 'card', 'boleto']),
+  amount: z.number().int().positive().max(100_000_000),
+  currency: z.literal('BRL').default('BRL'),
+  description: z.string().max(500).optional(),
+  customer: customerSchema,
+  card: z.object({ token: z.string(), installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional() }).optional(),
+  expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
+  metadata: z.record(z.string()).default({}),
+  /** Skip routing and force a specific connected account */
+  provider_account_id: z.string().optional(),
+})
+export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
+
+const STATUS_EVENT: Partial<Record<PaymentStatus, EventType>> = {
+  processing: 'payment.processing', succeeded: 'payment.succeeded', failed: 'payment.failed', canceled: 'payment.canceled',
+  refunded: 'payment.refunded', partially_refunded: 'payment.partially_refunded',
+}
+
+export function contextFor(a: AccountRow): ProviderContext {
+  return { credentials: decrypt(a.credentials), environment: a.environment }
+}
+
+/** Fields the provider needs that this customer is missing ("document", "email"...) */
+export function missingFields(adapter: ProviderAdapter, method: Method, c: Customer) {
+  const need = adapter.capabilities?.requires?.[method] ?? []
+  const a = c.address
+  return need.filter((f) => f === 'document' ? !c.document : f === 'email' ? !c.email : f === 'phone' ? !c.phone : !(a?.zip && a.street && a.number && a.city && a.state))
+}
+
+const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular', address: 'endereço' } as const
+const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
+
+export const notificationUrl = (a: Pick<AccountRow, 'id' | 'provider' | 'webhook_secret'>) =>
+  `${env.APP_URL}/api/webhooks/${a.provider}/${a.id}?token=${a.webhook_secret}`
+
+export async function upsertCustomer(orgId: string, c: CreatePaymentInput['customer']) {
+  const document = c.document?.replace(/\D/g, '') || null
+  const row = { id: id('cus'), org_id: orgId, name: c.name, email: c.email ?? null, document, phone: c.phone ?? null, address: (c.address ?? null) as any }
+  if (document) {
+    const [r] = await sql`
+      insert into customers ${sql(row)}
+      on conflict (org_id, document) where document is not null
+      do update set name = excluded.name, email = coalesce(excluded.email, customers.email), phone = coalesce(excluded.phone, customers.phone), address = coalesce(excluded.address, customers.address)
+      returning *`
+    return r
+  }
+  const [r] = await sql`insert into customers ${sql(row)} returning *`
+  return r
+}
+
+export async function getPayment(orgId: string, paymentId: string) {
+  const [p] = await sql`select * from payments where id = ${paymentId} and org_id = ${orgId}`
+  if (!p) throw notFound('Pagamento')
+  return p
+}
+
+export async function paymentWithCustomer(p: any) {
+  const [c] = p.customer_id ? await sql`select * from customers where id = ${p.customer_id}` : []
+  return serializePayment(p, c)
+}
+
+/**
+ * Create a payment: idempotency → customer → route → try each candidate (failover on retriable errors).
+ * Always returns the payment object; when every provider fails, status = "failed" with failure_reason.
+ */
+export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string) {
+  if (idempotencyKey) {
+    const [existing] = await sql`select * from payments where org_id = ${orgId} and idempotency_key = ${idempotencyKey}`
+    if (existing) return paymentWithCustomer(existing)
+    const locked = await redis().set(`idem:${orgId}:${idempotencyKey}`, '1', 'EX', 60, 'NX')
+    if (!locked) throw new ApiError(409, 'conflict', 'Essa cobrança já está sendo criada. Aguarde um instante.')
+  }
+
+  const customer = await upsertCustomer(orgId, input.customer)
+  const payment = {
+    id: id('pay'), org_id: orgId, mode, method: input.method, status: 'processing', amount: input.amount, currency: input.currency,
+    description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null,
+    expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
+  }
+  await sql`insert into payments ${sql(payment)}`
+
+  let candidates: AccountRow[]
+  let ruleId: string | null = null
+  if (input.provider_account_id) {
+    const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
+    if (!a) throw notFound('Conta')
+    candidates = [a]
+  } else {
+    const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata)
+    candidates = route.candidates.map((c) => c.account)
+    ruleId = route.rule?.id ?? null
+  }
+
+  const METHOD = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }[input.method]
+  let lastError = candidates.length ? 'Nenhuma conta conseguiu processar.' : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} aceita ${METHOD}. Conecte uma em Contas conectadas.`
+  let lastCode: FailureCode = candidates.length ? 'unknown' : 'account_not_enabled'
+  const skip = async (account: AccountRow, reason: string) =>
+    sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'skipped', error: reason, latency_ms: 0 })}`
+
+  for (const account of candidates) {
+    const adapter = getProvider(account.provider)
+    // Rules before calling anyone: an account that can't take this sale is skipped, not failed
+    const missing = missingFields(adapter, input.method, input.customer)
+    if (missing.length) {
+      lastError = `${adapter.name} precisa de ${missing.map((f) => FIELD_LABEL[f]).join(' e ')} do cliente.`
+      lastCode = FIELD_CODE[missing[0]]
+      await skip(account, lastError)
+      continue
+    }
+    const max = adapter.capabilities?.maxInstallments ?? 1
+    if (input.method === 'card' && (input.card?.installments ?? 1) > max) {
+      lastError = `${adapter.name} parcela em até ${max}x.`
+      lastCode = 'invalid_data'
+      await skip(account, lastError)
+      continue
+    }
+    const started = Date.now()
+    try {
+      const res = await adapter.create(contextFor(account), {
+        reference: payment.id, method: input.method, amount: input.amount, currency: input.currency, description: input.description,
+        customer: input.customer, card: input.card, expires_in_minutes: input.expires_in_minutes,
+        notificationUrl: notificationUrl(account), idempotencyKey: `${payment.id}:${account.id}`,
+        returnUrl: `${env.APP_URL}/app/payments/${payment.id}`, remoteIp,
+      })
+      const latency = Date.now() - started
+      await recordSuccess(account.id, latency)
+      await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'succeeded', latency_ms: latency })}`
+      const fee = res.fee ?? estimateFee(account, input.method, input.amount)
+      const [updated] = await sql`
+        update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
+          provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
+          fee = ${fee}, net = ${input.amount - fee}, rule_id = ${ruleId}, paid_at = ${res.paidAt ? new Date(res.paidAt) : null},
+          end_to_end_id = ${res.endToEndId ?? null}, updated_at = now()
+        where id = ${payment.id} returning *`
+      const out = await paymentWithCustomer(updated)
+      await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })
+      if (STATUS_EVENT[res.status as PaymentStatus] && res.status !== 'pending') await emit(orgId, STATUS_EVENT[res.status as PaymentStatus]!, out, { paymentId: payment.id, provider: account.provider })
+      return out
+    } catch (e) {
+      const err = e instanceof ProviderError ? e : new ProviderError(account.provider, (e as Error).message, false)
+      lastError = describeError(err, adapter.name)
+      lastCode = err.code
+      await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'failed', error: `[${err.code}] ${err.message}`, latency_ms: Date.now() - started })}`
+      if (err.retriable) {
+        await recordFailure(account.id)
+        continue
+      }
+      break // business error (declined, invalid data) — another gateway won't fix it
+    }
+  }
+
+  const [failed] = await sql`update payments set status = 'failed', failure_reason = ${lastError}, failure_code = ${lastCode}, rule_id = ${ruleId}, updated_at = now() where id = ${payment.id} returning *`
+  const out = await paymentWithCustomer(failed)
+  await emit(orgId, 'payment.failed', out, { paymentId: payment.id })
+  return out
+}
+
+/** Apply a fresh provider state to our payment; emits an event only when status actually changes. */
+export async function applyProviderUpdate(payment: any, ev: Pick<ProviderEvent, 'status' | 'fee' | 'paidAt' | 'raw' | 'endToEndId'>) {
+  if (!ev.status) return payment
+  const changed = ev.status !== payment.status
+  const fee = ev.fee ?? payment.fee
+  const [updated] = await sql`
+    update payments set status = ${ev.status}, fee = ${fee}, net = ${fee != null ? Number(payment.amount) - Number(fee) : payment.net},
+      paid_at = coalesce(paid_at, ${ev.paidAt ? new Date(ev.paidAt) : ev.status === 'succeeded' ? new Date() : null}),
+      next_action = case when ${ev.status} = 'pending' then next_action else ${sql.json({ type: 'none' })} end,
+      end_to_end_id = coalesce(${ev.endToEndId ?? null}, end_to_end_id), updated_at = now()
+    where id = ${payment.id} returning *`
+  if (changed && STATUS_EVENT[ev.status]) {
+    await emit(payment.org_id, STATUS_EVENT[ev.status]!, await paymentWithCustomer(updated), { paymentId: payment.id, provider: payment.provider, raw: ev.raw })
+  }
+  return updated
+}
+
+export async function syncPayment(orgId: string, paymentId: string) {
+  const p = await getPayment(orgId, paymentId)
+  if (!p.provider_account_id) throw badRequest('Esta cobrança não chegou a passar por nenhuma conta.')
+  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
+  if (!a) throw badRequest('A conta que recebeu esta cobrança foi desconectada.')
+  try {
+    const res = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
+    return await applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: res.raw, endToEndId: res.endToEndId })
+  } catch (e) {
+    if (e instanceof ProviderError) throw new ApiError(502, 'provider_error', describeError(e, getProvider(a.provider).name), { code: e.code })
+    throw e
+  }
+}
+
+export async function refundPayment(orgId: string, paymentId: string, amount?: number, reason?: string) {
+  const p = await getPayment(orgId, paymentId)
+  if (!['succeeded', 'partially_refunded'].includes(p.status)) throw badRequest('Só dá para devolver pagamentos já recebidos.')
+  const remaining = Number(p.amount) - Number(p.amount_refunded)
+  const value = amount ?? remaining
+  if (value <= 0 || value > remaining) throw badRequest(`O valor da devolução precisa ser de até R$ ${(remaining / 100).toFixed(2).replace('.', ',')}.`, 'amount')
+  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
+  if (!a) throw badRequest('A conta que recebeu este pagamento foi desconectada.')
+  const adapter = getProvider(a.provider)
+  if (value < remaining && adapter.capabilities?.partialRefund === false) throw badRequest(`${adapter.name} só devolve o valor inteiro.`, 'amount')
+  let res
+  try {
+    res = await getProvider(a.provider).refund(contextFor(a), p.provider_payment_id, value, p.method)
+  } catch (e) {
+    if (e instanceof ProviderError) throw new ApiError(e.code === 'not_refundable' ? 400 : 502, 'provider_error', describeError(e, adapter.name), { code: e.code })
+    throw e
+  }
+  const refund = { id: id('re'), org_id: orgId, payment_id: p.id, amount: value, status: res.status, reason: reason ?? null, provider_refund_id: res.providerRefundId }
+  await sql`insert into refunds ${sql(refund)}`
+  const total = Number(p.amount_refunded) + value
+  const status = total >= Number(p.amount) ? 'refunded' : 'partially_refunded'
+  const [updated] = await sql`update payments set amount_refunded = ${total}, status = ${status}, updated_at = now() where id = ${p.id} returning *`
+  const out = await paymentWithCustomer(updated)
+  await emit(orgId, 'refund.created', { ...refund, object: 'refund' }, { paymentId: p.id, provider: a.provider })
+  await emit(orgId, STATUS_EVENT[status]!, out, { paymentId: p.id, provider: a.provider })
+  return { refund: { ...refund, object: 'refund', created_at: new Date() }, payment: out }
+}
+
+/** Test mode only — pay a pending sandbox payment, exercising the same webhook/event pipeline */
+export async function simulatePaid(orgId: string, paymentId: string) {
+  const p = await getPayment(orgId, paymentId)
+  if (p.mode !== 'test' || p.provider !== 'sandbox') throw badRequest('Só dá para simular pagamentos da conta de teste.')
+  if (p.status !== 'pending') throw badRequest('Este pagamento não está mais em aberto.')
+  const res = await sandboxMarkPaid(p.provider_payment_id)
+  return applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: { simulated: true } })
+}
+
+/** Test mode only: open a MED (Pix) or chargeback (card) on a paid sandbox payment, to try the dispute flow. */
+export async function simulateDispute(orgId: string, paymentId: string) {
+  const p = await getPayment(orgId, paymentId)
+  if (p.mode !== 'test' || p.provider !== 'sandbox') throw badRequest('Só dá para simular contestação na conta de teste.')
+  if (p.status !== 'succeeded') throw badRequest('Só dá para contestar um pagamento recebido.')
+  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
+  const { upsertDispute } = await import('./disputes.js')
+  return upsertDispute(a, {
+    providerPaymentId: p.provider_payment_id, raw: { simulated: true },
+    dispute: {
+      providerDisputeId: `sbx_dp_${p.id}`, kind: p.method === 'pix' ? 'med' : 'chargeback', status: 'open', amount: Number(p.amount),
+      reason: p.method === 'pix' ? 'Golpe (simulado)' : 'Compra não reconhecida (simulado)', dueAt: new Date(Date.now() + 7 * 86400_000).toISOString(),
+    },
+  })
+}

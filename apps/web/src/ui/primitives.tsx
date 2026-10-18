@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { I } from '../components/icons'
+import { STATUS_LABEL } from '../lib/format'
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'light'
+type Size = 'sm' | 'md' | 'lg'
+
+export function Button({ variant = 'secondary', size = 'md', loading, icon, iconRight, block, children, className = '', ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size; loading?: boolean; icon?: ReactNode; iconRight?: ReactNode; block?: boolean }) {
+  return (
+    <button className={`btn btn-${variant} btn-${size} ${block ? 'btn-block' : ''} ${loading ? 'is-loading' : ''} ${className}`} disabled={loading || rest.disabled} {...rest}>
+      {loading && <span className="spin" aria-hidden />}
+      {icon && <span className="btn-ic">{icon}</span>}
+      {children && <span className="btn-label">{children}</span>}
+      {iconRight && <span className="btn-ic">{iconRight}</span>}
+    </button>
+  )
+}
+
+export function ButtonLink({ href, variant = 'secondary', size = 'md', icon, iconRight, children, className = '', ...rest }:
+  { href: string; variant?: Variant; size?: Size; icon?: ReactNode; iconRight?: ReactNode; children: ReactNode; className?: string; target?: string; onClick?: () => void }) {
+  return (
+    <a href={href} className={`btn btn-${variant} btn-${size} ${className}`} {...rest}>
+      {icon && <span className="btn-ic">{icon}</span>}<span className="btn-label">{children}</span>{iconRight && <span className="btn-ic">{iconRight}</span>}
+    </a>
+  )
+}
+
+export const IconButton = ({ label, children, className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) => (
+  <button className={`icon-btn ${className}`} aria-label={label} title={label} {...rest}>{children}</button>
+)
+
+export function Card({ title, subtitle, actions, children, className = '', flush, as: Tag = 'section' }:
+  { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode; className?: string; flush?: boolean; as?: 'section' | 'div' }) {
+  return (
+    <Tag className={`card ${className}`}>
+      {(title || actions) && (
+        <header className="card-head">
+          <div className="card-titles">{title && <h3>{title}</h3>}{subtitle && <p>{subtitle}</p>}</div>
+          {actions && <div className="card-actions">{actions}</div>}
+        </header>
+      )}
+      {children !== undefined && <div className={flush ? 'card-flush' : 'card-body'}>{children}</div>}
+    </Tag>
+  )
+}
+
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral' | 'brand' | 'lime'
+export const Badge = ({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) => (
+  <span className={`badge badge-${tone}`}>{dot && <i className="badge-dot" />}{children}</span>
+)
+
+const STATUS_TONE: Record<string, Tone> = {
+  succeeded: 'ok', pending: 'info', processing: 'info', failed: 'bad', canceled: 'neutral', refunded: 'neutral', partially_refunded: 'warn',
+}
+export const Status = ({ status }: { status: string }) => <Badge tone={STATUS_TONE[status] ?? 'neutral'} dot>{STATUS_LABEL[status] ?? status}</Badge>
+
+export const Skeleton = ({ h = 14, w = '100%', r }: { h?: number; w?: number | string; r?: number }) => <span className="skel" style={{ height: h, width: w, borderRadius: r }} />
+
+export const Spinner = () => <span className="spin" aria-label="Carregando" />
+
+export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {
+  return (
+    <div className="empty">
+      {icon && <div className="empty-ic">{icon}</div>}
+      <h4>{title}</h4>
+      {text && <p>{text}</p>}
+      {action && <div className="empty-action">{action}</div>}
+    </div>
+  )
+}
+
+export const Avatar = ({ src, name, size = 28 }: { src?: string | null; name?: string | null; size?: number }) =>
+  src ? <img className="avatar" src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
+    : <span className="avatar avatar-fallback" style={{ width: size, height: size, fontSize: size * .42 }}>{(name ?? '?').slice(0, 1).toUpperCase()}</span>
+
+export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="kbd">{children}</kbd>
+
+export function Copy({ text, label, className = '' }: { text: string; label?: ReactNode; className?: string }) {
+  const [ok, setOk] = useState(false)
+  return (
+    <button type="button" className={`copy ${ok ? 'is-ok' : ''} ${className}`} onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(text); setOk(true); setTimeout(() => setOk(false), 1400) }} aria-label="Copiar">
+      {label && <span className="copy-label">{label}</span>}
+      <span className="copy-ic">{ok ? <I.check width={14} height={14} /> : <I.copy width={14} height={14} />}</span>
+    </button>
+  )
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div className="page-titles"><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </div>
+  )
+}
+
+export function Notice({ tone = 'info', icon, children, action }: { tone?: Tone; icon?: ReactNode; children: ReactNode; action?: ReactNode }) {
+  return <div className={`notice notice-${tone}`}>{icon && <span className="notice-ic">{icon}</span>}<div className="notice-body">{children}</div>{action}</div>
+}
+
+/** Number that eases from 0 → value (stat tiles). */
+export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
+  const [n, setN] = useState(0)
+  const from = useRef(0)
+  useEffect(() => {
+    const start = performance.now(), a = from.current, dur = 700
+    let raf = 0
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / dur)
+      const v = a + (value - a) * (1 - Math.pow(1 - p, 4))
+      setN(v)
+      if (p < 1) raf = requestAnimationFrame(tick)
+      else from.current = value
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+  return <span className="num">{format(Math.round(n))}</span>
+}

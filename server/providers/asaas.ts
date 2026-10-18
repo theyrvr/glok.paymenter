@@ -1,0 +1,183 @@
+import { safeEqual } from '../lib/crypto.js'
+import { digits, http, ProviderError, toCents, toReais, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderEvent, type ProviderPayment } from './types.js'
+
+const base = (env: string) => (env === 'production' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3')
+
+const STATUS: Record<string, PaymentStatus> = {
+  PENDING: 'pending', AWAITING_RISK_ANALYSIS: 'processing', CONFIRMED: 'succeeded', RECEIVED: 'succeeded',
+  RECEIVED_IN_CASH: 'succeeded', OVERDUE: 'pending', REFUND_REQUESTED: 'processing', REFUND_IN_PROGRESS: 'processing',
+  REFUNDED: 'refunded', CHARGEBACK_REQUESTED: 'processing', CHARGEBACK_DISPUTE: 'processing', AWAITING_CHARGEBACK_REVERSAL: 'processing',
+  DUNNING_REQUESTED: 'pending', DUNNING_RECEIVED: 'succeeded', DELETED: 'canceled',
+}
+
+function api(ctx: ProviderContext, path: string, init: RequestInit = {}) {
+  return http('asaas', `${base(ctx.environment)}${path}`, {
+    ...init,
+    headers: { access_token: ctx.credentials.api_key, 'Content-Type': 'application/json', 'User-Agent': 'glok-pop', ...init.headers },
+  })
+}
+
+const AUTH_STATUS: Record<string, AuthorizationStatus> = { CREATED: 'pending', ACTIVE: 'active', CANCELLED: 'canceled', REFUSED: 'refused', EXPIRED: 'expired' }
+
+// Asaas keeps the chargeback inside the payment: CHARGEBACK_REQUESTED → CHARGEBACK_DISPUTE → AWAITING_CHARGEBACK_REVERSAL (won) or REFUNDED (lost)
+const DISPUTE_STATUS: Record<string, DisputeStatus> = { CHARGEBACK_REQUESTED: 'open', CHARGEBACK_DISPUTE: 'under_review', AWAITING_CHARGEBACK_REVERSAL: 'won' }
+
+/** Asaas wants its own customer id; look it up by CPF/CNPJ or create it. */
+async function customerId(ctx: ProviderContext, c: Customer) {
+  const doc = digits(c.document)
+  if (!doc) throw new ProviderError('asaas', 'O Asaas precisa do CPF ou CNPJ do cliente.', false, 400, undefined, 'missing_document')
+  const found = await api(ctx, `/customers?cpfCnpj=${doc}&limit=1`)
+  if (found.data?.[0]) return found.data[0].id as string
+  const created = await api(ctx, '/customers', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: c.name, cpfCnpj: doc, email: c.email, mobilePhone: digits(c.phone) || undefined,
+      postalCode: digits(c.address?.zip) || undefined, addressNumber: c.address?.number,
+    }),
+  })
+  return created.id as string
+}
+
+function authorization(a: any): ProviderAuthorization {
+  return { providerAuthorizationId: a.id, status: AUTH_STATUS[a.status] ?? 'pending', qrCode: a.payload ?? null, qrCodeBase64: a.encodedImage ?? null, raw: a }
+}
+
+const FREQ = { weekly: 'WEEKLY', monthly: 'MONTHLY', quarterly: 'QUARTERLY', semiannually: 'SEMIANNUALLY', annually: 'ANNUALLY' } as const
+
+async function enrich(ctx: ProviderContext, p: any): Promise<ProviderPayment> {
+  let status = STATUS[p.status] ?? 'pending'
+  if (status === 'succeeded' && p.refunds?.length) status = 'partially_refunded'
+  const out: ProviderPayment = {
+    providerPaymentId: p.id,
+    status,
+    fee: p.netValue != null ? toCents(p.value) - toCents(p.netValue) : null,
+    paidAt: p.confirmedDate ?? p.paymentDate ?? null,
+    nextAction: { type: 'none' },
+    raw: p,
+  }
+  if (p.pixTransaction?.endToEndIdentifier) out.endToEndId = p.pixTransaction.endToEndIdentifier
+  if (status !== 'pending') return out
+  if (p.billingType === 'PIX' && !p.pixAutomaticAuthorizationId) {
+    const qr = await api(ctx, `/payments/${p.id}/pixQrCode`)
+    out.nextAction = { type: 'pix_qr', qr_code: qr.payload, qr_code_base64: qr.encodedImage, expires_at: qr.expirationDate }
+  } else if (p.billingType === 'BOLETO') {
+    const f = await api(ctx, `/payments/${p.id}/identificationField`).catch(() => null)
+    out.nextAction = { type: 'boleto', barcode: f?.barCode, digitable_line: f?.identificationField, url: p.bankSlipUrl, due_date: p.dueDate }
+  }
+  return out
+}
+
+export const asaas: ProviderAdapter = {
+  id: 'asaas',
+  name: 'Asaas',
+  methods: ['pix', 'card', 'boleto'],
+  credentialFields: [
+    { key: 'api_key', label: 'Chave de API', secret: true, help: 'No Asaas: Integrações › Chave de API.' },
+    { key: 'webhook_token', label: 'Token dos avisos', secret: true, optional: true, help: 'O mesmo token que você escolher ao criar o webhook no Asaas.' },
+  ],
+  defaultFees: { pix: { pct: 0, fixed: 199 }, card: { pct: 2.99, fixed: 49 }, boleto: { pct: 0, fixed: 199 } },
+  capabilities: { pixAutomatic: true, disputes: true, partialRefund: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] } },
+
+  async verify(ctx) {
+    await api(ctx, '/myAccount')
+  },
+
+  async create(ctx, input) {
+    const customer = { id: await customerId(ctx, input.customer) }
+    const due = new Date(Date.now() + (input.method === 'boleto' ? 3 * 86400_000 : 86400_000)).toISOString().slice(0, 10)
+    const body: Record<string, unknown> = {
+      customer: customer.id,
+      billingType: { pix: 'PIX', boleto: 'BOLETO', card: 'CREDIT_CARD' }[input.method],
+      value: Number(toReais(input.amount)),
+      dueDate: due,
+      description: input.description ?? undefined,
+      externalReference: input.reference,
+    }
+    if (input.method === 'card') {
+      if (!input.card?.token) throw new ProviderError('asaas', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
+      body.creditCardToken = input.card.token
+      body.remoteIp = input.remoteIp ?? '127.0.0.1'
+      if ((input.card.installments ?? 1) > 1) {
+        body.installmentCount = input.card.installments
+        body.totalValue = body.value
+        delete body.value
+      }
+    }
+    const p = await api(ctx, '/payments', { method: 'POST', body: JSON.stringify(body) })
+    return enrich(ctx, p)
+  },
+
+  async retrieve(ctx, id) {
+    return enrich(ctx, await api(ctx, `/payments/${id}`))
+  },
+
+  async refund(ctx, id, amount, method) {
+    if (method === 'boleto') throw new ProviderError('asaas', 'Boleto pago não volta pela API do Asaas.', false, 400, undefined, 'not_refundable')
+    const p = await api(ctx, `/payments/${id}/refund`, { method: 'POST', body: JSON.stringify({ value: Number(toReais(amount)) }) })
+    return { providerRefundId: p.refunds?.at(-1)?.id ?? `${id}:refund`, status: p.status === 'REFUNDED' ? 'succeeded' : 'pending' }
+  },
+
+  async parseWebhook(ctx, wh) {
+    if (ctx.credentials.webhook_token && !safeEqual(wh.headers['asaas-access-token'] ?? '', ctx.credentials.webhook_token)) {
+      throw new ProviderError('asaas', 'invalid asaas-access-token', false, 401)
+    }
+    const body = JSON.parse(wh.body || '{}')
+    const event = String(body.event ?? '')
+    if (event.startsWith('PIX_AUTOMATIC_RECURRING_AUTHORIZATION_') && body.authorization?.id) {
+      const a = await this.pixAutomatic!.retrieveAuthorization(ctx, body.authorization.id)
+      return { providerPaymentId: '', authorization: a, raw: body }
+    }
+    if (!body.payment?.id || !event.startsWith('PAYMENT_')) return null
+    const p = await this.retrieve(ctx, body.payment.id)
+    const out: ProviderEvent = { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, raw: body }
+    const raw = p.raw as any
+    const ds = DISPUTE_STATUS[raw.status] ?? (event === 'PAYMENT_REFUNDED' && raw.chargeback ? 'lost' : undefined)
+    if (ds) {
+      out.dispute = {
+        providerDisputeId: `cb:${raw.id}`, kind: 'chargeback', status: ds, amount: toCents(raw.value),
+        reason: raw.chargeback?.reason ?? null, dueAt: null,
+      }
+      // a chargeback in progress is still money received until it is lost
+      if (ds !== 'lost') out.status = 'succeeded'
+    }
+    return out
+  },
+
+  pixAutomatic: {
+    async createAuthorization(ctx, input) {
+      const a = await api(ctx, '/pix/automatic/authorizations', {
+        method: 'POST',
+        body: JSON.stringify({
+          customerId: await customerId(ctx, input.customer),
+          frequency: FREQ[input.frequency],
+          contractId: input.reference.slice(-35),
+          startDate: input.startDate,
+          finishDate: input.endDate ?? undefined,
+          value: input.amount != null ? Number(toReais(input.amount)) : undefined,
+          description: input.description ?? undefined,
+          retryPolicy: input.retry ? 'ALLOW_THREE_IN_SEVEN_DAYS' : 'NOT_ALLOWED',
+          // Glok creates each cycle, so the dashboard can show and route them like any other charge
+          paymentCreationMode: 'MANUAL',
+          immediateQrCode: { expirationSeconds: 86400, originalValue: Number(toReais(input.firstAmount)), description: input.description ?? undefined },
+        }),
+      })
+      return authorization(a)
+    },
+    async retrieveAuthorization(ctx, id) {
+      return authorization(await api(ctx, `/pix/automatic/authorizations/${id}`))
+    },
+    async cancelAuthorization(ctx, id) {
+      await api(ctx, `/pix/automatic/authorizations/${id}`, { method: 'DELETE' })
+    },
+    async chargeCycle(ctx, authorizationId, input) {
+      const p = await api(ctx, '/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          customer: await customerId(ctx, input.customer), billingType: 'PIX', value: Number(toReais(input.amount)), dueDate: input.dueDate,
+          description: input.description ?? undefined, externalReference: input.reference, pixAutomaticAuthorizationId: authorizationId,
+        }),
+      })
+      return enrich(ctx, p)
+    },
+  },
+}

@@ -1,0 +1,159 @@
+import { hmacHex, safeEqual } from '../lib/crypto.js'
+import { digits, http, ProviderError, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
+
+const BASE = 'https://api.stripe.com/v1'
+
+const STATUS: Record<string, PaymentStatus> = {
+  requires_payment_method: 'failed', requires_confirmation: 'pending', requires_action: 'pending',
+  processing: 'processing', requires_capture: 'processing', succeeded: 'succeeded', canceled: 'canceled',
+}
+
+const DISPUTE: Record<string, DisputeStatus> = {
+  warning_needs_response: 'open', needs_response: 'open', warning_under_review: 'under_review', under_review: 'under_review',
+  won: 'won', warning_closed: 'canceled', lost: 'lost',
+}
+const DECLINE: Record<string, FailureCode> = {
+  insufficient_funds: 'insufficient_funds', expired_card: 'card_expired', incorrect_number: 'invalid_card', invalid_number: 'invalid_card',
+  incorrect_cvc: 'invalid_card', invalid_cvc: 'invalid_card', invalid_expiry_month: 'invalid_card', invalid_expiry_year: 'invalid_card',
+  fraudulent: 'fraud_suspected', stolen_card: 'fraud_suspected', lost_card: 'fraud_suspected', merchant_blacklist: 'fraud_suspected',
+  generic_decline: 'card_declined', do_not_honor: 'card_declined', card_not_supported: 'card_declined', card_velocity_exceeded: 'card_declined',
+}
+
+/** Stripe wants application/x-www-form-urlencoded with bracket notation: a[b][0]=c */
+function form(obj: Record<string, unknown>, prefix = '', out = new URLSearchParams()) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue
+    const key = prefix ? `${prefix}[${k}]` : k
+    if (Array.isArray(v)) v.forEach((item, i) => (typeof item === 'object' ? form(item, `${key}[${i}]`, out) : out.append(`${key}[${i}]`, String(item))))
+    else if (typeof v === 'object') form(v as Record<string, unknown>, key, out)
+    else out.append(key, String(v))
+  }
+  return out
+}
+
+function api(ctx: ProviderContext, path: string, body?: Record<string, unknown>, idem?: string) {
+  return http('stripe', `${BASE}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      Authorization: `Bearer ${ctx.credentials.secret_key}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Stripe-Version': '2024-06-20',
+      ...(idem ? { 'Idempotency-Key': idem } : {}),
+    },
+    body: body ? form(body).toString() : undefined,
+  })
+}
+
+function normalize(pi: any): ProviderPayment {
+  const na = pi.next_action
+  const charge = typeof pi.latest_charge === 'object' ? pi.latest_charge : null
+  let status = STATUS[pi.status] ?? 'pending'
+  if (charge?.refunded) status = 'refunded'
+  else if (charge?.amount_refunded > 0) status = 'partially_refunded'
+  return {
+    providerPaymentId: pi.id,
+    status,
+    fee: charge?.balance_transaction?.fee ?? null,
+    paidAt: status === 'succeeded' && charge?.created ? new Date(charge.created * 1000).toISOString() : null,
+    nextAction: na?.pix_display_qr_code
+      ? { type: 'pix_qr', qr_code: na.pix_display_qr_code.data, qr_code_base64: null, expires_at: new Date(na.pix_display_qr_code.expires_at * 1000).toISOString() }
+      : na?.boleto_display_details
+        ? { type: 'boleto', digitable_line: na.boleto_display_details.number, barcode: na.boleto_display_details.number, url: na.boleto_display_details.hosted_voucher_url, pdf: na.boleto_display_details.pdf, due_date: new Date(na.boleto_display_details.expires_at * 1000).toISOString() }
+        : na?.redirect_to_url
+          ? { type: 'redirect', url: na.redirect_to_url.url }
+          : { type: 'none' },
+    raw: pi,
+  }
+}
+
+export const stripe: ProviderAdapter = {
+  id: 'stripe',
+  name: 'Stripe',
+  methods: ['pix', 'card', 'boleto'],
+  credentialFields: [
+    { key: 'secret_key', label: 'Chave secreta', secret: true, help: 'No Stripe: Desenvolvedores › Chaves de API. Começa com sk_test_ ou sk_live_.' },
+    { key: 'webhook_secret', label: 'Segredo do webhook', secret: true, optional: true, help: 'Em Desenvolvedores › Webhooks. Começa com whsec_.' },
+  ],
+  defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.99, fixed: 39 }, boleto: { pct: 0, fixed: 345 } },
+  capabilities: { disputes: true, disputeEvidence: true, partialRefund: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
+
+  async verify(ctx) {
+    await api(ctx, '/balance')
+  },
+
+  async create(ctx, input) {
+    const c = input.customer
+    const billing = {
+      name: c.name, email: c.email ?? undefined,
+      address: c.address ? { line1: [c.address.street, c.address.number].filter(Boolean).join(', '), city: c.address.city, state: c.address.state, postal_code: digits(c.address.zip), country: 'BR' } : undefined,
+    }
+    const body: Record<string, unknown> = {
+      amount: input.amount,
+      currency: input.currency.toLowerCase(),
+      description: input.description ?? undefined,
+      confirm: true,
+      payment_method_types: [input.method],
+      metadata: { glok_payment_id: input.reference },
+      return_url: input.method === 'card' ? input.returnUrl : undefined,
+    }
+    if (input.method === 'pix') {
+      body.payment_method_data = { type: 'pix', billing_details: billing }
+      body.payment_method_options = { pix: { expires_after_seconds: (input.expires_in_minutes ?? 60) * 60 } }
+    } else if (input.method === 'boleto') {
+      body.payment_method_data = { type: 'boleto', boleto: { tax_id: digits(c.document) }, billing_details: billing }
+    } else {
+      if (!input.card?.token) throw new ProviderError('stripe', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
+      if ((input.card.installments ?? 1) > 1) body.payment_method_options = { card: { installments: { enabled: true, plan: { count: input.card.installments, interval: 'month', type: 'fixed_count' } } } }
+      body.payment_method = input.card.token
+    }
+    try {
+      return normalize(await api(ctx, '/payment_intents', body, input.idempotencyKey))
+    } catch (e) {
+      // card_declined is final for this card, not an infra problem
+      const err = (e as ProviderError).body as any
+      if (e instanceof ProviderError && err?.error?.type === 'card_error') {
+        e.retriable = false
+        e.code = DECLINE[err.error.decline_code ?? err.error.code] ?? 'card_declined'
+      }
+      throw e
+    }
+  },
+
+  async retrieve(ctx, id) {
+    return normalize(await api(ctx, `/payment_intents/${id}?expand[]=latest_charge.balance_transaction`))
+  },
+
+  async refund(ctx, id, amount) {
+    const r = await api(ctx, '/refunds', { payment_intent: id, amount }, `rf-${id}-${amount}-${Date.now()}`)
+    return { providerRefundId: r.id, status: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending' }
+  },
+
+  async parseWebhook(ctx, wh) {
+    const secret = ctx.credentials.webhook_secret
+    if (secret) {
+      const sig = Object.fromEntries((wh.headers['stripe-signature'] ?? '').split(',').map((p) => p.split('=') as [string, string]))
+      if (!sig.t || Math.abs(Date.now() / 1000 - Number(sig.t)) > 300) throw new ProviderError('stripe', 'stale or missing Stripe-Signature', false, 401)
+      if (!safeEqual(hmacHex(secret, `${sig.t}.${wh.body}`), sig.v1 ?? '')) throw new ProviderError('stripe', 'invalid Stripe-Signature', false, 401)
+    }
+    const evt = JSON.parse(wh.body)
+    const obj = evt.data?.object
+    if (obj?.object === 'dispute') {
+      return {
+        providerPaymentId: obj.payment_intent, raw: evt,
+        dispute: {
+          providerDisputeId: obj.id, kind: 'chargeback', status: DISPUTE[obj.status] ?? 'open', amount: obj.amount, reason: obj.reason ?? null,
+          dueAt: obj.evidence_details?.due_by ? new Date(obj.evidence_details.due_by * 1000).toISOString() : null,
+        },
+      }
+    }
+    const piId = obj?.object === 'payment_intent' ? obj.id : obj?.payment_intent
+    if (!piId) return null
+    const p = await this.retrieve(ctx, piId)
+    return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, raw: evt }
+  },
+
+  async submitDisputeEvidence(ctx, id, evidence) {
+    const text = [evidence.text, ...evidence.urls].filter(Boolean).join('\n')
+    await api(ctx, `/disputes/${id}`, { evidence: { uncategorized_text: text.slice(0, 20000) }, submit: true })
+  },
+}

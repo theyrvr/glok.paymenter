@@ -1,0 +1,58 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { I } from '../components/icons'
+import { api } from '../lib/api'
+import { useSession } from '../lib/session'
+import { Avatar, Button, Logo, Notice, Spinner } from '../ui'
+
+export function Invite() {
+  const { token } = useParams()
+  const s = useSession()
+  const nav = useNavigate()
+  const [inv, setInv] = useState<any>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { api(`/invites/${token}`).then(setInv).catch((e) => setError(e.message)) }, [token])
+
+  const accept = async () => {
+    setBusy(true)
+    try {
+      const r = await api(`/invites/${token}/accept`, { method: 'POST' })
+      await s.refresh(); s.setOrg(r.organization.id); nav('/app', { replace: true })
+    } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+
+  return (
+    <div className="auth">
+      <div className="auth-card">
+        <a href="/"><Logo /></a>
+        {error ? (
+          <>
+            <div><h1>Convite indisponível</h1><p>{error} Peça um link novo para quem te convidou.</p></div>
+            <Button onClick={() => nav('/')}>Ir para o início</Button>
+          </>
+        ) : !inv || s.status === 'loading' ? <Spinner /> : (
+          <>
+            <div>
+              <h1>Você foi convidado</h1>
+              <p>{inv.invited_by ? `${inv.invited_by.name ?? '@' + inv.invited_by.login} chamou você para a equipe.` : 'Você foi chamado para a equipe.'}</p>
+            </div>
+            <div className="invite-org">
+              <Avatar name={inv.organization.name} size={44} />
+              <span><b>{inv.organization.name}</b><span className="small muted">Entrar como {inv.role === 'admin' ? 'admin' : 'membro'}</span></span>
+            </div>
+            {s.status === 'authenticated' ? (
+              <>
+                <Button variant="primary" size="lg" block loading={busy} onClick={accept}>Entrar na equipe</Button>
+                <Notice tone="neutral" icon={<Avatar src={s.user?.avatar_url} name={s.user?.login} size={18} />}>Entrando como <b>@{s.user?.login}</b></Notice>
+              </>
+            ) : (
+              <a className="btn btn-github" href={`/api/auth/github?redirect=${encodeURIComponent(location.pathname)}`}><I.github /> Entrar com GitHub para aceitar</a>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

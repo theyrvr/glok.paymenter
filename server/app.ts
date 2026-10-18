@@ -1,0 +1,73 @@
+import { Hono } from 'hono'
+import { cors } from 'hono/cors'
+import { logger } from 'hono/logger'
+import { secureHeaders } from 'hono/secure-headers'
+import { requireAuth, type AppEnv } from './auth.js'
+import { env } from './env.js'
+import { sql } from './lib/db.js'
+import { ApiError } from './lib/errors.js'
+import { auth } from './routes/auth.js'
+import { invites } from './routes/invites.js'
+import { misc } from './routes/misc.js'
+import { orgs } from './routes/orgs.js'
+import { paymentRoutes } from './routes/payments.js'
+import { publicRoutes } from './routes/public.js'
+import { recurring } from './routes/recurring.js'
+import { providerRoutes } from './routes/providers.js'
+import { inbound, webhookEndpoints } from './routes/webhooks.js'
+import { retryDueDeliveries } from './services/events.js'
+import { runReconciliation } from './services/reconcile.js'
+import { runDueCycles } from './services/subscriptions.js'
+import { openapi } from './openapi.js'
+
+const v1 = new Hono<AppEnv>()
+v1.use('*', requireAuth)
+v1.route('/orgs', orgs)
+v1.route('/', providerRoutes)
+v1.route('/', paymentRoutes)
+v1.route('/', recurring)
+v1.route('/', webhookEndpoints)
+v1.route('/', misc)
+
+const cron = new Hono()
+cron.use('*', async (c, next) => {
+  if (!env.CRON_SECRET || c.req.header('authorization') !== `Bearer ${env.CRON_SECRET}`) return c.json({ error: 'unauthorized' }, 401)
+  return next()
+})
+cron.get('/webhooks', async (c) => c.json(await retryDueDeliveries()))
+cron.get('/reconcile', async (c) => {
+  const end = new Date()
+  const start = new Date(end.getTime() - 2 * 86400_000)
+  const orgsWithPayments = await sql`select distinct org_id from payments where created_at >= ${start}`
+  for (const o of orgsWithPayments) await runReconciliation(o.org_id, start, end)
+  // same daily slot: create the next cycle of each Pix Automático that is due
+  const cycles = await runDueCycles()
+  return c.json({ organizations: orgsWithPayments.length, cycles })
+})
+
+export const app = new Hono().basePath('/api')
+
+app.use('*', logger())
+app.use('*', secureHeaders())
+// Public API is called server-to-server; the dashboard is same-origin. CORS only matters for browser SDK use.
+app.use('/v1/*', cors({ origin: (o) => o, credentials: true, allowHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'Glok-Org', 'Glok-Mode'] }))
+
+app.get('/health', async (c) => {
+  const started = Date.now()
+  await sql`select 1`
+  return c.json({ ok: true, service: 'glok-api', db_ms: Date.now() - started })
+})
+app.get('/openapi.json', (c) => c.json(openapi))
+app.route('/auth', auth)
+app.route('/invites', invites)
+app.route('/public', publicRoutes)
+app.route('/v1', v1)
+app.route('/webhooks', inbound)
+app.route('/cron', cron)
+
+app.notFound((c) => c.json({ error: { type: 'not_found', message: `Essa rota não existe: ${c.req.method} ${c.req.path}` } }, 404))
+app.onError((err, c) => {
+  if (err instanceof ApiError) return c.json(err.toJSON(), err.status)
+  console.error(err)
+  return c.json({ error: { type: 'api_error', message: 'Algo deu errado do nosso lado. Tente de novo; se continuar, fale com o suporte.' } }, 500)
+})

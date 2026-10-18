@@ -1,0 +1,261 @@
+-- Glok — Payment Orchestration Platform
+-- Everything lives in its own schema so it never collides with other apps in the same database.
+CREATE SCHEMA IF NOT EXISTS glok;
+SET search_path TO glok;
+
+CREATE TABLE IF NOT EXISTS users (
+  id            text PRIMARY KEY,
+  github_id     bigint UNIQUE NOT NULL,
+  login         text NOT NULL,
+  name          text,
+  email         text,
+  avatar_url    text,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS organizations (
+  id            text PRIMARY KEY,
+  name          text NOT NULL,
+  slug          text UNIQUE NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id       text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role          text NOT NULL DEFAULT 'member' CHECK (role IN ('owner','admin','member')),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (org_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  mode          text NOT NULL CHECK (mode IN ('test','live')),
+  prefix        text NOT NULL,
+  hash          text UNIQUE NOT NULL,
+  last_used_at  timestamptz,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- A merchant's own account on a gateway (multi-tenant: each org brings its own credentials)
+CREATE TABLE IF NOT EXISTS provider_accounts (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  provider      text NOT NULL,
+  label         text NOT NULL,
+  environment   text NOT NULL DEFAULT 'sandbox' CHECK (environment IN ('sandbox','production')),
+  credentials   text NOT NULL,             -- AES-256-GCM encrypted JSON
+  methods       text[] NOT NULL,           -- pix | card | boleto
+  fees          jsonb NOT NULL DEFAULT '{}'::jsonb, -- { pix: { pct: 0.99, fixed: 0 }, card: {...} }
+  priority      int NOT NULL DEFAULT 100,
+  enabled       boolean NOT NULL DEFAULT true,
+  webhook_secret text NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS provider_accounts_org ON provider_accounts(org_id);
+
+CREATE TABLE IF NOT EXISTS routing_rules (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  position      int NOT NULL DEFAULT 0,
+  enabled       boolean NOT NULL DEFAULT true,
+  conditions    jsonb NOT NULL DEFAULT '{}'::jsonb, -- { methods?: [], min_amount?, max_amount?, metadata?: {k: v} }
+  strategy      text NOT NULL CHECK (strategy IN ('lowest_cost','priority','availability','fixed')),
+  accounts      text[] NOT NULL DEFAULT '{}',       -- restrict candidates (empty = all)
+  failover      boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS routing_rules_org ON routing_rules(org_id, position);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  email         text,
+  document      text,
+  phone         text,
+  address       jsonb,
+  provider_refs jsonb NOT NULL DEFAULT '{}'::jsonb, -- { "<provider_account_id>": "cus_xxx" }
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS customers_org_document ON customers(org_id, document) WHERE document IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS payments (
+  id                  text PRIMARY KEY,
+  org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  mode                text NOT NULL DEFAULT 'test',
+  method              text NOT NULL CHECK (method IN ('pix','card','boleto')),
+  status              text NOT NULL,  -- pending | processing | succeeded | failed | canceled | refunded | partially_refunded
+  amount              bigint NOT NULL CHECK (amount > 0),
+  currency            text NOT NULL DEFAULT 'BRL',
+  amount_refunded     bigint NOT NULL DEFAULT 0,
+  fee                 bigint,
+  net                 bigint,
+  description         text,
+  customer_id         text REFERENCES customers(id),
+  provider            text,
+  provider_account_id text REFERENCES provider_accounts(id) ON DELETE SET NULL,
+  provider_payment_id text,
+  rule_id             text,
+  next_action         jsonb,          -- { type: 'pix_qr', qr_code, qr_code_base64 } | { type: 'boleto', barcode, url } | ...
+  metadata            jsonb NOT NULL DEFAULT '{}'::jsonb,
+  failure_reason      text,
+  idempotency_key     text,
+  paid_at             timestamptz,
+  expires_at          timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payments_org_created ON payments(org_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS payments_provider_ref ON payments(provider_account_id, provider_payment_id);
+CREATE UNIQUE INDEX IF NOT EXISTS payments_idem ON payments(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- Every provider tried for a payment (routing + failover audit trail)
+CREATE TABLE IF NOT EXISTS payment_attempts (
+  id                  text PRIMARY KEY,
+  payment_id          text NOT NULL REFERENCES payments(id) ON DELETE CASCADE,
+  provider_account_id text,
+  provider            text NOT NULL,
+  status              text NOT NULL CHECK (status IN ('succeeded','failed','skipped')),
+  error               text,
+  latency_ms          int,
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payment_attempts_payment ON payment_attempts(payment_id);
+
+CREATE TABLE IF NOT EXISTS refunds (
+  id                  text PRIMARY KEY,
+  org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  payment_id          text NOT NULL REFERENCES payments(id) ON DELETE CASCADE,
+  amount              bigint NOT NULL CHECK (amount > 0),
+  status              text NOT NULL,
+  reason              text,
+  provider_refund_id  text,
+  created_at          timestamptz NOT NULL DEFAULT now()
+);
+
+-- Unified event log (normalized from every gateway's webhook format)
+CREATE TABLE IF NOT EXISTS events (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  type          text NOT NULL,
+  payment_id    text,
+  provider      text,
+  data          jsonb NOT NULL,
+  raw           jsonb,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS events_org_created ON events(org_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS webhook_endpoints (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  url           text NOT NULL,
+  description   text,
+  events        text[] NOT NULL DEFAULT '{*}',
+  secret        text NOT NULL,
+  enabled       boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id            text PRIMARY KEY,
+  endpoint_id   text NOT NULL REFERENCES webhook_endpoints(id) ON DELETE CASCADE,
+  event_id      text NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  status        text NOT NULL CHECK (status IN ('pending','succeeded','failed')),
+  attempts      int NOT NULL DEFAULT 0,
+  response_code int,
+  response_body text,
+  next_retry_at timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS webhook_deliveries_retry ON webhook_deliveries(status, next_retry_at);
+
+CREATE TABLE IF NOT EXISTS reconciliation_runs (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  period_start  timestamptz NOT NULL,
+  period_end    timestamptz NOT NULL,
+  status        text NOT NULL,
+  summary       jsonb NOT NULL DEFAULT '{}'::jsonb,
+  items         jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Invite links: anyone with the link (and a GitHub login) joins the org with the given role
+CREATE TABLE IF NOT EXISTS invites (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  token_hash    text UNIQUE NOT NULL,
+  role          text NOT NULL DEFAULT 'member' CHECK (role IN ('admin','member')),
+  created_by    text REFERENCES users(id) ON DELETE SET NULL,
+  max_uses      int,
+  uses          int NOT NULL DEFAULT 0,
+  expires_at    timestamptz NOT NULL,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS invites_org ON invites(org_id);
+
+-- ── 2026-10: Pix Automático, contestações (MED/chargeback), link de pagamento ──
+
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS end_to_end_id text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS failure_code text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS subscription_id text;
+CREATE INDEX IF NOT EXISTS payments_e2e ON payments(end_to_end_id) WHERE end_to_end_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS payments_subscription ON payments(subscription_id) WHERE subscription_id IS NOT NULL;
+
+-- Pix Automático: the customer approves once in the bank app; each cycle is debited on the due date
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id                  text PRIMARY KEY,
+  org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  mode                text NOT NULL DEFAULT 'test',
+  status              text NOT NULL,  -- pending | active | canceled | refused | expired
+  customer_id         text REFERENCES customers(id),
+  description         text,
+  amount              bigint,         -- per cycle, cents; null = variable
+  first_amount        bigint NOT NULL,
+  frequency           text NOT NULL CHECK (frequency IN ('weekly','monthly','quarterly','semiannually','annually')),
+  start_date          date NOT NULL,
+  end_date            date,
+  next_charge_date    date,
+  retry               boolean NOT NULL DEFAULT false,
+  provider            text NOT NULL,
+  provider_account_id text REFERENCES provider_accounts(id) ON DELETE SET NULL,
+  provider_authorization_id text,
+  qr_code             text,
+  qr_code_base64      text,
+  approval_url        text,
+  metadata            jsonb NOT NULL DEFAULT '{}'::jsonb,
+  canceled_at         timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS subscriptions_org ON subscriptions(org_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS subscriptions_provider_ref ON subscriptions(provider_account_id, provider_authorization_id);
+
+-- MED (Pix) and card chargebacks, normalized
+CREATE TABLE IF NOT EXISTS disputes (
+  id                  text PRIMARY KEY,
+  org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  payment_id          text REFERENCES payments(id) ON DELETE SET NULL,
+  provider            text NOT NULL,
+  provider_account_id text REFERENCES provider_accounts(id) ON DELETE SET NULL,
+  provider_dispute_id text NOT NULL,
+  kind                text NOT NULL CHECK (kind IN ('med','chargeback')),
+  status              text NOT NULL,  -- open | under_review | won | lost | canceled
+  amount              bigint,
+  reason              text,
+  due_at              timestamptz,
+  evidence            jsonb,
+  evidence_sent_at    timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS disputes_org ON disputes(org_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS disputes_provider_ref ON disputes(provider_account_id, provider_dispute_id);

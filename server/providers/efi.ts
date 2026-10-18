@@ -1,0 +1,201 @@
+import { request } from 'node:https'
+import { digits, http, ProviderError, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
+
+// Efí has two APIs: "Cobranças" (boleto/cartão, OAuth basic) and "Pix" (OAuth + mTLS with a .p12 certificate).
+// Provider payment ids are namespaced so we know which API owns them: "charge:<id>" | "pix:<txid>".
+const COB = (env: string) => (env === 'production' ? 'https://cobrancas.api.efipay.com.br' : 'https://cobrancas-h.api.efipay.com.br')
+const PIX = (env: string) => (env === 'production' ? 'pix.api.efipay.com.br' : 'pix-h.api.efipay.com.br')
+
+const CHARGE_STATUS: Record<string, PaymentStatus> = {
+  new: 'pending', waiting: 'pending', link: 'pending', approved: 'processing', paid: 'succeeded', settled: 'succeeded',
+  identified: 'succeeded', unpaid: 'failed', refunded: 'refunded', contested: 'processing', canceled: 'canceled', expired: 'canceled',
+}
+const COB_STATUS: Record<string, PaymentStatus> = {
+  ATIVA: 'pending', CONCLUIDA: 'succeeded', REMOVIDA_PELO_USUARIO_RECEBEDOR: 'canceled', REMOVIDA_PELO_PSP: 'canceled',
+}
+
+const tokens = new Map<string, { token: string; exp: number }>()
+
+function basic(ctx: ProviderContext) {
+  return 'Basic ' + Buffer.from(`${ctx.credentials.client_id}:${ctx.credentials.client_secret}`).toString('base64')
+}
+
+async function cobToken(ctx: ProviderContext) {
+  const k = `cob:${ctx.credentials.client_id}:${ctx.environment}`
+  const c = tokens.get(k)
+  if (c && c.exp > Date.now()) return c.token
+  const r = await http('efi', `${COB(ctx.environment)}/v1/authorize`, {
+    method: 'POST', headers: { Authorization: basic(ctx), 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: 'client_credentials' }),
+  })
+  tokens.set(k, { token: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 })
+  return r.access_token as string
+}
+
+async function cob(ctx: ProviderContext, path: string, init: RequestInit = {}) {
+  const r = await http('efi', `${COB(ctx.environment)}${path}`, {
+    ...init, headers: { Authorization: `Bearer ${await cobToken(ctx)}`, 'Content-Type': 'application/json', ...init.headers },
+  })
+  return r.data ?? r
+}
+
+/** mTLS request to the Pix API (fetch can't present a client certificate) */
+function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<any> {
+  if (!ctx.credentials.certificate) return Promise.reject(new ProviderError('efi', 'Para receber Pix pela Efí, adicione o certificado na conta conectada.', true, 400, undefined, 'account_not_enabled'))
+  const payload = body === undefined ? undefined : JSON.stringify(body)
+  return new Promise((resolve, reject) => {
+    const req = request({
+      host: PIX(ctx.environment), path, method, timeout: 15_000,
+      pfx: Buffer.from(ctx.credentials.certificate, 'base64'), passphrase: ctx.credentials.certificate_password || '',
+      headers: { 'Content-Type': 'application/json', ...headers, ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}) },
+    }, (res) => {
+      let data = ''
+      res.on('data', (c) => (data += c))
+      res.on('end', () => {
+        let json: any = data
+        try { json = data ? JSON.parse(data) : null } catch { /* text */ }
+        const s = res.statusCode ?? 500
+        if (s >= 400) reject(new ProviderError('efi', json?.mensagem ?? json?.error_description ?? `HTTP ${s}`, s >= 500 || s === 429, s, json))
+        else resolve(json)
+      })
+    })
+    req.on('timeout', () => req.destroy(new Error('timeout')))
+    req.on('error', (e) => reject(e instanceof ProviderError ? e : new ProviderError('efi', `network error: ${e.message}`, true)))
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+
+async function pix(ctx: ProviderContext, method: string, path: string, body?: unknown) {
+  const k = `pix:${ctx.credentials.client_id}:${ctx.environment}`
+  let c = tokens.get(k)
+  if (!c || c.exp < Date.now()) {
+    const r = await pixRaw(ctx, 'POST', '/oauth/token', { Authorization: basic(ctx) }, { grant_type: 'client_credentials' })
+    c = { token: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }
+    tokens.set(k, c)
+  }
+  return pixRaw(ctx, method, path, { Authorization: `Bearer ${c.token}` }, body)
+}
+
+function normalizeCharge(d: any): ProviderPayment {
+  const billet = d.payment?.banking_billet ?? d
+  return {
+    providerPaymentId: `charge:${d.charge_id}`,
+    status: CHARGE_STATUS[d.status] ?? 'pending',
+    paidAt: d.history?.find((h: any) => /paid|pago/i.test(h.message))?.created_at ?? null,
+    nextAction: billet?.barcode
+      ? { type: 'boleto', barcode: billet.barcode, digitable_line: billet.barcode, url: billet.link ?? d.link, pdf: billet.pdf?.charge ?? d.pdf?.charge, due_date: billet.expire_at ?? d.expire_at }
+      : { type: 'none' },
+    raw: d,
+  }
+}
+
+async function normalizeCob(ctx: ProviderContext, c: any): Promise<ProviderPayment> {
+  const status = COB_STATUS[c.status] ?? 'pending'
+  const out: ProviderPayment = { providerPaymentId: `pix:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c }
+  if (status === 'pending' && c.loc?.id) {
+    const qr = await pix(ctx, 'GET', `/v2/loc/${c.loc.id}/qrcode`)
+    out.nextAction = { type: 'pix_qr', qr_code: qr.qrcode ?? c.pixCopiaECola, qr_code_base64: String(qr.imagemQrcode ?? '').replace(/^data:image\/png;base64,/, '') }
+  }
+  return out
+}
+
+export const efi: ProviderAdapter = {
+  id: 'efi',
+  name: 'Efí Bank',
+  methods: ['pix', 'card', 'boleto'],
+  credentialFields: [
+    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações.' },
+    { key: 'client_secret', label: 'Client Secret', secret: true },
+    { key: 'pix_key', label: 'Chave Pix', optional: true, help: 'Necessária para receber por Pix.' },
+    { key: 'certificate', label: 'Certificado (.p12 em base64)', secret: true, optional: true, multiline: true, help: 'Necessário para Pix. Baixe na Efí em API › Meus certificados.' },
+    { key: 'certificate_password', label: 'Senha do certificado', secret: true, optional: true },
+  ],
+  defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.49, fixed: 29 }, boleto: { pct: 0, fixed: 345 } },
+  capabilities: { partialRefund: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] } },
+
+  async verify(ctx) {
+    await cobToken(ctx)
+  },
+
+  async create(ctx, input) {
+    const doc = digits(input.customer.document)
+    if (input.method === 'pix') {
+      if (!ctx.credentials.pix_key) throw new ProviderError('efi', 'Para receber Pix pela Efí, adicione a sua chave Pix na conta conectada.', true, 400, undefined, 'account_not_enabled')
+      const c = await pix(ctx, 'POST', '/v2/cob', {
+        calendario: { expiracao: (input.expires_in_minutes ?? 60) * 60 },
+        devedor: doc ? { [doc.length > 11 ? 'cnpj' : 'cpf']: doc, nome: input.customer.name } : undefined,
+        valor: { original: toReais(input.amount) },
+        chave: ctx.credentials.pix_key,
+        solicitacaoPagador: input.description?.slice(0, 140),
+        infoAdicionais: [{ nome: 'glok', valor: input.reference }],
+      })
+      return normalizeCob(ctx, c)
+    }
+    const customer: Record<string, unknown> = { name: input.customer.name, email: input.customer.email ?? undefined, phone_number: digits(input.customer.phone) || undefined }
+    if (doc.length > 11) customer.juridical_person = { corporate_name: input.customer.name, cnpj: doc }
+    else customer.cpf = doc
+    const a = input.customer.address
+    const payment = input.method === 'boleto'
+      ? { banking_billet: { expire_at: new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10), customer } }
+      : {
+          credit_card: {
+            installments: input.card?.installments ?? 1,
+            payment_token: input.card?.token,
+            billing_address: a ? { street: a.street, number: a.number, neighborhood: a.neighborhood, zipcode: digits(a.zip), city: a.city, state: a.state } : undefined,
+            customer,
+          },
+        }
+    if (input.method === 'card' && !input.card?.token) throw new ProviderError('efi', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
+    if (!doc) throw new ProviderError('efi', 'A Efí precisa do CPF ou CNPJ do cliente para boleto e cartão.', false, 400, undefined, 'missing_document')
+    const d = await cob(ctx, '/v1/charge/one-step', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: [{ name: (input.description ?? 'Pagamento').slice(0, 255), value: input.amount, amount: 1 }],
+        metadata: { custom_id: input.reference, notification_url: input.notificationUrl },
+        payment,
+      }),
+    })
+    const n = normalizeCharge(d)
+    if (input.method === 'card' && n.status === 'failed') throw new ProviderError('efi', d.refusal?.reason ?? 'unpaid', false, 402, d, 'card_declined')
+    return n
+  },
+
+  async retrieve(ctx, id) {
+    const [kind, ref] = id.split(':')
+    if (kind === 'pix') return normalizeCob(ctx, await pix(ctx, 'GET', `/v2/cob/${ref}`))
+    return normalizeCharge(await cob(ctx, `/v1/charge/${ref}`))
+  },
+
+  async refund(ctx, id, amount, method) {
+    const [kind, ref] = id.split(':')
+    if (kind === 'pix') {
+      const c = await pix(ctx, 'GET', `/v2/cob/${ref}`)
+      const e2e = c.pix?.[0]?.endToEndId
+      if (!e2e) throw new ProviderError('efi', 'Esse Pix ainda não foi pago.', false, 400, undefined, 'not_refundable')
+      const rid = `rf${Date.now()}`
+      const r = await pix(ctx, 'PUT', `/v2/pix/${e2e}/devolucao/${rid}`, { valor: toReais(amount) })
+      return { providerRefundId: r.rtrId ?? rid, status: r.status === 'DEVOLVIDO' ? 'succeeded' : 'pending' }
+    }
+    if (method !== 'card') throw new ProviderError('efi', 'A Efí não permite devolver boleto por aqui.', false, 400, undefined, 'not_refundable')
+    await cob(ctx, `/v1/charge/card/${ref}/refund`, { method: 'POST', body: JSON.stringify({ amount }) })
+    return { providerRefundId: `${ref}:refund:${amount}`, status: 'succeeded' }
+  },
+
+  async parseWebhook(ctx, wh) {
+    let body: any = {}
+    try { body = JSON.parse(wh.body || '{}') } catch { body = Object.fromEntries(new URLSearchParams(wh.body)) }
+    if (Array.isArray(body.pix) && body.pix[0]?.txid) {
+      const p = await this.retrieve(ctx, `pix:${body.pix[0].txid}`)
+      return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, raw: body }
+    }
+    if (body.notification) {
+      const changes = await cob(ctx, `/v1/notification/${body.notification}`)
+      const last = Array.isArray(changes) ? changes.at(-1) : null
+      if (!last?.identifiers?.charge_id) return null
+      const p = await this.retrieve(ctx, `charge:${last.identifiers.charge_id}`)
+      return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, raw: body }
+    }
+    return null
+  },
+}
+

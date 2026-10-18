@@ -1,0 +1,99 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import type { AppEnv } from '../auth.js'
+import { num, sql } from '../lib/db.js'
+import { body } from '../lib/validate.js'
+import { eventPayload } from '../services/events.js'
+import { createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
+import { serializeDispute } from '../services/serialize.js'
+import { serializePayment } from '../services/serialize.js'
+
+export const paymentRoutes = new Hono<AppEnv>()
+
+paymentRoutes.post('/payments', async (c) => {
+  const input = await body(c, createPaymentSchema)
+  const a = c.get('auth')
+  const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+  const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip)
+  return c.json(p, 201)
+})
+
+paymentRoutes.get('/payments', async (c) => {
+  const a = c.get('auth')
+  const q = c.req.query()
+  const limit = Math.min(Number(q.limit ?? 25) || 25, 100)
+  const search = q.q ? `%${q.q}%` : null
+  const rows = await sql`
+    select p.*, cu.name as customer_name, cu.email as customer_email from payments p left join customers cu on cu.id = p.customer_id
+    where p.org_id = ${a.orgId} and p.mode = ${a.mode}
+      ${q.status ? sql`and p.status = ${q.status}` : sql``}
+      ${q.method ? sql`and p.method = ${q.method}` : sql``}
+      ${q.provider ? sql`and p.provider = ${q.provider}` : sql``}
+      ${search ? sql`and (p.id ilike ${search} or p.description ilike ${search} or cu.name ilike ${search} or cu.email ilike ${search} or p.provider_payment_id ilike ${search})` : sql``}
+      ${q.starting_after ? sql`and p.created_at < (select created_at from payments where id = ${q.starting_after})` : sql``}
+    order by p.created_at desc limit ${limit + 1}`
+  const page = rows.slice(0, limit)
+  return c.json({
+    object: 'list',
+    has_more: rows.length > limit,
+    data: page.map((p) => ({ ...serializePayment(p), customer: { id: p.customer_id, name: p.customer_name, email: p.customer_email } })),
+  })
+})
+
+paymentRoutes.get('/payments/:id', async (c) => {
+  const p = await getPayment(c.get('auth').orgId, c.req.param('id'))
+  const [attempts, refunds, events, disputes] = await Promise.all([
+    sql`select id, provider, provider_account_id, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`,
+    sql`select * from refunds where payment_id = ${p.id} order by created_at`,
+    sql`select id, type, provider, created_at from events where payment_id = ${p.id} order by created_at`,
+    sql`select * from disputes where payment_id = ${p.id} order by created_at`,
+  ])
+  return c.json({
+    ...(await paymentWithCustomer(p)),
+    attempts,
+    refunds: refunds.map((r) => ({ ...r, object: 'refund', amount: num(r.amount), org_id: undefined })),
+    events,
+    disputes: disputes.map(serializeDispute),
+  })
+})
+
+paymentRoutes.post('/payments/:id/refund', async (c) => {
+  const input = await body(c, z.object({ amount: z.number().int().positive().optional(), reason: z.string().max(200).optional() }))
+  return c.json(await refundPayment(c.get('auth').orgId, c.req.param('id'), input.amount, input.reason), 201)
+})
+
+paymentRoutes.post('/payments/:id/sync', async (c) => {
+  return c.json(await paymentWithCustomer(await syncPayment(c.get('auth').orgId, c.req.param('id'))))
+})
+
+paymentRoutes.post('/payments/:id/simulate', async (c) => {
+  return c.json(await paymentWithCustomer(await simulatePaid(c.get('auth').orgId, c.req.param('id'))))
+})
+
+paymentRoutes.post('/payments/:id/simulate-dispute', async (c) => {
+  return c.json(serializeDispute(await simulateDispute(c.get('auth').orgId, c.req.param('id'))), 201)
+})
+
+paymentRoutes.get('/customers', async (c) => {
+  const rows = await sql`
+    select cu.*, count(p.id)::int as payments, coalesce(sum(p.amount) filter (where p.status = 'succeeded'), 0)::bigint as total
+    from customers cu left join payments p on p.customer_id = cu.id
+    where cu.org_id = ${c.get('auth').orgId} group by cu.id order by cu.created_at desc limit 100`
+  return c.json({ data: rows.map((r) => ({ ...r, total: num(r.total), org_id: undefined, provider_refs: undefined })) })
+})
+
+paymentRoutes.get('/events', async (c) => {
+  const q = c.req.query()
+  const rows = await sql`
+    select * from events where org_id = ${c.get('auth').orgId}
+      ${q.type ? sql`and type = ${q.type}` : sql``}
+      ${q.payment_id ? sql`and payment_id = ${q.payment_id}` : sql``}
+    order by created_at desc limit ${Math.min(Number(q.limit ?? 50) || 50, 100)}`
+  return c.json({ data: rows.map((e) => ({ ...eventPayload(e), provider: e.provider, payment_id: e.payment_id, created_at: e.created_at })) })
+})
+
+paymentRoutes.get('/events/:id', async (c) => {
+  const [e] = await sql`select * from events where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!e) return c.json({ error: { type: 'not_found', message: 'Event not found' } }, 404)
+  return c.json({ ...eventPayload(e), provider: e.provider, raw: e.raw })
+})

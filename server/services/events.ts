@@ -1,0 +1,80 @@
+import { sql } from '../lib/db.js'
+import { hmacHex } from '../lib/crypto.js'
+import { id } from '../lib/ids.js'
+
+export type EventType =
+  | 'payment.created' | 'payment.processing' | 'payment.succeeded' | 'payment.failed' | 'payment.canceled'
+  | 'payment.refunded' | 'payment.partially_refunded' | 'refund.created' | 'reconciliation.completed'
+  | 'dispute.created' | 'dispute.updated' | 'dispute.closed'
+  | 'subscription.created' | 'subscription.activated' | 'subscription.canceled' | 'subscription.refused' | 'subscription.expired'
+  | 'ping'
+
+export const EVENT_TYPES: EventType[] = [
+  'payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.canceled',
+  'payment.refunded', 'payment.partially_refunded', 'refund.created', 'reconciliation.completed',
+  'dispute.created', 'dispute.updated', 'dispute.closed',
+  'subscription.created', 'subscription.activated', 'subscription.canceled', 'subscription.refused', 'subscription.expired',
+]
+
+const BACKOFF_MIN = [1, 5, 30, 120, 360, 720, 1440] // minutes between attempts
+const MAX_ATTEMPTS = BACKOFF_MIN.length + 1
+
+/** Signs like Stripe: Glok-Signature: t=<unix>,v1=<hex hmac of "t.body"> */
+export function sign(secret: string, body: string, t = Math.floor(Date.now() / 1000)) {
+  return `t=${t},v1=${hmacHex(secret, `${t}.${body}`)}`
+}
+
+/** Persist a normalized event and fan it out to the org's webhook endpoints. */
+export async function emit(orgId: string, type: EventType, data: unknown, opts: { paymentId?: string; provider?: string; raw?: unknown } = {}) {
+  const evt = {
+    id: id('evt'), org_id: orgId, type, payment_id: opts.paymentId ?? null, provider: opts.provider ?? null,
+    data: data as any, raw: (opts.raw ?? null) as any, created_at: new Date(),
+  }
+  await sql`insert into events ${sql(evt)}`
+  const endpoints = await sql`select id from webhook_endpoints where org_id = ${orgId} and enabled and (${type} = any(events) or '*' = any(events))`
+  if (endpoints.length) {
+    const deliveries = endpoints.map((e) => ({ id: id('whd'), endpoint_id: e.id, event_id: evt.id, status: 'pending', next_retry_at: new Date() }))
+    await sql`insert into webhook_deliveries ${sql(deliveries)}`
+    await Promise.allSettled(deliveries.map((d) => deliver(d.id)))
+  }
+  return evt
+}
+
+export function eventPayload(e: any) {
+  return { id: e.id, object: 'event', type: e.type, created: Math.floor(new Date(e.created_at).getTime() / 1000), data: { object: e.data } }
+}
+
+export async function deliver(deliveryId: string) {
+  const [d] = await sql`
+    select d.*, e.url, e.secret, ev.id as evt_id, ev.type, ev.data, ev.created_at as evt_created
+    from webhook_deliveries d join webhook_endpoints e on e.id = d.endpoint_id join events ev on ev.id = d.event_id
+    where d.id = ${deliveryId}`
+  if (!d) return
+  const body = JSON.stringify(eventPayload({ id: d.evt_id, type: d.type, data: d.data, created_at: d.evt_created }))
+  let code: number | null = null
+  let text = ''
+  try {
+    const res = await fetch(d.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Glok-Webhooks/1.0', 'Glok-Signature': sign(d.secret, body), 'Glok-Event-Id': d.evt_id },
+      body,
+      signal: AbortSignal.timeout(8000),
+    })
+    code = res.status
+    text = (await res.text()).slice(0, 1000)
+  } catch (e) {
+    text = (e as Error).message
+  }
+  const attempts = d.attempts + 1
+  const ok = code !== null && code >= 200 && code < 300
+  const status = ok ? 'succeeded' : attempts >= MAX_ATTEMPTS ? 'failed' : 'pending'
+  const next = status === 'pending' ? new Date(Date.now() + BACKOFF_MIN[attempts - 1] * 60_000) : null
+  await sql`update webhook_deliveries set status = ${status}, attempts = ${attempts}, response_code = ${code}, response_body = ${text}, next_retry_at = ${next}, updated_at = now() where id = ${deliveryId}`
+  return { status, code }
+}
+
+export async function retryDueDeliveries(limit = 200) {
+  const due = await sql`select id from webhook_deliveries where status = 'pending' and next_retry_at <= now() order by next_retry_at limit ${limit}`
+  const results = await Promise.allSettled(due.map((d) => deliver(d.id)))
+  return { attempted: due.length, succeeded: results.filter((r) => r.status === 'fulfilled' && r.value?.status === 'succeeded').length }
+}

@@ -1,0 +1,71 @@
+# Criar cobranças
+
+Pix, boleto ou cartão, sempre do mesmo jeito: `POST /v1/payments`.
+
+## Pix
+
+```json
+{
+  "method": "pix",
+  "amount": 4990,
+  "customer": { "name": "Maria Silva" }
+}
+```
+
+Mostre para o cliente o `next_action.qr_code` (copia e cola). Quando a conta manda a imagem do QR Code, ela vem em `next_action.qr_code_base64`.
+
+## Boleto
+
+O boleto precisa do CPF ou CNPJ e do endereço do cliente:
+
+```json
+{
+  "method": "boleto",
+  "amount": 15900,
+  "customer": {
+    "name": "Carlos Souza",
+    "email": "carlos@email.com",
+    "document": "11144477735",
+    "address": { "street": "Av. Paulista", "number": "1000", "neighborhood": "Bela Vista", "city": "São Paulo", "state": "SP", "zip": "01310100" }
+  }
+}
+```
+
+A linha digitável vem em `next_action.digitable_line`, e o link do boleto em `next_action.url`.
+
+## Cartão
+
+Os dados do cartão **nunca passam pelo Glok**. O seu site usa o formulário de cartão da conta (Mercado Pago, Stripe e outras) e manda para o Glok só o token:
+
+```json
+{
+  "method": "card",
+  "amount": 25000,
+  "card": { "token": "tok_...", "installments": 3 },
+  "customer": { "name": "Ana Lima", "document": "12345678909" }
+}
+```
+
+> **Dica:** o token só funciona na conta que o gerou. Por isso, crie uma [regra](/rules) que mande cartão sempre para a mesma conta.
+
+## Todos os campos
+
+| Campo | | |
+|---|---|---|
+| `method` | `pix`, `boleto` ou `card` | obrigatório |
+| `amount` | valor em centavos | obrigatório |
+| `customer.name` | nome do cliente | obrigatório |
+| `customer.document` | CPF ou CNPJ | boleto, cartão, Asaas e Efí |
+| `customer.email` | e-mail | recomendado |
+| `customer.address` | endereço | boleto |
+| `description` | o que aparece para você | |
+| `expires_in_minutes` | por quanto tempo o Pix vale | |
+| `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras |
+
+## Sem cobrança em dobro
+
+Mande o cabeçalho `Idempotency-Key` com um código único do pedido. Se a mesma chamada for repetida, por exemplo numa falha de internet, o Glok devolve a mesma cobrança em vez de criar outra.
+
+```bash
+-H "Idempotency-Key: pedido-1042"
+```

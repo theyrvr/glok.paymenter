@@ -1,0 +1,66 @@
+const files = import.meta.glob('./content/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+// Pages write `https://SEU-DOMINIO`; show the real address of the Glok the reader is using
+export const page = (slug: string) => files[`./content/${slug}.md`]?.replaceAll('https://SEU-DOMINIO', appUrl())
+
+export interface NavItem { slug: string; title: string; desc?: string }
+export type Tab = 'guides' | 'api'
+export const TABS: { id: Tab; label: string; home: string }[] = [
+  { id: 'guides', label: 'Guias', home: '/' },
+  { id: 'api', label: 'Referência da API', home: '/api' },
+]
+
+// Two tabs, like most API docs: task-oriented guides, and the reference you look things up in.
+export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
+  { tab: 'guides', section: 'Começando', items: [
+    { slug: 'how-it-works', title: 'Como o Glok funciona', desc: 'O caminho de uma venda e onde fica o seu dinheiro' },
+    { slug: 'quickstart', title: 'Comece em 5 minutos', desc: 'Sua primeira cobrança de teste, do começo ao fim' },
+    { slug: 'testing', title: 'Modo de teste', desc: 'Teste tudo sem dinheiro de verdade' },
+  ] },
+  { tab: 'guides', section: 'Receber', items: [
+    { slug: 'payments', title: 'Criar cobranças', desc: 'Pix, boleto e cartão' },
+    { slug: 'payment-links', title: 'Link de pagamento', desc: 'Uma página pronta para o cliente pagar' },
+    { slug: 'pix-automatico', title: 'Pix Automático', desc: 'Mensalidades que o cliente aprova uma vez' },
+    { slug: 'refunds', title: 'Devoluções', desc: 'Devolva tudo ou parte' },
+    { slug: 'disputes', title: 'Contestações', desc: 'MED no Pix e chargeback no cartão' },
+  ] },
+  { tab: 'guides', section: 'Contas e roteamento', items: [
+    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi' },
+    { slug: 'rules', title: 'Regras', desc: 'Escolha por qual conta cada venda passa' },
+    { slug: 'reconciliation', title: 'Conferência', desc: 'Tudo conferido com as contas, todo dia' },
+  ] },
+  { tab: 'guides', section: 'Integrar', items: [
+    { slug: 'webhooks', title: 'Webhooks', desc: 'Avisos de pagamento no seu sistema' },
+    { slug: 'mcp', title: 'Usar com IA (MCP)', desc: 'Crie cobranças e veja relatórios conversando' },
+  ] },
+  { tab: 'guides', section: 'Sua empresa', items: [
+    { slug: 'team', title: 'Empresas e equipe', desc: 'Convites por link e permissões' },
+  ] },
+  { tab: 'api', section: 'Primeiros passos', items: [
+    { slug: 'api', title: 'Visão geral', desc: 'Endereço, autenticação, valores e paginação' },
+    { slug: 'errors', title: 'Erros', desc: 'O que cada código quer dizer' },
+  ] },
+  { tab: 'api', section: 'Recursos', items: [
+    { slug: 'api-payments', title: 'Cobranças', desc: 'Criar, listar, devolver e simular' },
+    { slug: 'api-recurring', title: 'Pix Automático e contestações', desc: 'Recorrência, MED e chargeback' },
+    { slug: 'api-accounts', title: 'Contas e regras', desc: 'Contas conectadas e roteamento' },
+    { slug: 'api-events', title: 'Avisos e relatórios', desc: 'Eventos, webhooks, resumo e conferência' },
+  ] },
+]
+export const FLAT = NAV.flatMap((s) => s.items.map((i) => ({ ...i, section: s.section, tab: s.tab })))
+export const tabOf = (slug: string): Tab => FLAT.find((p) => p.slug === slug)?.tab ?? 'guides'
+
+const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/`/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+export { slugify }
+
+/** Search index: every page + its ## headings */
+export const INDEX = FLAT.flatMap((p) => {
+  const md = page(p.slug) ?? ''
+  const heads = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1].replace(/`/g, ''))
+  return [{ slug: p.slug, title: p.title, hint: p.section, hash: '' }, ...heads.map((h) => ({ slug: p.slug, title: h, hint: p.title, hash: slugify(h) }))]
+})
+
+export function appUrl(path = '') {
+  const env = import.meta.env.VITE_APP_URL as string | undefined
+  const base = env || `${location.protocol}//${location.host.replace(/^docs\./, '')}`
+  return `${base.replace(/\/$/, '')}${path}`
+}
