@@ -17,7 +17,7 @@ publicRoutes.get('/payments/:id', async (c) => {
   let [p] = await sql`select p.*, o.name as org_name from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
   if (!p) throw notFound('Cobrança')
   // the page polls while open: refresh from the account at most every 20s if no webhook arrived yet
-  if (p.status === 'pending' && p.provider_account_id && Date.now() - new Date(p.updated_at).getTime() > 20_000) {
+  if (['pending', 'processing'].includes(p.status) && p.provider_account_id && Date.now() - new Date(p.updated_at).getTime() > 20_000) {
     try { p = { ...(await syncPayment(p.org_id, p.id)), org_name: p.org_name } } catch { /* keep what we have */ }
   }
   c.header('Cache-Control', 'no-store')

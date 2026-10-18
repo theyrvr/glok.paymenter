@@ -25,7 +25,7 @@ curl https://SEU-DOMINIO/api/v1/payments \
   -d '{ "method": "pix", "amount": 4990, "customer": { "name": "Maria Silva" } }'
 ```
 
-A resposta traz a conta escolhida em `provider`, o que o cliente precisa para pagar em `next_action` e, para Pix e boleto, a página pronta para mandar ao cliente em `payment_url` (veja [Link de pagamento](/payment-links)).
+A resposta traz a conta escolhida em `provider`, o que o cliente precisa para pagar em `next_action` e a página para acompanhar a cobrança em `payment_url` (veja [Link de pagamento](/payment-links)). No cartão, o token precisa ser gerado antes pelo formulário da conta.
 
 Contas que exigem dados que você não mandou (e-mail, celular, CPF) são puladas, e a venda vai pela próxima. Se nenhuma servir, a cobrança volta com `status: "failed"`, `failure_reason` e `failure_code` (veja [Erros](/errors)).
 

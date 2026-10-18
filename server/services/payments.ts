@@ -12,7 +12,7 @@ import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
 import { decideRoute, estimateFee, type AccountRow, type Mode } from './routing.js'
-import { serializePayment, serializeRefund } from './serialize.js'
+import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 
 export const customerSchema = z.object({
   name: z.string().trim().min(2, 'Escreva o nome do cliente.'),
@@ -153,7 +153,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
         reference: payment.id, method: input.method, amount: input.amount, currency: input.currency, description: input.description,
         customer: input.customer, card: input.card, expires_in_minutes: input.expires_in_minutes,
         notificationUrl: notificationUrl(account), idempotencyKey: `${payment.id}:${account.id}`,
-        returnUrl: `${env.APP_URL}/app/payments/${payment.id}`, remoteIp: input.customer.ip || remoteIp, metadata: input.metadata,
+        returnUrl: paymentUrl(payment.id), remoteIp: input.customer.ip || remoteIp, metadata: input.metadata,
       })
       const latency = Date.now() - started
       await recordSuccess(account.id, latency)

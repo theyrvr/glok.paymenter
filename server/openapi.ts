@@ -23,7 +23,7 @@ export const openapi = {
           amount: { type: 'integer', description: 'cents' }, amount_refunded: { type: 'integer' }, currency: { const: 'BRL' }, fee: { type: 'integer' }, net: { type: 'integer' },
           provider: { type: 'string' }, provider_payment_id: { type: 'string' }, next_action: ref('NextAction'), metadata: { type: 'object' },
           failure_reason: { type: 'string' }, failure_code: { type: 'string' }, end_to_end_id: { type: 'string' }, subscription_id: { type: 'string' },
-          payment_url: { type: 'string', description: "Page for the customer: Glok's (Pix QR code / boleto, live status), or the account's own page when the account has checkout = provider" }, created_at: { type: 'string', format: 'date-time' },
+          payment_url: { type: 'string', description: "Customer page for Pix, boleto or card status and any required bank confirmation. Pix/boleto may use the provider page when checkout = provider. Card details are tokenized by the provider before the charge is created." }, created_at: { type: 'string', format: 'date-time' },
         },
       },
       Refund: {

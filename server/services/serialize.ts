@@ -31,8 +31,8 @@ export function serializePayment(p: any, customer?: any) {
     failure_code: p.failure_code ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
     subscription_id: p.subscription_id ?? null,
-    /** Page to send to the customer: Glok's (Pix QR code, boleto line, live status) or the account's own, when chosen */
-    payment_url: p.checkout_url ?? (['pix', 'boleto'].includes(p.method) && p.provider ? paymentUrl(p.id) : null),
+    /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise Glok's live payment status and next action. */
+    payment_url: p.checkout_url ?? (p.provider ? paymentUrl(p.id) : null),
     paid_at: p.paid_at,
     expires_at: p.expires_at,
     created_at: p.created_at,

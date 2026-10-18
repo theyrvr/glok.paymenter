@@ -240,8 +240,8 @@ function FeesEditor({ methods, fees, maxInstallments, onChange }: { methods: str
 function CheckoutField({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) {
   return (
     <Field label="Página de pagamento" hint={value === 'provider'
-      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. A Glok continua acompanhando o pagamento.`
-      : 'O link de Pix e boleto abre a página da Glok: valor, QR Code ou boleto e a situação ao vivo.'}>
+      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. Para cartão, a Glok mostra a situação e a confirmação bancária quando necessária.`
+      : 'O link abre a página da Glok com Pix, boleto ou a situação do cartão. Para cartão, gere o token antes de criar a cobrança.'}>
       <Segmented value={value} onChange={onChange} options={[{ value: 'glok', label: 'Da Glok' }, { value: 'provider', label: 'Da própria conta' }]} />
     </Field>
   )
