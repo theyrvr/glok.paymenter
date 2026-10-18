@@ -1,6 +1,10 @@
 const files = import.meta.glob('./content/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-// Pages write `https://SEU-DOMINIO`; show the real address of the Glok the reader is using
-export const page = (slug: string) => files[`./content/${slug}.md`]?.replaceAll('https://SEU-DOMINIO', appUrl())
+// Pages write `https://SEU-DOMINIO`; show the real address of the Glok the reader is using.
+// The public API lives on api.<domain> without the /api prefix, so API and MCP examples point there.
+export const page = (slug: string) => files[`./content/${slug}.md`]
+  ?.replaceAll('https://SEU-DOMINIO/api/', `${apiUrl()}/`)
+  .replaceAll('https://SEU-DOMINIO/mcp', `${apiUrl()}/mcp`)
+  .replaceAll('https://SEU-DOMINIO', appUrl())
 
 export interface NavItem { slug: string; title: string; desc?: string }
 export type Tab = 'guides' | 'api'
@@ -58,6 +62,15 @@ export const INDEX = FLAT.flatMap((p) => {
   const heads = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1].replace(/`/g, ''))
   return [{ slug: p.slug, title: p.title, hint: p.section, hash: '' }, ...heads.map((h) => ({ slug: p.slug, title: h, hint: p.title, hash: slugify(h) }))]
 })
+
+/** The domain without docs./www. (docs.meudominio.com.br → meudominio.com.br) */
+const rootHost = () => location.host.replace(/^(docs|www)\./, '')
+
+export function apiUrl(path = '') {
+  const env = import.meta.env.VITE_API_URL as string | undefined
+  const base = env || `${location.protocol}//api.${rootHost()}`
+  return `${base.replace(/\/$/, '')}${path}`
+}
 
 export function appUrl(path = '') {
   const env = import.meta.env.VITE_APP_URL as string | undefined

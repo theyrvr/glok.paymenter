@@ -41,9 +41,18 @@ export const STRATEGY_HELP: Record<string, string> = {
   fixed: 'Usa exatamente as contas escolhidas, na ordem escolhida.',
 }
 
-/** docs live on their own host: docs.<host> (override with VITE_DOCS_URL) */
+/** The domain without www. (www.meudominio.com.br → meudominio.com.br) */
+const rootHost = () => location.host.replace(/^www\./, '')
+
+/** docs live on their own host: docs.<domain> (override with VITE_DOCS_URL) */
 export function docsUrl(path = '') {
-  const base = (import.meta.env.VITE_DOCS_URL as string | undefined) || `${location.protocol}//docs.${location.host}`
+  const base = (import.meta.env.VITE_DOCS_URL as string | undefined) || `${location.protocol}//docs.${rootHost()}`
+  return `${base.replace(/\/$/, '')}${path}`
+}
+
+/** Public API: api.<domain>, routes without the /api prefix (override with VITE_API_URL) */
+export function apiUrl(path = '') {
+  const base = (import.meta.env.VITE_API_URL as string | undefined) || `${location.protocol}//api.${rootHost()}`
   return `${base.replace(/\/$/, '')}${path}`
 }
 

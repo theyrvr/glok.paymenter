@@ -5,13 +5,19 @@ Uma API para todos os gateways. O Glok conecta **Mercado Pago, Asaas, Efí, Stri
 ```
 apps/web     Dashboard + landing (Vite + React)            →  /, /app/*
 apps/docs    Documentação (Vite + React + Markdown)        →  docs.<domínio>
-api/index.ts Vercel Function: API REST (Hono)              →  /api/*
-api/mcp.ts   Vercel Function: servidor MCP (Hono)          →  /mcp
-server/      Código do backend (rotas, serviços, adapters)
+server/      Backend (Hono): API REST e MCP, entrada em server/index.ts  →  /api/*, /mcp
 design/      Tokens e regras de design (DESIGN.md)
 ```
 
-Um único projeto Vercel: `vercel.json` publica 2 backends (functions) e 2 frontends (montados em `dist/` por `scripts/assemble.mjs`).
+Um único projeto Vercel com **services** (`vercel.json`):
+
+| Serviço | Pasta | Público em |
+|---|---|---|
+| `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.seudominio/v1/payments`, `api.seudominio/mcp`) e `/api/*` no `www` (usado pelo painel) |
+| `docs` | `apps/docs` | host `docs.*` |
+| `web` | `apps/web` | `www.*`. O domínio sem `www` redireciona (308) para `www` |
+
+Nenhum serviço chama outro pelo servidor: o navegador fala com `/api` no mesmo domínio, então não há bindings.
 
 ## Rodando local
 
@@ -24,7 +30,7 @@ npm run dev            # um único processo, uma porta
 
 - Painel e site: http://localhost:5173
 - Documentação: http://docs.localhost:5173 (o navegador já resolve `*.localhost`)
-- API e MCP: http://localhost:5173/api e http://localhost:5173/mcp
+- API e MCP: http://api.localhost:5173/v1 e http://api.localhost:5173/mcp (o painel usa http://localhost:5173/api)
 
 > **Termux/Android:** `npm run dev` roda tudo num único processo Node (`scripts/dev.ts`), roteando pelo host. Isso evita o *phantom process killer* do Android, que mata com signal 9 quando há processos demais. O backend não recarrega sozinho: reinicie depois de editar `server/`.
 
@@ -32,9 +38,11 @@ npm run dev            # um único processo, uma porta
 
 1. `vercel link`
 2. Configure as variáveis do `.env.example` (`vercel env add ...`)
-3. Adicione os domínios `seudominio.com` e `docs.seudominio.com` ao mesmo projeto. O `vercel.json` manda o host `docs.*` para a documentação
-4. No GitHub OAuth App, o callback é `https://seudominio.com/api/auth/github/callback`
+3. Adicione os domínios `seudominio.com`, `www.seudominio.com`, `api.seudominio.com` e `docs.seudominio.com` ao mesmo projeto. Use `APP_URL=https://www.seudominio.com`
+4. No GitHub OAuth App, o callback é `https://www.seudominio.com/api/auth/github/callback`
 5. `vercel --prod`
+
+Para testar a configuração de services localmente: `vercel dev -L`.
 
 ## Features
 

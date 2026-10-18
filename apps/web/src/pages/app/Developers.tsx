@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
-import { date, docsUrl, relative } from '../../lib/format'
+import { date, docsUrl, relative, apiUrl } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, useConfirm, useToast } from '../../ui'
@@ -17,7 +17,7 @@ export function Developers() {
   const [client, setClient] = useState<'claude' | 'code' | 'json'>('claude')
   const admin = s.org?.role !== 'member'
   const keys = (data?.data ?? []).filter((k: any) => k.mode === s.mode && !k.revoked_at)
-  const origin = location.origin
+  const origin = apiUrl()
   const keyHint = created?.secret ?? `glk_${s.mode}_…`
 
   const mint = async () => {
@@ -69,7 +69,7 @@ export function Developers() {
         </Card>
         <Card title="Use pela API" subtitle="Uma chamada cria Pix, boleto ou cartão.">
           <div className="stack">
-            <pre className="code">{`curl ${origin}/api/v1/payments \\
+            <pre className="code">{`curl ${origin}/v1/payments \\
   -H "Authorization: Bearer ${keyHint}" \\
   -H "Content-Type: application/json" \\
   -d '{ "method": "pix", "amount": 1990,

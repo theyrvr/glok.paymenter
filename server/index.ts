@@ -1,0 +1,27 @@
+// Vercel service "api": one Hono app for the REST API and the MCP server.
+//   www.<domain>/api/*  → the dashboard calls it same-origin (session cookie)
+//   api.<domain>/*      → the public API without the /api prefix: api.<domain>/v1/payments, api.<domain>/mcp
+// The service receives the original path, so the api.<domain> form is mapped onto the /api routes here.
+import { Hono } from 'hono'
+import { app } from './app.js'
+import { mcp } from './mcp/server.js'
+
+const root = new Hono()
+root.route('/', mcp)
+root.route('/', app)
+
+/** api.<domain>/v1/x → /api/v1/x (paths already under /api or /mcp pass through) */
+export function toInternal(req: Request): Request {
+  const url = new URL(req.url)
+  const host = (req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? url.host).toLowerCase()
+  const p = url.pathname
+  if (!host.startsWith('api.') || p === '/api' || p.startsWith('/api/') || p.startsWith('/mcp')) return req
+  url.pathname = p === '/' ? '/api/health' : `/api${p}`
+  const hasBody = !['GET', 'HEAD'].includes(req.method)
+  return new Request(url, { method: req.method, headers: req.headers, body: hasBody ? req.body : undefined, ...(hasBody ? { duplex: 'half' } : {}) } as RequestInit)
+}
+
+const entry = new Hono()
+entry.all('*', (c) => root.fetch(toInternal(c.req.raw), c.env))
+
+export default entry

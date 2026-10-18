@@ -6,7 +6,7 @@ A API do Glok segue REST: endereços previsíveis, corpo em JSON e códigos HTTP
 https://SEU-DOMINIO/api/v1
 ```
 
-A especificação completa em OpenAPI, para gerar clientes automaticamente, fica em [`/api/openapi.json`](/api/openapi.json).
+A especificação completa em OpenAPI, para gerar clientes automaticamente, fica em [`https://SEU-DOMINIO/api/openapi.json`](https://SEU-DOMINIO/api/openapi.json).
 
 ## Autenticação
 

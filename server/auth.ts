@@ -53,7 +53,11 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     return next()
   }
   const userId = await sessionUser(c)
-  if (!userId) throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
+  if (!userId) {
+    // no cookie at all = an API call without a key; an expired cookie = someone in the dashboard
+    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Chaves e MCP).')
+    throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
+  }
   const wanted = c.req.header('glok-org')
   const [m] = wanted
     ? await sql`select org_id, role from memberships where user_id = ${userId} and org_id = ${wanted}`
