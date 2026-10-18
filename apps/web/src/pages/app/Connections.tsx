@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { METHOD_LABEL, money, pct } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Stepper, Switch, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Switch, Textarea, useConfirm, useToast } from '../../ui'
 
 const BLURB: Record<string, string> = {
   mercadopago: 'Pix, cartão e boleto.',
@@ -38,6 +38,23 @@ function health(h: any): { tone: string; label: string } {
   return { tone: 'var(--ok)', label: `Funcionando · ${pct(h.successRate)}` }
 }
 
+function feeLabel(f: any) {
+  if (!f) return '—'
+  const base = `${String(f.pct).replace('.', ',')}%${f.fixed ? ` + ${money(f.fixed)}` : ''}`
+  const limits = [f.min != null && `mín. ${money(f.min)}`, f.max != null && `máx. ${money(f.max)}`].filter(Boolean)
+  return limits.length ? `${base} · ${limits.join(' · ')}` : base
+}
+
+function moved(ids: string[], from: string, to: string) {
+  const next = [...ids]
+  const fromIndex = next.indexOf(from)
+  const toIndex = next.indexOf(to)
+  if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return ids
+  next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, from)
+  return next
+}
+
 export function Connections() {
   const s = useSession()
   const toast = useToast()
@@ -46,11 +63,60 @@ export function Connections() {
   const { data, reload } = useApi('/v1/provider-accounts')
   const [connect, setConnect] = useState(false)
   const [edit, setEdit] = useState<any>(null)
+  const [order, setOrder] = useState<string[]>([])
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const drag = useRef<{ id: string; x: number; y: number; active: boolean } | null>(null)
+  const ordering = useRef(false)
   useEffect(() => { if (params.get('connect')) { setConnect(true); params.delete('connect'); setParams(params, { replace: true }) } }, [params, setParams])
 
   const env = s.mode === 'live' ? 'production' : 'sandbox'
-  const accounts = (data?.data ?? []).filter((a: any) => a.environment === env)
+  const accounts = (data?.data ?? []).filter((a: any) => a.environment === env).sort((a: any, b: any) => {
+    const ai = order.indexOf(a.id), bi = order.indexOf(b.id)
+    return ai < 0 || bi < 0 ? a.priority - b.priority : ai - bi
+  })
   const admin = s.org?.role !== 'member'
+
+  useEffect(() => { setOrder((data?.data ?? []).filter((a: any) => a.environment === env).map((a: any) => a.id)) }, [data, env])
+
+  const reorder = async (from: string, to: string) => {
+    if (ordering.current) return
+    const current = accounts.map((a: any) => a.id)
+    const next = moved(current, from, to)
+    if (next === current) return
+    ordering.current = true
+    setOrder(next)
+    try {
+      await api('/v1/provider-accounts/order', { method: 'PUT', body: { environment: env, ids: next } })
+      toast('Preferência atualizada')
+      reload()
+    } catch (e) { setOrder(current); toast((e as Error).message) }
+    finally { ordering.current = false }
+  }
+
+  const pointerStart = (e: PointerEvent<HTMLButtonElement>, id: string) => {
+    if (e.button !== 0) return
+    drag.current = { id, x: e.clientX, y: e.clientY, active: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const pointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d) return
+    if (!d.active && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return
+    d.active = true
+    setDragging(d.id)
+    setOver(document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-account-id]')?.getAttribute('data-account-id') ?? null)
+  }
+  const pointerEnd = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    drag.current = null
+    setDragging(null)
+    setOver(null)
+    if (!d?.active) return
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-account-id]')?.getAttribute('data-account-id')
+    if (target) void reorder(d.id, target)
+  }
+  const pointerCancel = () => { drag.current = null; setDragging(null); setOver(null) }
 
   const toggle = async (a: any, enabled: boolean) => {
     await api(`/v1/provider-accounts/${a.id}`, { method: 'PATCH', body: { enabled } })
@@ -66,14 +132,16 @@ export function Connections() {
         : accounts.length === 0 ? (
           <div className="card"><Empty icon={<I.wallet />} title="Nenhuma conta conectada" text={s.mode === 'test' ? 'Comece pela conta de teste: não precisa de cadastro.' : 'Conecte a conta onde você quer receber.'} action={admin && <Button variant="primary" onClick={() => setConnect(true)}>Conectar conta</Button>} /></div>
         ) : (
+          <div>
+            {admin && accounts.length > 1 && <p className="small muted conn-order-help">Arraste as contas para mudar a preferência. A primeira fica acima das demais.</p>}
           <div className="conn-grid">
-            {accounts.map((a: any) => {
+            {accounts.map((a: any, index: number) => {
               const h = health(a.health)
               const tags = capTags(catalog?.data?.find((c: any) => c.id === a.provider)?.capabilities)
               // the logo is the provider's name; a title only when the merchant named the account something else
               const own = a.label !== providerName(a.provider) && !(a.provider === 'sandbox' && a.label === 'Conta de teste')
               return (
-                <article key={a.id} className={`conn ${a.enabled ? '' : 'is-off'}`}>
+                <article key={a.id} data-account-id={a.id} className={`conn ${a.enabled ? '' : 'is-off'} ${dragging === a.id ? 'is-dragging' : ''} ${over === a.id && dragging !== a.id ? 'is-over' : ''}`}>
                   <div className="conn-top">
                     {PROVIDERS[a.provider]?.logo ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
                     {admin && <Switch checked={a.enabled} onChange={(v) => toggle(a, v)} label={a.enabled ? 'Recebendo' : 'Pausada'} />}
@@ -85,11 +153,12 @@ export function Connections() {
                   {tags.length > 0 && <div className="row wrap" style={{ gap: 6 }}>{tags.map((t) => <Badge key={t} tone="neutral">{t}</Badge>)}</div>}
                   <div className="fees">
                     {a.methods.map((m: string) => (
-                      <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span>{a.fees?.[m] ? `${String(a.fees[m].pct).replace('.', ',')}%${a.fees[m].fixed ? ` + ${money(a.fees[m].fixed)}` : ''}` : '—'}</span></div>
+                      <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span>{feeLabel(a.fees?.[m])}</span></div>
                     ))}
                   </div>
                   <div className="conn-foot">
-                    <span className="xs muted">Preferência <b className="strong">{a.priority}º</b></span>
+                    {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮⋮</button>}
+                    <span className="xs muted">{index + 1}ª na preferência</span>
                     <span className="grow" />
                     {admin && (
                       <Menu trigger={({ onClick, ref }) => <button ref={ref} className="icon-btn" onClick={onClick} aria-label="Opções"><I.more /></button>} items={[
@@ -102,6 +171,7 @@ export function Connections() {
               )
             })}
           </div>
+          </div>
         )}
 
       {accounts.length === 1 && <Notice tone="brand">Conecte uma segunda conta: se uma sair do ar, a venda passa pela outra, e cada venda vai para quem cobra menos.</Notice>}
@@ -113,19 +183,26 @@ export function Connections() {
 }
 
 function FeesEditor({ methods, fees, onChange }: { methods: string[]; fees: any; onChange: (f: any) => void }) {
+  const change = (method: string, key: string, value: number | null) => onChange({ ...fees, [method]: { ...fees[method], [key]: value } })
   return (
     <div className="field">
       <span className="field-label">Suas taxas</span>
       <div className="fee-edit">
         {methods.map((m) => (
-          <div key={m} className="fee-edit-row">
-            <span className="muted">{METHOD_LABEL[m]}</span>
-            <Input inputMode="decimal" suffix="%" value={String(fees[m]?.pct ?? 0).replace('.', ',')} onChange={(e) => onChange({ ...fees, [m]: { ...fees[m], pct: Number(e.target.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0 } })} />
-            <Input inputMode="numeric" prefix="+ R$" value={((fees[m]?.fixed ?? 0) / 100).toFixed(2).replace('.', ',')} onChange={(e) => onChange({ ...fees, [m]: { ...fees[m], fixed: Number(e.target.value.replace(/\D/g, '') || 0) } })} />
+          <div key={m} className="fee-method">
+            <span className="field-label">{METHOD_LABEL[m]}</span>
+            <div className="fee-edit-row">
+              <div className="fee-input-label">Percentual<Input aria-label={`Percentual de ${METHOD_LABEL[m]}`} inputMode="decimal" suffix="%" value={String(fees[m]?.pct ?? 0).replace('.', ',')} onChange={(e) => change(m, 'pct', Number(e.target.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0)} /></div>
+              <div className="fee-input-label">Valor fixo<Input aria-label={`Valor fixo de ${METHOD_LABEL[m]}`} inputMode="numeric" prefix="R$" value={((fees[m]?.fixed ?? 0) / 100).toFixed(2).replace('.', ',')} onChange={(e) => change(m, 'fixed', Number(e.target.value.replace(/\D/g, '') || 0))} /></div>
+            </div>
+            <div className="fee-edit-row">
+              <div className="fee-limit"><span className="fee-input-label">Taxa mínima</span>{fees[m]?.min == null ? <Button size="sm" variant="ghost" onClick={() => change(m, 'min', 0)}>Adicionar mínimo</Button> : <><MoneyInput label={`Taxa mínima de ${METHOD_LABEL[m]}`} value={fees[m].min} onChange={(v) => change(m, 'min', v)} /><button type="button" className="fee-remove" onClick={() => change(m, 'min', null)}>Remover</button></>}</div>
+              <div className="fee-limit"><span className="fee-input-label">Taxa máxima</span>{fees[m]?.max == null ? <Button size="sm" variant="ghost" onClick={() => change(m, 'max', fees[m]?.min ?? 0)}>Adicionar máximo</Button> : <><MoneyInput label={`Taxa máxima de ${METHOD_LABEL[m]}`} value={fees[m].max} onChange={(v) => change(m, 'max', v)} /><button type="button" className="fee-remove" onClick={() => change(m, 'max', null)}>Remover</button></>}</div>
+            </div>
           </div>
         ))}
       </div>
-      <span className="field-msg">Coloque as taxas que você paga nessa conta. O Glok usa esses valores para escolher a mais barata.</span>
+      <span className="field-msg">O Glok calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
     </div>
   )
 }
@@ -161,7 +238,6 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [label, setLabel] = useState('')
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [fees, setFees] = useState<any>({})
-  const [priority, setPriority] = useState(1)
   const [checkout, setCheckout] = useState('glok')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -170,7 +246,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const options = catalog.filter((c) => env === 'sandbox' || c.id !== 'sandbox').sort((a, b) => (a.id === 'sandbox' ? -1 : b.id === 'sandbox' ? 1 : 0))
   const submit = async () => {
     setBusy(true); setError(null)
-    try { await api('/v1/provider-accounts', { body: { provider, label, environment: env, credentials: creds, fees, priority, checkout } }); onDone(label) }
+    try { await api('/v1/provider-accounts', { body: { provider, label, environment: env, credentials: creds, fees, checkout } }); onDone(label) }
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -193,7 +269,6 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
           <Field label="Nome para você reconhecer"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
           <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
           <FeesEditor methods={p.methods} fees={fees} onChange={setFees} />
-          <Field label="Preferência" hint="1 = a primeira opção. Usada para desempatar e na regra “Minha preferência”."><Stepper value={priority} onChange={setPriority} min={1} max={99} /></Field>
           {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
           {WEBHOOK_HELP[p.id] && <Notice tone="info">Depois de conectar, abra a conta em <b>Editar</b> e copie o endereço de avisos. {WEBHOOK_HELP[p.id]}</Notice>}
         </>
@@ -206,7 +281,6 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const p = catalog.find((c) => c.id === account.provider)
   const confirm = useConfirm()
   const [label, setLabel] = useState(account.label)
-  const [priority, setPriority] = useState(account.priority)
   const [fees, setFees] = useState(account.fees)
   const [methods, setMethods] = useState<string[]>(account.methods)
   const [checkout, setCheckout] = useState<string>(account.checkout ?? 'glok')
@@ -218,7 +292,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const save = async () => {
     setBusy('save')
     try {
-      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, priority, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
+      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
       onDone('Alterações salvas')
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
   }
@@ -241,7 +315,6 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       <Field label="Nome"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
       <Field label="Aceita"><Chips value={methods} onChange={(v) => v.length && setMethods(v)} options={(p?.methods ?? []).map((m: string) => ({ value: m, label: METHOD_LABEL[m] }))} /></Field>
       <FeesEditor methods={methods} fees={fees} onChange={setFees} />
-      <Field label="Preferência"><Stepper value={priority} onChange={setPriority} min={1} max={99} /></Field>
       {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
       <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
         <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>

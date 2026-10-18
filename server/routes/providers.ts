@@ -18,7 +18,11 @@ const method = z.enum(['pix', 'card', 'boleto'])
 // Glok's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
 const checkout = z.enum(['glok', 'provider'])
 const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página do Glok.`, 'checkout')
-const fees = z.record(method, z.object({ pct: z.number().min(0).max(100), fixed: z.number().int().min(0) }))
+const fee = z.object({
+  pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
+  min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
+}).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
+const fees = z.record(method, fee)
 
 providerRoutes.get('/providers', (c) =>
   c.json({
@@ -47,7 +51,7 @@ const createSchema = z.object({
   credentials: z.record(z.string()),
   methods: z.array(method).min(1).optional(),
   fees: fees.optional(),
-  priority: z.number().int().min(0).max(1000).default(100),
+  priority: z.number().int().min(0).max(1000).optional(),
   checkout: checkout.default('glok'),
   verify: z.boolean().default(true),
 })
@@ -73,11 +77,26 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   const ref = { id: id('pa'), org_id: c.get('auth').orgId }
   const row = {
     ...ref, provider: adapter.id, label: input.label, environment: input.environment,
-    credentials: accountCredentials.seal(ref, input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any, priority: input.priority,
+    credentials: accountCredentials.seal(ref, input.credentials), methods, fees: (input.fees ?? adapter.defaultFees) as any,
+    priority: input.priority ?? (await sql`select coalesce(max(priority), 0) + 1 as next from provider_accounts where org_id = ${ref.org_id} and environment = ${input.environment}`)[0].next,
     webhook_secret: accountToken.seal(ref, randomString(32)), checkout: input.checkout,
   }
   const [a] = await sql`insert into provider_accounts ${sql(row)} returning *`
   return c.json(serializeAccount(a, env.APP_URL), 201)
+})
+
+providerRoutes.put('/provider-accounts/order', requireRole('admin'), async (c) => {
+  const input = await body(c, z.object({ environment: z.enum(['sandbox', 'production']), ids: z.array(z.string()).min(1) }))
+  if (new Set(input.ids).size !== input.ids.length) throw badRequest('A lista contém contas repetidas.', 'ids')
+  const orgId = c.get('auth').orgId
+  await sql.begin(async (tx) => {
+    const rows = await tx`select id from provider_accounts where org_id = ${orgId} and environment = ${input.environment} order by id for update`
+    if (rows.length !== input.ids.length || rows.some((r) => !input.ids.includes(r.id))) throw badRequest('A lista de contas mudou. Atualize a página e tente novamente.', 'ids')
+    for (const [index, accountId] of input.ids.entries()) {
+      await tx`update provider_accounts set priority = ${index + 1} where id = ${accountId} and org_id = ${orgId}`
+    }
+  })
+  return c.json({ data: input.ids })
 })
 
 providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) => {

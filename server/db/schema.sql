@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS provider_accounts (
   environment   text NOT NULL DEFAULT 'sandbox' CHECK (environment IN ('sandbox','production')),
   credentials   text NOT NULL,             -- AES-256-GCM encrypted JSON
   methods       text[] NOT NULL,           -- pix | card | boleto
-  fees          jsonb NOT NULL DEFAULT '{}'::jsonb, -- { pix: { pct: 0.99, fixed: 0 }, card: {...} }
+  fees          jsonb NOT NULL DEFAULT '{}'::jsonb, -- { pix: { pct: 0.99, fixed: 0, min?: cents, max?: cents }, card: {...} }
   priority      int NOT NULL DEFAULT 100,
   enabled       boolean NOT NULL DEFAULT true,
   webhook_secret text NOT NULL,

@@ -7,8 +7,8 @@ export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'fixed'
 
 export interface AccountRow {
   id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
-  credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number }>
-  priority: number; enabled: boolean; webhook_secret: string; checkout: 'glok' | 'provider'
+  credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null }>
+  priority: number; enabled: boolean; webhook_secret: string; checkout: 'glok' | 'provider'; created_at: Date
 }
 
 export interface RuleRow {
@@ -33,8 +33,9 @@ export interface RouteDecision {
 export const envForMode = (mode: Mode) => (mode === 'live' ? 'production' : 'sandbox')
 
 export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, amount: number) {
-  const f = account.fees?.[method] ?? getProvider(account.provider).defaultFees[method] ?? { pct: 0, fixed: 0 }
-  return Math.round((amount * Number(f.pct)) / 100) + Number(f.fixed)
+  const f: { pct: number; fixed: number; min?: number | null; max?: number | null } = account.fees?.[method] ?? getProvider(account.provider).defaultFees[method] ?? { pct: 0, fixed: 0 }
+  const calculated = Math.round((amount * Number(f.pct)) / 100) + Number(f.fixed)
+  return Math.min(f.max ?? Infinity, Math.max(f.min ?? 0, calculated))
 }
 
 function matches(rule: RuleRow, method: Method, amount: number, metadata: Record<string, unknown>) {
@@ -72,7 +73,7 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
   const health = await getHealth(pool.map((a) => a.id))
   let candidates: Candidate[] = pool.map((a) => ({ account: a, estimatedFee: estimateFee(a, method, amount), health: health[a.id] }))
 
-  const byPriority = (x: Candidate, y: Candidate) => x.account.priority - y.account.priority
+  const byPriority = (x: Candidate, y: Candidate) => x.account.priority - y.account.priority || +new Date(x.account.created_at) - +new Date(y.account.created_at) || x.account.id.localeCompare(y.account.id)
   if (strategy === 'lowest_cost') candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))
   else if (strategy === 'priority') candidates.sort(byPriority)
   else if (strategy === 'availability') candidates.sort((x, y) => y.health.successRate - x.health.successRate || (x.health.avgLatencyMs ?? 1e9) - (y.health.avgLatencyMs ?? 1e9) || byPriority(x, y))

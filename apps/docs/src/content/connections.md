@@ -76,3 +76,7 @@ Algumas contas não aceitam a venda sem certos dados do cliente. O Glok sabe dis
 ## Taxas
 
 Ao conectar, coloque as taxas que você paga em cada conta. O Glok usa esses valores para escolher a mais barata, e a [conferência](/reconciliation) diária ajusta tudo com o valor real cobrado.
+
+Para cada forma de pagamento, informe o percentual e o valor fixo. Se o contrato cobrar pelo menos um valor ou limitar a taxa a um teto, adicione a **taxa mínima** e a **taxa máxima**. Esses limites são opcionais e valem para qualquer conta conectada. O Glok estima a taxa como percentual mais valor fixo, respeitando os limites que você informou.
+
+Em **Contas conectadas**, arraste as contas pela alça ao lado da posição para mudar a preferência. A conta no topo vem primeiro na regra **Minha preferência** e serve de desempate quando duas contas têm o mesmo custo. Pelo teclado, use as setas para cima e para baixo com a alça selecionada.

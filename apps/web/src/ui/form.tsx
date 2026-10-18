@@ -26,12 +26,12 @@ export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement
 }
 
 /** BRL money input: typing "4990" shows "49,90". Value is in cents. */
-export function MoneyInput({ value, onChange, autoFocus, size }: { value: number; onChange: (cents: number) => void; autoFocus?: boolean; size?: 'lg' }) {
+export function MoneyInput({ value, onChange, autoFocus, size, label }: { value: number; onChange: (cents: number) => void; autoFocus?: boolean; size?: 'lg'; label?: string }) {
   const text = (value / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (
     <label className={`input input-money ${size === 'lg' ? 'input-lg' : ''}`}>
       <span className="input-affix">R$</span>
-      <input inputMode="numeric" value={text} autoFocus={autoFocus}
+      <input inputMode="numeric" value={text} autoFocus={autoFocus} aria-label={label}
         onChange={(e) => onChange(Math.min(99_999_999_99, Number(e.target.value.replace(/\D/g, '') || 0)))}
         onFocus={(e) => requestAnimationFrame(() => e.target.setSelectionRange(e.target.value.length, e.target.value.length))} />
     </label>
