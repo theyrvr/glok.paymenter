@@ -4,6 +4,8 @@ import { I } from '../../components/icons'
 import { requirements, useAccounts } from '../../lib/accounts'
 import { api, ApiError } from '../../lib/api'
 import { useSession } from '../../lib/session'
+import { useApi } from '../../lib/useApi'
+import { money } from '../../lib/format'
 import { Button, Dialog, Field, Input, MoneyInput, Notice, Segmented, Select, Stepper, useToast } from '../../ui'
 import { CustomerFields, emptyCustomer, toCustomer, type CustomerForm } from './CustomerFields'
 
@@ -26,6 +28,9 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [more, setMore] = useState(false)
   const [meta, setMeta] = useState<[string, string][]>([])
   const [ip, setIp] = useState('')
+  const [splits, setSplits] = useState<Part[]>([])
+  const subs = useApi(open ? '/v1/subaccounts?limit=100' : null, [open])
+  const receivable = ((subs.data?.data ?? []) as any[]).filter((x) => x.status === 'active' || x.status === 'pending')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
 
@@ -43,11 +48,12 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
           metadata: Object.fromEntries(meta.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
           card: method === 'card' ? { token: token || (s.mode === 'test' ? 'tok_teste' : ''), installments } : undefined,
           expires_in_minutes: method === 'pix' || method === 'choose' ? expiry : undefined,
+          splits: splits.some((p) => p.id) ? splits.filter((p) => p.id).map((p) => p.mode === 'pct' ? { subaccount_id: p.id, percentage: p.pct } : { subaccount_id: p.id, amount: p.cents }) : undefined,
         },
         headers: { 'Idempotency-Key': crypto.randomUUID() },
       })
       onClose()
-      setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false)
+      setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false); setSplits([])
       if (p.status === 'failed') toast('A cobrança não passou. Veja o motivo.', 'bad')
       else if (method === 'card' && p.status === 'succeeded') toast('Pagamento aprovado')
       else if (p.payment_url) {
@@ -90,6 +96,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
           </Field>
         </div>
       )}
+      {receivable.length > 0 && <SplitEditor value={splits} onChange={setSplits} subaccounts={receivable} amount={amount} accounts={list} method={method} error={error?.param === 'splits' ? error.message : undefined} />}
       {!(more || /^(metadata|customer\.ip)/.test(error?.param ?? '')) ? <Button variant="ghost" size="sm" icon={<I.plus />} onClick={() => setMore(true)} style={{ alignSelf: 'flex-start' }}>Mais opções</Button> : (
         <>
           <MetadataEditor value={meta} onChange={setMeta} error={Object.entries(errors).find(([k]) => k.startsWith('metadata'))?.[1]} />
@@ -117,6 +124,40 @@ function MetadataEditor({ value, onChange, error }: { value: [string, string][];
           </div>
         ))}
         {value.length < 50 && <Button size="sm" icon={<I.plus />} onClick={() => onChange([...value, ['', '']])} style={{ alignSelf: 'flex-start' }}>Adicionar</Button>}
+      </div>
+    </Field>
+  )
+}
+
+type Part = { id: string; mode: 'brl' | 'pct'; cents: number; pct: number }
+
+/** Parts of the amount for subaccounts. They must share one connected account: the payment goes through it. */
+function SplitEditor({ value, onChange, subaccounts, amount, accounts, method, error }:
+  { value: Part[]; onChange: (v: Part[]) => void; subaccounts: any[]; amount: number; accounts: any[]; method: Method; error?: string }) {
+  const first = subaccounts.find((x) => x.id === value.find((p) => p.id)?.id)
+  const account = first && accounts.find((a: any) => a.id === first.provider_account_id)
+  const split = account?.caps?.split
+  const options = subaccounts.filter((x) => !first || x.provider_account_id === first.provider_account_id)
+  const set = (i: number, patch: Partial<Part>) => onChange(value.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+  const cents = (p: Part) => (p.mode === 'pct' ? Math.floor((amount * p.pct) / 100) : p.cents)
+  const total = value.filter((p) => p.id).reduce((t, p) => t + cents(p), 0)
+  const methodOk = !split || method === 'choose' || split.methods.includes(method)
+  if (!value.length) return <Button variant="ghost" size="sm" icon={<I.split />} onClick={() => onChange([{ id: '', mode: 'brl', cents: 0, pct: 10 }])} style={{ alignSelf: 'flex-start' }}>Dividir o valor com subcontas</Button>
+  return (
+    <Field label="Dividir o valor" error={error ?? (total >= amount && amount > 0 ? 'As partes precisam somar menos que o valor: a conta principal fica com o resto e paga as taxas.' : !methodOk ? `Essa conta só divide por ${split.methods.map((m: string) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')}.` : undefined)}
+      hint={`Fica com a conta principal: ${money(Math.max(0, amount - total))}, antes das taxas.${account ? ` A cobrança vai pela conta ${account.label}.` : ''}`}>
+      <div className="meta-edit">
+        {value.map((p, i) => (
+          <div key={i} className="meta-row split-row">
+            <Select block value={p.id || null} onChange={(v) => set(i, { id: v })} placeholder="Subconta"
+              options={options.filter((x) => x.id === p.id || !value.some((q) => q.id === x.id)).map((x) => ({ value: x.id, label: x.name, hint: x.status === 'pending' ? 'em cadastro' : undefined }))} />
+            <Segmented size="sm" value={p.mode} onChange={(m) => set(i, { mode: m })} options={[{ value: 'brl', label: 'R$' }, { value: 'pct', label: '%' }]} />
+            {p.mode === 'brl' ? <MoneyInput value={p.cents} onChange={(c) => set(i, { cents: c })} label="Valor da parte" />
+              : <Input value={String(p.pct)} inputMode="decimal" onChange={(e) => set(i, { pct: Math.min(99.99, Math.max(0, Number(e.target.value.replace(',', '.')) || 0)) })} suffix="%" aria-label="Porcentagem" />}
+            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => onChange(value.filter((_, j) => j !== i))}><I.x /></button>
+          </div>
+        ))}
+        {value.length < Math.min(options.length, split?.max_parts ?? 10) && <Button size="sm" icon={<I.plus />} onClick={() => onChange([...value, { id: '', mode: 'brl', cents: 0, pct: 10 }])} style={{ alignSelf: 'flex-start' }}>Outra subconta</Button>}
       </div>
     </Field>
   )

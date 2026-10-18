@@ -33,6 +33,8 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 | `payout.paid` | o dinheiro chegou ao destino |
 | `payout.failed` | a conta recusou ou o banco devolveu; veja `failure_reason` |
 | `payout.canceled` | o saque foi cancelado antes de sair |
+| `subaccount.created` | uma subconta foi criada (pelo painel ou pela API). Se não reconhecer, confira em **Subcontas** |
+| `subaccount.updated` | a situação de uma subconta mudou: aprovada, recusada, bloqueada |
 | `payout_destination.created` | o dono salvou uma chave Pix para saques. Se não foi alguém da equipe, remova em **Saques** |
 
 ## O que chega

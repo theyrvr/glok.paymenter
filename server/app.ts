@@ -15,10 +15,12 @@ import { publicRoutes } from './routes/public.js'
 import { recurring } from './routes/recurring.js'
 import { providerRoutes } from './routes/providers.js'
 import { payoutRoutes } from './routes/payouts.js'
+import { subaccountRoutes } from './routes/subaccounts.js'
 import { inbound, webhookEndpoints } from './routes/webhooks.js'
 import { retryDueDeliveries } from './services/events.js'
 import { syncPendingRefunds } from './services/payments.js'
 import { syncOpenPayouts } from './services/payouts.js'
+import { syncPendingSubaccounts } from './services/subaccounts.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
 import { openapi } from './openapi.js'
@@ -34,6 +36,7 @@ v1.route('/', providerRoutes)
 v1.route('/', paymentRoutes)
 v1.route('/', recurring)
 v1.route('/', payoutRoutes)
+v1.route('/', subaccountRoutes)
 v1.route('/', webhookEndpoints)
 v1.route('/', misc)
 
@@ -54,7 +57,9 @@ cron.get('/reconcile', async (c) => {
   const refunds = await syncPendingRefunds()
   // saques/transferências still open: a webhook may have been lost
   const payouts = await syncOpenPayouts()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts })
+  // subaccounts waiting for the provider's approval
+  const subaccounts = await syncPendingSubaccounts()
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, subaccounts })
 })
 
 export const app = new Hono().basePath('/api')

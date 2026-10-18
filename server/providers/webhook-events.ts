@@ -17,6 +17,11 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Contestações', events: ['charge.dispute.created', 'charge.dispute.updated', 'charge.dispute.closed'] },
     { feature: 'Saques', events: ['payout.paid', 'payout.failed', 'payout.canceled', 'payout.updated'] },
   ],
+  pagarme: [
+    { feature: 'Pagamentos', events: ['charge.paid', 'charge.pending', 'charge.payment_failed', 'charge.underpaid', 'charge.overpaid', 'order.canceled'], setup: 'Em Configurações › Webhooks, crie um webhook com o endereço de avisos e marque esses eventos. A Glok confere cada aviso consultando a cobrança na API.' },
+    { feature: 'Estornos', events: ['charge.refunded', 'charge.partial_canceled'] },
+    { feature: 'Subcontas (recebedores)', events: ['recipient.updated'] },
+  ],
   appmax: [
     { feature: 'Pagamentos', events: ['order_approved', 'order_paid', 'order_paid_by_pix', 'order_pix_expired', 'order_billet_overdue', 'order_refused_by_risk', 'payment_not_authorized'] },
     { feature: 'Estornos', events: ['order_refund', 'order_partial_refund'] },

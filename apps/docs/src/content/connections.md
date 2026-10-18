@@ -36,6 +36,14 @@ Boleto e cartão avisam a Glok sozinhos. Para o Pix, cadastre o endereço de avi
 
 Pix e boleto pelo Stripe exigem uma conta Stripe no Brasil.
 
+## Pagar.me
+
+1. Na Pagar.me, vá em **Desenvolvimento → Chaves** e copie a **chave secreta**. Para o modo de teste, use a que começa com `sk_test_`.
+2. Para ver o saldo, sacar, criar [subcontas](/subaccounts) e dividir pagamentos, copie também o **ID do recebedor principal** (em **Configurações → Recebedores**, começa com `re_`, `rp_` ou `pp_`).
+3. Em **Configurações → Webhooks**, crie um webhook com o **endereço de avisos** da conta e marque `charge.paid`, `charge.pending`, `charge.payment_failed`, `charge.refunded`, `charge.partial_canceled`, `order.canceled` e `recipient.updated`.
+
+A Pagar.me pede CPF ou CNPJ e e-mail do cliente; Pix também pede celular, e boleto, endereço. No cartão, o token vem do formulário de cartão da Pagar.me no seu site (`token_…`, gerado com a chave pública). Split e recebedores só funcionam em contas com a adquirência Pagar.me (PSP).
+
 ## Appmax
 
 1. Na Appmax, vá no menu **API → Credenciais → Gerar credenciais**, escolha a loja e copie o **Client ID** e o **Client Secret**. O secret aparece uma vez só.
@@ -116,22 +124,23 @@ A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 
 ## O que cada conta faz
 
-| Conta | Pix | Boleto | Cartão | Pix Automático | Contestações | Parcelas | Saques pela API |
-|---|---|---|---|---|---|---|---|
-| Mercado Pago | sim | sim | sim | | aviso | até 12x | |
-| Asaas | sim | sim | sim | sim | aviso | até 21x | chave Pix |
-| Efí | sim | sim | sim | | | até 12x | |
-| Stripe | sim | sim | sim | | aviso e resposta | até 12x | conta bancária cadastrada |
-| Appmax | sim | sim | sim | | aviso | até 12x | |
-| Woovi | sim | | | sim | aviso e resposta | | |
-| EvoPay | sim | | | | | | |
-| Inter | sim | | | | | | |
-| Wyvi Pay | sim | | página segura | | | | chave Pix |
-| Pagmaster | sim | | página segura | | | | chave Pix |
-| ClownPay | sim | | | | aviso e resposta | | conta cadastrada e chave Pix |
-| InvictusPay | sim | sim | | | aviso | | chave Pix |
-| TriboPay | sim | sim | | | | | conta cadastrada |
-| RivooPay | sim | | | | | | |
+| Conta | Pix | Boleto | Cartão | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split |
+|---|---|---|---|---|---|---|---|---|
+| Mercado Pago | sim | sim | sim | | aviso | até 12x | | |
+| Asaas | sim | sim | sim | sim | aviso | até 21x | chave Pix | sim |
+| Efí | sim | sim | sim | | | até 12x | | |
+| Stripe | sim | sim | sim | | aviso e resposta | até 12x | conta bancária cadastrada | |
+| Pagar.me | sim | sim | sim | | | até 12x | conta bancária cadastrada | sim |
+| Appmax | sim | sim | sim | | aviso | até 12x | | |
+| Woovi | sim | | | sim | aviso e resposta | | | sim (Pix) |
+| EvoPay | sim | | | | | | | |
+| Inter | sim | | | | | | | |
+| Wyvi Pay | sim | | página segura | | | | chave Pix | |
+| Pagmaster | sim | | página segura | | | | chave Pix | |
+| ClownPay | sim | | | | aviso e resposta | | conta cadastrada e chave Pix | |
+| InvictusPay | sim | sim | | | aviso | | chave Pix | |
+| TriboPay | sim | sim | | | | | conta cadastrada | |
+| RivooPay | sim | | | | | | | |
 
 ## Contas que pedem mais dados
 
@@ -143,6 +152,7 @@ Algumas contas não aceitam a venda sem certos dados do cliente. A Glok sabe dis
 | Asaas | CPF ou CNPJ |
 | Efí | CPF ou CNPJ em boleto e cartão; no cartão, e-mail e celular |
 | Stripe | no boleto, CPF/CNPJ, e-mail e endereço |
+| Pagar.me | CPF ou CNPJ e e-mail; Pix também pede celular, e boleto, endereço |
 | Appmax | e-mail e celular; CPF ou CNPJ em boleto e cartão |
 | Wyvi Pay | CPF ou CNPJ no cartão |
 | ClownPay, InvictusPay, RivooPay | CPF ou CNPJ, e-mail e celular |

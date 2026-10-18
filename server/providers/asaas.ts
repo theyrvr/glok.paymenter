@@ -1,5 +1,5 @@
 import { safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, toCents, toReais, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderEvent, type ProviderPayment, type ProviderPayout } from './types.js'
+import { digits, http, ProviderError, toCents, toReais, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderEvent, type ProviderPayment, type ProviderPayout, type SubaccountRef, type SubaccountStatus } from './types.js'
 
 const base = (env: string) => (env === 'production' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3')
 
@@ -15,6 +15,19 @@ function api(ctx: ProviderContext, path: string, init: RequestInit = {}) {
     ...init,
     headers: { access_token: ctx.credentials.api_key, 'Content-Type': 'application/json', 'User-Agent': 'glok-pop', ...init.headers },
   })
+}
+
+// A subaccount answers its own status and balance with its own key, which Asaas shows only once, at creation
+const asSub = (ctx: ProviderContext, sub: SubaccountRef): ProviderContext => {
+  if (!sub.credentials.api_key) throw new ProviderError('asaas', 'A chave dessa subconta não foi guardada. Consulte-a pelo painel do Asaas.', false, 400, undefined, 'invalid_credentials')
+  return { ...ctx, credentials: { api_key: sub.credentials.api_key } }
+}
+
+const ACCOUNT_STATUS: Record<string, SubaccountStatus> = { APPROVED: 'active', PENDING: 'pending', AWAITING_APPROVAL: 'pending', REJECTED: 'refused' }
+const ACCOUNT_DETAIL: Record<string, string> = {
+  PENDING: 'Faltam dados ou documentos do titular. Gere o link de cadastro e envie a ele.',
+  AWAITING_APPROVAL: 'Documentos enviados. O Asaas está analisando o cadastro.',
+  REJECTED: 'O Asaas recusou o cadastro. Veja o motivo no painel da subconta.',
 }
 
 const AUTH_STATUS: Record<string, AuthorizationStatus> = { CREATED: 'pending', ACTIVE: 'active', CANCELLED: 'canceled', REFUSED: 'refused', EXPIRED: 'expired' }
@@ -191,6 +204,9 @@ export const asaas: ProviderAdapter = {
         delete body.value
       }
     }
+    // Asaas divides the net value: the fixed parts must fit after its fee, which Glok checked before calling
+    // (in installments the part is of the whole sale: totalFixedValue)
+    if (input.splits?.length) body.split = input.splits.map((p) => ({ walletId: p.splitRef, [body.installmentCount ? 'totalFixedValue' : 'fixedValue']: Number(toReais(p.amount)) }))
     const p = await api(ctx, '/payments', { method: 'POST', body: JSON.stringify(body) })
     return enrich(ctx, p)
   },
@@ -251,6 +267,52 @@ export const asaas: ProviderAdapter = {
       if (ds !== 'lost') out.status = 'succeeded'
     }
     return out
+  },
+
+  split: { methods: ['pix', 'card', 'boleto'], maxParts: 10 },
+
+  // Subcontas: each one is a full Asaas account (own login, own balance, own withdrawals in the Asaas app).
+  // Only CNPJ parent accounts can create them.
+  subaccounts: {
+    receives: 'provider_account',
+    requires: {
+      individual: ['email', 'phone', 'birthdate', 'monthly_income', 'address'],
+      company: ['email', 'phone', 'company_type', 'monthly_income', 'address'],
+    },
+    async create(ctx, input) {
+      const a = input.address
+      const r = await api(ctx, '/accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: input.name, email: input.email, cpfCnpj: digits(input.document), birthDate: input.type === 'individual' ? input.birthdate : undefined,
+          companyType: input.type === 'company' ? input.company?.companyType : undefined, mobilePhone: digits(input.phone).replace(/^55(?=\d{10,11}$)/, ''),
+          incomeValue: input.monthlyIncome != null ? Number(toReais(input.monthlyIncome)) : undefined,
+          address: a?.street, addressNumber: a?.number, complement: a?.complement || undefined, province: a?.neighborhood, postalCode: digits(a?.zip),
+        }),
+      })
+      const key = r.apiKey ?? r.accessToken?.apiKey
+      return {
+        providerSubaccountId: r.id, splitRef: r.walletId, status: 'pending', statusDetail: ACCOUNT_DETAIL.PENDING,
+        credentials: key ? { api_key: key } : undefined,
+        details: { wallet_id: r.walletId, login_email: r.loginEmail ?? r.email, account_number: r.accountNumber ? `${r.accountNumber.agency} / ${r.accountNumber.account}-${r.accountNumber.accountDigit}` : null },
+        raw: { ...r, apiKey: undefined, accessToken: undefined },
+      }
+    },
+    async retrieve(ctx, sub) {
+      const s = await api(asSub(ctx, sub), '/myAccount/status/')
+      return { providerSubaccountId: sub.providerSubaccountId, splitRef: sub.splitRef, status: ACCOUNT_STATUS[s.general] ?? 'pending', statusDetail: ACCOUNT_DETAIL[s.general] ?? null, raw: s }
+    },
+    // Asaas hands one onboarding link per document group; the first pending one is where the owner starts
+    async onboardingLink(ctx, sub) {
+      const r = await api(asSub(ctx, sub), '/myAccount/documents')
+      const url = (r.data ?? []).find((d: any) => d.onboardingUrl && d.status !== 'APPROVED')?.onboardingUrl ?? (r.data ?? []).find((d: any) => d.onboardingUrl)?.onboardingUrl
+      if (!url) throw new ProviderError('asaas', 'O Asaas não pediu documentos por link para essa subconta agora.', false, 404, undefined, 'not_found')
+      return { url }
+    },
+    async balance(ctx, sub) {
+      const r = await api(asSub(ctx, sub), '/finance/balance')
+      return { available: toCents(r.balance ?? 0) }
+    },
   },
 
   pixAutomatic: {

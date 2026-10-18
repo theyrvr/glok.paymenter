@@ -5,6 +5,7 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; ratio?: nu
   efi: { name: 'Efí Bank', logo: '/logos/efi.svg', ratio: 349.36 / 135.73, scale: 1.05, series: 2 },
   asaas: { name: 'Asaas', logo: '/logos/asaas.svg', ratio: 100 / 17, scale: .62, series: 3 },
   stripe: { name: 'Stripe', logo: '/logos/stripe.svg', ratio: 60 / 25, scale: 1, series: 4 },
+  pagarme: { name: 'Pagar.me', logo: '/logos/pagarme.svg', ratio: 1129.27 / 306.1, scale: .8, series: 5 },
   appmax: { name: 'Appmax', logo: '/logos/appmax.svg', ratio: 156 / 28, scale: .7, series: 6 },
   woovi: { name: 'Woovi', logo: '/logos/woovi.svg', ratio: 356 / 107, scale: .78, series: 7 },
   evopay: { name: 'EvoPay', logo: '/logos/evopay.png', ratio: 785 / 179, scale: .86, series: 1 },

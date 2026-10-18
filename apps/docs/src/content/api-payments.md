@@ -29,6 +29,8 @@ A resposta traz a conta escolhida em `provider`, o que o cliente precisa para pa
 
 Se omitir `method`, a resposta vem com `status: "requires_method"` e `payment_url`. Envie esse link ao cliente: ele escolhe entre as formas disponíveis. Para cartão escolhido no link, a Stripe abre seu Checkout seguro, onde também mostra Apple Pay e Google Pay quando elegíveis. O valor e os dados da cobrança são fixados na criação; o cliente só escolhe a forma.
 
+Para dividir a venda com [subcontas](/subaccounts), envie `splits`: `[{ "subaccount_id": "sub_...", "amount": 1000 }]` ou com `percentage` no lugar de `amount`. A cobrança vai pela conta das subcontas, e a resposta traz `splits` em centavos.
+
 Contas que exigem dados que você não mandou (e-mail, celular, CPF) são puladas, e a venda vai pela próxima. Se nenhuma servir, a cobrança volta com `status: "failed"`, `failure_reason` e `failure_code` (veja [Erros](/errors)).
 
 ## Devolver

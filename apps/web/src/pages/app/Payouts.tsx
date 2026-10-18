@@ -21,7 +21,7 @@ const PayoutStatus = ({ p }: { p: any }) => p.uncertain
   ? <Badge tone="warn" dot>Confirmando</Badge>
   : <Badge tone={STATUS[p.status]?.tone ?? 'neutral'} dot>{STATUS[p.status]?.label ?? p.status}</Badge>
 
-const destinationText = (d: any) => d?.type === 'account' ? 'Conta cadastrada na conta' : d ? `${d.label ?? 'Chave Pix'} · ${d.key}` : '—'
+const destinationText = (d: any) => d?.type === 'account' ? 'Conta cadastrada na conta' : d?.type === 'subaccount' ? `Subconta ${d.label}` : d ? `${d.label ?? 'Chave Pix'} · ${d.key}` : '—'
 
 export function Payouts() {
   const s = useSession()

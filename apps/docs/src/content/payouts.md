@@ -8,6 +8,7 @@ Em **Saques**, o painel mostra o saldo de cada conta conectada e tira dinheiro d
 |---|---|---|
 | Asaas | chave Pix salva | somada ao valor |
 | Stripe | conta bancária cadastrada na Stripe | da Stripe |
+| Pagar.me | conta bancária do recebedor principal | sai de dentro do valor |
 | Wyvi Pay | chave Pix salva (mínimo R$ 0,30) | somada ao valor |
 | Pagmaster | chave Pix salva (R$ 10 a R$ 10.000) | sai de dentro do valor |
 | ClownPay | conta cadastrada na ClownPay ou chave Pix salva | somada ao valor |
@@ -15,7 +16,7 @@ Em **Saques**, o painel mostra o saldo de cada conta conectada e tira dinheiro d
 | TriboPay | conta cadastrada na TriboPay (mínimo R$ 10) | sai de dentro do valor |
 | Conta de teste | as duas, com saldo fictício | nenhuma |
 
-Mercado Pago, Efí, Appmax, Woovi, EvoPay, Inter e RivooPay não oferecem saque pela API (ou pedem liberação especial). Nelas, o saldo aparece quando a conta informa e o saque é feito no painel delas.
+Mercado Pago, Efí, Appmax, Woovi, EvoPay, Inter e RivooPay não oferecem saque pela API (ou pedem liberação especial). Saques de [subcontas](/subaccounts) aparecem aqui também. Nelas, o saldo aparece quando a conta informa e o saque é feito no painel delas.
 
 > **Dica:** "conta cadastrada" é a conta bancária ou chave que você validou **dentro** do provedor. É o destino mais seguro: ninguém consegue mudá-lo pela Glok.
 

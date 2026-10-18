@@ -41,6 +41,17 @@ export interface CreateInput {
   remoteIp?: string
   /** The merchant's own key/values, copied to the account when it has a place for them */
   metadata?: Record<string, string>
+  /**
+   * Parts of the sale that go to subaccounts, in cents of the gross amount. The rest, fees included, stays with
+   * the main account, which is also the one answering for refunds and chargebacks.
+   */
+  splits?: SplitPart[]
+}
+
+export interface SplitPart {
+  /** What the provider calls the receiver in a split: recipient id (Pagar.me), walletId (Asaas), Pix key (Woovi) */
+  splitRef: string
+  amount: number
 }
 
 export type NextAction =
@@ -184,7 +195,95 @@ export interface ProviderEvent {
   recurringCharge?: { providerAuthorizationId: string; payment: ProviderPayment; amount: number }
   /** A payout (saque/transferência) changed. Always fetched from the provider API, never taken from the body alone. */
   payout?: ProviderPayout
+  /** A subaccount changed (approval, block). Only the id: Glok reads the state back from the API. */
+  subaccount?: { providerSubaccountId: string }
   raw: unknown
+}
+
+export type SubaccountStatus = 'pending' | 'active' | 'refused' | 'blocked' | 'inactive'
+export type SubaccountType = 'individual' | 'company'
+
+/** Data a subaccount may need, so the dashboard asks only what the provider wants */
+export type SubaccountField =
+  | 'email' | 'phone' | 'birthdate' | 'mother_name' | 'occupation' | 'monthly_income' | 'address' | 'bank_account' | 'pix_key'
+  | 'trading_name' | 'company_type' | 'founding_date' | 'annual_revenue' | 'partner'
+
+export interface SubaccountPerson {
+  name: string
+  email?: string | null
+  document: string // digits
+  phone?: string | null
+  birthdate?: string | null // YYYY-MM-DD
+  motherName?: string | null
+  occupation?: string | null
+  /** cents */
+  monthlyIncome?: number | null
+}
+
+export interface SubaccountInput extends SubaccountPerson {
+  /** Glok subaccount id, sent as the provider's external code */
+  reference: string
+  type: SubaccountType
+  address?: Customer['address']
+  bankAccount?: {
+    holderName: string; holderDocument: string; bank: string; branch: string; branchDigit?: string | null
+    account: string; accountDigit: string; type: 'checking' | 'savings'
+  } | null
+  pixKey?: { keyType: PixKeyType; key: string } | null
+  company?: { tradingName?: string | null; companyType?: string | null; foundingDate?: string | null; annualRevenue?: number | null } | null
+  /** The legal representative of a company (Pagar.me asks for one) */
+  partner?: SubaccountPerson | null
+  /** How often the provider sends the subaccount's balance to its bank account by itself */
+  transferInterval?: 'daily' | 'weekly' | 'monthly' | null
+}
+
+export interface ProviderSubaccount {
+  providerSubaccountId: string
+  /** What a split points to: may differ from the id (Asaas walletId) */
+  splitRef: string
+  status: SubaccountStatus
+  /** The provider's own words about the status, when it says more than the status */
+  statusDetail?: string | null
+  /** A secret the provider shows only once (Asaas gives each subaccount its own API key). Stored encrypted. */
+  credentials?: Record<string, string>
+  /** Safe to show: masked bank account, account number at the provider, login e-mail */
+  details?: Record<string, unknown>
+  raw?: unknown
+}
+
+/** A subaccount as Glok stored it, handed back to the adapter */
+export interface SubaccountRef {
+  providerSubaccountId: string
+  splitRef: string
+  credentials: Record<string, string>
+}
+
+export interface SubaccountAdapter {
+  /** Fields required besides name and CPF/CNPJ, per type of person */
+  requires: Record<SubaccountType, SubaccountField[]>
+  /** Where the subaccount's money ends up: its bank account, its Pix key, or an account it gets at the provider */
+  receives: 'bank_account' | 'pix_key' | 'provider_account'
+  create(ctx: ProviderContext, input: SubaccountInput): Promise<ProviderSubaccount>
+  retrieve(ctx: ProviderContext, sub: SubaccountRef): Promise<ProviderSubaccount>
+  /** A page where the subaccount's owner sends documents or proves identity (KYC) */
+  onboardingLink?(ctx: ProviderContext, sub: SubaccountRef): Promise<{ url: string; expiresAt?: string | null; qrCodeBase64?: string | null }>
+  balance?(ctx: ProviderContext, sub: SubaccountRef): Promise<ProviderBalance>
+  /** Send the subaccount's balance to its own registered bank account or Pix key (never anywhere else) */
+  withdraw?: {
+    /** The provider only withdraws everything at once (amount is ignored) */
+    fullBalanceOnly?: boolean
+    minAmount?: number
+    feeMode: 'added' | 'included'
+    create(ctx: ProviderContext, sub: SubaccountRef, input: { reference: string; amount: number; idempotencyKey: string }): Promise<ProviderPayout>
+    /** Absent when the provider has no way to read a withdrawal back */
+    retrieve?(ctx: ProviderContext, sub: SubaccountRef, providerPayoutId: string): Promise<ProviderPayout>
+  }
+}
+
+export interface SplitCapability {
+  methods: Method[]
+  /** Subaccounts per payment */
+  maxParts: number
 }
 
 export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'semiannually' | 'annually'
@@ -265,6 +364,10 @@ export interface ProviderAdapter {
   payouts?: PayoutAdapter
   /** Balance of the connected account, when the API exposes it */
   balance?(ctx: ProviderContext): Promise<ProviderBalance>
+  /** Subaccounts (recebedores, subcontas) the merchant creates under this account for sellers, partners, branches */
+  subaccounts?: SubaccountAdapter
+  /** The account divides a payment between itself and its subaccounts when the payment is made */
+  split?: SplitCapability
   /** Send a defense for a dispute (text + public document URLs) */
   submitDisputeEvidence?(ctx: ProviderContext, providerDisputeId: string, evidence: { text: string; urls: string[] }): Promise<void>
   /** Optional: verify credentials when connecting */

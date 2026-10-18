@@ -28,6 +28,7 @@ const BLURB: Record<string, string> = {
 // Where the merchant pastes the notification address. Mercado Pago and Efí get it with each charge.
 const WEBHOOK_HELP: Record<string, string> = {
   asaas: 'No Asaas: Integrações › Webhooks › Adicionar.',
+  pagarme: 'Na Pagar.me: Configurações › Webhooks › Criar webhook, com este endereço.',
   stripe: 'No Stripe: Desenvolvedores › Webhooks › Adicionar destino.',
   appmax: 'Na Appmax: API › Webhooks. Escolha a loja.',
   wyvipay: 'Na Wyvi Pay: Webhooks › Novo destino. Cole o segredo whsec_ em Editar › Chaves.',
@@ -46,7 +47,7 @@ function capTags(c: any, a: any) {
     : !a.methods.includes('pix') ? 'Pix Automático pausado'
       : a.pix_automatic_status === 'available' ? 'Pix Automático'
         : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
-  return [recurring, c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API'].filter(Boolean) as string[]
+  return [recurring, c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', c.subaccounts && 'Subcontas e split'].filter(Boolean) as string[]
 }
 
 function health(h: any): { tone: string; label: string } {

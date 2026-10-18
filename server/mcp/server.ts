@@ -10,6 +10,7 @@ import { cancelSubscription, chargeSchema, chargeSubscription, createSubscriptio
 import { decideRoute } from '../services/routing.js'
 import { serializeAccount, serializePayment } from '../services/serialize.js'
 import { balances, serializePayout } from '../services/payouts.js'
+import { serializeSubaccount } from '../services/subaccounts.js'
 
 /**
  * Glok MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
@@ -47,9 +48,14 @@ const tools: Tool[] = [
       installments: { type: 'integer', minimum: 1, maximum: 21 },
       expires_in_minutes: { type: 'integer', minimum: 5 },
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
+      splits: {
+        type: 'array', description: 'Send part of the amount to subaccounts (see list_subaccounts). Each part has amount (cents) or percentage of the gross amount. The main account keeps the rest and pays the fees.',
+        items: obj({ subaccount_id: { type: 'string' }, amount: { type: 'integer', minimum: 1 }, percentage: { type: 'number', exclusiveMinimum: 0, maximum: 99.99 } }, ['subaccount_id']),
+      },
       idempotency_key: { type: 'string' },
     }, ['method', 'amount', 'customer']),
     run: async (a, args) => {
+      if (args.splits?.length && a.scope === 'charges') throw new ApiError(403, 'permission', 'Chaves restritas não dividem pagamentos.')
       const { card_token, installments, idempotency_key, ...rest } = args
       const input = createPaymentSchema.parse({ ...rest, card: card_token ? { token: card_token, installments } : undefined })
       return createPayment(a.orgId, a.mode, input, args.idempotency_key)
@@ -109,6 +115,17 @@ const tools: Tool[] = [
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true },
     run: async (a, { id }) => paymentWithCustomer(await cancelPayment(a.orgId, id)),
+  },
+  {
+    name: 'list_subaccounts',
+    title: 'List subaccounts',
+    description: 'Subaccounts (sellers, partners) registered under the connected accounts of the current mode, with their status. Use their id in create_payment.splits. Only "active" and "pending" ones can receive.',
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'refused', 'blocked', 'inactive'] } }),
+    annotations: { readOnlyHint: true },
+    run: async (a, q) => {
+      const rows = await sql`select * from subaccounts where org_id = ${a.orgId} and mode = ${a.mode} ${q.status ? sql`and status = ${q.status}` : sql``} order by created_at desc limit 100`
+      return { data: rows.map(serializeSubaccount) }
+    },
   },
   {
     name: 'list_providers',

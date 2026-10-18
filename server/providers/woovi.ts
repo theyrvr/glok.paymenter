@@ -1,6 +1,6 @@
 import { createHmac, createVerify } from 'node:crypto'
 import { safeEqual } from '../lib/crypto.js'
-import { digits, http, metaPairs, ProviderError, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderPayment } from './types.js'
+import { digits, http, metaPairs, pixPhone, ProviderError, type AuthorizationStatus, type Customer, type DisputeStatus, type PaymentStatus, type PayoutStatus, type ProviderAdapter, type ProviderAuthorization, type ProviderContext, type ProviderPayment, type SubaccountRef } from './types.js'
 
 // Woovi (ex-OpenPix): Pix only, with Pix Automático and MED. Auth is the AppID in "Authorization".
 // Our payment id goes as correlationID, so retrieve/refund use it directly. Cycles of a Pix Automático are
@@ -18,6 +18,11 @@ const INSTALLMENT: Record<string, PaymentStatus> = { ACTIVE: 'pending', SCHEDULE
 const RECURRING: Record<string, AuthorizationStatus> = { CREATED: 'pending', APPROVED: 'active', REJECTED: 'refused', CANCELED: 'canceled', CANCEL: 'canceled', EXPIRED: 'expired' }
 // A MED the bank accepts sends the money back to the payer: for the merchant that is a lost dispute
 const DISPUTE: Record<string, DisputeStatus> = { OPENED: 'open', CREATED: 'open', ACCEPTED: 'lost', REJECTED: 'won', CANCELED: 'canceled' }
+const WITHDRAW: Record<string, PayoutStatus> = { CREATED: 'processing', CONFIRMED: 'paid', COMPLETED: 'paid', FAILED: 'failed', REMOVED: 'canceled' }
+
+/** A Woovi subaccount is named by its Pix key, which also goes in the URL */
+const subPath = (sub: SubaccountRef) => `/api/v1/subaccount/${encodeURIComponent(sub.providerSubaccountId)}`
+
 const FREQ = { weekly: 'WEEKLY', monthly: 'MONTHLY', quarterly: 'QUARTERLY', semiannually: 'SEMIANNUALLY', annually: 'ANNUALLY' } as const
 
 function api(ctx: ProviderContext, path: string, body?: unknown, method?: string) {
@@ -90,6 +95,8 @@ export const woovi: ProviderAdapter = {
       expiresIn: (input.expires_in_minutes ?? 60 * 24) * 60,
       customer: customer(input.customer),
       additionalInfo: [{ key: 'glok', value: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([key, value]) => ({ key, value }))],
+      // virtual parts: the subaccount's balance grows at payment and leaves the main account only when withdrawn
+      splits: input.splits?.length ? input.splits.map((p) => ({ pixKey: p.splitRef, value: p.amount, splitType: 'SPLIT_SUB_ACCOUNT' })) : undefined,
     })
     return fromCharge(r.charge)
   },
@@ -190,6 +197,43 @@ export const woovi: ProviderAdapter = {
     },
     async cancelAuthorization(ctx, id) {
       await api(ctx, `/api/v1/subscriptions/${encodeURIComponent(id)}/cancel`, {}, 'PUT')
+    },
+  },
+
+  split: { methods: ['pix'], maxParts: 10 },
+
+  // Subaccounts are a balance inside the main account tied to a Pix key; a withdrawal sends the whole balance to it.
+  // The feature has to be enabled by Woovi on the account.
+  subaccounts: {
+    receives: 'pix_key',
+    requires: { individual: ['pix_key'], company: ['pix_key'] },
+    async create(ctx, input) {
+      const k = input.pixKey!
+      const key = k.keyType === 'phone' ? pixPhone(k.key) : k.keyType === 'cpf' || k.keyType === 'cnpj' ? digits(k.key) : k.key
+      const r = await api(ctx, '/api/v1/subaccount', { name: input.name.slice(0, 60), pixKey: key })
+      const s = r.SubAccount ?? r.subAccount ?? r.subaccount ?? {}
+      return { providerSubaccountId: s.pixKey ?? key, splitRef: s.pixKey ?? key, status: 'active', details: { pix_key_type: k.keyType }, raw: r }
+    },
+    async retrieve(ctx, sub) {
+      const r = await api(ctx, subPath(sub))
+      const s = r.SubAccount ?? r.subAccount ?? {}
+      return {
+        providerSubaccountId: sub.providerSubaccountId, splitRef: sub.splitRef, status: s.withdrawBlocked ? 'blocked' : 'active',
+        statusDetail: s.withdrawBlocked ? 'A Woovi bloqueou os saques: a chave Pix não existe ou está numa conta restrita. Crie outra subconta com uma chave válida.' : null, raw: r,
+      }
+    },
+    async balance(ctx, sub) {
+      const r = await api(ctx, subPath(sub))
+      return { available: Number((r.SubAccount ?? r.subAccount)?.balance ?? 0) }
+    },
+    withdraw: {
+      fullBalanceOnly: true,
+      feeMode: 'included',
+      async create(ctx, sub) {
+        const r = await api(ctx, `${subPath(sub)}/withdraw`, {})
+        const t = r.transaction ?? {}
+        return { providerPayoutId: t.correlationID ?? `wd-${Date.now()}`, status: WITHDRAW[t.status] ?? 'processing', raw: r }
+      },
     },
   },
 

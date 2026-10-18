@@ -35,6 +35,9 @@ export function PaymentDetail() {
   // while the customer can still pay, check often so "Pago" shows up without reloading the page
   const { data: p, reload, error } = useApi(`/v1/payments/${id}`, [], { every: watch ? 8000 : 30_000 })
   const { data: catalog } = useApi('/v1/providers')
+  const { data: subs } = useApi(p?.splits?.length ? '/v1/subaccounts?limit=100' : null, [p?.splits?.length])
+  const subName = (sid: string) => subs?.data?.find((x: any) => x.id === sid)?.name ?? sid
+  const splitTotal = (p?.splits ?? []).reduce((t: number, x: any) => t + x.amount, 0)
   const canSimulate = !!catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities?.simulate_payment
   useEffect(() => { if (p) setWatch(['requires_method', 'pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
   const [busy, setBusy] = useState<string | null>(null)
@@ -138,7 +141,8 @@ export function PaymentDetail() {
               <div><dt>Valor da venda</dt><dd className="num">{money(p.amount)}</dd></div>
               <div><dt>Taxa</dt><dd className="num">− {money(p.fee)}</dd></div>
               {p.amount_refunded > 0 && <div><dt>Devolvido</dt><dd className="num">− {money(p.amount_refunded)}</dd></div>}
-              <div><dt className="strong">Você recebe</dt><dd className="num strong" style={{ fontSize: 'var(--fs-lg)' }}>{money(p.net != null ? p.net - p.amount_refunded : null)}</dd></div>
+              {p.splits?.map((x: any) => <div key={x.subaccount_id}><dt><Link to="/app/subaccounts" className="link">Para {subName(x.subaccount_id)}</Link></dt><dd className="num">− {money(x.amount)}</dd></div>)}
+              <div><dt className="strong">Você recebe</dt><dd className="num strong" style={{ fontSize: 'var(--fs-lg)' }}>{money(p.net != null ? p.net - p.amount_refunded - splitTotal : null)}</dd></div>
             </dl>
           </Card>
 

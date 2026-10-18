@@ -12,8 +12,10 @@ const at = (table: string, column: string) => ({
 export const accountCredentials = at('provider_accounts', 'credentials')
 export const accountToken = at('provider_accounts', 'webhook_secret')
 export const endpointSecret = at('webhook_endpoints', 'secret')
+export const subaccountCredentials = at('subaccounts', 'credentials')
 
 export const credentialsOf = (a: Row & { credentials: string }) => decrypt<Record<string, string>>(a.credentials, accountCredentials.aad(a))
+export const subaccountCredentialsOf = (s: Row & { credentials: string | null }) => (s.credentials ? decrypt<Record<string, string>>(s.credentials, subaccountCredentials.aad(s)) : {})
 /** The token in the account's notification URL (?token=) */
 export const tokenOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, accountToken.aad(a))
 /** The whsec_ that signs what Glok sends to this endpoint */

@@ -33,6 +33,7 @@ export const I = {
   zap: base(<path d="M13 2 4 14h7l-1 8 9-12h-7z" />),
   eye: base(<><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
   command: base(<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />),
+  split: base(<><circle cx="6" cy="5" r="2.5" /><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="7" r="2.5" /><path d="M6 7.5v9" /><path d="M18 9.5c0 4-3 5.5-7 6.5L8.2 17" /></>),
   plus: base(<path d="M12 5v14M5 12h14" />),
   search: base(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>),
   copy: base(<><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>),

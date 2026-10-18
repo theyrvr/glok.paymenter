@@ -27,9 +27,10 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'refunds', title: 'Devoluções', desc: 'Devolva tudo ou parte' },
     { slug: 'disputes', title: 'Contestações', desc: 'MED no Pix e chargeback no cartão' },
     { slug: 'payouts', title: 'Saques e transferências', desc: 'Tire dinheiro das contas com chaves salvas e limite diário' },
+    { slug: 'subaccounts', title: 'Subcontas e split', desc: 'Divida cada venda com vendedores e parceiros' },
   ] },
   { tab: 'guides', section: 'Contas e roteamento', items: [
-    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, Wyvi Pay, ClownPay e outras' },
+    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, Wyvi Pay, ClownPay e outras' },
     { slug: 'rules', title: 'Regras', desc: 'Escolha por qual conta cada venda passa' },
     { slug: 'reconciliation', title: 'Conferência', desc: 'Tudo conferido com as contas, todo dia' },
   ] },
@@ -50,6 +51,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'api-recurring', title: 'Pix Automático e contestações', desc: 'Recorrência, MED e chargeback' },
     { slug: 'api-accounts', title: 'Contas e regras', desc: 'Contas conectadas e roteamento' },
     { slug: 'api-payouts', title: 'Saques', desc: 'Saldo, saques e chaves Pix salvas' },
+    { slug: 'api-subaccounts', title: 'Subcontas e split', desc: 'Subcontas, link de cadastro, saldo, saques e splits' },
     { slug: 'api-events', title: 'Avisos e relatórios', desc: 'Eventos, webhooks, resumo e conferência' },
   ] },
 ]

@@ -16,6 +16,7 @@ const MAIN: Item[] = [
   { to: '/app/subscriptions', label: 'Pix Automático', icon: I.repeat },
   { to: '/app/disputes', label: 'Contestações', icon: I.alert },
   { to: '/app/payouts', label: 'Saques', icon: I.wallet },
+  { to: '/app/subaccounts', label: 'Subcontas', icon: I.split },
   { to: '/app/customers', label: 'Clientes', icon: I.users },
 ]
 const SETUP: Item[] = [

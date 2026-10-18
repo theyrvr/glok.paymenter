@@ -57,7 +57,7 @@ export function serializePayout(p: any) {
   return {
     id: p.id, object: 'payout', mode: p.mode, status: p.status, amount: num(p.amount), fee: num(p.fee),
     provider: p.provider, provider_account_id: p.provider_account_id, provider_payout_id: p.provider_payout_id,
-    destination: p.destination, destination_id: p.destination_id, description: p.description,
+    destination: p.destination, destination_id: p.destination_id, subaccount_id: p.subaccount_id ?? null, description: p.description,
     /** True when the account didn't answer: check its dashboard before asking again */
     uncertain: p.uncertain, failure_code: p.failure_code, failure_reason: p.failure_reason, end_to_end_id: p.end_to_end_id,
     metadata: p.metadata, paid_at: p.paid_at, created_at: p.created_at, updated_at: p.updated_at,
@@ -202,6 +202,17 @@ export async function syncPayout(orgId: string, payoutId: string) {
   const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
   if (!a) throw badRequest('A conta desse saque foi desconectada. Confira pelo painel dela.')
   const adapter = getProvider(a.provider)
+  if (p.subaccount_id) {
+    // loaded here: subaccounts.ts builds its schemas from this module
+    const { retrieveSubaccountWithdrawal } = await import('./subaccounts.js')
+    try {
+      const res = await retrieveSubaccountWithdrawal(p)
+      return res ? await applyPayoutUpdate(p, res) : p
+    } catch (e) {
+      if (e instanceof ProviderError) throw new ApiError(502, 'provider_error', describeError(e, adapter.name), { code: e.code })
+      throw e
+    }
+  }
   if (!adapter.payouts) return p
   try {
     if (p.provider_payout_id) return await applyPayoutUpdate(p, await adapter.payouts.retrieve(contextFor(a), p.provider_payout_id))

@@ -81,6 +81,11 @@ providerRoutes.get('/providers', (c) =>
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
         payouts: p.payouts ? { destinations: p.payouts.destinations, min_amount: p.payouts.minAmount ?? null, fee_mode: p.payouts.feeMode } : null,
         balance: !!p.balance,
+        split: p.split ? { methods: p.split.methods, max_parts: p.split.maxParts } : null,
+        subaccounts: p.subaccounts ? {
+          requires: p.subaccounts.requires, receives: p.subaccounts.receives, onboarding: !!p.subaccounts.onboardingLink, balance: !!p.subaccounts.balance,
+          withdraw: p.subaccounts.withdraw ? { full_balance_only: !!p.subaccounts.withdraw.fullBalanceOnly, min_amount: p.subaccounts.withdraw.minAmount ?? null, fee_mode: p.subaccounts.withdraw.feeMode } : null,
+        } : null,
       },
     })),
   }),

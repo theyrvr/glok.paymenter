@@ -4,10 +4,10 @@
 //   npm run db:reencrypt -- --dry   → only counts
 import { decrypt, isEncrypted, needsReencrypt } from '../server/lib/crypto.js'
 import { sql } from '../server/lib/db.js'
-import { accountCredentials, accountToken, endpointSecret, secretOf, tokenOf } from '../server/lib/secrets.js'
+import { accountCredentials, accountToken, endpointSecret, secretOf, subaccountCredentials, tokenOf } from '../server/lib/secrets.js'
 
 const dry = process.argv.includes('--dry')
-const count = { accounts: 0, endpoints: 0, skipped: 0 }
+const count = { accounts: 0, endpoints: 0, subaccounts: 0, skipped: 0 }
 
 for (const a of await sql`select id, org_id, credentials, webhook_secret from provider_accounts`) {
   if (!needsReencrypt(a.credentials) && isEncrypted(a.webhook_secret) && !needsReencrypt(a.webhook_secret)) { count.skipped++; continue }
@@ -25,5 +25,12 @@ for (const e of await sql`select id, org_id, secret from webhook_endpoints`) {
   count.endpoints++
 }
 
-console.log(`${dry ? '(dry run) would rewrite' : '✓ rewrote'} ${count.accounts} accounts and ${count.endpoints} webhook endpoints; ${count.skipped} already up to date`)
+for (const s of await sql`select id, org_id, credentials from subaccounts where credentials is not null`) {
+  if (!needsReencrypt(s.credentials)) { count.skipped++; continue }
+  const credentials = subaccountCredentials.seal(s as any, decrypt(s.credentials, subaccountCredentials.aad(s as any)))
+  if (!dry) await sql`update subaccounts set credentials = ${credentials} where id = ${s.id} and credentials = ${s.credentials}`
+  count.subaccounts++
+}
+
+console.log(`${dry ? '(dry run) would rewrite' : '✓ rewrote'} ${count.accounts} accounts and ${count.endpoints} webhook endpoints and ${count.subaccounts} subaccounts; ${count.skipped} already up to date`)
 await sql.end()

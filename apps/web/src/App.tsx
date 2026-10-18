@@ -22,6 +22,7 @@ import { Webhooks } from './pages/app/Webhooks'
 import { Events } from './pages/app/Events'
 import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
+import { Subaccounts } from './pages/app/Subaccounts'
 
 function Protected({ children }: { children: React.ReactNode }) {
   const { status } = useSession()
@@ -69,6 +70,7 @@ export function App() {
         <Route path="disputes" element={<Disputes />} />
         <Route path="customers" element={<Customers />} />
         <Route path="payouts" element={<Payouts />} />
+        <Route path="subaccounts" element={<Subaccounts />} />
         <Route path="connections" element={<Connections />} />
         <Route path="rules" element={<Rules />} />
         <Route path="reconciliation" element={<Reconciliation />} />

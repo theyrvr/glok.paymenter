@@ -6,7 +6,7 @@ const idParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'stri
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'Glok API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
+  info: { title: 'Glok API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
   servers: [{ url: '/api/v1' }],
   security: [{ bearer: [] }],
   components: {
@@ -23,7 +23,18 @@ export const openapi = {
           amount: { type: 'integer', description: 'cents' }, amount_refunded: { type: 'integer' }, currency: { const: 'BRL' }, fee: { type: 'integer' }, net: { type: 'integer' },
           provider: { type: 'string' }, provider_payment_id: { type: 'string' }, next_action: ref('NextAction'), metadata: { type: 'object' },
           failure_reason: { type: 'string' }, failure_code: { type: 'string' }, end_to_end_id: { type: 'string' }, subscription_id: { type: 'string' },
+          splits: { type: 'array', items: { type: 'object', properties: { subaccount_id: { type: 'string' }, amount: { type: 'integer', description: 'cents' } } }, description: 'Parts sent to subaccounts; the main account keeps the rest and pays the fees' },
           payment_url: { type: 'string', description: 'Customer page at pay.<domain>/<id>. When method is omitted, the customer selects an available method there. Stripe collects card and eligible wallet details in its hosted Checkout.' }, created_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      Subaccount: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'sub_7Qp...' }, object: { const: 'subaccount' }, mode: { enum: ['test', 'live'] },
+          status: { enum: ['pending', 'active', 'refused', 'blocked', 'inactive'] }, status_detail: { type: 'string' },
+          provider: { type: 'string' }, provider_account_id: { type: 'string' }, provider_subaccount_id: { type: 'string', description: 'Pagar.me recipient id, Asaas account id, Woovi Pix key' },
+          type: { enum: ['individual', 'company'] }, name: { type: 'string' }, document: { type: 'string' }, email: { type: 'string' },
+          details: { type: 'object', description: 'Masked bank account, login e-mail, wallet id' }, metadata: { type: 'object' }, created_at: { type: 'string', format: 'date-time' },
         },
       },
       Refund: {
@@ -41,6 +52,7 @@ export const openapi = {
           method: { enum: ['pix', 'card', 'boleto'], description: 'Omit to let the customer choose on payment_url.' }, amount: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, description: { type: 'string' },
           customer: ref('Customer'), card: { type: 'object', properties: { token: { type: 'string' }, installments: { type: 'integer' }, brand: { type: 'string' } } },
           expires_in_minutes: { type: 'integer' }, metadata: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 50, description: 'Up to 50 keys (40 chars) with string values (500 chars); copied to the account when it keeps metadata' }, provider_account_id: { type: 'string' },
+          splits: { type: 'array', maxItems: 20, items: { type: 'object', required: ['subaccount_id'], properties: { subaccount_id: { type: 'string' }, amount: { type: 'integer', description: 'cents of the gross amount' }, percentage: { type: 'number', description: 'of the gross amount, instead of amount' } } }, description: 'Send part of the payment to subaccounts of one connected account. Not allowed for restricted keys.' },
         },
       },
       Subscription: {
@@ -118,6 +130,32 @@ export const openapi = {
     '/payouts/{id}': { get: { summary: 'Retrieve a payout', parameters: idParam, responses: { 200: ok(ref('Payout')) } } },
     '/payouts/{id}/sync': { post: { summary: 'Ask the account for the payout state now', parameters: idParam, responses: { 200: ok(ref('Payout')) } } },
     '/payout-destinations': { get: { summary: 'Saved Pix keys (masked). Created only by the owner in the dashboard.', responses: { 200: ok({ type: 'object' }) } } },
+    '/subaccounts': {
+      get: { summary: 'List subaccounts', parameters: ['status', 'provider_account_id', 'q', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subaccount') } } }) } },
+      post: {
+        summary: 'Create a subaccount (Pagar.me recipient, Asaas subconta, Woovi subconta). Required fields depend on the provider: see /providers capabilities.subaccounts.requires.',
+        requestBody: json({ type: 'object', required: ['provider_account_id', 'name', 'document'], properties: {
+          provider_account_id: { type: 'string' }, type: { enum: ['individual', 'company'] }, name: { type: 'string' }, document: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' },
+          birthdate: { type: 'string', format: 'date' }, mother_name: { type: 'string' }, occupation: { type: 'string' }, monthly_income: { type: 'integer', description: 'cents' },
+          address: { type: 'object' }, bank_account: { type: 'object' }, pix_key: { type: 'object' }, company: { type: 'object' }, partner: { type: 'object' },
+          transfer_interval: { enum: ['daily', 'weekly', 'monthly'] }, metadata: { type: 'object' },
+        } }),
+        responses: { 201: ok(ref('Subaccount'), 'Created'), 400: ok(ref('Error'), 'A field the provider requires is missing (error.param)') },
+      },
+    },
+    '/subaccounts/{id}': { get: { summary: 'Retrieve a subaccount with totals and its recent split payments', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } }, patch: { summary: 'Change name or metadata in Glok', parameters: idParam, requestBody: json({ type: 'object' }), responses: { 200: ok(ref('Subaccount')) } } },
+    '/subaccounts/{id}/sync': { post: { summary: 'Ask the provider for the subaccount status now', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } } },
+    '/subaccounts/{id}/onboarding-link': { post: { summary: 'Link where the owner proves identity and sends documents (Pagar.me KYC, Asaas)', parameters: idParam, responses: { 200: ok({ type: 'object', properties: { url: { type: 'string' }, expires_at: { type: 'string' } } }) } } },
+    '/subaccounts/{id}/balance': { get: { summary: 'Balance of the subaccount', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
+    '/subaccounts/{id}/withdrawals': {
+      get: { summary: 'Withdrawals of this subaccount', parameters: idParam, responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payout') } } }) } },
+      post: {
+        summary: 'Withdraw to the subaccount own registered destination. Requires Idempotency-Key and, by API, payouts turned on.',
+        parameters: [...idParam, { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } }],
+        requestBody: json({ type: 'object', properties: { amount: { type: 'integer', description: 'cents; ignored where the provider withdraws the whole balance (Woovi)' }, description: { type: 'string' } } }),
+        responses: { 201: ok(ref('Payout'), 'Created') },
+      },
+    },
     '/routing/simulate': { post: { summary: 'Dry-run routing for a method/amount', requestBody: json({ type: 'object', required: ['method', 'amount'], properties: { method: { type: 'string' }, amount: { type: 'integer' }, metadata: { type: 'object' } } }), responses: { 200: ok({ type: 'object' }) } } },
     '/providers': { get: { summary: 'Supported providers and their credential fields', responses: { 200: ok({ type: 'object' }) } } },
     '/provider-accounts': { get: { summary: 'Connected gateway accounts', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Connect a gateway account', requestBody: json({ type: 'object' }), responses: { 201: ok({ type: 'object' }) } } },

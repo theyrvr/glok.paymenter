@@ -10,6 +10,7 @@ export type EventType =
   | 'dispute.created' | 'dispute.updated' | 'dispute.closed'
   | 'subscription.created' | 'subscription.activated' | 'subscription.canceled' | 'subscription.refused' | 'subscription.expired'
   | 'payout.created' | 'payout.updated' | 'payout.paid' | 'payout.failed' | 'payout.canceled' | 'payout_destination.created'
+  | 'subaccount.created' | 'subaccount.updated'
   | 'ping'
 
 export const EVENT_TYPES: EventType[] = [
@@ -18,6 +19,7 @@ export const EVENT_TYPES: EventType[] = [
   'dispute.created', 'dispute.updated', 'dispute.closed',
   'subscription.created', 'subscription.activated', 'subscription.canceled', 'subscription.refused', 'subscription.expired',
   'payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled', 'payout_destination.created',
+  'subaccount.created', 'subaccount.updated',
 ]
 
 const BACKOFF_MIN = [1, 5, 30, 120, 360, 720, 1440] // minutes between attempts

@@ -254,6 +254,8 @@
 /* metadata editor */
 .meta-edit { display: flex; flex-direction: column; gap: 8px; }
 .meta-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 36px; gap: 8px; align-items: center; }
+.split-row { grid-template-columns: minmax(0, 2fr) auto minmax(0, 1.3fr) 36px; }
+@media (max-width: 639px) { .split-row { grid-template-columns: minmax(0, 1fr) auto; } .split-row > :first-child { grid-column: 1 / -1; } }
 
 /* rules */
 .rules { display: flex; flex-direction: column; }

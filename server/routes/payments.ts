@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { badRequest } from '../lib/errors.js'
+import { ApiError, badRequest } from '../lib/errors.js'
 import type { AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { body } from '../lib/validate.js'
@@ -14,6 +14,7 @@ export const paymentRoutes = new Hono<AppEnv>()
 paymentRoutes.post('/payments', async (c) => {
   const input = await body(c, createPaymentSchema)
   const a = c.get('auth')
+  if (input.splits?.length && a.scope === 'charges') throw new ApiError(403, 'permission', 'Chaves restritas não dividem pagamentos: splits mandam dinheiro para subcontas. Use uma chave completa.', { code: 'restricted_key' })
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
   const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip)
   return c.json(p, 201)

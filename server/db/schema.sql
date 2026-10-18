@@ -341,3 +341,38 @@ ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS scope text NOT NULL DEFAULT 'full'
 DO $$ BEGIN
   ALTER TABLE api_keys ADD CONSTRAINT api_keys_scope CHECK (scope IN ('full','charges'));
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- ── 2026-10: subcontas e split ──
+
+-- Sellers, partners or branches the merchant registers under one connected account (Pagar.me recebedores, Asaas
+-- subcontas, Woovi subcontas). A payment can then send part of its amount to them (payments.splits).
+CREATE TABLE IF NOT EXISTS subaccounts (
+  id                      text PRIMARY KEY,
+  org_id                  text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  mode                    text NOT NULL CHECK (mode IN ('test','live')),
+  provider                text NOT NULL,
+  provider_account_id     text REFERENCES provider_accounts(id) ON DELETE SET NULL,
+  provider_subaccount_id  text NOT NULL,
+  split_ref               text NOT NULL,      -- what a split points to (recipient id, walletId, Pix key)
+  type                    text NOT NULL CHECK (type IN ('individual','company')),
+  name                    text NOT NULL,
+  document                text NOT NULL,
+  email                   text,
+  status                  text NOT NULL CHECK (status IN ('pending','active','refused','blocked','inactive')),
+  status_detail           text,
+  details                 jsonb NOT NULL DEFAULT '{}'::jsonb, -- masked bank account, login e-mail, wallet id
+  credentials             text,               -- AES-256-GCM: a key the provider shows only once (Asaas subaccount apiKey)
+  metadata                jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_by              text NOT NULL,      -- 'user:<id>' | 'key:<id>'
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS subaccounts_org ON subaccounts(org_id, mode, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS subaccounts_provider_ref ON subaccounts(provider_account_id, provider_subaccount_id);
+
+-- [{ subaccount_id, amount }] in cents of the gross amount; the main account keeps the rest and pays the fees
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS splits jsonb;
+CREATE INDEX IF NOT EXISTS payments_splits ON payments USING gin (splits jsonb_path_ops) WHERE splits IS NOT NULL;
+
+-- A withdrawal from a subaccount to its own registered bank account or Pix key
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS subaccount_id text REFERENCES subaccounts(id) ON DELETE SET NULL;

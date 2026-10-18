@@ -36,6 +36,8 @@ export function serializePayment(p: any, customer?: any) {
     failure_code: p.failure_code ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
     subscription_id: p.subscription_id ?? null,
+    /** Parts of the amount sent to subaccounts; the main account keeps the rest and pays the fees */
+    splits: p.splits ?? [],
     /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise Glok's live payment status and next action. */
     payment_url: p.checkout_url ?? paymentUrl(p.id),
     paid_at: p.paid_at,

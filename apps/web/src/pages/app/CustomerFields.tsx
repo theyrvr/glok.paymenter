@@ -15,7 +15,7 @@ export function toCustomer(c: CustomerForm, withAddress: boolean) {
 }
 
 /** Fills street/neighborhood/city/state from the CEP (ViaCEP, public) */
-async function lookupZip(zip: string) {
+export async function lookupZip(zip: string) {
   const d = zip.replace(/\D/g, '')
   if (d.length !== 8) return null
   try {
