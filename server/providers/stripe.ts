@@ -128,6 +128,11 @@ export const stripe: ProviderAdapter = {
     return { providerRefundId: r.id, status: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending' }
   },
 
+  // Works while the PaymentIntent still waits for the customer (Pix QR, boleto, card needing action)
+  async cancel(ctx, id) {
+    await api(ctx, `/payment_intents/${id}/cancel`, { cancellation_reason: 'requested_by_customer' })
+  },
+
   async parseWebhook(ctx, wh) {
     const secret = ctx.credentials.webhook_secret
     if (secret) {

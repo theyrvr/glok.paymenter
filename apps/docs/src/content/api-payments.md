@@ -10,6 +10,7 @@ Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. O Glok escol
 | `GET` | `/payments` | listar. Filtros: `status`, `method`, `provider`, `q` |
 | `GET` | `/payments/{id}` | ver uma, com histórico e tentativas |
 | `POST` | `/payments/{id}/refund` | devolver `{ amount? }` |
+| `POST` | `/payments/{id}/cancel` | cancelar uma cobrança que ainda não foi paga |
 | `POST` | `/payments/{id}/sync` | buscar a situação atual na conta |
 | `POST` | `/payments/{id}/simulate` | no teste: marcar como paga |
 | `GET` | `/customers` | clientes |
@@ -31,3 +32,18 @@ Contas que exigem dados que você não mandou (e-mail, celular, CPF) são pulada
 ## Devolver
 
 Sem `amount`, devolve tudo. Com `amount`, devolve só uma parte. Veja [Devoluções](/refunds).
+
+## Cancelar
+
+Cancela uma cobrança que o cliente ainda não pagou: o QR code do Pix ou o boleto param de funcionar na conta e a cobrança fica com `status: "canceled"`. Chega o aviso `payment.canceled`.
+
+```bash
+curl -X POST https://SEU-DOMINIO/api/v1/payments/pay_.../cancel \
+  -H "Authorization: Bearer glk_test_..."
+```
+
+- Só vale para cobranças `pending` ou `processing`. Se já foi paga, use [Devolver](#devolver).
+- Se o cliente pagou um instante antes, a resposta é `409` com `code: "already_paid"` e a cobrança já aparece como paga.
+- A Appmax não deixa cancelar pela API: a resposta traz `code: "not_cancelable"`. Cancele pelo painel dela ou espere vencer.
+- Uma parcela de Pix Automático da Woovi não se cancela sozinha: cancele o Pix Automático.
+

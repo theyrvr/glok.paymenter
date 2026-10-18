@@ -58,12 +58,13 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Chaves e MCP).')
     throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
   }
-  const wanted = c.req.header('glok-org')
+  // EventSource can't send headers, so the live stream passes org and mode in the query string
+  const wanted = c.req.header('glok-org') ?? c.req.query('org')
   const [m] = wanted
     ? await sql`select org_id, role from memberships where user_id = ${userId} and org_id = ${wanted}`
     : await sql`select org_id, role from memberships where user_id = ${userId} order by created_at limit 1`
   if (!m) throw new ApiError(403, 'permission', 'Você não faz parte desta empresa.')
-  c.set('auth', { orgId: m.org_id, role: m.role, userId, mode: c.req.header('glok-mode') === 'live' ? 'live' : 'test', via: 'session' })
+  c.set('auth', { orgId: m.org_id, role: m.role, userId, mode: (c.req.header('glok-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session' })
   return next()
 }
 

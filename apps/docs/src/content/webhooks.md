@@ -10,10 +10,11 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 
 | Aviso | Quando |
 |---|---|
+| `payment.processing` | em análise (cartão), ainda sem resposta do banco |
 | `payment.succeeded` | o cliente pagou |
 | `payment.failed` | foi recusado |
 | `payment.created` | a cobrança foi criada |
-| `payment.canceled` | venceu ou foi cancelada |
+| `payment.canceled` | venceu ou você cancelou |
 | `payment.refunded` | devolvido por completo |
 | `payment.partially_refunded` | devolvido em parte |
 | `refund.created` | uma devolução foi pedida |

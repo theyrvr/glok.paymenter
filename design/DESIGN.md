@@ -52,12 +52,16 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
   - `.stats` é flex com `flex-grow`: a última linha sempre se estica, com qualquer quantidade de números. Não volte para `grid` com regras de `nth-child`, que só funcionam para uma quantidade fixa (foi assim que a Conferência ganhou um buraco cinza).
   - Todo card que pode ficar sem dados mostra uma frase no lugar (como o Histórico da cobrança), nunca só o título.
   - Nada de ícone dentro de um quadrado cinza sem significado: número de ordem é número, inclusive o da regra padrão.
-- **Avisos** (`Notice`): texto à esquerda e o ícone no canto superior direito, nunca uma coluna de ícone à esquerda com espaço vazio embaixo. O ícone vem do tom (ok, aviso, erro, info) e não do assunto; não passe ícone próprio. No celular o botão fica embaixo do texto; a partir de 640px, ao lado.
+- **Avisos** (`Notice`, e o `.callout` das docs no mesmo formato): texto à esquerda e o ícone no canto superior direito, nunca uma coluna de ícone à esquerda com espaço vazio embaixo. O ícone vem do tom (ok, aviso, erro, info) e não do assunto; não passe ícone próprio. No celular o botão fica embaixo do texto; a partir de 640px, ao lado.
 - **Listas de cobranças** usam `PaymentRow`: cliente e descrição à esquerda, valor e situação à direita, no celular e no desktop. É assim nas Últimas vendas e nos cards de Pagamentos.
 - **Filtros com mais de três opções** viram `Select` no celular; `Segmented` só quando cabe na tela.
 - **Código no celular quebra linha** em vez de esconder o final atrás de rolagem lateral.
 - **Classes do site começam com `site-`** (`.site-wrap`). Site e painel saem no mesmo CSS, e um `.wrap` do site já encolheu todas as linhas `row wrap` do painel.
-- **Nunca pedir F5.** `useApi` recarrega sozinho depois de qualquer alteração feita pelo painel, quando a aba volta a ficar visível e a cada 30 s; telas que esperam pagamento conferem a cada 8 s. Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina.
+- **Nunca pedir F5.** O painel escuta os eventos da empresa ao vivo (SSE em `/api/v1/stream`, `lib/live.ts`): pagou, devolveu ou contestou, toda tela aberta recarrega na hora e aparece um aviso. Na Vercel não existe WebSocket, então o stream fecha sozinho a cada 4 min e o navegador reconecta. Como rede de segurança, `useApi` também recarrega depois de qualquer alteração, quando a aba volta a ficar visível e a cada 30 s (a cada 2 min com o stream aberto). Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina.
+- **Sem seleção de texto.** O site é um app: nada fica azul ao tocar ou clicar duas vezes. Só campos, código, IDs (`.mono`) e `.selectable` podem ser selecionados.
+- **Eventos numa lista só.** Os nomes dos eventos ficam em `lib/events.ts`, igual a `EVENT_TYPES` do servidor. Webhooks e Eventos usam essa lista; evento novo entra nos dois lugares.
+- **Guia mora na documentação.** O painel mostra só o que é da conta (chaves, endereços) e linka o guia; não repete passo a passo.
+- **Movimento nos detalhes:** seta de menu gira ao abrir, ícone ativo da barra dá um pulinho, o ícone do tema gira ao trocar, `<details>` abre com a seta girando.
 - **Teste toda tela em 390px e 1280px** antes de dar como pronta.
 - **Ícone do Pix** é o símbolo oficial (losango de quatro peças, preenchido), sempre em `#32bcad` ao lado do texto "Pix".
 

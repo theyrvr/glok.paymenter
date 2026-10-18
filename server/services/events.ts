@@ -1,6 +1,7 @@
 import { sql } from '../lib/db.js'
 import { hmacHex } from '../lib/crypto.js'
 import { id } from '../lib/ids.js'
+import { publish } from './live.js'
 
 export type EventType =
   | 'payment.created' | 'payment.processing' | 'payment.succeeded' | 'payment.failed' | 'payment.canceled'
@@ -31,6 +32,9 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
     data: data as any, raw: (opts.raw ?? null) as any, created_at: new Date(),
   }
   await sql`insert into events ${sql(evt)}`
+  // "ping" is Glok's own note (a webhook for a payment we don't know): kept in the log, never sent out
+  if (type === 'ping') return evt
+  await publish(orgId, type, data, opts.paymentId)
   const endpoints = await sql`select id from webhook_endpoints where org_id = ${orgId} and enabled and (${type} = any(events) or '*' = any(events))`
   if (endpoints.length) {
     const deliveries = endpoints.map((e) => ({ id: id('whd'), endpoint_id: e.id, event_id: evt.id, status: 'pending', next_retry_at: new Date() }))

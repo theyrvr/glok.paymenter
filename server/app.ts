@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
-import { requireAuth, type AppEnv } from './auth.js'
+import { requireAuth, sessionOnly, type AppEnv } from './auth.js'
 import { env } from './env.js'
 import { sql } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
@@ -19,9 +19,11 @@ import { retryDueDeliveries } from './services/events.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
 import { openapi } from './openapi.js'
+import { stream } from './services/live.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
+v1.get('/stream', sessionOnly, stream)
 v1.route('/orgs', orgs)
 v1.route('/', providerRoutes)
 v1.route('/', paymentRoutes)

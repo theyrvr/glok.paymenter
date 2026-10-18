@@ -31,6 +31,10 @@ function highlight(code: string, lang = '') {
   return out + esc(code.slice(last))
 }
 
+const svg = (d: string) => `<svg class="callout-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
+const ICON_INFO = svg('<circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.6h.01"/>')
+const ICON_WARN = svg('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>')
+
 const LANG: Record<string, string> = { bash: 'Terminal', json: 'JSON', js: 'JavaScript' }
 const renderer = new marked.Renderer()
 renderer.heading = ({ tokens, depth }) => {
@@ -45,7 +49,8 @@ renderer.blockquote = ({ tokens }) => {
   const html = marked.Parser.parse(tokens)
   const warn = /^<p><strong>(Atenção|Cuidado)/.test(html)
   const body = html.replace(/^<p><strong>(Atenção|Cuidado|Dica):?<\/strong>:?\s*(.)/, (_, _l, c: string) => `<p>${c.toUpperCase()}`)
-  return `<aside class="callout ${warn ? 'is-warn' : 'is-tip'}">${body}</aside>`
+  // Same shape as the panel's Notice: text first, the tone's icon in the top-right corner
+  return `<aside class="callout ${warn ? 'is-warn' : 'is-tip'}"><div class="callout-body">${body}</div>${warn ? ICON_WARN : ICON_INFO}</aside>`
 }
 renderer.table = function (t) {
   return `<div class="table-wrap">${marked.Renderer.prototype.table.call(this, t)}</div>`

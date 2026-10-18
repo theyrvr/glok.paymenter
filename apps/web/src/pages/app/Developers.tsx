@@ -4,7 +4,7 @@ import { api } from '../../lib/api'
 import { date, docsUrl, relative, apiUrl } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, useConfirm, useToast } from '../../ui'
 
 export function Developers() {
   const s = useSession()
@@ -14,11 +14,9 @@ export function Developers() {
   const [create, setCreate] = useState(false)
   const [name, setName] = useState('')
   const [created, setCreated] = useState<any>(null)
-  const [client, setClient] = useState<'claude' | 'code' | 'json'>('claude')
   const admin = s.org?.role !== 'member'
   const keys = (data?.data ?? []).filter((k: any) => k.mode === s.mode && !k.revoked_at)
   const origin = apiUrl()
-  const keyHint = created?.secret ?? `glk_${s.mode}_…`
 
   const mint = async () => {
     const k = await api('/v1/api-keys', { body: { name, mode: s.mode } })
@@ -27,12 +25,6 @@ export function Developers() {
   const revoke = async (k: any) => {
     if (!(await confirm({ title: `Revogar “${k.name}”?`, text: 'Tudo que usa essa chave para de funcionar na hora.', confirm: 'Revogar', danger: true }))) return
     await api(`/v1/api-keys/${k.id}`, { method: 'DELETE' }); reload(); toast('Chave revogada')
-  }
-
-  const snippets = {
-    claude: `Claude → Configurações → Conectores → Adicionar\n\nURL:    ${origin}/mcp\nHeader: Authorization: Bearer ${keyHint}`,
-    code: `claude mcp add --transport http glok ${origin}/mcp \\\n  --header "Authorization: Bearer ${keyHint}"`,
-    json: JSON.stringify({ mcpServers: { glok: { type: 'http', url: `${origin}/mcp`, headers: { Authorization: `Bearer ${keyHint}` } } } }, null, 2),
   }
 
   return (
@@ -58,26 +50,17 @@ export function Developers() {
         )}
       </Card>
 
-      <div className="grid grid-2">
-        <Card title="Use num assistente de IA" subtitle="Funciona com qualquer cliente MCP. Peça em português: “cria um Pix de R$ 50 para a Ana” ou “quanto vendi essa semana?”">
-          <div className="stack">
-            <div className="secret"><span>{origin}/mcp</span><Copy text={`${origin}/mcp`} /></div>
-            <Segmented size="sm" value={client} onChange={setClient} options={[{ value: 'claude', label: 'Claude' }, { value: 'code', label: 'Claude Code' }, { value: 'json', label: 'Outros (JSON)' }]} />
-            <pre className="code">{snippets[client]}</pre>
-            <div className="tools">{['criar cobrança', 'ver pagamento', 'listar pagamentos', 'devolver', 'contas', 'testar rota', 'resumo', 'conferir'].map((t) => <span key={t}>{t}</span>)}</div>
-          </div>
-        </Card>
-        <Card title="Use pela API" subtitle="Uma chamada cria Pix, boleto ou cartão.">
-          <div className="stack">
-            <pre className="code">{`curl ${origin}/v1/payments \\
-  -H "Authorization: Bearer ${keyHint}" \\
-  -H "Content-Type: application/json" \\
-  -d '{ "method": "pix", "amount": 1990,
-        "customer": { "name": "Maria" } }'`}</pre>
+      {/* Only what is specific to this account: the addresses. How to connect each client lives in the docs */}
+      <Card title="Endereços" subtitle="Use com a chave acima, no cabeçalho Authorization: Bearer.">
+        <div className="stack">
+          <Field label="API"><div className="secret"><span>{origin}/v1</span><Copy text={`${origin}/v1`} /></div></Field>
+          <Field label="MCP, para assistentes de IA"><div className="secret"><span>{origin}/mcp</span><Copy text={`${origin}/mcp`} /></div></Field>
+          <div className="row wrap" style={{ gap: 20 }}>
             <a className="link small" href={docsUrl('/quickstart')} target="_blank" rel="noreferrer">Guia de 5 minutos <I.arrow /></a>
+            <a className="link small" href={docsUrl('/mcp')} target="_blank" rel="noreferrer">Como conectar um assistente <I.arrow /></a>
           </div>
-        </Card>
-      </div>
+        </div>
+      </Card>
 
       <Dialog open={create} onClose={() => setCreate(false)} title="Nova chave" description={s.mode === 'test' ? 'Chave de teste: não movimenta dinheiro.' : 'Chave real: pode criar cobranças e devolver dinheiro.'} size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreate(false)}>Cancelar</Button><Button variant="primary" disabled={!name.trim()} onClick={mint}>Criar</Button></>}>

@@ -47,6 +47,10 @@
 .icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--r-md); border: 0; background: transparent; color: var(--text-3); cursor: pointer; transition: background var(--t-fast), color var(--t-fast); }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
 .icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:active:not(:disabled) svg { transform: scale(.88); }
+.icon-btn svg { transition: transform var(--t-fast) var(--ease); }
+.theme-ic { display: grid; animation: theme-in var(--t-slow) var(--ease-emph); }
+@keyframes theme-in { from { opacity: 0; transform: rotate(-90deg) scale(.6); } }
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .link { color: var(--brand-hi); font-weight: 550; display: inline-flex; align-items: center; gap: 6px; }
@@ -146,11 +150,14 @@
 .select-value.is-placeholder { color: var(--text-4); }
 .select-chev { color: var(--text-3); flex: none; transition: transform var(--t) var(--ease); }
 .select.is-open .select-chev { transform: rotate(180deg); }
+.select-date { flex: none; }
+.select-date .select-value { overflow: visible; }
 .select-date svg:first-child { color: var(--text-3); }
 
 .check { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 0; cursor: pointer; text-align: left; color: var(--text-2); font-size: var(--fs-md); }
 .check-box { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 1.5px solid var(--line-3); display: grid; place-items: center; background: var(--bg-elev); color: #fff; transition: all var(--t-fast) var(--ease); }
 .check.is-on .check-box { background: var(--brand); border-color: var(--brand); transform: scale(1.04); }
+.check.is-on .check-box svg { animation: ic-pop-in var(--t) var(--ease-emph); }
 .check:hover .check-box { border-color: var(--brand); }
 .switch { position: relative; width: 40px; height: 24px; flex: none; border-radius: 999px; border: 0; background: var(--surface-3); cursor: pointer; transition: background var(--t) var(--ease); box-shadow: 0 0 0 1px var(--line-2) inset; }
 .switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform var(--t) var(--ease-emph), width var(--t-fast); }
@@ -193,7 +200,8 @@
 .menu-ic svg { width: 16px; height: 16px; }
 .menu-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .menu-text small { color: var(--text-3); font-size: var(--fs-xs); }
-.menu-check { color: var(--brand-hi); flex: none; }
+.menu-check { color: var(--brand-hi); flex: none; animation: ic-pop-in var(--t-slow) var(--ease-emph); }
+@keyframes ic-pop-in { from { opacity: 0; transform: scale(.4); } }
 .sheet .menu-list { max-height: none; }
 .sheet .menu-item { min-height: 50px; font-size: var(--fs-base); }
 
@@ -317,3 +325,12 @@
 .input.input-uf { width: 68px; flex: none; }
 .seg-label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .field > .seg:not(.seg-block), .stack > .seg:not(.seg-block) { align-self: flex-start; }
+
+/* disclosure — a chevron that turns and content that slides in, instead of the bare browser triangle */
+details > summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; width: fit-content; transition: color var(--t-fast); }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ''; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform var(--t) var(--ease-emph); }
+details[open] > summary::before { transform: rotate(45deg); }
+details > summary:hover { color: var(--text); }
+details[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-emph); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }

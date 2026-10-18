@@ -124,13 +124,15 @@
 .codeblock pre { margin: 0; padding: 16px 18px; overflow-x: auto; }
 .codeblock code { font: 400 13px/1.75 var(--mono); color: #d6dcea; }
 .t-s { color: #c6f35a; } .t-c { color: #5f6a80; } .t-n { color: #ffcf7a; } .t-k { color: #b9a6ff; } .t-f { color: #7fc8ff; }
-.callout { display: block; margin: 0 0 var(--s6); padding: 14px 16px 14px 46px; position: relative; border-radius: var(--r-lg); border: 1px solid; font-size: var(--fs-md); }
-.callout::before { position: absolute; left: 14px; top: 13px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
-.callout.is-tip { background: var(--brand-soft); border-color: var(--brand-line); }
-.callout.is-tip::before { content: 'i'; background: var(--brand); color: #fff; font-family: var(--mono); }
-.callout.is-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
-.callout.is-warn::before { content: '!'; background: var(--warn); color: #1d1200; }
+.callout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: start; margin: 0 0 var(--s6); padding: var(--s3) var(--s4); border-radius: var(--r-lg); border: 1px solid; font-size: var(--fs-md); line-height: 1.6; color: var(--text-2); }
+.callout-body { min-width: 0; }
+.callout-ic { display: block; margin-top: calc((1.6em - 16px) / 2); }
+.callout.is-tip { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 22%, transparent); }
+.callout.is-tip .callout-ic { color: var(--info); }
+.callout.is-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
+.callout.is-warn .callout-ic { color: var(--warn); }
 .callout p { margin: 0; }
+.callout p + p { margin-top: var(--s2); }
 .pager { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); margin-top: var(--s12); padding-top: var(--s6); border-top: 1px solid var(--line); }
 .pager a { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--r-lg); border: 1px solid var(--line); transition: border-color var(--t), background var(--t); min-width: 0; }
 .pager a:hover { border-color: var(--brand-line); background: var(--surface); }

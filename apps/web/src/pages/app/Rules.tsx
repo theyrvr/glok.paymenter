@@ -154,7 +154,7 @@ function RuleDialog({ rule, accounts, count, onClose, onDone }: { rule: any; acc
         <Switch checked={failover} onChange={setFailover} />
       </div>
       <details>
-        <summary className="small muted" style={{ cursor: 'pointer' }}>Avançado: filtrar por metadata</summary>
+        <summary className="small muted">Avançado: filtrar por metadata</summary>
         <div style={{ marginTop: 10 }}><Input className="mono" value={meta} onChange={(e) => setMeta(e.target.value)} placeholder="canal=app, plano=pro" /></div>
       </details>
     </Dialog>

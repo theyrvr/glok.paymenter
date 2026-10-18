@@ -114,6 +114,15 @@ export const mercadopago: ProviderAdapter = {
     return { providerRefundId: String(r.id), status: r.status === 'approved' ? 'succeeded' : 'pending' }
   },
 
+  // Only pending / in_process payments accept this; a paid one answers 400, classified as already_paid
+  async cancel({ credentials }, id) {
+    await http('mercadopago', `${BASE}/v1/payments/${id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${credentials.access_token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'cancelled' }),
+    })
+  },
+
   async parseWebhook(ctx, wh) {
     const body = wh.body ? JSON.parse(wh.body) : {}
     const type = body.type ?? wh.query.type ?? wh.query.topic

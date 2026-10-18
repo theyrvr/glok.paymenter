@@ -71,6 +71,14 @@ export const sandbox: ProviderAdapter = {
     return { providerRefundId: `sbx_rf_${randomString(12)}_${amount}`, status: 'succeeded' }
   },
 
+  async cancel(_ctx, id) {
+    const p = await load(id)
+    if (p.status === 'succeeded') throw new ProviderError('sandbox', 'already paid', false, 400, undefined, 'already_paid')
+    p.status = 'canceled'
+    p.nextAction = { type: 'none' }
+    await save(p)
+  },
+
   async parseWebhook() {
     return null
   },

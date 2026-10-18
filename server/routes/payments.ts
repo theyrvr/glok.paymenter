@@ -4,7 +4,7 @@ import type { AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { body } from '../lib/validate.js'
 import { eventPayload } from '../services/events.js'
-import { createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
+import { cancelPayment, createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
 import { serializeDispute } from '../services/serialize.js'
 import { serializePayment } from '../services/serialize.js'
 
@@ -60,6 +60,10 @@ paymentRoutes.get('/payments/:id', async (c) => {
 paymentRoutes.post('/payments/:id/refund', async (c) => {
   const input = await body(c, z.object({ amount: z.number().int().positive().optional(), reason: z.string().max(200).optional() }))
   return c.json(await refundPayment(c.get('auth').orgId, c.req.param('id'), input.amount, input.reason), 201)
+})
+
+paymentRoutes.post('/payments/:id/cancel', async (c) => {
+  return c.json(await paymentWithCustomer(await cancelPayment(c.get('auth').orgId, c.req.param('id'))))
 })
 
 paymentRoutes.post('/payments/:id/sync', async (c) => {

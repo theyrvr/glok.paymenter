@@ -213,7 +213,7 @@ export function Sheet({ open, onClose, title, description, children, footer }: {
 }
 
 /* ── confirm (replaces window.confirm) ──────────────────────── */
-interface ConfirmOpts { title: string; text?: ReactNode; confirm?: string; danger?: boolean }
+interface ConfirmOpts { title: string; text?: ReactNode; confirm?: string; cancel?: string; danger?: boolean }
 const ConfirmCtx = createContext<(o: ConfirmOpts) => Promise<boolean>>(async () => false)
 export const useConfirm = () => useContext(ConfirmCtx)
 
@@ -225,7 +225,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     <ConfirmCtx.Provider value={ask}>
       {children}
       <Dialog open={!!state} onClose={() => done(false)} title={state?.title} size="sm"
-        footer={<><Button variant="ghost" onClick={() => done(false)}>Cancelar</Button><Button variant={state?.danger ? 'danger' : 'primary'} onClick={() => done(true)} autoFocus>{state?.confirm ?? 'Confirmar'}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => done(false)}>{state?.cancel ?? 'Cancelar'}</Button><Button variant={state?.danger ? 'danger' : 'primary'} onClick={() => done(true)} autoFocus>{state?.confirm ?? 'Confirmar'}</Button></>}>
         {state?.text && <p className="muted" style={{ margin: 0 }}>{state.text}</p>}
       </Dialog>
     </ConfirmCtx.Provider>

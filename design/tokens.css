@@ -98,7 +98,11 @@ body {
   margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text-2);
   font: 400 var(--fs-base)/1.6 var(--font); font-feature-settings: 'ss01', 'cv11';
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
+  /* An app, not a document: no stray text highlight on taps, double-clicks or long-press */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+/* Things people copy stay selectable: what they type, code and IDs */
+input, textarea, [contenteditable], pre, code, .mono, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 h1, h2, h3, h4 { margin: 0; color: var(--text); font-weight: 600; letter-spacing: -.025em; line-height: 1.12; text-wrap: balance; }
 p { text-wrap: pretty; }
 a { color: inherit; text-decoration: none; }

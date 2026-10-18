@@ -117,6 +117,11 @@ export const asaas: ProviderAdapter = {
     return { providerRefundId: p.refunds?.at(-1)?.id ?? `${id}:refund`, status: p.status === 'REFUNDED' ? 'succeeded' : 'pending' }
   },
 
+  // Asaas "removes" an unpaid charge; it then shows up as DELETED
+  async cancel(ctx, id) {
+    await api(ctx, `/payments/${id}`, { method: 'DELETE' })
+  },
+
   async parseWebhook(ctx, wh) {
     if (ctx.credentials.webhook_token && !safeEqual(wh.headers['asaas-access-token'] ?? '', ctx.credentials.webhook_token)) {
       throw new ProviderError('asaas', 'invalid asaas-access-token', false, 401)

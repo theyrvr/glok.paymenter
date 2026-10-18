@@ -40,6 +40,7 @@ São os mesmos para todas as contas. O Glok traduz o erro de cada uma para esta 
 | `provider_unavailable` / `timeout` / `rate_limited` | a conta está fora do ar ou lenta | tentar de novo; o Glok já tenta a próxima conta |
 | `already_paid` | a cobrança já foi paga | nada |
 | `not_refundable` | a conta não devolve isso pela API | devolver pelo painel da conta |
+| `not_cancelable` | a conta não cancela isso pela API | cancelar pelo painel da conta ou esperar vencer |
 
 ## Quando o Glok tenta a próxima conta
 

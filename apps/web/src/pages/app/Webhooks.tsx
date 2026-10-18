@@ -2,16 +2,10 @@ import { useState } from 'react'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
+import { EVENT_GROUPS, EVENT_LABEL } from '../../lib/events'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Switch, useConfirm, useToast } from '../../ui'
-
-const EVENTS: { value: string; label: string }[] = [
-  { value: 'payment.succeeded', label: 'Pagamento recebido' }, { value: 'payment.failed', label: 'Pagamento recusado' },
-  { value: 'payment.created', label: 'Cobrança criada' }, { value: 'payment.canceled', label: 'Cobrança cancelada' },
-  { value: 'payment.refunded', label: 'Devolvido' }, { value: 'payment.partially_refunded', label: 'Devolvido em parte' },
-  { value: 'refund.created', label: 'Devolução pedida' }, { value: 'reconciliation.completed', label: 'Conferência feita' },
-]
 
 export function Webhooks() {
   const s = useSession()
@@ -52,11 +46,20 @@ function CreateEndpoint({ onClose, onDone }: { onClose: () => void; onDone: () =
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Dialog open onClose={onClose} title="Novo endereço" footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} onClick={save}>Adicionar</Button></>}>
+    <Dialog open onClose={onClose} title="Novo endereço" footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!all && !events.length} onClick={save}>Adicionar</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="URL do seu sistema" hint="Precisa começar com https://"><Input className="mono" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus /></Field>
       <div className="row" style={{ justifyContent: 'space-between' }}><span className="strong small">Receber todos os avisos</span><Switch checked={all} onChange={setAll} /></div>
-      {!all && <div className="stack" style={{ gap: 2 }}>{EVENTS.map((ev) => <Checkbox key={ev.value} checked={events.includes(ev.value)} onChange={(on) => setEvents(on ? [...events, ev.value] : events.filter((x) => x !== ev.value))}>{ev.label}</Checkbox>)}</div>}
+      {!all && (
+        <div className="stack" style={{ gap: 14 }}>
+          {EVENT_GROUPS.map((g) => (
+            <div key={g.group} className="stack" style={{ gap: 2 }}>
+              <span className="xs muted strong">{g.group}</span>
+              {g.events.map((ev) => <Checkbox key={ev.value} checked={events.includes(ev.value)} onChange={(on) => setEvents(on ? [...events, ev.value] : events.filter((x) => x !== ev.value))}>{ev.label}</Checkbox>)}
+            </div>
+          ))}
+        </div>
+      )}
     </Dialog>
   )
 }
@@ -82,7 +85,7 @@ function EndpointDialog({ endpoint, admin, onClose, onChange }: { endpoint: any;
         <div className="stack" style={{ gap: 8 }}>
           {data.data.map((d: any) => (
             <div key={d.id} className="attempt">
-              <span className="grow"><span className="mono small" style={{ color: 'var(--text)' }}>{d.type}</span><span className="xs muted" style={{ display: 'block' }}>{date(d.updated_at)} · {d.attempts} tentativa{d.attempts > 1 ? 's' : ''}</span></span>
+              <span className="grow"><span className="small strong">{EVENT_LABEL[d.type] ?? d.type}</span> <span className="mono xs muted">{d.type}</span><span className="xs muted" style={{ display: 'block' }}>{date(d.updated_at)} · {d.attempts} tentativa{d.attempts > 1 ? 's' : ''}</span></span>
               {d.status === 'succeeded' ? <Badge tone="ok">{d.response_code}</Badge> : d.status === 'failed' ? <Badge tone="bad">{d.response_code ?? 'erro'}</Badge> : <Badge tone="info">tentando de novo</Badge>}
               {d.status !== 'succeeded' && admin && <Button size="sm" variant="ghost" loading={busy === d.id} onClick={() => retry(d.id)}>Reenviar</Button>}
             </div>

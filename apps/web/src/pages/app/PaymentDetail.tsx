@@ -6,14 +6,14 @@ import { Qr } from '../../components/Qr'
 import { api } from '../../lib/api'
 import { date, DISPUTE_STATUS_LABEL, money } from '../../lib/format'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, Skeleton, Status, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, Skeleton, Status, useConfirm, useToast } from '../../ui'
 
 const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I }> = {
   'payment.created': { label: 'Cobrança criada', tone: 'brand', icon: 'plus' },
   'payment.processing': { label: 'Em análise', tone: '', icon: 'refresh' },
   'payment.succeeded': { label: 'Pagamento recebido', tone: 'ok', icon: 'check' },
   'payment.failed': { label: 'Não foi aprovado', tone: 'bad', icon: 'x' },
-  'payment.canceled': { label: 'Cancelado', tone: '', icon: 'x' },
+  'payment.canceled': { label: 'Cancelada', tone: '', icon: 'x' },
   'payment.refunded': { label: 'Devolvido ao cliente', tone: '', icon: 'back' },
   'payment.partially_refunded': { label: 'Devolução parcial', tone: '', icon: 'back' },
   'refund.created': { label: 'Devolução pedida', tone: '', icon: 'back' },
@@ -25,6 +25,7 @@ const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I 
 export function PaymentDetail() {
   const { id } = useParams()
   const toast = useToast()
+  const confirm = useConfirm()
   const [watch, setWatch] = useState(true)
   // while the customer can still pay, check often so "Pago" shows up without reloading the page
   const { data: p, reload, error } = useApi(`/v1/payments/${id}`, [], { every: watch ? 8000 : 30_000 })
@@ -45,6 +46,12 @@ export function PaymentDetail() {
   const na = p.next_action
   const remaining = p.amount - p.amount_refunded
   const canRefund = ['succeeded', 'partially_refunded'].includes(p.status)
+  const canCancel = ['pending', 'processing'].includes(p.status) && !!p.provider_payment_id
+  const cancel = async () => {
+    const what = p.method === 'pix' ? 'O QR code' : p.method === 'boleto' ? 'O boleto' : 'O link'
+    if (!(await confirm({ title: 'Cancelar esta cobrança?', text: `${what} para de funcionar e o cliente não consegue mais pagar. Não dá para desfazer.`, confirm: 'Cancelar cobrança', cancel: 'Voltar', danger: true }))) return
+    await act('cancel', `/v1/payments/${p.id}/cancel`, {}, 'Cobrança cancelada')
+  }
   const winner = p.attempts.find((a: any) => a.status === 'succeeded')
 
   return (
@@ -63,6 +70,7 @@ export function PaymentDetail() {
           {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'succeeded' && !p.disputes?.length && <Button icon={<I.alert />} loading={busy === 'dsp'} onClick={() => act('dsp', `/v1/payments/${p.id}/simulate-dispute`, {}, p.method === 'pix' ? 'MED aberto (teste)' : 'Chargeback aberto (teste)')}>Simular contestação</Button>}
           {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
           {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}
+          {canCancel && <Button variant="ghost" icon={<I.x />} loading={busy === 'cancel'} onClick={cancel}>Cancelar cobrança</Button>}
         </div>
       </div>
 

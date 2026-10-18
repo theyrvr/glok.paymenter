@@ -1,0 +1,33 @@
+/** Every event the API emits (server/services/events.ts EVENT_TYPES), with the name people see. Grouped for pickers. */
+export const EVENT_GROUPS: { group: string; events: { value: string; label: string }[] }[] = [
+  { group: 'Pagamentos', events: [
+    { value: 'payment.created', label: 'Cobrança criada' },
+    { value: 'payment.processing', label: 'Em análise' },
+    { value: 'payment.succeeded', label: 'Pagamento recebido' },
+    { value: 'payment.failed', label: 'Pagamento recusado' },
+    { value: 'payment.canceled', label: 'Cobrança cancelada ou vencida' },
+  ] },
+  { group: 'Devoluções', events: [
+    { value: 'refund.created', label: 'Devolução pedida' },
+    { value: 'payment.refunded', label: 'Devolvido' },
+    { value: 'payment.partially_refunded', label: 'Devolvido em parte' },
+  ] },
+  { group: 'Contestações (MED e chargeback)', events: [
+    { value: 'dispute.created', label: 'Cliente contestou' },
+    { value: 'dispute.updated', label: 'Contestação atualizada' },
+    { value: 'dispute.closed', label: 'Contestação encerrada' },
+  ] },
+  { group: 'Pix Automático', events: [
+    { value: 'subscription.created', label: 'Criado, esperando o cliente' },
+    { value: 'subscription.activated', label: 'Cliente aprovou' },
+    { value: 'subscription.refused', label: 'Cliente não aprovou' },
+    { value: 'subscription.canceled', label: 'Cancelado' },
+    { value: 'subscription.expired', label: 'Chegou ao fim' },
+  ] },
+  { group: 'Sistema', events: [
+    { value: 'reconciliation.completed', label: 'Conferência feita' },
+  ] },
+]
+
+export const EVENTS = EVENT_GROUPS.flatMap((g) => g.events)
+export const EVENT_LABEL: Record<string, string> = { ...Object.fromEntries(EVENTS.map((e) => [e.value, e.label])), ping: 'Teste' }

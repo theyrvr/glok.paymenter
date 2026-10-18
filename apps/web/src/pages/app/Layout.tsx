@@ -4,6 +4,7 @@ import { I } from '../../components/icons'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { api } from '../../lib/api'
 import { docsUrl } from '../../lib/format'
+import { useLiveUpdates } from '../../lib/live'
 import { useSession } from '../../lib/session'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
@@ -60,10 +61,10 @@ function OrgSwitcher() {
 
   return (
     <>
-      <button ref={ref} className="org-btn" onClick={() => setOpen(!open)}>
+      <button ref={ref} className={`org-btn ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
         <Avatar name={s.org?.name} size={30} />
         <span className="grow"><b className="ellipsis">{s.org?.name}</b><small>{s.orgs.length > 1 ? `${s.orgs.length} empresas` : 'Sua empresa'}</small></span>
-        <I.chevron width={16} />
+        <I.chevron width={16} className="org-chev" />
       </button>
       {mobile ? <Sheet open={open} onClose={() => setOpen(false)} title="Empresas">{list}</Sheet>
         : <Popover anchor={ref.current} open={open} onClose={() => setOpen(false)} width={260} className="popover-menu">{list}</Popover>}
@@ -82,6 +83,7 @@ export function Layout() {
   const [more, setMore] = useState(false)
   const [cmdk, setCmdk] = useState(false)
   const [newPay, setNewPay] = useState(false)
+  useLiveUpdates()
 
   useEffect(() => { setMore(false); window.scrollTo({ top: 0 }) }, [loc.pathname])
   useEffect(() => {
@@ -154,7 +156,8 @@ export function Layout() {
       <Sheet open={more} onClose={() => setMore(false)}>
         <OrgSwitcher />
         <div className="more-grid">
-          {[...MAIN.slice(2), ...SETUP, ...DEV, { to: '/app/settings', label: 'Equipe', icon: I.gear }].map((i) => (
+          {/* Contas already has its own tab in the bar below */}
+          {[...MAIN.slice(2), ...SETUP.filter((i) => i.to !== '/app/connections'), ...DEV, { to: '/app/settings', label: 'Equipe', icon: I.gear }].map((i) => (
             <NavLink key={i.to} to={i.to} className="more-item"><span><i.icon /></span>{i.label}</NavLink>
           ))}
           <a className="more-item" href={docsUrl()} target="_blank" rel="noreferrer"><span><I.book /></span>Documentação</a>

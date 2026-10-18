@@ -17,6 +17,9 @@ export const session = {
 /** Fired after any change made through the API, so every open screen refetches (see useApi) */
 export const CHANGED = 'glok:changed'
 
+/** True while the live stream (lib/live.ts) is open: useApi then polls much less, since changes arrive by themselves. */
+export const live = { connected: false }
+
 export async function api<T = any>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: init.method ?? (init.body ? 'POST' : 'GET'),

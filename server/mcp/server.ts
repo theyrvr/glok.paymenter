@@ -3,7 +3,7 @@ import { resolveApiKey, type AuthCtx } from '../auth.js'
 import { env } from '../env.js'
 import { num, sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
-import { createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, syncPayment } from '../services/payments.js'
+import { cancelPayment, createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, syncPayment } from '../services/payments.js'
 import { evidenceSchema, listDisputes, submitEvidence } from '../services/disputes.js'
 import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
@@ -90,6 +90,14 @@ const tools: Tool[] = [
     inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, reason: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true },
     run: (a, { id, amount, reason }) => refundPayment(a.orgId, id, amount, reason),
+  },
+  {
+    name: 'cancel_payment',
+    title: 'Cancel payment',
+    description: 'Cancel a payment the customer has not paid yet (pending Pix QR, boleto or card waiting). The QR code or boleto stops working. For paid payments use refund_payment.',
+    inputSchema: obj({ id: { type: 'string' } }, ['id']),
+    annotations: { destructiveHint: true },
+    run: async (a, { id }) => paymentWithCustomer(await cancelPayment(a.orgId, id)),
   },
   {
     name: 'list_providers',

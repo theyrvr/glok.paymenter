@@ -183,6 +183,8 @@ export interface ProviderAdapter {
   create(ctx: ProviderContext, input: CreateInput): Promise<ProviderPayment>
   retrieve(ctx: ProviderContext, providerPaymentId: string): Promise<ProviderPayment>
   refund(ctx: ProviderContext, providerPaymentId: string, amount: number, method: Method): Promise<ProviderRefund>
+  /** Cancel a charge nobody paid yet (Pix QR, boleto, card waiting). Absent when the provider has no way to do it by API. */
+  cancel?(ctx: ProviderContext, providerPaymentId: string, method: Method): Promise<void>
   /** Parse + authenticate an incoming webhook. Return null to ack without action. */
   parseWebhook(ctx: ProviderContext, wh: WebhookContext): Promise<ProviderEvent | null>
 }
@@ -195,7 +197,7 @@ export type FailureCode =
   | 'card_declined' | 'insufficient_funds' | 'card_expired' | 'invalid_card' | 'fraud_suspected'
   | 'invalid_document' | 'missing_document' | 'missing_email' | 'missing_phone' | 'invalid_data'
   | 'invalid_credentials' | 'account_not_enabled' | 'provider_unavailable' | 'rate_limited' | 'timeout'
-  | 'already_paid' | 'not_refundable' | 'not_found' | 'unknown'
+  | 'already_paid' | 'not_refundable' | 'not_cancelable' | 'not_found' | 'unknown'
 
 /** Thrown by adapters. `retriable` = safe to fail over to another provider. */
 export class ProviderError extends Error {
@@ -220,7 +222,7 @@ const PATTERNS: [RegExp, FailureCode][] = [
   [/declin|recusad|not authorized|n[aã]o autorizad|rejected|cc_rejected/i, 'card_declined'],
   [/invalid (card|number)|card number|cart[aã]o inv[aá]lido|token.*(cart|card)/i, 'invalid_card'],
   [/cpf|cnpj|document|taxid|tax_id|identification/i, 'invalid_document'],
-  [/already paid|j[aá] (foi )?pag/i, 'already_paid'],
+  [/already paid|j[aá] (foi )?pag|j[aá] recebid|CONCLUIDA|succeeded/i, 'already_paid'],
   [/not found|n[aã]o encontrad/i, 'not_found'],
 ]
 
@@ -253,6 +255,7 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   timeout: 'A conta demorou demais para responder. Tente de novo.',
   already_paid: 'Essa cobrança já foi paga.',
   not_refundable: 'Essa conta não deixa devolver esse pagamento por aqui. Devolva pelo painel dela.',
+  not_cancelable: 'Essa conta não deixa cancelar essa cobrança por aqui. Cancele pelo painel dela ou espere vencer.',
   not_found: 'A conta não encontrou essa cobrança.',
   unknown: 'A conta recusou o pedido.',
 }

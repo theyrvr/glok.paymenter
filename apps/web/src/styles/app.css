@@ -16,12 +16,16 @@
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 100%; border: 0; background: none; color: var(--text-3); font: 550 10.5px var(--font); cursor: pointer; transition: color var(--t-fast); }
 .tab svg { width: 22px; height: 22px; }
 .tab.active { color: var(--text); }
-.tab.active svg { color: var(--brand-hi); }
+.tab.active svg { color: var(--brand-hi); animation: ic-pop var(--t-slow) var(--ease-emph); }
+.tab:active svg, .more-item:active span { transform: scale(.9); }
+.tab svg, .more-item span { transition: transform var(--t-fast) var(--ease), background var(--t-fast), color var(--t-fast); }
+@keyframes ic-pop { 40% { transform: scale(1.18); } }
 .tab-fab span { width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; background: var(--brand); color: #fff; box-shadow: var(--glow); transition: transform var(--t) var(--ease-emph); }
 .tab-fab:active span { transform: scale(.92); }
 
-.more-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.more-item { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border-radius: var(--r-lg); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); font-weight: 550; text-align: center; }
+/* Every tile the same height: a two-line label ("Contas conectadas") must not stretch its row */
+.more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
+.more-item { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border-radius: var(--r-lg); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); font-weight: 550; line-height: 1.25; text-align: center; min-height: 104px; }
 .more-item span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--surface-3); color: var(--text); }
 .more-item.active { color: var(--text); box-shadow: 0 0 0 1px var(--brand-line) inset; }
 .more-item.active span { background: var(--brand-soft); color: var(--brand-hi); }
@@ -30,6 +34,11 @@
 .me small, .org-btn small { display: block; color: var(--text-3); font-size: var(--fs-xs); }
 .org-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); text-align: left; cursor: pointer; color: var(--text-3); transition: border-color var(--t-fast), background var(--t-fast); }
 .org-btn:hover { border-color: var(--line-3); background: var(--surface-2); }
+.org-btn.is-open { border-color: var(--line-3); background: var(--surface-2); }
+.org-chev { flex: none; transition: transform var(--t) var(--ease-emph); }
+.org-btn.is-open .org-chev { transform: rotate(180deg); }
+.org-btn .avatar { transition: transform var(--t) var(--ease-emph); }
+.org-btn:active .avatar { transform: scale(.92); }
 
 @media (min-width: 640px) {
   .topbar-mode .badge { display: inline-flex; }
@@ -48,7 +57,9 @@
   .nav-link svg { width: 17px; height: 17px; color: var(--text-3); transition: color var(--t-fast); }
   .nav-link:hover { background: var(--surface-2); color: var(--text); }
   .nav-link.active { background: var(--surface-2); color: var(--text); }
-  .nav-link.active::before { content: ''; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand); }
+  .nav-link.active::before { content: ''; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand); animation: bar-in var(--t) var(--ease-emph); }
+  @keyframes bar-in { from { transform: scaleY(0); } }
+  .nav-link:hover svg { color: var(--text); }
   .nav-link.active svg { color: var(--brand-hi); }
   .nav-ext { margin-left: auto; width: 12px !important; }
   .side-foot { margin-top: auto; padding-top: 14px; display: flex; flex-direction: column; gap: 1px; }
@@ -223,8 +234,6 @@
 /* on phones code wraps instead of hiding the end of each line behind a sideways scroll */
 @media (max-width: 639px) { .code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; font-size: 12px; } }
 .code .k { color: #b9a6ff; } .code .s { color: #c6f35a; } .code .n { color: #ffcf7a; } .code .c { color: #5f6a80; }
-.tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.tools span { font: 500 var(--fs-xs) var(--mono); padding: 5px 9px; border-radius: var(--r-xs); background: var(--surface-2); color: var(--text-2); border: 1px solid var(--line); }
 
 /* auth / invite */
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: var(--s6) var(--gutter); }

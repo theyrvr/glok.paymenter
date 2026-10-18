@@ -181,6 +181,12 @@ export const efi: ProviderAdapter = {
     return { providerRefundId: `${ref}:refund:${amount}`, status: 'succeeded' }
   },
 
+  async cancel(ctx, id) {
+    const [kind, ref] = id.split(':')
+    if (kind === 'pix') await pix(ctx, 'PATCH', `/v2/cob/${ref}`, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' })
+    else await cob(ctx, `/v1/charge/${ref}/cancel`, { method: 'PUT' })
+  },
+
   async parseWebhook(ctx, wh) {
     let body: any = {}
     try { body = JSON.parse(wh.body || '{}') } catch { body = Object.fromEntries(new URLSearchParams(wh.body)) }

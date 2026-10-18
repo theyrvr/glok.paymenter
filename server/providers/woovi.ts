@@ -110,6 +110,12 @@ export const woovi: ProviderAdapter = {
     return { providerRefundId: r.refund?.correlationID ?? `${id}:rf`, status: r.refund?.status === 'CONFIRMED' ? 'succeeded' : r.refund?.status === 'REJECTED' ? 'failed' : 'pending' }
   },
 
+  async cancel(ctx, id) {
+    // A Pix Automático cycle belongs to the authorization: cancel the authorization instead
+    if (id.startsWith('inst:')) throw new ProviderError('woovi', 'Essa cobrança faz parte de um Pix Automático. Cancele o Pix Automático.', false, 400, undefined, 'not_cancelable')
+    await api(ctx, `/api/v1/charge/${encodeURIComponent(id)}`, undefined, 'DELETE')
+  },
+
   async parseWebhook(ctx, wh) {
     const sig = wh.headers['x-webhook-signature']
     if (sig) {

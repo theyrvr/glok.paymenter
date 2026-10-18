@@ -188,21 +188,34 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   return out
 }
 
+// How far a payment got. Updates never move it back: a late "pending" webhook after "paid", or an account that still
+// says "approved" after a partial refund, must not undo what Glok already recorded. Canceled/failed can still turn
+// into paid (a Pix paid right as it expired), since money that arrived has to show up.
+const STAGE: Record<PaymentStatus, number> = { pending: 0, processing: 0, failed: 1, canceled: 1, succeeded: 2, partially_refunded: 3, refunded: 4 }
+const settle = (from: PaymentStatus, to: PaymentStatus) => (STAGE[to] < STAGE[from] ? from : to)
+
 /** Apply a fresh provider state to our payment; emits an event only when status actually changes. */
 export async function applyProviderUpdate(payment: any, ev: Pick<ProviderEvent, 'status' | 'fee' | 'paidAt' | 'raw' | 'endToEndId'>) {
   if (!ev.status) return payment
-  const changed = ev.status !== payment.status
   const fee = ev.fee ?? payment.fee
-  const [updated] = await sql`
-    update payments set status = ${ev.status}, fee = ${fee}, net = ${fee != null ? Number(payment.amount) - Number(fee) : payment.net},
-      paid_at = coalesce(paid_at, ${ev.paidAt ? new Date(ev.paidAt) : ev.status === 'succeeded' ? new Date() : null}),
-      next_action = case when ${ev.status} = 'pending' then next_action else ${sql.json({ type: 'none' })} end,
-      end_to_end_id = coalesce(${ev.endToEndId ?? null}, end_to_end_id), updated_at = now()
-    where id = ${payment.id} returning *`
-  if (changed && STATUS_EVENT[ev.status]) {
-    await emit(payment.org_id, STATUS_EVENT[ev.status]!, await paymentWithCustomer(updated), { paymentId: payment.id, provider: payment.provider, raw: ev.raw })
+  // Lock the row and read its current status inside the update: two copies of the same webhook arriving together
+  // then run one after the other, and only the first one sees a change (one event, not two).
+  const [updated] = await sql.begin(async (tx): Promise<any[]> => {
+    const [cur] = await tx`select status from payments where id = ${payment.id} for update`
+    const status = settle(cur.status, ev.status!)
+    const rows = await tx`
+      update payments set status = ${status}, fee = ${fee}, net = ${fee != null ? Number(payment.amount) - Number(fee) : payment.net},
+        paid_at = coalesce(paid_at, ${ev.paidAt ? new Date(ev.paidAt) : status === 'succeeded' ? new Date() : null}),
+        next_action = case when ${status} = 'pending' then next_action else ${sql.json({ type: 'none' })} end,
+        end_to_end_id = coalesce(${ev.endToEndId ?? null}, end_to_end_id), updated_at = now()
+      where id = ${payment.id} returning *`
+    return rows.map((r) => ({ ...r, previous_status: cur.status }))
+  })
+  const { previous_status, ...row } = updated
+  if (row.status !== previous_status && STATUS_EVENT[row.status as PaymentStatus]) {
+    await emit(payment.org_id, STATUS_EVENT[row.status as PaymentStatus]!, await paymentWithCustomer(row), { paymentId: payment.id, provider: payment.provider, raw: ev.raw })
   }
-  return updated
+  return row
 }
 
 export async function syncPayment(orgId: string, paymentId: string) {
@@ -245,6 +258,33 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
   await emit(orgId, 'refund.created', { ...refund, object: 'refund' }, { paymentId: p.id, provider: a.provider })
   await emit(orgId, STATUS_EVENT[status]!, out, { paymentId: p.id, provider: a.provider })
   return { refund: { ...refund, object: 'refund', created_at: new Date() }, payment: out }
+}
+
+/**
+ * Cancel a charge the customer hasn't paid: the account stops accepting it (the Pix QR or boleto dies) and Glok
+ * marks it canceled. When the account says it was paid meanwhile, the payment is synced instead of failing silently.
+ */
+export async function cancelPayment(orgId: string, paymentId: string) {
+  const p = await getPayment(orgId, paymentId)
+  if (p.status === 'canceled') return p
+  if (!['pending', 'processing'].includes(p.status)) {
+    throw badRequest(p.status === 'failed' ? 'Essa cobrança não foi criada, então não há o que cancelar.' : 'Essa cobrança já foi paga. Para devolver o dinheiro, use Devolver.')
+  }
+  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
+  if (!a) throw badRequest('A conta que recebeu esta cobrança foi desconectada. Cancele pelo painel dela.')
+  const adapter = getProvider(a.provider)
+  if (!adapter.cancel) throw new ApiError(400, 'provider_error', `${adapter.name} não deixa cancelar cobranças por aqui. Cancele pelo painel dela ou espere vencer.`, { code: 'not_cancelable' })
+  try {
+    await adapter.cancel(contextFor(a), p.provider_payment_id, p.method)
+  } catch (e) {
+    if (!(e instanceof ProviderError)) throw e
+    if (e.code === 'already_paid') {
+      await syncPayment(orgId, paymentId).catch(() => null)
+      throw new ApiError(409, 'provider_error', 'O cliente pagou antes do cancelamento. A cobrança foi atualizada como paga.', { code: 'already_paid' })
+    }
+    throw new ApiError(e.code === 'not_cancelable' ? 400 : 502, 'provider_error', describeError(e, adapter.name), { code: e.code })
+  }
+  return applyProviderUpdate(p, { status: 'canceled', raw: { canceled_by: 'merchant' } })
 }
 
 /** Test mode only — pay a pending sandbox payment, exercising the same webhook/event pipeline */
