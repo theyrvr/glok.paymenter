@@ -1,0 +1,108 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+
+/*
+ * The one motion vocabulary of SuyPay, shared by the landing, the panel and the checkout (design/MOTION.md):
+ * numbers that roll like an odometer, words that swap in place, and one pink marker that glides between fixed
+ * places. Every change is a CSS transition from the current state, so the first render is the still frame.
+ */
+
+/** Inline CSS custom properties */
+export const vars = (v: Record<string, string | number>) => v as CSSProperties
+
+const STRIP = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ' ']
+
+/**
+ * Digits that roll to their new value, like an odometer. Each digit is a strip 0–9 that slides; a blank slot
+ * collapses, so "R$ 0,89" → "R$ 13,05" grows a digit in place. Slots are keyed from the right, so units stay units.
+ * `slots` pads the part after the prefix ("R$ ") to that many characters. `--d` on any parent delays the roll.
+ * Purely visual: put the readable value next to it (see `RollNumber`) or hide the whole thing from screen readers.
+ */
+export function Roll({ value, slots = 0, className = '' }: { value: string; slots?: number; className?: string }) {
+  const [, pre, body] = value.match(/^(\D*)(.*)$/)!
+  const chars = [...body.padStart(slots, ' ')]
+  return (
+    <span className={`roll ${className}`}>
+      {/* a zero-width first item gives the row a text baseline, so a roll sits on the line like the words around it */}
+      <span>{'​'}</span>
+      {pre && <span>{pre}</span>}
+      {chars.map((c, i) => {
+        const k = chars.length - i
+        if (!/[\d ]/.test(c)) return <span key={k}>{c}</span>
+        const v = c === ' ' ? 10 : Number(c)
+        return (
+          <span key={k} className={`roll-d ${c === ' ' ? 'is-blank' : ''}`} style={vars({ '--v': v, '--k': k })}>
+            <span>{STRIP.map((s) => <i key={s}>{s}</i>)}</span>
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
+/**
+ * A real number in the panel: it rolls up from zeros when it first shows (same shape, so nothing jumps), then rolls
+ * to every new value. Screen readers get the plain text.
+ */
+export function RollNumber({ value, format, className = '' }: { value: number; format: (n: number) => string; className?: string }) {
+  const text = format(value)
+  const [shown, setShown] = useState(() => text.replace(/\d/g, '0'))
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setShown(text))
+    return () => cancelAnimationFrame(raf)
+  }, [text])
+  return (
+    <span className={`num ${className}`}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden><Roll value={shown} /></span>
+    </span>
+  )
+}
+
+/**
+ * A word or phrase that changes in place: the old one leaves upward, the new one comes up from below (Checkout.com,
+ * Mollie). `k` identifies the content; nothing animates on the first render.
+ */
+export function Swap({ k, children, className = '', delay }: { k: string | number; children: ReactNode; className?: string; delay?: number }) {
+  const last = useRef<{ k: string | number; node: ReactNode; prev?: { k: string | number; node: ReactNode } }>({ k, node: children })
+  if (last.current.k !== k) last.current = { k, node: children, prev: { k: last.current.k, node: last.current.node } }
+  else last.current.node = children
+  const prev = last.current.prev
+  return (
+    <span className={`swap ${className}`} style={delay ? vars({ '--d': `${delay}ms` }) : undefined}>
+      {prev && <span key={`o${prev.k}`} className="swap-out" aria-hidden>{prev.node}</span>}
+      <span key={`i${k}`} className={prev ? 'swap-in' : undefined}>{children}</span>
+    </span>
+  )
+}
+
+/**
+ * The pink marker of a menu: one 2px line that glides to whichever item matches `selector` inside the parent,
+ * instead of each item drawing its own. `axis` "y" = a vertical tick on the left (sidebar), "x" = a line on top
+ * (tab bar). `dep` re-measures (the route). Lives inside the scrolling parent, so it scrolls with the items.
+ */
+export function Glide({ selector, axis = 'y', dep }: { selector: string; axis?: 'x' | 'y'; dep: unknown }) {
+  const ref = useRef<HTMLElement>(null)
+  const [box, setBox] = useState<{ at: number; size: number } | null>(null)
+  const first = useRef(true)
+  useLayoutEffect(() => {
+    const host = ref.current?.parentElement
+    if (!host) return
+    const measure = () => {
+      const el = host.querySelector<HTMLElement>(selector)
+      if (!el) return setBox(null)
+      const a = el.getBoundingClientRect(), h = host.getBoundingClientRect()
+      setBox(axis === 'y' ? { at: a.top - h.top + host.scrollTop, size: a.height } : { at: a.left - h.left + host.scrollLeft, size: a.width })
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(host)
+    document.fonts?.ready.then(measure)
+    return () => ro.disconnect()
+  }, [selector, axis, dep])
+  // the first placement lands without sliding in from the top
+  useEffect(() => { if (box) requestAnimationFrame(() => { first.current = false }) }, [box])
+  return (
+    <i ref={ref} aria-hidden className={`glide glide-${axis} ${box ? '' : 'is-gone'} ${first.current ? 'is-first' : ''}`}
+      style={box ? vars({ '--at': `${box.at}px`, '--size': `${box.size}px` }) : undefined} />
+  )
+}

@@ -1,6 +1,6 @@
 # Regras de movimento: cenas, prévias e tutoriais
 
-Como a SuyPay usa animação no site, no painel e nas docs. Referências: MagnusPay, Stripe, Linear, Vercel e Resend (primeira rodada), os sites das contas que conectamos e, em 19/10/2026, uma lista de 80 fintechs, ferramentas, marcas de hardware e estúdios (detalhes em [`RESEARCH.md`](./RESEARCH.md#quarta-rodada-19102026-80-sites-e-movimento-tipográfico)). Tokens de tempo e curva em [`tokens.css`](./tokens.css).
+Como a SuyPay usa animação no site, no painel, no checkout e nas docs. **É um conceito só:** as mesmas peças (`ui/motion.tsx`) em todo lugar. Referências: MagnusPay, Stripe, Linear, Vercel e Resend (primeira rodada), os sites das contas que conectamos e, em 19/10/2026, uma lista de 80 fintechs, ferramentas, marcas de hardware e estúdios (detalhes em [`RESEARCH.md`](./RESEARCH.md#quarta-rodada-19102026-80-sites-e-movimento-tipográfico)). Tokens de tempo e curva em [`tokens.css`](./tokens.css).
 
 ## Princípio
 
@@ -26,8 +26,8 @@ Toda cena do site é feita só com estas peças (`landing/motion.tsx`). Se uma i
 |---|---|---|---|
 | **Rolo** | Cada dígito é uma fita 0–9 que desliza até o valor novo, como um odômetro. Casa decimal nova cresce no lugar, a unidade gira primeiro | Ramp e Cash App (números como título), Apple ("Get the highlights") | `<Roll value={money(x)} slots={5} />` |
 | **Troca** | A palavra velha sai para cima, a nova sobe de baixo com um desfoque curto | Checkout.com ("where the world checks out", `hh-fade`/`hh-move`), Mollie ("every payment") | `<Swap k={id}>texto</Swap>` |
-| **Marcador** | Um único traço rosa de 2px que desliza entre lugares fixos (a coluna escolhida, a regra lida, o mês atual, a linha conferida). Os lugares nunca se mexem; só o marcador | abas do Stripe e do Linear | `<i className="sc-mark" />` com `--i` (ou `--x`/`--y`) |
-| **Passo** | O estado muda num compasso fixo (`useTicker(ms)`), um item por batida, como um relógio ou a matriz de pontos do Linear e da Nothing | Linear (`grid-dot-*`, opacidade em degraus), Nothing, Teenage Engineering | `const [ref, tick, ctl] = useTicker(ms)` |
+| **Marcador** | Um único traço rosa de 2px que desliza entre lugares fixos (a coluna escolhida, a regra lida, o mês atual, a linha conferida). Os lugares nunca se mexem; só o marcador | abas do Stripe e do Linear | `<i className="sc-mark" />` com `--i` (ou `--x`/`--y`); em menus, `<Glide selector=".active" />` |
+| **Passo** | O estado muda num compasso fixo (`useTicker(ms)`), um item por batida, como um relógio ou a matriz de pontos do Linear e da Nothing | Linear (`grid-dot-*`, opacidade em degraus), Nothing, Teenage Engineering | `const [ref, tick] = useTicker(ms)` |
 
 Mais duas coisas pequenas, só onde o dado é tempo: **barra que cresce na proporção real** (o rastro do "Sem queda", 2,5× mais lento para o olho acompanhar) e **contador em CSS** (`@property --ms`, `counter()`), que sem suporte só mostra o valor final.
 
@@ -45,13 +45,13 @@ Mais duas coisas pequenas, só onde o dado é tempo: **barra que cresce na propo
 
 ## Regras da cena
 
-- **Composta na página, sem moldura.** Em cima, uma linha em mono e maiúsculas pequenas dizendo o que é ("Simulação · tarifas públicas de cada conta") com o botão de pausa no fim; embaixo dela, uma linha fina; a cena; outra linha fina. Sem fundo, sem borda arredondada, sem sombra (`Scene` em `motion.tsx`).
+- **Composta na página, sem moldura.** Em cima, uma linha em mono e maiúsculas pequenas dizendo o que é ("Simulação · tarifas públicas de cada conta"); embaixo dela, uma linha fina; a cena; outra linha fina. Sem fundo, sem borda arredondada, sem sombra (`Scene` em `motion.tsx`).
 - **Lugares fixos, conteúdo que muda.** Colunas, linhas e meses ficam parados; o olho não precisa caçar nada. Mudam os números, as palavras e o marcador.
 - **Um marcador por cena, em rosa.** O resto é cinza e texto. O que foi escolhido acende para `--text`; o que perdeu fica em `--text-4`. Verde só para "Pago", laranja (`--bad`) só para erro.
 - **Uma ideia por cena, no máximo dois tempos.** Se precisar de mais de uma frase para explicar, divida ou corte.
 - **Números verdadeiros:** taxas públicas das contas (`landing/sim.ts`), valores plausíveis, rótulo "Simulação" na linha de cima.
 - **Ordem dentro da batida:** primeiro o dado novo entra (Troca, Rolo, com 35 a 70 ms de diferença entre colunas), depois de ~760 ms o marcador desliza e o escolhido acende. Quem lê vê a pergunta antes da resposta.
-- **O quadro parado conta a história inteira.** É o tick 0: aparece na página pré-renderizada, com "reduzir movimento" e antes de a cena entrar na tela. Todo movimento é transição a partir do estado atual, então o primeiro render nunca anima.
+- **O quadro parado conta a história inteira.** É o tick 0: aparece na página pré-renderizada e antes de a cena entrar na tela. Todo movimento é transição a partir do estado atual, então o primeiro render nunca anima.
 - **Troca no fim da linha.** Uma palavra que muda de largura no meio da frase empurra o resto e, durante o atraso, a velha fica por cima da seguinte. Ponha a parte que muda sozinha numa linha ou no fim (foi um bug real no topo).
 - **Celular:** colunas viram linhas (o marcador passa de traço horizontal no topo para traço vertical à esquerda); o calendário fica em 6 × 2. Nada abaixo de 11px em 390px.
 - **Ritmo:** batida de 760 ms (regras) a 3,8 s (venda inteira). Mais lento quanto mais texto muda.
@@ -64,10 +64,9 @@ Um passo a passo com a lista de passos de um lado e a tela do passo do outro (`l
 
 - **Até 4 passos**, cada um com título de verbo ("Conecte suas contas") e uma frase.
 - **Cada passo é uma cena de dois tempos** feita com o mesmo vocabulário (`StepConnect`, `StepCharge`, `StepTrack` em `Scenes.tsx`) e fica parado um tempo a mais para ser lido: preparação → tempo 1 → tempo 2 (`BEAT = 1800ms`, 3 batidas por passo). O palco é só uma linha fina em cima e embaixo, sem caixa.
-- **Barra de progresso fina** no passo ativo, que enche durante o passo. Pausar a cena pausa a barra.
-- **Clicar num passo mostra ele completo e para o autoplay:** a pessoa assumiu o controle. O botão de continuar devolve o autoplay.
+- **Barra de progresso fina** no passo ativo, que enche durante o passo.
+- **Clicar num passo pula para ele** (começa da primeira batida) e o autoplay segue dali. Nada para a animação.
 - **Celular:** a lista vem em cima e a tela embaixo; o passo ativo abre a frase, os outros mostram só o título.
-- Com "reduzir movimento", cada passo abre já completo e nada anda sozinho.
 
 ### Microinteração
 
@@ -85,14 +84,13 @@ Bloco que aparece ao entrar na tela (`enter`: sobe 10px e aparece). Uma vez só,
 
 ### Número que conta
 
-Contadores (`CountUp`) sobem uma vez quando entram na tela e param no valor final, que é o que fica no DOM e o que o leitor de tela lê. Só com números reais (seção "Números da SuyPay" some enquanto não houver venda real).
+Números reais são **Rolo** também (`RollNumber`, que o `CountUp` reexporta): aparecem em zeros com o mesmo formato ("R$ 00.000,00") e rolam até o valor; quando o valor muda ao vivo, rolam de novo. O texto puro fica num `.sr-only` para o leitor de tela. Só com números reais (seção "Números da SuyPay" some enquanto não houver venda real).
 
 ## Acessibilidade (obrigatório)
 
-- **Botão de pausa em tudo que se mexe por mais de 5 s** (WCAG 2.2.2). Use `ScenePause`: ícone discreto no canto superior direito da cena, com `aria-label` "Pausar animação" / "Continuar animação".
-- **`prefers-reduced-motion`:** nada roda sozinho, o quadro parado aparece e o botão de pausa some (não há o que pausar). O CSS global já zera durações.
+- **Sem botão de pausa e sem desligar com "reduzir movimento".** Decisão do dono (19/10/2026): as animações fazem parte do produto e rodam sempre. Não traga de volta `ScenePause` nem `@media (prefers-reduced-motion)`. (Isso deixa de seguir o WCAG 2.2.2; foi escolha consciente.)
 - **Fora da tela ou aba escondida, para.** `useTicker` escuta `IntersectionObserver` e `visibilitychange`.
-- **Mexeu, parou.** Se a pessoa clica ou escolhe algo dentro de uma cena, a animação daquela cena para.
+- **Clicou, pulou.** Clicar num passo leva a cena até ele e ela continua andando.
 - **Nada pisca mais de 3 vezes por segundo.** Nada de pulso infinito para chamar atenção.
 - **Cenas não roubam foco** nem anunciam cada troca (`aria-live="off"`).
 
@@ -131,18 +129,30 @@ Contadores (`CountUp`) sobem uma vez quando entram na tela e param no valor fina
 
 Sem `bounce` com ultrapassagem grande (a MagnusPay usa `cubic-bezier(.34,1.56,.64,1)`): no máximo o pulinho de `--ease-emph`.
 
-## Docs
+## Painel, checkout e docs: o mesmo conceito
 
-Tutoriais das docs são texto, passos numerados e exemplos `curl`. Nada se mexe sozinho nas docs: quem está lendo para integrar precisa de calma, não de cena. Imagens do painel, quando houver, são capturas paradas nos dois temas.
+Fora da landing não há cena que roda sozinha (quem está trabalhando precisa de calma), mas tudo o que muda usa as mesmas peças:
+
+| Onde | Peça | O quê |
+|---|---|---|
+| Menu lateral do painel e das docs | **Marcador** (`Glide`, eixo y) | Um traço rosa de 3px desliza até a página atual; o ícone ativo vira a versão preenchida (Solar Bold Duotone) |
+| Barra de baixo no celular | **Marcador** (`Glide`, eixo x) | Traço rosa no topo da aba ativa |
+| Teste / Real e todo `Segmented` | **Marcador** | O fundo do item escolhido desliza (`.seg-thumb`) |
+| Sumário "Nesta página" das docs | **Marcador** | Desce junto com a leitura |
+| Cards de números (Início), valor do pagamento, valor no checkout | **Rolo** (`RollNumber`) | Rola de zeros até o valor; rola de novo se o valor muda ao vivo |
+| Situação do pagamento (lista, detalhe), "Aguardando → Processando" no checkout | **Troca** (`Swap` dentro do `Status`) | A palavra velha sobe e sai, a nova entra |
+| Título de cada tela do painel | **Em foco** (`focus-in`, 600 ms) | O mesmo desfoque → nítido do título da landing, mais curto |
+
+Tutoriais das docs continuam texto, passos numerados e exemplos `curl`; imagens do painel, quando houver, são capturas paradas nos dois temas.
 
 ## Como construir uma cena nova
 
 1. Escreva em uma frase o que ela mostra. Se não couber, simplifique.
 2. Escolha quais das quatro peças ela usa (Rolo, Troca, Marcador, Passo). Se precisar de outra, a ideia está complicada.
 3. Componha o quadro parado primeiro (tick 0) como texto e linhas finas na página e confira que ele sozinho explica.
-4. Use `const [ref, tick, ctl] = useTicker<HTMLElement>(ms)` e embrulhe em `<Scene refEl={ref} ctl={ctl} meta="Simulação · …" label="…">` (já traz a linha de cima e o botão de pausa).
-5. Os estados vêm do `tick`, nunca de `setTimeout` solto: assim pausar, sair da tela e "reduzir movimento" funcionam sem código extra. Classes da cena começam com um prefixo curto próprio (`hb-`, `rl-`, `tr-`, `pa-`, `rc-`, `st-`).
-6. Teste: em 390 e 1280px, nos dois temas, com e sem "reduzir movimento", pausada e rodando.
+4. Use `const [ref, tick] = useTicker<HTMLElement>(ms)` e embrulhe em `<Scene refEl={ref} meta="Simulação · …" label="…">` (já traz a linha de cima).
+5. Os estados vêm do `tick`, nunca de `setTimeout` solto: assim sair da tela e esconder a aba param o compasso sem código extra. Classes da cena começam com um prefixo curto próprio (`hb-`, `rl-`, `tr-`, `pa-`, `rc-`, `st-`).
+6. Teste: em 390 e 1280px, nos dois temas, e com `page.emulateMedia({ reducedMotion: 'reduce' })` para confirmar que continua andando.
 
 ## Testar movimento sem matar o celular (signal 9)
 
@@ -151,6 +161,6 @@ O Android mata a sessão inteira (signal 9) quando há processos demais. **Vale 
 - **Um processo por vez.** Nada de `vite dev` + Chromium juntos. Gere o build (`node ../../node_modules/vite/bin/vite.js build` dentro de `apps/web` ou `apps/docs`) e sirva `dist` com um servidor estático **dentro do mesmo script Node** que abre o navegador.
 - **Chromium de processo único:** `playwright-core` com `--single-process --no-zygote --renderer-process-limit=1`. **Um navegador e uma página só**: troque tamanho com `setViewportSize` e endereço com `goto`. Fechar a página derruba o navegador nesse modo.
 - **API simulada** com `page.route('**/api/**')`. Nunca o banco do `.env` para screenshot.
-- **Movimento se testa em quadros:** duas capturas com 1,5 a 3 s de intervalo mostram se a cena anda; `page.emulateMedia({ reducedMotion: 'reduce' })` mostra o quadro parado.
+- **Movimento se testa em quadros:** duas capturas com 1,5 a 3 s de intervalo mostram se a cena anda; com `page.emulateMedia({ reducedMotion: 'reduce' })` ela tem que continuar andando.
 - **Sites de referência:** um site por vez, cada um num lançamento novo do navegador, em sequência (`for` no shell, nunca em paralelo). Se o site bloquear navegador automático (a MagnusPay troca a página por um vídeo do YouTube quando detecta um), não burle: leia o HTML que o servidor entrega e os arquivos CSS (`@keyframes`, `animation`, `cubic-bezier`).
 - `playwright-core` não fica no repositório: instale na pasta temporária da sessão.

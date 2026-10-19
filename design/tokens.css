@@ -117,4 +117,3 @@ code, kbd, pre { font-family: var(--mono); font-size: .9em; }
 /* Text fields show focus on their wrapper (.input, .cmdk-input...). A ring on the inner <input> drew a second box inside the field. */
 :where(input, textarea, select):focus-visible { box-shadow: none; border-radius: 0; }
 .num { font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

@@ -1,12 +1,10 @@
-import { useState } from 'react'
 import { StepCharge, StepConnect, StepTrack } from './Scenes'
-import { ScenePause } from './ScenePause'
 import { useTicker } from './sim'
 
 /*
  * "Como funciona" as a tutorial that plays by itself: three steps, each one a small typeset scene in
- * two beats (Scenes.tsx), with a bar showing how long until the next step. Clicking a step shows it complete and stops the
- * autoplay: the visitor took over. With reduced motion every step opens already complete.
+ * two beats (Scenes.tsx), with a bar showing how long until the next step. Clicking a step jumps the tutorial to it
+ * and it keeps playing from there: nothing turns the motion off.
  */
 
 const BEAT = 1800
@@ -21,15 +19,14 @@ export const STEPS = [
 const SCREENS = [StepConnect, StepCharge, StepTrack]
 
 export function Tutorial() {
-  const [ref, tick, ctl] = useTicker<HTMLDivElement>(BEAT)
-  const [chosen, setChosen] = useState<number | null>(null)
-  const auto = Math.floor(tick / BEATS) % STEPS.length
-  const step = chosen ?? auto
-  const beat = chosen !== null || ctl.still ? BEATS - 1 : tick % BEATS
+  const [ref, tick, setTick] = useTicker<HTMLDivElement>(BEAT)
+  const round = Math.floor(tick / BEATS)
+  const step = round % STEPS.length
+  const beat = tick % BEATS
   const Screen = SCREENS[step]
 
-  const choose = (i: number) => { setChosen(i); ctl.setPaused(true) }
-  const toggle = () => { if (ctl.paused) setChosen(null); ctl.toggle() }
+  // same round, the chosen step, its first beat: the bar and the scene start over from there
+  const choose = (i: number) => setTick((round - step + i) * BEATS)
 
   return (
     <div className="tut" ref={ref}>
@@ -40,13 +37,12 @@ export function Tutorial() {
               <span className="tut-n num">0{i + 1}</span>
               <span className="tut-txt"><b>{s.t}</b><span>{s.d}</span></span>
             </button>
-            {/* fills over the whole step; pausing the scene pauses the bar too */}
-            {!ctl.still && chosen === null && i === step && <span className="tut-bar" aria-hidden><i key={Math.floor(tick / BEATS)} style={{ animationDuration: `${BEAT * BEATS}ms`, animationPlayState: ctl.paused ? 'paused' : 'running' }} /></span>}
+            {/* fills over the whole step */}
+            {i === step && <span className="tut-bar" aria-hidden><i key={tick - beat} style={{ animationDuration: `${BEAT * BEATS}ms` }} /></span>}
           </li>
         ))}
       </ol>
       <div className="tut-stage" aria-live="off">
-        <ScenePause ctl={{ ...ctl, toggle }} />
         <div key={step} className="tut-swap"><Screen beat={beat} /></div>
       </div>
     </div>

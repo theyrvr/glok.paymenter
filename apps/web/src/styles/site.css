@@ -23,8 +23,6 @@
 .hero h1 { font-size: clamp(2.6rem, 1.4rem + 5.4vw, 5.5rem); font-weight: 650; letter-spacing: -.055em; line-height: .98; max-width: 13ch; margin-bottom: var(--s6); animation: focus-in 900ms var(--ease) both; }
 .hero .lead { animation: focus-in 900ms var(--ease) 120ms both; }
 .hero .hero-ctas { animation: focus-in 900ms var(--ease) 220ms both; }
-/* the headline comes into focus (Linear): blur → sharp, CSS only, so it runs without JavaScript too */
-@keyframes focus-in { from { opacity: 0; filter: blur(10px); transform: translateY(6px); } }
 .hero-ctas .btn svg { width: 18px; height: 18px; }
 @media (min-width: 940px) { .hero { padding-top: var(--s20); } }
 .lead { font-size: clamp(1.05rem, .98rem + .4vw, 1.3rem); line-height: 1.55; color: var(--text-3); max-width: 600px; margin: 0 0 var(--s8); }
@@ -78,11 +76,7 @@
 .tut-bar i { display: block; height: 100%; width: 0; background: var(--brand); animation: tut-fill linear forwards; }
 @keyframes tut-fill { to { width: 100%; } }
 .tut-stage { position: relative; min-height: 320px; display: grid; align-items: center; padding: var(--s12) 0 var(--s8); border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
-.tut-stage > .scene-pause { top: 8px; right: -6px; }
 .tut-swap { width: 100%; animation: enter var(--t-slow) var(--ease) both; }
-/* the stop button on every moving scene (landing/ScenePause.tsx) */
-.scene-pause { position: absolute; z-index: 1; top: 6px; right: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); cursor: pointer; transition: color var(--t-fast), background var(--t-fast); }
-.scene-pause:hover { color: var(--text); background: var(--surface-3); }
 
 /* savings */
 .calc { display: grid; border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; }
@@ -135,10 +129,11 @@
 @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
 
 /* Em números: real approved sales, big and calm. Counts up once when it comes into view. */
-.site-numbers { display: grid; gap: var(--s3); }
+.site-numbers { display: grid; border-top: 1px solid var(--line); }
 @media (min-width: 940px) { .site-numbers { grid-template-columns: 1.4fr 1fr 1fr; } }
-.site-number { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s6); border-radius: var(--r-xl); background: var(--surface); border: 1px solid var(--line); }
-@media (min-width: 640px) { .site-number { padding: var(--s8); } }
+/* hairline columns like the promises, not boxed cards: the landing has no tiles */
+.site-number { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s8) 0; border-bottom: 1px solid var(--line); }
+@media (min-width: 940px) { .site-number { padding: var(--s8); border-bottom: 0; } .site-number:first-child { padding-left: 0; } .site-number + .site-number { border-left: 1px solid var(--line); } }
 .site-number strong { font-size: clamp(2rem, 1.4rem + 2.4vw, 3.4rem); font-weight: 650; letter-spacing: -.05em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 .site-number.is-main strong { font-size: clamp(2.4rem, 1.6rem + 3.4vw, 4.4rem); }
 .site-number-label { color: var(--text-3); font-size: var(--fs-sm); font-weight: 500; }
@@ -149,20 +144,17 @@
 .site-method-name { grid-area: name; display: inline-flex; align-items: center; gap: var(--s2); font-weight: 550; color: var(--text); }
 .site-method-name > span { display: inline-flex; }
 .site-method-bar { grid-area: bar; height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
-.site-method-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 1.1s cubic-bezier(.25, 1, .5, 1); }
+.site-method-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text-3); transition: width 1.1s var(--ease); }
 .site-methods li:first-child .site-method-bar i { background: var(--brand); }
 .site-method-val { grid-area: val; justify-self: end; display: flex; flex-direction: column; align-items: flex-end; font-weight: 600; color: var(--text); }
-.site-method-val small { color: var(--text-3); font-weight: 400; font-size: var(--fs-xs, 12px); }
+.site-method-val small { color: var(--text-3); font-weight: 400; font-size: var(--fs-xs); }
 .site-numbers-note { margin: var(--s6) 0 0; color: var(--text-3); font-size: var(--fs-sm); }
-@media (prefers-reduced-motion: reduce) { .site-method-bar i { transition: none; } }
 
 
 /* ── Scroll reveal: pure CSS (scroll-driven animation). Content is visible without it, and browsers that lack
    animation-timeline simply show it. Never JS-gated opacity (see MOTION.md). ── */
 @supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal { animation: focus-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
-  }
+  .reveal { animation: focus-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
 }
 
 /* ── Promises: three columns split by hairlines, a big number on top (Apple's highlights) ── */
@@ -183,7 +175,6 @@
    (words), one pink marker gliding between fixed places, and steps on a beat. Rules: design/MOTION.md. ── */
 .sc { margin: 0; }
 .sc-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); height: 40px; border-bottom: 1px solid var(--line-2); color: var(--text-4); font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
-.sc-meta .scene-pause { position: static; margin-right: -6px; }
 .sc-body { position: relative; }
 .sc-k { display: block; margin-bottom: 4px; color: var(--text-3); font-size: var(--fs-sm); font-weight: 500; }
 .sc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s3); padding: var(--s5) 0; }
@@ -193,22 +184,6 @@
 .sc-mark { position: absolute; z-index: 1; background: var(--brand); pointer-events: none; transition: transform 560ms var(--ease) var(--md, 0ms), opacity var(--t) var(--ease); }
 .sc-mark.is-gone { opacity: 0; }
 
-/* Roll: each digit is a strip 0–9 (+ blank) that slides; a blank slot collapses. Units first, then tens… */
-.roll { display: inline-flex; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: pre; }
-.roll > span { height: 1.15em; }
-.roll-d { overflow: hidden; max-width: 1em; transition: max-width 520ms var(--ease) calc(var(--d, 0ms) + var(--k) * 35ms); }
-.roll-d.is-blank { max-width: 0; }
-.roll-d > span { display: flex; flex-direction: column; transform: translateY(calc(var(--v) * -1.15em)); transition: transform 760ms var(--ease) calc(var(--d, 0ms) + var(--k) * 35ms); }
-.roll-d i { display: block; height: 1.15em; font-style: normal; text-align: center; }
-
-/* Swap: the old words leave upward, the new ones come up from below, after --d */
-.swap { position: relative; display: inline-block; vertical-align: top; white-space: nowrap; }
-.swap > span { display: inline-block; }
-.swap-in { animation: swap-in 520ms var(--ease) var(--d, 0ms) both; }
-.swap-out { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; animation: swap-out 360ms var(--ease) var(--d, 0ms) both; }
-.swap.is-end .swap-out { left: auto; right: 0; }
-@keyframes swap-in { from { opacity: 0; transform: translateY(.45em); filter: blur(4px); } }
-@keyframes swap-out { to { opacity: 0; transform: translateY(-.45em); filter: blur(4px); } }
 
 /* Hero · fee board: the sale on the left, one column per account; the marker sits on the rule above the cheapest */
 .hb { animation: focus-in 1100ms var(--ease) 320ms both; }
@@ -340,8 +315,6 @@
 .st-bar i { display: block; width: calc(var(--w) * 100%); height: 100%; background: var(--brand); transition: width 760ms var(--ease); }
 .st-val { min-width: 104px; text-align: right; font-size: var(--fs-sm); }
 
-/* reduced motion: nothing ticks, and what plays on mount lands on its end state at once */
-@media (prefers-reduced-motion: reduce) { .sc *, .tut-stage * { transition-delay: 0s !important; animation-delay: 0s !important; } }
 
 /* ── Chapters: text and figure side by side on desktop, sides alternating ── */
 .chapter-inner { display: grid; gap: var(--s10); }

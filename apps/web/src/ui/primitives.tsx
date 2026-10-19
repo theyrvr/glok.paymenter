@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type SVGProps } from 'react'
 import { I } from '../components/icons'
 import { STATUS_LABEL } from '../lib/format'
+import { RollNumber, Swap } from './motion'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'light'
 type Size = 'sm' | 'md' | 'lg'
@@ -53,7 +54,8 @@ export const Badge = ({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: 
 const STATUS_TONE: Record<string, Tone> = {
   succeeded: 'ok', requires_method: 'info', pending: 'info', processing: 'info', failed: 'bad', canceled: 'neutral', refunded: 'neutral', partially_refunded: 'warn',
 }
-export const Status = ({ status }: { status: string }) => <Badge tone={STATUS_TONE[status] ?? 'neutral'} dot>{STATUS_LABEL[status] ?? status}</Badge>
+// a status that changes on screen (live updates) swaps in place, like the landing's words
+export const Status = ({ status }: { status: string }) => <Badge tone={STATUS_TONE[status] ?? 'neutral'} dot><Swap k={status}>{STATUS_LABEL[status] ?? status}</Swap></Badge>
 
 export const Skeleton = ({ h = 14, w = '100%', r }: { h?: number; w?: number | string; r?: number }) => <span className="skel" style={{ height: h, width: w, borderRadius: r }} />
 
@@ -112,22 +114,5 @@ export function Notice({ tone = 'info', icon, children, action }: { tone?: Tone;
   )
 }
 
-/** Number that eases from 0 → value (stat tiles). */
-export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
-  const [n, setN] = useState(0)
-  const from = useRef(0)
-  useEffect(() => {
-    const start = performance.now(), a = from.current, dur = 700
-    let raf = 0
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / dur)
-      const v = a + (value - a) * (1 - Math.pow(1 - p, 4))
-      setN(v)
-      if (p < 1) raf = requestAnimationFrame(tick)
-      else from.current = value
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value])
-  return <span className="num">{format(Math.round(n))}</span>
-}
+/** A stat tile number: rolls up like an odometer (ui/motion.tsx) and rolls again when the value changes. */
+export const CountUp = RollNumber

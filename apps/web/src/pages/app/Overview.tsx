@@ -54,7 +54,7 @@ export function Overview() {
       <div className="stats">
         <div className="stat stat-hero"><span className="stat-label">Você vendeu</span><span className="stat-value">{t ? <CountUp value={t.gross} format={money} /> : <Skeleton h={30} w={150} />}</span><span className="stat-sub">{t?.paid_count ?? 0} vendas aprovadas</span></div>
         <div className="stat"><span className="stat-label">Cai na sua conta</span><span className="stat-value">{t ? <CountUp value={t.net} format={money} /> : <Skeleton h={30} w={120} />}</span><span className="stat-sub">já sem taxas e devoluções</span></div>
-        <div className="stat"><span className="stat-label">Aprovação</span><span className="stat-value">{t ? pct(t.approval_rate) : <Skeleton h={30} w={70} />}</span><span className="stat-sub">{t?.recovered_by_failover ? `${t.recovered_by_failover} salvas por outra conta` : `${t?.failed_count ?? 0} recusadas`}</span></div>
+        <div className="stat"><span className="stat-label">Aprovação</span><span className="stat-value">{t ? <CountUp value={t.approval_rate} format={pct} /> : <Skeleton h={30} w={70} />}</span><span className="stat-sub">{t?.recovered_by_failover ? `${t.recovered_by_failover} salvas por outra conta` : `${t?.failed_count ?? 0} recusadas`}</span></div>
         <div className="stat"><span className="stat-label">Esperando pagamento</span><span className="stat-value">{t ? <CountUp value={t.pending} format={money} /> : <Skeleton h={30} w={120} />}</span><span className="stat-sub">Pix e boletos em aberto</span></div>
       </div>
 

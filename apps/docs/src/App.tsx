@@ -5,6 +5,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } fro
 import { I } from '../../web/src/components/icons'
 import { ThemeToggle } from '../../web/src/components/ThemeToggle'
 import { Kbd } from '../../web/src/ui/primitives'
+import { Glide } from '../../web/src/ui/motion'
 import { Sheet } from '../../web/src/ui/overlay'
 import { Logo, ProviderLogo } from '../../web/src/ui/brand'
 import { appUrl, dashUrl, FLAT, INDEX, NAV, page, slugify, TABS, tabOf, type Tab } from './nav'
@@ -226,6 +227,7 @@ function Doc() {
       {toc.length > 1 && (
         <aside className="toc">
           <div className="toc-title">Nesta página</div>
+          <Glide selector=".is-active" dep={active} />
           {toc.map((t) => <a key={t.id} href={`#${t.id}`} className={active === t.id ? 'is-active' : ''}>{t.title}</a>)}
         </aside>
       )}
@@ -248,9 +250,12 @@ function TabLinks({ active }: { active: Tab }) {
 }
 
 function SideNav({ tab }: { tab: Tab }) {
+  const loc = useLocation()
   return (
     <nav className="side-nav">
-      {tab === 'guides' && <NavLink to="/" end className="side-home"><I.home width={16} />Início</NavLink>}
+      {/* the same gliding pink marker as the panel's sidebar (design/MOTION.md) */}
+      <Glide selector="a.active" dep={loc.pathname} />
+      {tab === 'guides' && <NavLink to="/" end className="side-home"><I.home duo width={16} />Início</NavLink>}
       {NAV.filter((s) => s.tab === tab).map((s) => (
         <div key={s.section} className="side-group">
           <div className="side-h">{s.section}</div>

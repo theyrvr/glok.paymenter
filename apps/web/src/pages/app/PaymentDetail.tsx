@@ -6,10 +6,9 @@ import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
 import { api } from '../../lib/api'
 import { date, DISPUTE_STATUS_LABEL, METHOD_LABEL, money } from '../../lib/format'
-import { useFreshRows } from '../../lib/live'
 import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, Skeleton, Status, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, RollNumber, Skeleton, Status, useConfirm, useToast } from '../../ui'
 
 const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I }> = {
   'payment.created': { label: 'Cobrança criada', tone: 'brand', icon: 'plus' },
@@ -43,8 +42,6 @@ export function PaymentDetail() {
   const splitTotal = (p?.splits ?? []).reduce((t: number, x: any) => t + x.amount, 0)
   const canSimulate = !!catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities?.simulate_payment
   useEffect(() => { if (p) setWatch(['requires_method', 'pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
-  // the status that changed while this page was open (paid, refunded) settles in with a small motion
-  const changed = useFreshRows<any>(p ? [p] : null, (x) => x.id, (x) => x.status, id)
   const can = useCan()
   const [busy, setBusy] = useState<string | null>(null)
   const [refund, setRefund] = useState<number | null>(null)
@@ -81,7 +78,7 @@ export function PaymentDetail() {
     <>
       <Link to="/app/payments" className="back"><I.back />Pagamentos</Link>
       <div className="pay-hero">
-        <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount">{money(p.amount)}</span><span key={p.status} className={changed.has(p.id) ? 'is-fresh-pop' : undefined}><Status status={p.status} /></span></div>
+        <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount"><RollNumber value={p.amount} format={money} /></span><Status status={p.status} /></div>
         <div className="pay-meta">
           <Method method={p.method} />
           <span>{p.customer?.name}</span>

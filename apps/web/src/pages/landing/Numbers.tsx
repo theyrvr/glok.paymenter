@@ -32,7 +32,7 @@ function useSeen<T extends Element>(active: boolean) {
   useEffect(() => {
     const el = ref.current
     if (!active || !el || seen) return
-    if (typeof IntersectionObserver === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return setSeen(true)
+    if (typeof IntersectionObserver === 'undefined') return setSeen(true)
     const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect() } }, { threshold: .3 })
     io.observe(el)
     return () => io.disconnect()

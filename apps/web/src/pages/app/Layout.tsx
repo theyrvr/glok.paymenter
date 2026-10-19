@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate as useRNavigate } from 'react-router-dom'
 import { NavLink, orgPath, panelSection, useAppNavigate as useNavigate } from '../../lib/router'
-import { I } from '../../components/icons'
+import { I, type Icon } from '../../components/icons'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { api } from '../../lib/api'
 import { docsUrl } from '../../lib/format'
 import { useLiveUpdates } from '../../lib/live'
 import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
-import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
+import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
 
-type Item = { to: string; label: string; icon: (p: React.SVGProps<SVGSVGElement>) => React.ReactElement; end?: boolean; need?: Permission }
+type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
   { to: '/app', label: 'Início', icon: I.home, end: true },
   { to: '/app/payments', label: 'Pagamentos', icon: I.card },
@@ -137,7 +137,7 @@ export function Layout() {
     { id: 'docs', group: 'Ajuda', label: 'Abrir documentação', icon: <I.book />, run: () => window.open(docsUrl(), '_blank') },
   ], [s, nav])
 
-  const link = (i: Item) => <NavLink key={i.to} to={i.to} end={i.end} className="nav-link"><i.icon />{i.label}</NavLink>
+  const link = (i: Item) => <NavLink key={i.to} to={i.to} end={i.end} className="nav-link"><i.icon duo />{i.label}</NavLink>
   const group = (title: string, items: Item[]) => {
     const visible = items.filter(allowed)
     return visible.length ? <><div className="nav-h">{title}</div><nav className="nav">{visible.map(link)}</nav></> : null
@@ -146,6 +146,8 @@ export function Layout() {
   return (
     <div className={`shell ${s.mode === 'test' ? 'is-test' : ''}`}>
       <aside className="side">
+        {/* one pink marker for the whole menu, gliding to the page you are on (design/MOTION.md) */}
+        <Glide selector=".nav .nav-link.active" dep={loc.pathname} />
         <div className="side-top"><Logo /><ThemeToggle /></div>
         <OrgSwitcher />
         <button className="side-search" onClick={() => setCmdk(true)}><I.search width={16} /><span className="grow">Buscar</span><Kbd>⌘K</Kbd></button>
@@ -181,10 +183,11 @@ export function Layout() {
       </div>
 
       <nav className="tabbar">
-        {MAIN.slice(0, 2).map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="tab"><i.icon /><span>{i.label}</span></NavLink>)}
+        {MAIN.slice(0, 2).map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="tab"><i.icon duo /><span>{i.label}</span></NavLink>)}
         {sells && <button className="tab tab-fab" onClick={() => setNewPay(true)} aria-label="Nova cobrança"><span><I.plus /></span></button>}
-        <NavLink to="/app/connections" className="tab"><I.plug /><span>Contas</span></NavLink>
-        <button className={`tab ${more ? 'active' : ''}`} onClick={() => setMore(true)}><I.menu /><span>Mais</span></button>
+        <NavLink to="/app/connections" className="tab"><I.plug duo /><span>Contas</span></NavLink>
+        <button className={`tab ${more ? 'active' : ''}`} onClick={() => setMore(true)}><I.menu duo /><span>Mais</span></button>
+        <Glide selector=".tab.active" axis="x" dep={`${loc.pathname}:${more}`} />
       </nav>
 
       {/* the person and "Sair" sit in the sheet's footer, so they stay in view however many screens the grid has */}
@@ -204,7 +207,7 @@ export function Layout() {
             <section key={title} className="more-sec">
               <div className="nav-h">{title}</div>
               <div className="more-grid">
-                {visible.map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="more-item"><span><i.icon /></span>{i.label}</NavLink>)}
+                {visible.map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="more-item"><span><i.icon duo /></span>{i.label}</NavLink>)}
                 {title === 'Configuração' && <a className="more-item" href={docsUrl()} target="_blank" rel="noreferrer"><span><I.book /></span>Documentação</a>}
               </div>
             </section>

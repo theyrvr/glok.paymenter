@@ -20,12 +20,12 @@ const BOARD = ['efi', 'mercadopago', 'stripe', 'asaas']
 const HERO_SALES: { m: Method; cents: number }[] = [{ m: 'pix', cents: 8990 }, { m: 'card', cents: 42000 }, { m: 'pix', cents: 3500 }, { m: 'boleto', cents: 19900 }]
 
 export function HeroBoard() {
-  const [ref, tick, ctl] = useTicker<HTMLElement>(3600)
+  const [ref, tick] = useTicker<HTMLElement>(3600)
   const s = HERO_SALES[tick % HERO_SALES.length]
   const r = route(s.m, s.cents, null)
   const pick = BOARD.indexOf(r.pick.a.id)
   return (
-    <Scene refEl={ref} ctl={ctl} className="hb" meta="Simulação · tarifas públicas de cada conta" label="Simulação: a mesma venda custa diferente em cada conta, e a SuyPay cobra pela mais barata">
+    <Scene refEl={ref} className="hb" meta="Simulação · tarifas públicas de cada conta" label="Simulação: a mesma venda custa diferente em cada conta, e a SuyPay cobra pela mais barata">
       <div className="hb-sale">
         <span className="sc-k">Venda</span>
         <b className="hb-amount"><Swap k={tick}>{label(s.m, s.cents)}</Swap></b>
@@ -56,14 +56,14 @@ const ROUTED: { m: Method; cents: number; rule: number }[] = [{ m: 'card', cents
 const RULE_BEATS = 5 // one beat per rule it reads, then held so the result can be read
 
 export function RoutingScene() {
-  const [ref, tick, ctl] = useTicker<HTMLElement>(760)
+  const [ref, tick] = useTicker<HTMLElement>(760)
   const n = Math.max(0, tick - 1)
   const s = ROUTED[Math.floor(n / RULE_BEATS) % ROUTED.length]
   const beat = tick === 0 ? RULE_BEATS - 1 : n % RULE_BEATS
   const at = Math.min(beat, s.rule), decided = beat > s.rule
   const cheapest = route(s.m, s.cents, null).pick.a.id
   return (
-    <Scene refEl={ref} ctl={ctl} className="rl" meta="Simulação · regras da conta" label="Simulação: a venda passa pelas regras em ordem, e a primeira que combina escolhe a conta">
+    <Scene refEl={ref} className="rl" meta="Simulação · regras da conta" label="Simulação: a venda passa pelas regras em ordem, e a primeira que combina escolhe a conta">
       <div className="sc-head"><span className="sc-k">Venda</span><b><Swap k={`${s.m}${s.cents}`}>{label(s.m, s.cents)}</Swap></b></div>
       <ol className="rl-list" style={vars({ '--i': at })}>
         <i className={`sc-mark ${decided ? 'is-done' : ''}`} />
@@ -92,11 +92,11 @@ const SPAN = 450, SLOW = 2.5
 const TRIES = [{ acc: 'mercadopago', from: 0, to: 120, ok: false }, { acc: 'asaas', from: 120, to: 410, ok: true }]
 
 export function FailoverScene() {
-  const [ref, tick, ctl] = useTicker<HTMLElement>(3800)
+  const [ref, tick] = useTicker<HTMLElement>(3800)
   const s = FAIL_SALES[tick % FAIL_SALES.length]
   const ms = (t: number) => `${t * SLOW}ms`
   return (
-    <Scene refEl={ref} ctl={ctl} className="tr" meta="Simulação · uma venda, do pedido ao pago" label="Simulação: o Mercado Pago responde com erro e a mesma venda é paga pelo Asaas, em menos de meio segundo">
+    <Scene refEl={ref} className="tr" meta="Simulação · uma venda, do pedido ao pago" label="Simulação: o Mercado Pago responde com erro e a mesma venda é paga pelo Asaas, em menos de meio segundo">
       <div className="sc-head">
         <span className="sc-k">Venda</span><b><Swap k={tick}>{label(s.m, s.cents)}</Swap></b>
         <span key={tick} className="tr-clock num" style={vars({ '--dur': ms(410) })} />
@@ -129,11 +129,11 @@ const MONTHS = ['ago', 'set', 'out', 'nov', 'dez', 'jan', 'fev', 'mar', 'abr', '
 const PLAN = 4990
 
 export function PixAutoScene() {
-  const [ref, tick, ctl] = useTicker<HTMLElement>(900)
+  const [ref, tick] = useTicker<HTMLElement>(900)
   const paid = tick === 0 ? 7 : Math.min(MONTHS.length, 1 + ((tick - 1) % (MONTHS.length + 3)))
   const at = paid - 1
   return (
-    <Scene refEl={ref} ctl={ctl} className="pa" meta="Simulação · uma assinatura de um ano" label="Simulação: a cliente autoriza uma vez em agosto e cada mês se paga sozinho">
+    <Scene refEl={ref} className="pa" meta="Simulação · uma assinatura de um ano" label="Simulação: a cliente autoriza uma vez em agosto e cada mês se paga sozinho">
       <div className="pa-head">
         <div><span className="sc-k">Ana Lima</span><b><span className="num">{money(PLAN)}</span> por mês</b><span className="pa-sub">Autorizado uma vez, em 5 de agosto</span></div>
         <div className="pa-total"><span className="sc-k">Recebido sozinho</span><b><Roll value={money(PLAN * paid)} slots={6} /></b></div>
@@ -164,12 +164,12 @@ const CHECKS = [
 ]
 
 export function ReconcileScene() {
-  const [ref, tick, ctl] = useTicker<HTMLElement>(1000)
+  const [ref, tick] = useTicker<HTMLElement>(1000)
   const cursor = tick === 0 ? CHECKS.length : tick % (CHECKS.length + 3)
   const done = Math.min(cursor, CHECKS.length)
   const fixed = CHECKS.filter((c, i) => c.open && i < cursor).length
   return (
-    <Scene refEl={ref} ctl={ctl} className="rc" meta="Simulação · conferência da madrugada" label="Simulação: de madrugada cada venda é comparada com a conta, e a que está diferente é corrigida">
+    <Scene refEl={ref} className="rc" meta="Simulação · conferência da madrugada" label="Simulação: de madrugada cada venda é comparada com a conta, e a que está diferente é corrigida">
       <div className="sc-head">
         <span className="sc-k">Hoje, às</span><b className="num"><Roll value={`04:00:${String(done * 4).padStart(2, '0')}`} /></b>
         <span className="rc-sum"><Roll value={String(done)} /> de {CHECKS.length} conferidas · <Roll value={String(fixed)} /> corrigida</span>

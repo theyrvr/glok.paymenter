@@ -41,7 +41,7 @@ export function MoneyInput({ value, onChange, autoFocus, size, label }: { value:
 export function Checkbox({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children?: ReactNode; disabled?: boolean }) {
   return (
     <button type="button" role="checkbox" aria-checked={checked} disabled={disabled} className={`check ${checked ? 'is-on' : ''}`} onClick={() => onChange(!checked)}>
-      <span className="check-box">{checked && <I.check width={12} height={12} strokeWidth={3} />}</span>
+      <span className="check-box">{checked && <I.check width={12} height={12} />}</span>
       {children && <span className="check-label">{children}</span>}
     </button>
   )
@@ -91,7 +91,7 @@ export function Chips<T extends string>({ value, onChange, options }: { value: T
         const on = value.includes(o.value)
         return (
           <button key={o.value} type="button" aria-pressed={on} className={`chip ${on ? 'is-on' : ''}`} onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}>
-            {on && <I.check width={12} height={12} strokeWidth={3} />}{o.label}
+            {on && <I.check width={12} height={12} />}{o.label}
           </button>
         )
       })}

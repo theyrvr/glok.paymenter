@@ -25,7 +25,6 @@
 /* the one moving thing: says the page is listening for the payment */
 .pay-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: pay-pulse 1.6s var(--ease) infinite; }
 @keyframes pay-pulse { 50% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .pay-dot { animation: none; } }
 .pay-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); padding: var(--s10) var(--s6); }
 .pay-state h1, .pay-state h2 { font-size: var(--fs-xl); margin: var(--s2) 0 0; letter-spacing: -.03em; }
 .pay-state p { margin: 0; color: var(--text-2); max-width: 32ch; }
@@ -64,7 +63,6 @@
 @keyframes pay-success-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pay-success-mark { from { transform: scale(.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes pay-success-check { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .pay-success-screen, .pay-success-mark, .pay-success-mark svg { animation: none; } .pay-success-mark svg { stroke-dashoffset: 0; } }
 .pay-foot { display: flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text-4); font-size: var(--fs-xs); }
 .pay-foot .logo { color: var(--text-3); }
 @media (max-width: 420px) { .pay-sandbox > .btn { width: 100%; } .pay-body .qr-img { max-width: 100%; height: auto; } .pay-payer-row { grid-template-columns: 1fr; } .pay-payer-actions .btn { flex: 1; } }

@@ -5,7 +5,7 @@ import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { date, maskDocument, maskPhone, maskZip, money } from '../lib/format'
-import { Button, Field, Input, Logo, Spinner } from '../ui'
+import { Button, Field, Input, Logo, RollNumber, Spinner, Swap } from '../ui'
 import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
 
@@ -153,7 +153,7 @@ export function Pay() {
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
   const summary = p && <div className="pay-head">
     <div className="pay-head-top"><span className="pay-kicker">Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
-    <h1 className="pay-amount num">{money(p.amount)}</h1>
+    <h1 className="pay-amount"><RollNumber value={p.amount} format={money} /></h1>
     <span className="pay-label">{p.description || `Pagamento para ${p.merchant}`}</span>
   </div>
 
@@ -236,7 +236,7 @@ export function Pay() {
               )}
               {p.status === 'pending' && na?.type === 'redirect' && <div className="pay-body"><h2>{p.method === 'card' ? 'Pagar com cartão' : 'Confirme o pagamento'}</h2><p className="pay-instruction">{p.method === 'card' ? 'Os dados do cartão são preenchidos na página segura de pagamento.' : 'Seu banco pediu uma confirmação para concluir o pagamento.'}</p><Button variant="primary" size="lg" block iconRight={<I.external />} onClick={() => openRedirect(na.url)}>{p.method === 'card' ? 'Abrir pagamento seguro' : 'Confirmar no banco'}</Button></div>}
               {p.status === 'pending' && !p.can_simulate && !['pix_qr', 'boleto', 'redirect'].includes(na?.type) && <div className="pay-state"><Spinner /><h2>Aguardando a conta</h2><p>O status aparecerá aqui quando a conta confirmar o pagamento.</p></div>}
-              {p.status !== 'requires_method' && <div className="pay-wait"><span className="pay-dot" aria-hidden />{p.status === 'processing' ? 'Processando' : 'Aguardando confirmação'} · atualização automática</div>}
+              {p.status !== 'requires_method' && <div className="pay-wait"><span className="pay-dot" aria-hidden /><Swap k={p.status}>{p.status === 'processing' ? 'Processando' : 'Aguardando confirmação'}</Swap> · atualização automática</div>}
             </>
           )}
       </main></div>
