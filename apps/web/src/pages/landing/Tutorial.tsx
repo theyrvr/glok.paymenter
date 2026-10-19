@@ -1,13 +1,11 @@
 import { useState } from 'react'
-import { I } from '../../components/icons'
-import { money } from '../../lib/format'
-import { ProviderLogo } from '../../ui'
+import { StepCharge, StepConnect, StepTrack } from './Figures'
 import { ScenePause } from './ScenePause'
 import { useTicker } from './sim'
 
 /*
- * "Como funciona" as a tutorial that plays by itself: three steps, each one a small screen of the product in
- * two beats, with a bar showing how long until the next step. Clicking a step shows it complete and stops the
+ * "Como funciona" as a tutorial that plays by itself: three steps, each one a small line figure in
+ * two beats (Figures.tsx), with a bar showing how long until the next step. Clicking a step shows it complete and stops the
  * autoplay: the visitor took over. With reduced motion every step opens already complete.
  */
 
@@ -20,57 +18,7 @@ export const STEPS = [
   { t: 'Acompanhe num lugar só', d: 'Vendas, taxas, devoluções e quanto cai em cada conta, sem abrir vários painéis.' },
 ]
 
-function Connect({ beat }: { beat: number }) {
-  const accs = ['mercadopago', 'asaas', 'efi']
-  const on = beat === 0 ? 0 : beat === 1 ? 2 : 3
-  return (
-    <div className="tut-screen">
-      <div className="tut-title">Contas</div>
-      {accs.map((a, i) => (
-        <div key={a} className="tut-acc">
-          <ProviderLogo provider={a} size="sm" />
-          {i < on
-            ? <span className="tut-on"><I.check width={13} />Conectada</span>
-            : <span className="tut-btn">Conectar</span>}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Charge({ beat }: { beat: number }) {
-  return (
-    <div className="tut-screen">
-      <div className="tut-title">Nova cobrança</div>
-      <div className="tut-field"><span>Valor</span><b className="num">{money(15000)}</b></div>
-      <div className="tut-field"><span>Cliente</span><b>Maria Souza</b></div>
-      <div className="tut-chips"><span className="is-on">Pix</span><span>Boleto</span><span>Cartão</span></div>
-      {beat < 2
-        ? <span className={`tut-cta ${beat === 1 ? 'is-press' : ''}`}>Criar cobrança</span>
-        : <div className="tut-link"><I.link width={14} /><span className="mono">pay.suypay.com/k8Qm2x</span><small>Mandar pelo WhatsApp</small></div>}
-    </div>
-  )
-}
-
-function Track({ beat }: { beat: number }) {
-  const paid = beat >= 1
-  return (
-    <div className="tut-screen">
-      <div className="tut-title">Pagamentos</div>
-      <div className="tut-pay">
-        <span><b>Maria Souza</b><small>Pix</small></span>
-        <span className="tut-pay-r"><b className="num">{money(15000)}</b><small className={paid ? 'is-paid' : ''}>{paid ? 'Pago' : 'Aguardando'}</small></span>
-      </div>
-      <dl className={`tut-split ${beat === 2 ? 'is-in' : ''}`}>
-        <div><dt>Passou pela conta</dt><dd><ProviderLogo provider="asaas" size="sm" /></dd></div>
-        <div><dt>Taxa</dt><dd className="num">{money(199)}</dd></div>
-        <div><dt>Cai na sua conta</dt><dd className="num">{money(14801)}</dd></div>
-      </dl>
-    </div>
-  )
-}
-
-const SCREENS = [Connect, Charge, Track]
+const SCREENS = [StepConnect, StepCharge, StepTrack]
 
 export function Tutorial() {
   const [ref, tick, ctl] = useTicker<HTMLDivElement>(BEAT)

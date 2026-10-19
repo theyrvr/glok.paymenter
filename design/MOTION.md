@@ -10,16 +10,16 @@ Como a SuyPay usa animação no site, no painel e nas docs. Referências estudad
 
 ### 1. Cena (prévia do produto)
 
-Um pedaço pequeno da interface de verdade rodando sozinho: as vendas de hoje no topo, as taxas comparadas, o log do desvio. É o que a MagnusPay faz bem com o card "Venda Aprovada · R$ 149,90" e o boleto que passa de "Aguardando" a "PDF pronto" e "Webhook enviado ✓".
+Um desenho de traço do que a SuyPay faz, rodando sozinho: a venda indo pela conta mais barata, desviando de uma conta fora do ar, o mês pago sozinho, a conferência. O movimento é o **caminho rosa se desenhando** (`fg-hot`) com um brilho curto correndo por ele uma vez (`fg-spark`), e a caixa que muda de estado.
 
 - **Uma ideia por cena, no máximo dois tempos** (chega → pago). Se precisar de mais de uma frase para explicar, divida em duas cenas ou corte.
-- **Interface real, em escala menor:** os mesmos componentes, logos e textos do painel. Nada de ilustração, mão segurando celular ou mockup 3D.
+- **Desenho, não miniatura de tela:** linhas e caixas na grade da logo, logos reais das contas, poucas palavras. Nada de painel encolhido, mão segurando celular ou mockup 3D.
 - **Números verdadeiros:** taxas públicas das contas (`landing/sim.ts`), nomes e valores plausíveis.
 - **O quadro parado conta a história inteira.** É o que aparece com "reduzir movimento" e antes da cena entrar na tela.
 - **Ritmo:** um passo a cada 0,8 a 2,6 s (`useTicker(ms)`), mais lento quanto mais texto o passo troca.
 - **Rótulo "simulação"** quando a cena imita dados ao vivo.
 
-- **Formato:** a moldura `Win` com o nome da tela do painel. No topo, a janela inteira do painel (`HeroScene`); nos capítulos, duas janelas escalonadas (`.sc-comp`): a tela onde acontece e o detalhe que muda.
+- **Formato:** moldura `.fg` (`Fig` em `landing/Figures.tsx`) com o botão de pausa no canto. No topo, `HeroFigure`; nos capítulos, um desenho ao lado do texto; no tutorial, um desenho por passo. Todo desenho tem versão larga e vertical (celular).
 - Referências da segunda rodada (Linear, Stripe, Ramp) em [`RESEARCH.md`](./RESEARCH.md#segunda-rodada-19102026-fintechs-ferramentas-e-estúdios).
 
 ### 2. Tutorial que roda sozinho
@@ -70,6 +70,7 @@ Contadores (`CountUp`) sobem uma vez quando entram na tela e param no valor fina
 | Página escondida até o script animar | MagnusPay, Linear | Tela preta sem JS, conexão lenta ou robô de busca |
 | Título letra por letra | MagnusPay | Acessibilidade e SEO |
 | Cena que não é o painel (barras e números soltos em caixinha) | primeira versão da nossa landing | Não mostra o produto; parece enfeite |
+| Painel encolhido numa janela (menu, KPIs, lista) | segunda versão da nossa landing | Ilegível pequeno, parece print falso; o dono achou horrível |
 | WebGL/3D decorativo, cartão girando | Lusion, Active Theory, Revolut, Nubank | Pesa, derruba celular fraco e não ensina o que a SuyPay faz |
 | Rolagem sequestrada (scroll-jacking) | sites de produto em geral | A pessoa perde o controle da página |
 | Vídeo com som, vídeo como única explicação | | Autoplay com som é bloqueado e irrita; vídeo não é traduzível nem pesquisável |

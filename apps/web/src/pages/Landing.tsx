@@ -7,7 +7,7 @@ import { useSession } from '../lib/session'
 import { Logo, ProviderLogo, Sheet } from '../ui'
 import { ArtDetour, ArtFee, ArtOne } from './landing/Art'
 import { Numbers } from './landing/Numbers'
-import { FailoverScene, HeroScene, PixAutoScene, ReconcileScene, RoutingScene } from './landing/Scenes'
+import { FailoverFigure, HeroFigure, PixAutoFigure, ReconcileFigure, RoutingFigure } from './landing/Figures'
 import { Tutorial } from './landing/Tutorial'
 import { ACCOUNTS, feeOf } from './landing/sim'
 import '../styles/site.css'
@@ -89,12 +89,12 @@ const PROMISES = [
   { art: ArtDetour, t: 'Sempre no ar', d: 'Se uma conta falha ou fica lenta, a venda segue pela próxima na hora. O cliente nem percebe.' },
 ]
 
-/** Feature chapters: title left, text right, then the screen where it happens */
+/** Feature chapters: text on one side, the line figure of what happens on the other (sides alternate) */
 const CHAPTERS = [
-  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a SuyPay escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', scene: RoutingScene },
-  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', scene: FailoverScene },
-  { id: 'pix-automatico', k: 'Pix Automático', t: 'Mensalidade que se paga sozinha.', d: 'O cliente autoriza uma vez no app do banco. Todo mês o valor sai sozinho, sem boleto, sem lembrete e sem esquecimento.', scene: PixAutoScene },
-  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', scene: ReconcileScene },
+  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a SuyPay escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', fig: RoutingFigure },
+  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', fig: FailoverFigure },
+  { id: 'pix-automatico', k: 'Pix Automático', t: 'Mensalidade que se paga sozinha.', d: 'O cliente autoriza uma vez no app do banco. Todo mês o valor sai sozinho, sem boleto, sem lembrete e sem esquecimento.', fig: PixAutoFigure },
+  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', fig: ReconcileFigure },
 ]
 
 const TRUST = [
@@ -162,7 +162,7 @@ export function Landing() {
             </div>
           </div>
         </div>
-        <div className="hero-stage"><HeroScene /></div>
+        <div className="site-wrap"><HeroFigure /></div>
         <div className="site-wrap">
           <div className="brands" aria-label="Contas que você pode conectar">
             <span>Funciona com {BRANDS.length} contas de pagamento. Use várias ao mesmo tempo.</span>
@@ -185,10 +185,10 @@ export function Landing() {
       <div id="recursos">
         {CHAPTERS.map((c) => (
           <section key={c.id} id={c.id} className="section chapter">
-            <div className="site-wrap">
-              <SecHead kicker={c.k} title={c.t}>{c.d}</SecHead>
+            <div className="site-wrap chapter-inner">
+              <header className="sec-head sec-head-stack"><div><span className="kicker">{c.k}</span><h2>{c.t}</h2></div><p>{c.d}</p></header>
+              <div className="reveal"><c.fig /></div>
             </div>
-            <div className="chapter-stage reveal"><c.scene /></div>
           </section>
         ))}
       </div>

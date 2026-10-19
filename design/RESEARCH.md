@@ -114,10 +114,10 @@ Capturamos em Chromium de processo único (um site por vez, quadros a cada 900px
 
 | Padrão | Onde | O que viramos |
 |---|---|---|
-| **O produto numa janela grande logo abaixo do título**, com barra lateral e tudo, cortada pela borda direita da tela | Linear (app aberto sob o título), Stripe, Ramp | `HeroScene`: a tela **Pagamentos** do painel de verdade (menu, totais, lista, "por que esta conta"), não um card solto |
+| **O produto numa janela grande logo abaixo do título**, com barra lateral e tudo, cortada pela borda direita da tela | Linear (app aberto sob o título), Stripe, Ramp | Foi `HeroScene` (a tela Pagamentos encolhida); o dono rejeitou e virou `HeroFigure`, desenho de traço do roteamento (ver "Terceira rodada") |
 | **Título entra em foco** (desfoque → nítido), uma vez | Linear | `focus-in` em CSS puro, roda sem JavaScript |
 | **Princípios em três colunas com linha fina entre elas e um desenho de traço** em cima | Linear ("Purpose-built / Powered by agents / Designed for speed") | `.promises` com desenhos da mesma grade da logo (`Art.tsx`) |
-| **Capítulo = título à esquerda, parágrafo à direita, depois uma composição grande** com duas telas | Linear ("Intake and integrations", "Planning and monitoring") | `.chapter`: `SecHead` + duas janelas escalonadas (`.sc-comp`) |
+| **Capítulo = título à esquerda, parágrafo à direita, depois uma composição grande** com duas telas | Linear ("Intake and integrations", "Planning and monitoring") | `.chapter`: texto + desenho de traço lado a lado, alternando |
 | Lista com ícone de contorno num círculo e linha fina entre itens | Wise, Revolut | "Como cobrar" e "Segurança" sem caixas, só colunas com linhas finas |
 | Seção de segurança explícita ("Disappoint thieves", "O porto seguro do seu dinheiro") | Wise, Revolut, Cash App, Monzo | Seção **Segurança** com quatro fatos verificáveis no código |
 | Fechamento com frase em dois tons e botões ao lado | Linear ("Built for the future. Available today.") | `.final` |
@@ -125,3 +125,7 @@ Capturamos em Chromium de processo único (um site por vez, quadros a cada 900px
 | Prévia social grande (imagem 1200×630) | todos | `public/og.png` com a marca |
 
 O que **não** trouxemos: foto de pessoas/estilo de vida (Wise, Monzo, Mercury), paisagem atrás do título (Mercury), título serifado com brilho (Resend), banner de cookies, cartões 3D girando (Revolut, Nubank). Nossas cenas continuam sendo a interface, sem fundo decorado.
+
+## Terceira rodada (19/10/2026): desenho no lugar de painel encolhido
+
+O dono achou as simulações (janelas do painel em miniatura) horríveis e pediu representações como as das referências. Linear explica princípios e recursos com desenhos de traço; Stripe com diagramas de fluxo (nós, linhas, um caminho destacado). Ficamos com isso: `landing/Figures.tsx`, na grade da logo, com as logos reais das contas como nós e um caminho rosa que se desenha. Painel encolhido fica ilegível no celular e parece print falso.
