@@ -42,6 +42,23 @@
             {
               "type": "host",
               "value": {
+                "pre": "checkout."
+              }
+            }
+          ],
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
+            }
+          ]
+        },
+        {
+          "source": "/(.*)",
+          "has": [
+            {
+              "type": "host",
+              "value": {
                 "pre": "pay."
               }
             }
@@ -192,6 +209,12 @@
         {
           "type": "host",
           "value": {
+            "pre": "checkout."
+          }
+        },
+        {
+          "type": "host",
+          "value": {
             "pre": "pay."
           }
         },
@@ -313,6 +336,20 @@
       "source": "/.well-known/oauth-authorization-server",
       "destination": {
         "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": {
+            "pre": "checkout."
+          }
+        }
+      ],
+      "destination": {
+        "service": "web"
       }
     },
     {

@@ -24,7 +24,7 @@ export const openapi = {
           provider: { type: 'string' }, provider_payment_id: { type: 'string' }, next_action: ref('NextAction'), metadata: { type: 'object' },
           failure_reason: { type: 'string' }, failure_code: { type: 'string' }, end_to_end_id: { type: 'string' }, subscription_id: { type: 'string' },
           splits: { type: 'array', items: { type: 'object', properties: { subaccount_id: { type: 'string' }, amount: { type: 'integer', description: 'cents' } } }, description: 'Parts sent to subaccounts; the main account keeps the rest and pays the fees' },
-          payment_url: { type: 'string', description: 'Customer page at pay.<domain>/<id>. When method is omitted, the customer selects an available method there. Stripe collects card and eligible wallet details in its hosted Checkout.' }, created_at: { type: 'string', format: 'date-time' },
+          payment_url: { type: 'string', description: 'Customer page at checkout.<domain>/<id>. When method is omitted, the customer selects an available method there. Stripe collects card and eligible wallet details in its hosted Checkout.' }, created_at: { type: 'string', format: 'date-time' },
         },
       },
       Subaccount: {

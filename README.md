@@ -15,7 +15,7 @@ Um único projeto Vercel com **services** (`vercel.json`):
 |---|---|---|
 | `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.suypay.com/v1/payments`, `api.suypay.com/mcp`), usado também pelo site, painel e página de pagamento. `/api/*` continua respondendo em qualquer host (webhooks antigos, prévias) |
 | `docs` | `apps/docs` | host `docs.*` |
-| `web` | `apps/web` | `www.*` (site, pré-renderizado no build), `dash.*` (painel) e `pay.*` (páginas de pagamento). O domínio sem `www` redireciona (308) para `www`; `www/app/*`, `/login` e `/convite/*` redirecionam para `dash` |
+| `web` | `apps/web` | `www.*` (site, pré-renderizado no build), `dash.*` (painel) e `checkout.*` (páginas de pagamento; `pay.*` continua abrindo links antigos). O domínio sem `www` redireciona (308) para `www`; `www/app/*`, `/login` e `/convite/*` redirecionam para `dash` |
 
 Nenhum serviço chama outro pelo servidor: o navegador fala direto com `api.<domínio>` (CORS com credenciais só para origens do próprio domínio; cookie de sessão em `.<domínio>`), então não há bindings.
 
@@ -32,7 +32,7 @@ npm run dev            # um único processo, uma porta
 - Documentação: http://docs.localhost:5173 (o navegador já resolve `*.localhost`)
 - Painel: http://localhost:5173/app (ou http://dash.localhost:5173, igual ao `dash.` de produção)
 - API e MCP: http://api.localhost:5173/v1 e http://api.localhost:5173/mcp (em localhost o painel usa http://localhost:5173/api)
-- Pagamentos: http://pay.localhost:5173/<id> (o navegador já resolve `*.localhost`)
+- Pagamentos: http://checkout.localhost:5173/<id> (o navegador já resolve `*.localhost`)
 
 > **Termux/Android:** `npm run dev` roda tudo num único processo Node (`scripts/dev.ts`), roteando pelo host. Isso evita o *phantom process killer* do Android, que mata com signal 9 quando há processos demais. O backend não recarrega sozinho: reinicie depois de editar `server/`.
 
@@ -40,7 +40,7 @@ npm run dev            # um único processo, uma porta
 
 1. `vercel link`
 2. Configure as variáveis do `.env.example` (`vercel env add ...`)
-3. Adicione os domínios `suypay.com`, `www.suypay.com`, `dash.suypay.com`, `api.suypay.com`, `docs.suypay.com`, `pay.suypay.com` e `oauth.suypay.com` ao mesmo projeto. Configure o DNS do subdomínio `pay` conforme a Vercel indicar. Use `APP_URL=https://www.suypay.com` e `PAY_URL=https://pay.suypay.com`.
+3. Adicione os domínios `suypay.com`, `www.suypay.com`, `dash.suypay.com`, `api.suypay.com`, `docs.suypay.com`, `checkout.suypay.com`, `pay.suypay.com` (links enviados antes da troca de nome) e `oauth.suypay.com` ao mesmo projeto. Configure o DNS do subdomínio `checkout` conforme a Vercel indicar. Use `APP_URL=https://www.suypay.com` e `CHECKOUT_URL=https://checkout.suypay.com` (se `PAY_URL` estiver definida na Vercel, apague ou troque: ela ainda vale como nome antigo).
 4. No GitHub OAuth App, o callback é `https://api.suypay.com/auth/github/callback` (antes era `www.suypay.com/api/...`: atualize no GitHub ao publicar esta versão, ou defina `GITHUB_CALLBACK_URL` com o antigo)
 5. `vercel --prod`
 
@@ -56,7 +56,7 @@ Para testar a configuração de services localmente: `vercel dev -L`.
 - **Segurança**: credenciais dos gateways em AES-256-GCM; chaves de API guardadas como hash SHA-256; idempotência; rate limit
 - **Pix Automático**: autorização por QR Code (jornada 3), ciclos criados pela SuyPay (Asaas) ou pela conta (Woovi), cron diário para os ciclos de valor fixo
 - **Contestações**: MED e chargeback normalizados (Stripe, Woovi, Mercado Pago, Asaas, Appmax), com prazo e resposta pela API onde a conta permite
-- **Link de pagamento**: página pública `pay.<domínio>/:id` com QR Code, boleto e situação ao vivo (`payment_url`); links antigos em `/pay/:id` continuam abrindo
+- **Link de pagamento**: página pública `checkout.<domínio>/:id` com QR Code, boleto e situação ao vivo (`payment_url`); links antigos em `/pay/:id` continuam abrindo
 - **Regras por conta**: cada conta declara o que exige do cliente; contas sem os dados são puladas. Erros normalizados em `failure_code` com mensagem em português
 - **MCP**: 15 ferramentas (`create_payment`, `create_pix_automatic`, `list_disputes`, `submit_dispute_evidence`, `get_overview`...)
 - **SuyPay Sandbox**: gateway simulado para testar sem credenciais (valores `…99` simulam queda e `…13` recusa cartão)

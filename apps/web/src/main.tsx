@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { onCheckoutHost } from './lib/router'
 import { App } from './App'
 import { SessionProvider } from './lib/session'
 import { ErrorBoundary } from './pages/NotFound'
@@ -13,7 +14,7 @@ const tree = (
   <StrictMode>
     <ErrorBoundary>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        {window.location.hostname.startsWith('pay.') ? <App /> : <SessionProvider>
+        {onCheckoutHost() ? <App /> : <SessionProvider>
           <ToastProvider>
             <ConfirmProvider>
               <App />

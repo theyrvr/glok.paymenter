@@ -8,6 +8,9 @@ import { useSession } from './session'
  */
 export const IS_DASH = typeof location !== 'undefined' && location.hostname.startsWith('dash.')
 /** What comes before /<slug> in a panel address: '' on dash.<domain>, '/app' on the site */
+/** Customer payment pages: checkout.<domain>, and the old pay.<domain> links already sent to customers */
+export const onCheckoutHost = () => /^(checkout|pay)\./.test(window.location.hostname)
+
 export const PANEL = IS_DASH ? '' : '/app'
 
 /** Hosts without subdomains of their own: the panel stays on /app there */

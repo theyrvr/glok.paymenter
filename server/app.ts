@@ -72,7 +72,7 @@ export const app = new Hono().basePath('/api')
 
 app.use('*', logger())
 app.use('*', secureHeaders())
-// The site (www.), panel (dash.) and payment page (pay.) call api.<domain> from the browser. Only our own origins
+// The site (www.), panel (dash.) and payment page (checkout.) call api.<domain> from the browser. Only our own origins
 // get the session cookie; anyone else can still call /v1 with an API key in Authorization (no cookie).
 const allowHeaders = ['Authorization', 'Content-Type', 'Idempotency-Key', 'SuyPay-Org', 'SuyPay-Mode', 'x-payment-token']
 const own = cors({ origin: (o) => (env.isOwnOrigin(o) ? o : null), credentials: true, allowHeaders, maxAge: 600 })

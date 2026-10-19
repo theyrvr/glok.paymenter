@@ -3,7 +3,7 @@
 //   http://dash.localhost:5173   → dashboard at the root, like dash.<domain>
 //   http://docs.localhost:5173   → documentation (apps/docs)
 //   http://api.localhost:5173    → public API without the /api prefix + /mcp (same as api.<domain>)
-//   http://pay.localhost:5173    → customer payment pages
+//   http://checkout.localhost:5173 → customer payment pages (pay.localhost still works)
 // Browsers resolve *.localhost to 127.0.0.1, so no /etc/hosts edits.
 // Single process on purpose: several node/npm/esbuild processes trip Android's
 // phantom-process killer under Termux/proot (signal 9).
@@ -39,7 +39,7 @@ createHttp((req, res) => {
   console.log(`▲ dash  http://dash.localhost:${PORT}`)
   console.log(`▲ docs  http://docs.localhost:${PORT}`)
   console.log(`▲ api   http://api.localhost:${PORT}/v1 · mcp http://api.localhost:${PORT}/mcp (e /api no app)`)
-  console.log(`▲ pay   http://pay.localhost:${PORT}/<payment-id>`)
+  console.log(`▲ checkout http://checkout.localhost:${PORT}/<payment-id>`)
   console.log('  backend sem hot-reload: reinicie após editar server/*')
 })
 

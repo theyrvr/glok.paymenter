@@ -13,7 +13,7 @@ Toda cobrança tem uma página para o cliente pagar e acompanhar a situação, q
 {
   "id": "pay_3kXy...",
   "status": "requires_method",
-  "payment_url": "https://pay.SEU-DOMINIO/pay_3kXy...?t=Qm9..."
+  "payment_url": "https://checkout.SEU-DOMINIO/pay_3kXy...?t=Qm9..."
 }
 ```
 
@@ -28,7 +28,7 @@ Para cartão escolhido pelo cliente, a Stripe coleta os dados no Checkout dela. 
 
 A página não mostra dados do cliente nem qual conta recebeu. O link tem um código que não dá para adivinhar: só quem recebeu o link consegue abrir.
 
-Os links novos da página da SuyPay usam `pay.SEU-DOMINIO/<id>`. Os links antigos em `/pay/<id>` continuam abrindo. O subdomínio precisa estar ligado ao mesmo projeto da SuyPay; em testes locais, use `pay.localhost:5173`.
+Os links novos da página da SuyPay usam `checkout.SEU-DOMINIO/<id>`. Os links antigos em `pay.SEU-DOMINIO/<id>` e `/pay/<id>` continuam abrindo. O subdomínio precisa estar ligado ao mesmo projeto da SuyPay; em testes locais, use `checkout.localhost:5173`.
 
 ## Página da própria conta
 

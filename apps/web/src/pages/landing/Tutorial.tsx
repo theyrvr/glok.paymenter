@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { StepCharge, StepConnect, StepTrack } from './Figures'
+import { StepCharge, StepConnect, StepTrack } from './Scenes'
 import { ScenePause } from './ScenePause'
 import { useTicker } from './sim'
 
 /*
- * "Como funciona" as a tutorial that plays by itself: three steps, each one a small line figure in
- * two beats (Figures.tsx), with a bar showing how long until the next step. Clicking a step shows it complete and stops the
+ * "Como funciona" as a tutorial that plays by itself: three steps, each one a small typeset scene in
+ * two beats (Scenes.tsx), with a bar showing how long until the next step. Clicking a step shows it complete and stops the
  * autoplay: the visitor took over. With reduced motion every step opens already complete.
  */
 

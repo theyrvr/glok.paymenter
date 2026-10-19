@@ -72,7 +72,7 @@ export function PaymentDetail() {
   const openPaymentPage = (value: string) => {
     try {
       const url = new URL(value)
-      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', 'pay.localhost'].includes(url.hostname))) throw new Error('invalid url')
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', 'checkout.localhost', 'pay.localhost'].includes(url.hostname))) throw new Error('invalid url')
       window.open(url.href, '_blank', 'noopener,noreferrer')
     } catch { toast('O endereço do pagamento é inválido. Peça um novo link.', 'bad') }
   }

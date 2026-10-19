@@ -114,10 +114,10 @@ Capturamos em Chromium de processo único (um site por vez, quadros a cada 900px
 
 | Padrão | Onde | O que viramos |
 |---|---|---|
-| **O produto numa janela grande logo abaixo do título**, com barra lateral e tudo, cortada pela borda direita da tela | Linear (app aberto sob o título), Stripe, Ramp | Foi `HeroScene` (a tela Pagamentos encolhida); o dono rejeitou e virou `HeroFigure`, desenho de traço do roteamento (ver "Terceira rodada") |
+| **O produto numa janela grande logo abaixo do título**, com barra lateral e tudo, cortada pela borda direita da tela | Linear (app aberto sob o título), Stripe, Ramp | Foi `HeroScene` (a tela Pagamentos encolhida), depois `HeroFigure` (fluxograma); hoje é `HeroBoard`, o placar de taxas (ver "Quarta rodada") |
 | **Título entra em foco** (desfoque → nítido), uma vez | Linear | `focus-in` em CSS puro, roda sem JavaScript |
-| **Princípios em três colunas com linha fina entre elas e um desenho de traço** em cima | Linear ("Purpose-built / Powered by agents / Designed for speed") | `.promises` com desenhos da mesma grade da logo (`Art.tsx`) |
-| **Capítulo = título à esquerda, parágrafo à direita, depois uma composição grande** com duas telas | Linear ("Intake and integrations", "Planning and monitoring") | `.chapter`: texto + desenho de traço lado a lado, alternando |
+| **Princípios em três colunas com linha fina entre elas e um desenho de traço** em cima | Linear ("Purpose-built / Powered by agents / Designed for speed") | `.promises`, hoje com um número grande no lugar do desenho (ver "Quarta rodada") |
+| **Capítulo = título à esquerda, parágrafo à direita, depois uma composição grande** com duas telas | Linear ("Intake and integrations", "Planning and monitoring") | `.chapter`: texto + cena tipográfica lado a lado, alternando |
 | Lista com ícone de contorno num círculo e linha fina entre itens | Wise, Revolut | "Como cobrar" e "Segurança" sem caixas, só colunas com linhas finas |
 | Seção de segurança explícita ("Disappoint thieves", "O porto seguro do seu dinheiro") | Wise, Revolut, Cash App, Monzo | Seção **Segurança** com quatro fatos verificáveis no código |
 | Fechamento com frase em dois tons e botões ao lado | Linear ("Built for the future. Available today.") | `.final` |
@@ -129,3 +129,36 @@ O que **não** trouxemos: foto de pessoas/estilo de vida (Wise, Monzo, Mercury),
 ## Terceira rodada (19/10/2026): desenho no lugar de painel encolhido
 
 O dono achou as simulações (janelas do painel em miniatura) horríveis e pediu representações como as das referências. Linear explica princípios e recursos com desenhos de traço; Stripe com diagramas de fluxo (nós, linhas, um caminho destacado). Ficamos com isso: `landing/Figures.tsx`, na grade da logo, com as logos reais das contas como nós e um caminho rosa que se desenha. Painel encolhido fica ilegível no celular e parece print falso.
+
+Substituído na quarta rodada: o dono achou que os fluxos repetiam a mesma ideia em todas as cenas e não combinavam com o site.
+
+## Quarta rodada (19/10/2026): 80 sites e movimento tipográfico
+
+O dono mandou 80 endereços (fintechs, ferramentas, Apple/Nothing/Teenage Engineering, estúdios e o Awwwards) e pediu para trocar totalmente as animações, sem os fluxos repetidos. Como lemos: o HTML de cada página baixado com `curl`, **um por vez** (o celular mata processos em paralelo), procurando bibliotecas (GSAP, Lenis, Lottie, Rive, Framer, Spline), `<video>`, `<canvas>`, `@keyframes`, `animation-timeline`, títulos e seções. 77 responderam; Revolut devolveu a tela "security check" (403) e Petal, Monopo Tokyo, Hello-Monday (o com hífen), ManvsMachine, Future Deluxe e Immersive Garden (o `.com`) não responderam. O que roda só com WebGL ou rolagem não aparece no HTML; para esses, vale o que a página entrega sem script.
+
+### O que vimos, por grupo
+
+| Grupo | Sites | O que fazem com movimento |
+|---|---|---|
+| Pagamentos | Stripe, Checkout.com, Adyen, Mollie, Paddle | Checkout.com troca palavras no título ("where the world / checks out", `hh-fade` e `hh-move`). Mollie gira o substantivo ("every payment") e enche uma barra de progresso nas abas (`mollie-progress-animation-fill`). Adyen e Mollie usam vídeo curto (11 e 8 `<video>`). Stripe mostra produto de verdade no tamanho real e números de escala |
+| Bancos e despesas | Mercury, Ramp, Brex, Wise, Airwallex, Monzo, Qonto, Pleo, Nubank, Cash App, Ledger | Número como título: Ramp ("85,000", "3.2x"), Cash App ("59 million+", "9.9m+", "4.5★"), Mercury ("$650M"). Wise põe a ferramenta (conversor) no topo. Mercury usa GSAP com rolagem, calmo. Monzo e Pleo usam muito vídeo (26 e 16). Nubank esconde título com `opacity:0` até o script |
+| Ferramentas | Linear, Vercel, Resend, Raycast, Arc, Figma, Framer, Pitch, Spline, Rive | Linear anima ícones em matriz de pontos com opacidade em degraus (`grid-dot-*-agent`, `-pong`, `-upDown`): movimento discreto, não fluido. Raycast e Linear: frases curtas como seção. Pitch quebra o título em letras soltas (o `h1` lê "C r e a t e…") |
+| Hardware | Apple (iPhone, AirPods Pro, Vision Pro, MacBook Pro), Nothing, Teenage Engineering | Apple: "Get the highlights", número grande e uma frase; vídeo preso à rolagem (13 a 26 vídeos por página). Nothing: matriz de pontos como identidade. Teenage Engineering: rótulos minúsculos em mono, precisão de manual |
+| Estúdios 3D | Lusion, Active Theory, Bruno Simon, Three.js Journey, Unseen, Dogstudio, 14islands, Immersive Garden, Zajno, Resn, The Boat | Canvas/WebGL; vários entregam HTML quase vazio (Active Theory 1,5 KB, Resn 4 KB, Zajno 5 KB): sem script não há página |
+| Estúdios de interface | Cuberto, Locomotive, Makemepulse, Monopo, Obys, Hello Monday, Stink, Basic/Dept, Instrument, Build in Amsterdam, Rejouice, OddCommon, Dgrees, Daybreak, Hello-World, Ackee | Rolagem suave própria (Lenis/Locomotive em Cuberto, Makemepulse, Monopo, Locomotive, Dgrees), tela de carregamento (`preloaderAppear`, `splash-on`, `light-veil-reveal`), cursor customizado, faixas rolando |
+| Editorial e motion | Pentagram, Collins, Buck, Giant Ant, Ordinary Folk, Anton & Irene, Awwwards | Tipografia grande, grade de linhas finas, vídeo como miniatura. Collins: uma frase ("Rewrite your worth.") e quase nenhum movimento de interface |
+
+### O que trouxemos
+
+- **Número como protagonista** (Apple, Ramp, Cash App): as promessas viraram três números grandes; a cena do topo é um placar de taxas.
+- **Palavra que troca no lugar** (Checkout.com, Mollie): a venda e a conta escolhida mudam com `Swap`.
+- **Número que rola** (odômetro): taxas, total do Pix Automático, relógio da conferência.
+- **Um marcador que desliza entre lugares fixos** (abas do Stripe e do Linear): a coluna mais barata, a regra lida, o mês, a linha conferida.
+- **Passo em degrau** (matriz do Linear e da Nothing): regras e linhas do extrato são lidas uma por batida.
+- **Rótulo mono pequeno** (Teenage Engineering): a linha "Simulação · …" em cima de cada cena.
+- **Produto de verdade no tamanho real** (Stripe, Wise): o link `checkout.suypay.com/…` se digita no passo "Cobre".
+
+### O que deixamos de fora
+
+WebGL e 3D (pesa no celular, não explica taxa), rolagem sequestrada (Lenis), tela de carregamento, página escondida até o script, cursor customizado, faixas rolando, título letra por letra, vídeo como explicação. Detalhes e motivos em `MOTION.md`.
+

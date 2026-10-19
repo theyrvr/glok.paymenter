@@ -5,7 +5,7 @@ import { tokenOf } from '../lib/secrets.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
-export const paymentUrl = (paymentId: string) => `${env.PAY_URL}/${paymentId}?t=${payToken(paymentId)}`
+export const paymentUrl = (paymentId: string) => `${env.CHECKOUT_URL}/${paymentId}?t=${payToken(paymentId)}`
 /** The Pix QR code as an image anyone with the link can open (Discord embeds, e-mails, chats) */
 export const qrImageUrl = (paymentId: string) => `${env.API_URL}/public/payments/${paymentId}/qr?t=${payToken(paymentId)}`
 

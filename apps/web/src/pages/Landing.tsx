@@ -5,11 +5,10 @@ import { docsUrl, money } from '../lib/format'
 import { panelUrl } from '../lib/router'
 import { useSession } from '../lib/session'
 import { Logo, ProviderLogo, Sheet } from '../ui'
-import { ArtDetour, ArtFee, ArtOne } from './landing/Art'
 import { Numbers } from './landing/Numbers'
-import { FailoverFigure, HeroFigure, PixAutoFigure, ReconcileFigure, RoutingFigure } from './landing/Figures'
+import { FailoverScene, HeroBoard, PixAutoScene, ReconcileScene, RoutingScene } from './landing/Scenes'
 import { Tutorial } from './landing/Tutorial'
-import { ACCOUNTS, feeOf } from './landing/sim'
+import { ACCOUNTS, byId, feeOf } from './landing/sim'
 import '../styles/site.css'
 
 function Savings() {
@@ -82,19 +81,19 @@ function Faq() {
   )
 }
 
-/** Three promises under the hero: a drawing, a title, two sentences, hairlines between them */
+/** Three promises under the hero: one big number each (Apple's highlights), a title, two sentences, hairlines between */
 const PROMISES = [
-  { art: ArtOne, t: 'Uma integração, todas as contas', d: 'Conecte uma vez e use quantas contas quiser. Trocar ou somar uma conta não muda nada no seu site.' },
-  { art: ArtFee, t: 'A menor taxa em cada venda', d: 'Antes de cobrar, a SuyPay calcula quanto cada conta cobraria por aquela venda e manda pela mais barata.' },
-  { art: ArtDetour, t: 'Sempre no ar', d: 'Se uma conta falha ou fica lenta, a venda segue pela próxima na hora. O cliente nem percebe.' },
+  { n: String(BRANDS.length), u: 'contas numa integração só', t: 'Uma integração, todas as contas', d: 'Conecte uma vez e use quantas contas quiser. Trocar ou somar uma conta não muda nada no seu site.' },
+  { n: money(feeOf(byId('mercadopago'), 'pix', 8990)), u: `num Pix de R$ 89,90, em vez de ${money(feeOf(byId('asaas'), 'pix', 8990))}`, t: 'A menor taxa em cada venda', d: 'Antes de cobrar, a SuyPay calcula quanto cada conta cobraria por aquela venda e manda pela mais barata.' },
+  { n: '60 s', u: 'de descanso para a conta que falhou', t: 'Sempre no ar', d: 'Se uma conta falha ou fica lenta, a venda segue pela próxima na hora. Depois de três falhas, a conta descansa e volta sozinha.' },
 ]
 
-/** Feature chapters: text on one side, the line figure of what happens on the other (sides alternate) */
+/** Feature chapters: text on one side, the typeset scene of what happens on the other (sides alternate) */
 const CHAPTERS = [
-  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a SuyPay escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', fig: RoutingFigure },
-  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', fig: FailoverFigure },
-  { id: 'pix-automatico', k: 'Pix Automático', t: 'Mensalidade que se paga sozinha.', d: 'O cliente autoriza uma vez no app do banco. Todo mês o valor sai sozinho, sem boleto, sem lembrete e sem esquecimento.', fig: PixAutoFigure },
-  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', fig: ReconcileFigure },
+  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a SuyPay escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', fig: RoutingScene },
+  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', fig: FailoverScene },
+  { id: 'pix-automatico', k: 'Pix Automático', t: 'Mensalidade que se paga sozinha.', d: 'O cliente autoriza uma vez no app do banco. Todo mês o valor sai sozinho, sem boleto, sem lembrete e sem esquecimento.', fig: PixAutoScene },
+  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', fig: ReconcileScene },
 ]
 
 const TRUST = [
@@ -162,7 +161,7 @@ export function Landing() {
             </div>
           </div>
         </div>
-        <div className="site-wrap"><HeroFigure /></div>
+        <div className="site-wrap"><HeroBoard /></div>
         <div className="site-wrap">
           <div className="brands" aria-label="Contas que você pode conectar">
             <span>Funciona com {BRANDS.length} contas de pagamento. Use várias ao mesmo tempo.</span>
@@ -175,7 +174,7 @@ export function Landing() {
         <div className="site-wrap">
           <p className="statement">A SuyPay fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez; ela escolhe a conta, desvia de quem está fora do ar e confere tudo de madrugada.</span></p>
           <div className="promises">
-            {PROMISES.map((p) => <article key={p.t} className="reveal"><p.art /><h3>{p.t}</h3><p>{p.d}</p></article>)}
+            {PROMISES.map((p) => <article key={p.t} className="reveal"><span className="promise-n num">{p.n}</span><span className="promise-u">{p.u}</span><h3>{p.t}</h3><p>{p.d}</p></article>)}
           </div>
         </div>
       </section>

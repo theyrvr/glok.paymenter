@@ -20,7 +20,7 @@ import { Developers } from './pages/app/Developers'
 import { OAuthApps } from './pages/app/OAuthApps'
 import { Team } from './pages/app/Team'
 import { OAuthConsent } from './pages/OAuthConsent'
-import { IS_DASH, orgPath, PANEL, withOrg } from './lib/router'
+import { IS_DASH, onCheckoutHost, orgPath, PANEL, withOrg } from './lib/router'
 import { NotFound, PanelNotFound } from './pages/NotFound'
 import { api } from './lib/api'
 import { Avatar, Button, Card, Field, Input, Logo, LogoSymbol, Notice } from './ui'
@@ -117,7 +117,7 @@ export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woov
 function useRouteMeta() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const pay = window.location.hostname.startsWith('pay.') || pathname.startsWith('/pay/')
+    const pay = onCheckoutHost() || pathname.startsWith('/pay/')
     const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
     if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
     setMeta({
@@ -131,7 +131,7 @@ function useRouteMeta() {
 export function App() {
   useRouteMeta()
   if (window.location.hostname.startsWith('oauth.')) return <Routes><Route path="*" element={<OAuthConsent />} /></Routes>
-  if (window.location.hostname.startsWith('pay.')) return <Routes>
+  if (onCheckoutHost()) return <Routes>
     <Route path="/:id" element={<Pay />} />
     <Route path="/pay/:id" element={<Pay />} />
     <Route path="*" element={<Pay />} />

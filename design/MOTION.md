@@ -1,43 +1,79 @@
 # Regras de movimento: cenas, prévias e tutoriais
 
-Como a SuyPay usa animação no site, no painel e nas docs. Referências estudadas em outubro de 2026: MagnusPay, Stripe, Linear, Vercel e Resend, além dos sites das contas que conectamos (detalhes em [`RESEARCH.md`](./RESEARCH.md#movimento-magnuspay-e-big-techs)). Tokens de tempo e curva em [`tokens.css`](./tokens.css).
+Como a SuyPay usa animação no site, no painel e nas docs. Referências: MagnusPay, Stripe, Linear, Vercel e Resend (primeira rodada), os sites das contas que conectamos e, em 19/10/2026, uma lista de 80 fintechs, ferramentas, marcas de hardware e estúdios (detalhes em [`RESEARCH.md`](./RESEARCH.md#quarta-rodada-19102026-80-sites-e-movimento-tipográfico)). Tokens de tempo e curva em [`tokens.css`](./tokens.css).
 
 ## Princípio
 
-**Animação mostra o produto trabalhando.** Se o movimento não ensina o que a SuyPay faz (escolher a conta, desviar de queda, conferir, cobrar sozinho), ele não entra. Enfeite em loop não ensina nada e cansa.
+**Animação mostra o produto trabalhando, com os números de verdade.** Se o movimento não ensina o que a SuyPay faz (escolher a conta, desviar de queda, conferir, cobrar sozinho), ele não entra. Enfeite em loop não ensina nada e cansa.
 
-## Os cinco tipos de movimento
+**O movimento mora na tipografia, não num desenho à parte.** Quem explica a SuyPay são números e palavras que mudam no lugar: a taxa de cada conta, o tempo até o pago, o mês que se pagou sozinho. A cena é composta na página, com as mesmas linhas finas, fontes e espaçamentos do resto do site, e não numa moldura com caixas.
 
-### 1. Cena (prévia do produto)
+## Histórico: o que já foi recusado (não volte)
 
-Um desenho de traço do que a SuyPay faz, rodando sozinho: a venda indo pela conta mais barata, desviando de uma conta fora do ar, o mês pago sozinho, a conferência. O movimento é o **caminho rosa se desenhando** (`fg-hot`) com um brilho curto correndo por ele uma vez (`fg-spark`), e a caixa que muda de estado.
+| Versão | O que era | Por que saiu |
+|---|---|---|
+| 1 | Barras e números soltos em caixinhas | Não mostra o produto, parece enfeite |
+| 2 | Painel encolhido numa janela (menu, KPIs, lista) | Ilegível pequeno, parece print falso; o dono achou horrível |
+| 3 | Fluxograma de traço: caixas com logos ligadas por fios, caminho rosa se desenhando com brilho de pavio, anel saindo do nó | Repetido demais (toda cena era o mesmo fluxo), não combinava com o site; o dono pediu para mudar tudo |
 
-- **Uma ideia por cena, no máximo dois tempos** (chega → pago). Se precisar de mais de uma frase para explicar, divida em duas cenas ou corte.
-- **Desenho, não miniatura de tela:** linhas e caixas na grade da logo, logos reais das contas, poucas palavras. Nada de painel encolhido, mão segurando celular ou mockup 3D.
-- **Números verdadeiros:** taxas públicas das contas (`landing/sim.ts`), nomes e valores plausíveis.
-- **O quadro parado conta a história inteira.** É o que aparece com "reduzir movimento" e antes da cena entrar na tela.
-- **Ritmo:** um passo a cada 0,8 a 2,6 s (`useTicker(ms)`), mais lento quanto mais texto o passo troca.
-- **Rótulo "simulação"** quando a cena imita dados ao vivo.
+Nada de caixa ligada a caixa por linha, nada de "caminho" percorrendo um diagrama, nada de moldura com fundo em volta da cena.
 
-- **Formato:** moldura `.fg` (`Fig` em `landing/Figures.tsx`) com o botão de pausa no canto. No topo, `HeroFigure`; nos capítulos, um desenho ao lado do texto; no tutorial, um desenho por passo. Todo desenho tem versão larga e vertical (celular).
-- Referências da segunda rodada (Linear, Stripe, Ramp) em [`RESEARCH.md`](./RESEARCH.md#segunda-rodada-19102026-fintechs-ferramentas-e-estúdios).
+## Vocabulário: quatro movimentos, nada além
 
-### 2. Tutorial que roda sozinho
+Toda cena do site é feita só com estas peças (`landing/motion.tsx`). Se uma ideia não cabe nelas, ela não é cena: vira texto.
+
+| Peça | O que faz | Onde vimos | Código |
+|---|---|---|---|
+| **Rolo** | Cada dígito é uma fita 0–9 que desliza até o valor novo, como um odômetro. Casa decimal nova cresce no lugar, a unidade gira primeiro | Ramp e Cash App (números como título), Apple ("Get the highlights") | `<Roll value={money(x)} slots={5} />` |
+| **Troca** | A palavra velha sai para cima, a nova sobe de baixo com um desfoque curto | Checkout.com ("where the world checks out", `hh-fade`/`hh-move`), Mollie ("every payment") | `<Swap k={id}>texto</Swap>` |
+| **Marcador** | Um único traço rosa de 2px que desliza entre lugares fixos (a coluna escolhida, a regra lida, o mês atual, a linha conferida). Os lugares nunca se mexem; só o marcador | abas do Stripe e do Linear | `<i className="sc-mark" />` com `--i` (ou `--x`/`--y`) |
+| **Passo** | O estado muda num compasso fixo (`useTicker(ms)`), um item por batida, como um relógio ou a matriz de pontos do Linear e da Nothing | Linear (`grid-dot-*`, opacidade em degraus), Nothing, Teenage Engineering | `const [ref, tick, ctl] = useTicker(ms)` |
+
+Mais duas coisas pequenas, só onde o dado é tempo: **barra que cresce na proporção real** (o rastro do "Sem queda", 2,5× mais lento para o olho acompanhar) e **contador em CSS** (`@property --ms`, `counter()`), que sem suporte só mostra o valor final.
+
+## As cenas
+
+| Cena | Uma frase | Peças |
+|---|---|---|
+| Topo · `HeroBoard` | A mesma venda custa diferente em cada conta; a SuyPay cobra pela mais barata | Troca (a venda), Rolo (as quatro taxas e quanto economizou), Marcador (sobre a coluna mais barata) |
+| Roteamento · `RoutingScene` | A venda lê as regras em ordem; a primeira que combina escolhe a conta | Passo (uma regra por batida), Marcador (desce), Troca (a venda) |
+| Sem queda · `FailoverScene` | O Mercado Pago responde com erro; a mesma venda sai pelo Asaas e está paga em 410 ms | Barra proporcional ao tempo, contador de ms |
+| Pix Automático · `PixAutoScene` | Autorizou uma vez em agosto; cada mês se paga sozinho | Passo (um mês por batida), Marcador (anda no calendário), Rolo (total recebido) |
+| Conferência · `ReconcileScene` | Às 4h cada venda é comparada com a conta; a diferente é corrigida no lugar | Passo (uma linha por batida), Marcador, Rolo (relógio e contagem), Troca ("Em aberto" → "Pago") |
+| Promessas | Três números grandes: contas, menor taxa, descanso da conta que falha | Nenhum movimento além da entrada ao rolar |
+| Como funciona | Conectar, cobrar (o link `checkout.suypay.com/…` se digita), acompanhar | Troca, digitação em `steps()`, Rolo, barra |
+
+## Regras da cena
+
+- **Composta na página, sem moldura.** Em cima, uma linha em mono e maiúsculas pequenas dizendo o que é ("Simulação · tarifas públicas de cada conta") com o botão de pausa no fim; embaixo dela, uma linha fina; a cena; outra linha fina. Sem fundo, sem borda arredondada, sem sombra (`Scene` em `motion.tsx`).
+- **Lugares fixos, conteúdo que muda.** Colunas, linhas e meses ficam parados; o olho não precisa caçar nada. Mudam os números, as palavras e o marcador.
+- **Um marcador por cena, em rosa.** O resto é cinza e texto. O que foi escolhido acende para `--text`; o que perdeu fica em `--text-4`. Verde só para "Pago", laranja (`--bad`) só para erro.
+- **Uma ideia por cena, no máximo dois tempos.** Se precisar de mais de uma frase para explicar, divida ou corte.
+- **Números verdadeiros:** taxas públicas das contas (`landing/sim.ts`), valores plausíveis, rótulo "Simulação" na linha de cima.
+- **Ordem dentro da batida:** primeiro o dado novo entra (Troca, Rolo, com 35 a 70 ms de diferença entre colunas), depois de ~760 ms o marcador desliza e o escolhido acende. Quem lê vê a pergunta antes da resposta.
+- **O quadro parado conta a história inteira.** É o tick 0: aparece na página pré-renderizada, com "reduzir movimento" e antes de a cena entrar na tela. Todo movimento é transição a partir do estado atual, então o primeiro render nunca anima.
+- **Troca no fim da linha.** Uma palavra que muda de largura no meio da frase empurra o resto e, durante o atraso, a velha fica por cima da seguinte. Ponha a parte que muda sozinha numa linha ou no fim (foi um bug real no topo).
+- **Celular:** colunas viram linhas (o marcador passa de traço horizontal no topo para traço vertical à esquerda); o calendário fica em 6 × 2. Nada abaixo de 11px em 390px.
+- **Ritmo:** batida de 760 ms (regras) a 3,8 s (venda inteira). Mais lento quanto mais texto muda.
+
+## Outros movimentos
+
+### Tutorial que roda sozinho
 
 Um passo a passo com a lista de passos de um lado e a tela do passo do outro (`landing/Tutorial.tsx`, seção "Como funciona"). É a versão em movimento dos "3 passos".
 
 - **Até 4 passos**, cada um com título de verbo ("Conecte suas contas") e uma frase.
-- **Cada passo é uma cena de dois tempos** e fica parado um tempo a mais para ser lido: preparação → tempo 1 → tempo 2 (`BEAT = 1800ms`, 3 batidas por passo).
+- **Cada passo é uma cena de dois tempos** feita com o mesmo vocabulário (`StepConnect`, `StepCharge`, `StepTrack` em `Scenes.tsx`) e fica parado um tempo a mais para ser lido: preparação → tempo 1 → tempo 2 (`BEAT = 1800ms`, 3 batidas por passo). O palco é só uma linha fina em cima e embaixo, sem caixa.
 - **Barra de progresso fina** no passo ativo, que enche durante o passo. Pausar a cena pausa a barra.
 - **Clicar num passo mostra ele completo e para o autoplay:** a pessoa assumiu o controle. O botão de continuar devolve o autoplay.
 - **Celular:** a lista vem em cima e a tela embaixo; o passo ativo abre a frase, os outros mostram só o título.
 - Com "reduzir movimento", cada passo abre já completo e nada anda sozinho.
 
-### 3. Microinteração
+### Microinteração
 
 Resposta a algo que a pessoa fez: botão afunda, check aparece, ícone ativo dá um pulinho, linha nova acende (`useFreshRows`). Curta (140 a 420 ms), uma vez, nunca em loop.
 
-### 4. Entrada de seção
+### Entrada de seção
 
 Bloco que aparece ao entrar na tela (`enter`: sobe 10px e aparece). Uma vez só, até 900 ms.
 
@@ -47,7 +83,7 @@ Bloco que aparece ao entrar na tela (`enter`: sobe 10px e aparece). Uma vez só,
 - **Título entra em foco** (`focus-in`: desfoque de 10px → nítido, 900 ms), só no topo. CSS puro com `animation-fill-mode: both`, roda sem JavaScript e na página pré-renderizada.
 - **Ao rolar:** `.reveal` usa animação ligada à rolagem (`animation-timeline: view()`), em CSS puro. Navegador sem suporte mostra tudo parado; nunca esconder com JavaScript.
 
-### 5. Número que conta
+### Número que conta
 
 Contadores (`CountUp`) sobem uma vez quando entram na tela e param no valor final, que é o que fica no DOM e o que o leitor de tela lê. Só com números reais (seção "Números da SuyPay" some enquanto não houver venda real).
 
@@ -68,10 +104,11 @@ Contadores (`CountUp`) sobem uma vez quando entram na tela e param no valor fina
 | Moedas girando, ícones flutuando, ping infinito | MagnusPay (`coin-spin`, `crypto-float`, `ping`) | Enfeite em loop |
 | Fundo de pontinhos, brilho, blobs | MagnusPay (`--hero-dot`), Stripe (gradiente) | Cor e movimento ficam no produto, não atrás dele |
 | Página escondida até o script animar | MagnusPay, Linear | Tela preta sem JS, conexão lenta ou robô de busca |
-| Título letra por letra | MagnusPay | Acessibilidade e SEO |
-| Cena que não é o painel (barras e números soltos em caixinha) | primeira versão da nossa landing | Não mostra o produto; parece enfeite |
-| Painel encolhido numa janela (menu, KPIs, lista) | segunda versão da nossa landing | Ilegível pequeno, parece print falso; o dono achou horrível |
-| WebGL/3D decorativo, cartão girando | Lusion, Active Theory, Revolut, Nubank | Pesa, derruba celular fraco e não ensina o que a SuyPay faz |
+| Título letra por letra | MagnusPay, Pitch (o `h1` vira "C r e a t e s l i d e s") | Acessibilidade e SEO |
+| Fluxograma (caixas, fios, caminho que se desenha, anel no nó) | terceira versão da nossa landing | Toda cena virava o mesmo fluxo; não combinava com o site |
+| WebGL/3D decorativo, cartão girando, cursor que vira bolha | Lusion, Active Theory, Bruno Simon, Cuberto, Revolut, Nubank | Pesa, derruba celular fraco e não ensina o que a SuyPay faz |
+| Página vazia sem JavaScript, tela de carregamento | Resn, Active Theory, Obys, Zajno (HTML de 1 a 8 KB), Locomotive (`preloaderAppear`) | Tela preta em conexão lenta e para robô de busca |
+| Rolagem suave sequestrada (Lenis, Locomotive Scroll) | Cuberto, Makemepulse, Monopo, Locomotive, Immersive Garden, Dgrees | A rolagem deixa de ser a do sistema; enjoa e quebra âncoras |
 | Rolagem sequestrada (scroll-jacking) | sites de produto em geral | A pessoa perde o controle da página |
 | Vídeo com som, vídeo como única explicação | | Autoplay com som é bloqueado e irrita; vídeo não é traduzível nem pesquisável |
 | Selo "Novo", "Novo · Cripto" | MagnusPay, Woovi | Disputa com o título |
@@ -85,7 +122,10 @@ Contadores (`CountUp`) sobem uma vez quando entram na tela e param no valor fina
 | `--t-slow` | 420 ms | entrada de bloco, troca de passo |
 | `--ease` | `cubic-bezier(.25,1,.5,1)` | saída, padrão |
 | `--ease-emph` | `cubic-bezier(.05,.7,.1,1)` | ênfase (pop, linha nova) |
-| passo de cena | 800 a 2600 ms | `useTicker(ms)` |
+| batida de cena | 760 a 3800 ms | `useTicker(ms)` |
+| Rolo | 760 ms, +35 ms por dígito | `.roll-d` |
+| Troca | entra 520 ms, sai 360 ms | `.swap-in`, `.swap-out` |
+| Marcador | 560 ms, depois de 760 ms | `.sc-mark` (`--md`) |
 | batida de tutorial | 1800 ms | `Tutorial.tsx` |
 | título em foco | 900 ms | `focus-in`, hero |
 
@@ -98,10 +138,11 @@ Tutoriais das docs são texto, passos numerados e exemplos `curl`. Nada se mexe 
 ## Como construir uma cena nova
 
 1. Escreva em uma frase o que ela mostra. Se não couber, simplifique.
-2. Desenhe o quadro parado primeiro (tick 0 / tempo final) e confira que ele sozinho explica.
-3. Use `const [ref, tick, ctl] = useTicker(ms)` e coloque `<ScenePause ctl={ctl} />` dentro do bloco.
-4. Os estados vêm do `tick`, nunca de `setTimeout` solto: assim pausar, sair da tela e "reduzir movimento" funcionam sem código extra.
-5. Teste: em 390 e 1280px, nos dois temas, com e sem "reduzir movimento", pausada e rodando.
+2. Escolha quais das quatro peças ela usa (Rolo, Troca, Marcador, Passo). Se precisar de outra, a ideia está complicada.
+3. Componha o quadro parado primeiro (tick 0) como texto e linhas finas na página e confira que ele sozinho explica.
+4. Use `const [ref, tick, ctl] = useTicker<HTMLElement>(ms)` e embrulhe em `<Scene refEl={ref} ctl={ctl} meta="Simulação · …" label="…">` (já traz a linha de cima e o botão de pausa).
+5. Os estados vêm do `tick`, nunca de `setTimeout` solto: assim pausar, sair da tela e "reduzir movimento" funcionam sem código extra. Classes da cena começam com um prefixo curto próprio (`hb-`, `rl-`, `tr-`, `pa-`, `rc-`, `st-`).
+6. Teste: em 390 e 1280px, nos dois temas, com e sem "reduzir movimento", pausada e rodando.
 
 ## Testar movimento sem matar o celular (signal 9)
 
