@@ -13,7 +13,7 @@ import { balances, serializePayout } from '../services/payouts.js'
 import { serializeSubaccount } from '../services/subaccounts.js'
 
 /**
- * Glok MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
+ * SuyPay MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
  * POST /mcp with JSON-RPC 2.0; auth with the same API key as the REST API.
  */
 const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
@@ -34,7 +34,7 @@ const tools: Tool[] = [
   {
     name: 'create_payment',
     title: 'Create payment',
-    description: 'Create a Pix, boleto or card charge. Glok routes it to the best connected gateway (cost/availability rules) with automatic failover, skipping accounts that need customer data you did not send. Amount in cents (BRL). Returns the payment with next_action (Pix QR code, boleto line) and payment_url, a page you can send to the customer. If status is "failed", read failure_reason (plain Portuguese) and failure_code.',
+    description: 'Create a Pix, boleto or card charge. SuyPay routes it to the best connected gateway (cost/availability rules) with automatic failover, skipping accounts that need customer data you did not send. Amount in cents (BRL). Returns the payment with next_action (Pix QR code, boleto line) and payment_url, a page you can send to the customer. If status is "failed", read failure_reason (plain Portuguese) and failure_code.',
     inputSchema: obj({
       method: { type: 'string', enum: ['pix', 'boleto', 'card'] },
       amount: { type: 'integer', minimum: 1, description: 'Cents. 1990 = R$ 19,90' },
@@ -44,7 +44,7 @@ const tools: Tool[] = [
         phone: { type: 'string', description: 'With area code. Some accounts (Appmax) require it' },
         ip: { type: 'string', description: "Buyer's IP, used against fraud. Leave out if you don't know it" },
       }, ['name']),
-      card_token: { type: 'string', description: 'Required for card: token from the account card form (the card number never goes through Glok)' },
+      card_token: { type: 'string', description: 'Required for card: token from the account card form (the card number never goes through SuyPay)' },
       installments: { type: 'integer', minimum: 1, maximum: 21 },
       expires_in_minutes: { type: 'integer', minimum: 5 },
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
@@ -77,7 +77,7 @@ const tools: Tool[] = [
   {
     name: 'simulate_test_payment',
     title: 'Confirm a sandbox payment',
-    description: 'Confirm a pending test payment through the Glok test account or the sandbox endpoint of the account (Asaas, Inter, RivooPay). Requires a test API key. Other providers must use their own documented sandbox flow.',
+    description: 'Confirm a pending test payment through the SuyPay test account or the sandbox endpoint of the account (Asaas, Inter, RivooPay). Requires a test API key. Other providers must use their own documented sandbox flow.',
     inputSchema: obj({ id: { type: 'string', description: 'pay_... payment id' } }, ['id']),
     run: async (a, { id }) => {
       if (a.mode !== 'test') throw new ApiError(400, 'invalid_request', 'Use uma chave de teste para simular pagamentos.')
@@ -189,7 +189,7 @@ const tools: Tool[] = [
   {
     name: 'charge_pix_automatic',
     title: 'Charge a Pix Automático cycle',
-    description: 'Create the next cycle of an active Pix Automático now (accounts where Glok creates the cycles, such as Asaas). due_date must be 2 to 10 business days ahead. Fixed-amount authorizations are charged automatically every day by Glok; use this for variable amounts.',
+    description: 'Create the next cycle of an active Pix Automático now (accounts where SuyPay creates the cycles, such as Asaas). due_date must be 2 to 10 business days ahead. Fixed-amount authorizations are charged automatically every day by SuyPay; use this for variable amounts.',
     inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, due_date: { type: 'string', description: 'YYYY-MM-DD' } }, ['id']),
     run: (a, { id, ...rest }) => chargeSubscription(a.orgId, id, chargeSchema.parse(rest)),
   },
@@ -261,7 +261,7 @@ const tools: Tool[] = [
   {
     name: 'run_reconciliation',
     title: 'Run reconciliation',
-    description: 'Compare Glok records with each gateway for the last N days; fixes status drift from missed webhooks and reports fee divergences.',
+    description: 'Compare SuyPay records with each gateway for the last N days; fixes status drift from missed webhooks and reports fee divergences.',
     inputSchema: obj({ days: { type: 'integer', minimum: 1, maximum: 31 } }),
     run: async (a, { days = 7 }) => {
       const r = await runReconciliation(a.orgId, new Date(Date.now() - days * 86400_000), new Date())
@@ -281,8 +281,8 @@ async function handle(msg: any, auth: AuthCtx) {
       return rpc(id, {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'glok', title: 'Glok Payments', version: '1.1.0' },
-        instructions: `Glok orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, RivooPay). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
+        serverInfo: { name: 'suypay', title: 'SuyPay Payments', version: '1.1.0' },
+        instructions: `SuyPay orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, RivooPay). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
       })
     }
     case 'ping':
@@ -314,10 +314,10 @@ const paths = ['/mcp', '/api/mcp']
 for (const p of paths) {
   mcp.post(p, async (c) => {
     const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
-    const auth = await resolveBearer(key, c.req.header('glok-mode')).catch(() => null)
+    const auth = await resolveBearer(key, c.req.header('suypay-mode')).catch(() => null)
     if (!auth) {
-      c.header('WWW-Authenticate', 'Bearer realm="glok", error="invalid_token"')
-      return c.json(rpcError(null, -32001, 'Unauthorized: pass a Glok API key (glk_...) or an OAuth access token (glk_oat_...) as Authorization: Bearer'), 401)
+      c.header('WWW-Authenticate', 'Bearer realm="suypay", error="invalid_token"')
+      return c.json(rpcError(null, -32001, 'Unauthorized: pass a SuyPay API key (suy_...) or an OAuth access token (suy_oat_...) as Authorization: Bearer'), 401)
     }
     let body: any
     try { body = await c.req.json() } catch { return c.json(rpcError(null, -32700, 'Parse error'), 400) }

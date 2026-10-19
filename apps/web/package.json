@@ -1,5 +1,5 @@
 {
-  "name": "@glok/web",
+  "name": "@suypay/web",
   "private": true,
   "type": "module",
   "scripts": {

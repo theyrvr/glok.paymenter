@@ -1,6 +1,6 @@
 # Usar com IA (MCP)
 
-A Glok tem um servidor MCP: conecte num assistente de IA que aceite MCP e peça as coisas em português.
+A SuyPay tem um servidor MCP: conecte num assistente de IA que aceite MCP e peça as coisas em português.
 
 - "Cria um Pix de R$ 49,90 para a Maria Silva e me manda o link"
 - "Quanto eu vendi essa semana, por conta?"
@@ -12,17 +12,17 @@ A Glok tem um servidor MCP: conecte num assistente de IA que aceite MCP e peça 
 Crie uma chave em **Desenvolvedores → Chaves e MCP**. Comece por uma chave de teste. Depois, no seu assistente, adicione um servidor MCP com:
 
 - **Endereço:** `https://SEU-DOMINIO/mcp`
-- **Cabeçalho:** `Authorization: Bearer glk_test_...` (ou o token de um [app OAuth](/oauth), `glk_oat_...`, que só vê as ferramentas das permissões aprovadas)
+- **Cabeçalho:** `Authorization: Bearer suy_test_...` (ou o token de um [app OAuth](/oauth), `suy_oat_...`, que só vê as ferramentas das permissões aprovadas)
 
 A maioria dos apps aceita este formato:
 
 ```json
 {
   "mcpServers": {
-    "glok": {
+    "suypay": {
       "type": "http",
       "url": "https://SEU-DOMINIO/mcp",
-      "headers": { "Authorization": "Bearer glk_test_..." }
+      "headers": { "Authorization": "Bearer suy_test_..." }
     }
   }
 }
@@ -31,8 +31,8 @@ A maioria dos apps aceita este formato:
 Em apps de linha de comando, costuma ser assim:
 
 ```bash
-claude mcp add --transport http glok https://SEU-DOMINIO/mcp \
-  --header "Authorization: Bearer glk_test_..."
+claude mcp add --transport http suypay https://SEU-DOMINIO/mcp \
+  --header "Authorization: Bearer suy_test_..."
 ```
 
 ## Ferramentas
@@ -41,7 +41,7 @@ claude mcp add --transport http glok https://SEU-DOMINIO/mcp \
 |---|---|
 | `create_payment` | criar Pix, boleto ou cartão (devolve o link de pagamento) |
 | `get_payment` | ver uma cobrança e por onde ela passou |
-| `simulate_test_payment` | confirmar uma cobrança da conta de teste da Glok, do Asaas sandbox ou do Inter sandbox; exige chave de teste |
+| `simulate_test_payment` | confirmar uma cobrança da conta de teste da SuyPay, do Asaas sandbox ou do Inter sandbox; exige chave de teste |
 | `list_payments` | listar cobranças |
 | `refund_payment` | devolver dinheiro |
 | `create_pix_automatic` | criar um Pix Automático e o QR Code de aprovação |
@@ -57,4 +57,4 @@ claude mcp add --transport http glok https://SEU-DOMINIO/mcp \
 
 Os erros chegam em português, com o código do motivo (por exemplo `[missing_document]`), então o assistente sabe o que pedir para você.
 
-> **Atenção:** com uma chave real, o assistente pode devolver dinheiro, cancelar Pix Automático e responder contestações de verdade. A Glok pede para ele confirmar com você antes, mas prefira chaves de teste para explorar.
+> **Atenção:** com uma chave real, o assistente pode devolver dinheiro, cancelar Pix Automático e responder contestações de verdade. A SuyPay pede para ele confirmar com você antes, mas prefira chaves de teste para explorar.

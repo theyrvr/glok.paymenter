@@ -125,8 +125,8 @@ export function Layout() {
     }
     const open = () => sellsNow.current && setNewPay(true)
     addEventListener('keydown', h)
-    addEventListener('glok:new-payment', open)
-    return () => { removeEventListener('keydown', h); removeEventListener('glok:new-payment', open) }
+    addEventListener('suypay:new-payment', open)
+    return () => { removeEventListener('keydown', h); removeEventListener('suypay:new-payment', open) }
   }, [])
 
   const commands: Command[] = useMemo(() => [

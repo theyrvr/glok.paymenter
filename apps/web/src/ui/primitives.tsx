@@ -45,7 +45,7 @@ export function Card({ title, subtitle, actions, children, className = '', flush
   )
 }
 
-export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral' | 'brand' | 'lime'
+export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral' | 'brand' | 'accent'
 export const Badge = ({ tone = 'neutral', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) => (
   <span className={`badge badge-${tone}`}>{dot && <i className="badge-dot" />}{children}</span>
 )
@@ -97,7 +97,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 
 // The icon only repeats what the tone says, so it comes from the tone and never from the content
 const NOTICE_ICON: Record<Tone, (p: SVGProps<SVGSVGElement>) => ReactNode> = {
-  ok: I.checkCircle, warn: I.alert, bad: I.xCircle, info: I.info, neutral: I.info, brand: I.info, lime: I.checkCircle,
+  ok: I.checkCircle, warn: I.alert, bad: I.xCircle, info: I.info, neutral: I.info, brand: I.info, accent: I.checkCircle,
 }
 
 /** Text first; the icon sits in the top-right corner so no empty column runs down the left. */

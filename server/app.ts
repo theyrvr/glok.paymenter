@@ -73,12 +73,12 @@ export const app = new Hono().basePath('/api')
 app.use('*', logger())
 app.use('*', secureHeaders())
 // Public API is called server-to-server; the dashboard is same-origin. CORS only matters for browser SDK use.
-app.use('/v1/*', cors({ origin: (o) => o, credentials: true, allowHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'Glok-Org', 'Glok-Mode'] }))
+app.use('/v1/*', cors({ origin: (o) => o, credentials: true, allowHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'SuyPay-Org', 'SuyPay-Mode'] }))
 
 app.get('/health', async (c) => {
   const started = Date.now()
   await sql`select 1`
-  return c.json({ ok: true, service: 'glok-api', db_ms: Date.now() - started })
+  return c.json({ ok: true, service: 'suypay-api', db_ms: Date.now() - started })
 })
 app.get('/openapi.json', (c) => c.json(openapi))
 app.route('/auth', auth)

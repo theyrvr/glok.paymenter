@@ -1,6 +1,6 @@
 # Cobranças
 
-Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A Glok escolhe a conta, cria a cobrança nela e acompanha a situação até o fim. Para os campos de cada método, veja [Criar cobranças](/payments).
+Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A SuyPay escolhe a conta, cria a cobrança nela e acompanha a situação até o fim. Para os campos de cada método, veja [Criar cobranças](/payments).
 
 ## Rotas
 
@@ -12,14 +12,14 @@ Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A Glok escol
 | `POST` | `/payments/{id}/refund` | devolver `{ amount? }` |
 | `POST` | `/payments/{id}/cancel` | cancelar uma cobrança que ainda não foi paga |
 | `POST` | `/payments/{id}/sync` | buscar a situação atual na conta |
-| `POST` | `/payments/{id}/simulate` | confirmar no teste pela conta de teste da Glok, pelo Asaas sandbox ou pelo Inter sandbox; exige chave de teste |
+| `POST` | `/payments/{id}/simulate` | confirmar no teste pela conta de teste da SuyPay, pelo Asaas sandbox ou pelo Inter sandbox; exige chave de teste |
 | `GET` | `/customers` | clientes |
 
 ## Criar uma cobrança
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/payments \
-  -H "Authorization: Bearer glk_test_..." \
+  -H "Authorization: Bearer suy_test_..." \
   -H "Idempotency-Key: pedido-1042" \
   -H "Content-Type: application/json" \
   -d '{ "method": "pix", "amount": 4990, "customer": { "name": "Maria Silva" } }'
@@ -43,7 +43,7 @@ Cancela uma cobrança que o cliente ainda não pagou: o QR code do Pix ou o bole
 
 ```bash
 curl -X POST https://SEU-DOMINIO/api/v1/payments/pay_.../cancel \
-  -H "Authorization: Bearer glk_test_..."
+  -H "Authorization: Bearer suy_test_..."
 ```
 
 - Vale para links em `requires_method` e cobranças `pending` ou `processing`. Se já foi paga, use [Devolver](#devolver).

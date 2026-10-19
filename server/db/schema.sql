@@ -1,7 +1,13 @@
--- Glok — Payment Orchestration Platform
+-- SuyPay — Payment Orchestration Platform
 -- Everything lives in its own schema so it never collides with other apps in the same database.
-CREATE SCHEMA IF NOT EXISTS glok;
-SET search_path TO glok;
+-- The product was called Glok until 2026-10: its schema is renamed once, in place (no data is copied).
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'glok') AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'suypay') THEN
+    ALTER SCHEMA glok RENAME TO suypay;
+  END IF;
+END $$;
+CREATE SCHEMA IF NOT EXISTS suypay;
+SET search_path TO suypay;
 
 CREATE TABLE IF NOT EXISTS users (
   id            text PRIMARY KEY,
@@ -263,8 +269,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS disputes_provider_ref ON disputes(provider_acc
 
 -- ── 2026-10: devoluções feitas no painel da conta, situação das devoluções, página de pagamento da conta ──
 
--- source: 'glok' (asked through Glok) | 'provider' (made in the account's own dashboard, found by webhook/sync)
-ALTER TABLE refunds ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'glok';
+-- source: 'suypay' (asked through SuyPay) | 'provider' (made in the account's own dashboard, found by webhook/sync)
+ALTER TABLE refunds ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'suypay';
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS idempotency_key text;
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS refunds_payment ON refunds(payment_id, created_at);
@@ -272,8 +278,8 @@ CREATE INDEX IF NOT EXISTS refunds_pending ON refunds(created_at) WHERE status =
 CREATE UNIQUE INDEX IF NOT EXISTS refunds_provider_ref ON refunds(payment_id, provider_refund_id) WHERE provider_refund_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS refunds_idem ON refunds(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
--- Where payment_url points: Glok's page (default) or the account's own page, customized in the account
-ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS checkout text NOT NULL DEFAULT 'glok' CHECK (checkout IN ('glok','provider'));
+-- Where payment_url points: SuyPay's page (default) or the account's own page, customized in the account
+ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS checkout text NOT NULL DEFAULT 'suypay' CHECK (checkout IN ('suypay','provider'));
 -- Provider support is not the same as permission on a connected account.
 -- Existing accounts stay unknown until the merchant confirms or a recurring charge succeeds.
 ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS pix_automatic_status text NOT NULL DEFAULT 'unknown'
@@ -377,7 +383,7 @@ CREATE INDEX IF NOT EXISTS payments_splits ON payments USING gin (splits jsonb_p
 -- A withdrawal from a subaccount to its own registered bank account or Pix key
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS subaccount_id text REFERENCES subaccounts(id) ON DELETE SET NULL;
 
--- ── 2026-10: cargos, OAuth para apps de terceiros, origem das cobranças, números da Glok ──
+-- ── 2026-10: cargos, OAuth para apps de terceiros, origem das cobranças, números da SuyPay ──
 
 -- Roles: owner (everything) · admin (everything but the owner's money settings) · developer (keys, webhooks, apps;
 -- no money out) · finance (refunds, payouts, disputes; no keys or accounts) · member (sells and follows) · viewer (reads)
@@ -394,10 +400,10 @@ CREATE INDEX IF NOT EXISTS payments_created_by ON payments(org_id, created_by, c
 
 -- A webhook endpoint that only hears about charges made by one key or app (a bot's own endpoint)
 ALTER TABLE webhook_endpoints ADD COLUMN IF NOT EXISTS only_source text;
--- Endpoints Glok keeps for an OAuth app in each company that authorized it (hidden from the company's own list)
+-- Endpoints SuyPay keeps for an OAuth app in each company that authorized it (hidden from the company's own list)
 ALTER TABLE webhook_endpoints ADD COLUMN IF NOT EXISTS oauth_grant_id text;
 
--- Apps other people build on Glok (a Discord sales bot, a plugin). Companies authorize them on oauth.<domain>.
+-- Apps other people build on SuyPay (a Discord sales bot, a plugin). Companies authorize them on oauth.<domain>.
 CREATE TABLE IF NOT EXISTS oauth_apps (
   id              text PRIMARY KEY,           -- also the client_id
   org_id          text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE, -- the developer's company
@@ -448,7 +454,7 @@ CREATE TABLE IF NOT EXISTS oauth_tokens (
 CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens(grant_id);
 CREATE INDEX IF NOT EXISTS oauth_tokens_family ON oauth_tokens(family);
 
--- Glok's own numbers: every real sale ever approved, once. No foreign key: a company leaving doesn't erase history.
+-- SuyPay's own numbers: every real sale ever approved, once. No foreign key: a company leaving doesn't erase history.
 CREATE TABLE IF NOT EXISTS platform_paid (
   payment_id    text PRIMARY KEY,
   method        text,
@@ -460,3 +466,11 @@ INSERT INTO platform_paid (payment_id, method, provider, amount, paid_at)
   SELECT id, method, provider, amount, paid_at FROM payments
   WHERE mode = 'live' AND paid_at IS NOT NULL AND provider IS DISTINCT FROM 'sandbox'
 ON CONFLICT DO NOTHING;
+
+-- ── 2026-10: Glok virou SuyPay. Valores gravados com o nome antigo passam a usar o novo ──
+ALTER TABLE provider_accounts DROP CONSTRAINT IF EXISTS provider_accounts_checkout_check;
+UPDATE provider_accounts SET checkout = 'suypay' WHERE checkout = 'glok';
+ALTER TABLE provider_accounts ALTER COLUMN checkout SET DEFAULT 'suypay';
+ALTER TABLE provider_accounts ADD CONSTRAINT provider_accounts_checkout_check CHECK (checkout IN ('suypay', 'provider'));
+UPDATE refunds SET source = 'suypay' WHERE source = 'glok';
+ALTER TABLE refunds ALTER COLUMN source SET DEFAULT 'suypay';

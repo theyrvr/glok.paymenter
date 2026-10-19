@@ -47,7 +47,7 @@ export function Subaccounts() {
 
       {ready && !able.length && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
-          Subcontas e split funcionam em contas Pagar.me, Asaas e Woovi{s.mode === 'test' ? ', e na conta de teste da Glok' : ''}. Nenhuma conta {s.mode === 'test' ? 'de teste ' : ''}conectada oferece isso agora.
+          Subcontas e split funcionam em contas Pagar.me, Asaas e Woovi{s.mode === 'test' ? ', e na conta de teste da SuyPay' : ''}. Nenhuma conta {s.mode === 'test' ? 'de teste ' : ''}conectada oferece isso agora.
         </Notice>
       )}
 

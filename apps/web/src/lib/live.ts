@@ -17,7 +17,7 @@ export function useLiveUpdates() {
     const es = new EventSource(`/api/v1/stream?org=${encodeURIComponent(s.org.id)}&mode=${session.mode}`, { withCredentials: true })
     let t: ReturnType<typeof setTimeout> | undefined
     es.addEventListener('ready', () => { live.connected = true })
-    es.addEventListener('glok', (e) => {
+    es.addEventListener('suypay', (e) => {
       // several events usually come together (created + succeeded): refetch once
       clearTimeout(t)
       t = setTimeout(() => dispatchEvent(new Event(CHANGED)), 250)

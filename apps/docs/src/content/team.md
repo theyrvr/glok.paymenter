@@ -2,7 +2,7 @@
 
 ## Entrar
 
-O acesso é sempre pela conta do GitHub. No primeiro acesso, a Glok cria uma empresa para você.
+O acesso é sempre pela conta do GitHub. No primeiro acesso, a SuyPay cria uma empresa para você.
 
 ## O endereço da empresa
 

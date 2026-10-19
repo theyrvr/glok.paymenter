@@ -20,7 +20,7 @@ Salvar chaves e mudar as regras é feito só no painel, pelo dono da empresa.
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/payouts \
-  -H "Authorization: Bearer glk_live_..." \
+  -H "Authorization: Bearer suy_live_..." \
   -H "Idempotency-Key: retirada-2026-10-18" \
   -H "Content-Type: application/json" \
   -d '{
@@ -50,7 +50,7 @@ Para a conta cadastrada no provedor, use `"destination": { "type": "account" }`.
 
 ## Quando a conta não responde
 
-A resposta vem com `status: "processing"` e `uncertain: true`. **Não crie outro saque.** A Glok consulta a conta de novo (pelo webhook dela, por `POST /payouts/:id/sync` e uma vez por dia). Nas contas que garantem que a mesma chave devolve a mesma transferência (Wyvi Pay, Pagmaster, ClownPay, Stripe), a Glok recupera o saque sozinha; nas outras, confira o extrato da conta.
+A resposta vem com `status: "processing"` e `uncertain: true`. **Não crie outro saque.** A SuyPay consulta a conta de novo (pelo webhook dela, por `POST /payouts/:id/sync` e uma vez por dia). Nas contas que garantem que a mesma chave devolve a mesma transferência (Wyvi Pay, Pagmaster, ClownPay, Stripe), a SuyPay recupera o saque sozinha; nas outras, confira o extrato da conta.
 
 ## Avisos
 

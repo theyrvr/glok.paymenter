@@ -79,7 +79,7 @@ export function Payouts() {
       <Segmented value={status} onChange={setStatus} options={FILTERS} />
       <Card flush title="Histórico">
         {!payouts.data ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={36} />)}</div>
-          : !payouts.data.data.length ? <Empty icon={<I.wallet />} title="Nenhum saque ainda" text="Os saques feitos pela Glok, pelo painel ou pela API, aparecem aqui com a situação de cada um." />
+          : !payouts.data.data.length ? <Empty icon={<I.wallet />} title="Nenhum saque ainda" text="Os saques feitos pela SuyPay, pelo painel ou pela API, aparecem aqui com a situação de cada um." />
             : <DataList rows={payouts.data.data} rowKey={(p: any) => p.id} onRow={(p: any) => ['pending', 'processing'].includes(p.status) && sync(p)} columns={[
               { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },
               { key: 'status', label: 'Situação', render: (p: any) => <PayoutStatus p={p} />, mobile: 'meta' },

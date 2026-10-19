@@ -17,10 +17,10 @@ import { serializeAccount } from '../services/serialize.js'
 export const providerRoutes = new Hono<AppEnv>()
 
 const method = z.enum(['pix', 'card', 'boleto'])
-// Glok's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
-const checkout = z.enum(['glok', 'provider'])
+// SuyPay's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
+const checkout = z.enum(['suypay', 'provider'])
 const pixAutomaticStatus = z.enum(['unknown', 'available', 'unavailable'])
-const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página da Glok.`, 'checkout')
+const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página da SuyPay.`, 'checkout')
 const feeAmount = z.object({
   pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
   min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
@@ -114,7 +114,7 @@ const createSchema = z.object({
   methods: z.array(method).min(1).optional(),
   fees: fees.optional(),
   priority: z.number().int().min(0).max(1000).optional(),
-  checkout: checkout.default('glok'),
+  checkout: checkout.default('suypay'),
   pix_automatic_status: pixAutomaticStatus.default('unknown'),
   verify: z.boolean().default(true),
 })

@@ -2,7 +2,7 @@
 // (SITE_URL, or the production domain Vercel exposes as VERCEL_PROJECT_PRODUCTION_URL).
 import type { Plugin } from 'vite'
 
-/** "glok.com.br" from SITE_URL / VERCEL_PROJECT_PRODUCTION_URL, without www. or docs. */
+/** "suypay.com" from SITE_URL / VERCEL_PROJECT_PRODUCTION_URL, without www. or docs. */
 export function siteRoot(): string | null {
   const raw = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL
   if (!raw) return null
@@ -25,7 +25,7 @@ export function robots(origin: string | null, disallow: string[]) {
 /** The marketing site: only the landing page is public; the panel, payment links and invites stay out of search. */
 export function webSeo(): Plugin {
   return {
-    name: 'glok-web-seo',
+    name: 'suypay-web-seo',
     apply: 'build',
     generateBundle() {
       const root = siteRoot()

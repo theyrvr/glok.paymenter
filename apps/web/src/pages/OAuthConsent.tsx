@@ -50,7 +50,7 @@ export function OAuthConsent() {
     try {
       const r = await fetch('/api/oauth/authorize', {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json', 'X-Glok-OAuth': '1' },
+        headers: { 'Content-Type': 'application/json', 'X-SuyPay-OAuth': '1' },
         body: JSON.stringify({ ...params, approve, organization_id: org ?? undefined, modes: (['test', 'live'] as const).filter((m) => modes[m]) }),
       })
       const j = await r.json().catch(() => null)
@@ -95,7 +95,7 @@ export function OAuthConsent() {
               <>
                 <section className="stack" style={{ gap: 8 }} aria-label="Empresa">
                   <b className="small">Em qual empresa</b>
-                  {!info.organizations.length && <Notice tone="warn">Você ainda não participa de nenhuma empresa na Glok.</Notice>}
+                  {!info.organizations.length && <Notice tone="warn">Você ainda não participa de nenhuma empresa na SuyPay.</Notice>}
                   <div className="oauth-orgs" role="radiogroup">
                     {info.organizations.map((o) => (
                       <button key={o.id} type="button" role="radio" aria-checked={org === o.id} disabled={!o.can_authorize} className={`oauth-org ${org === o.id ? 'is-on' : ''}`} onClick={() => setOrg(o.id)}>

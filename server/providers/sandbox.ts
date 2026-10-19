@@ -3,7 +3,7 @@ import { randomString } from '../lib/ids.js'
 import { ProviderError, type PaymentStatus, type ProviderAdapter, type ProviderPayment, type ProviderPayout, type ProviderSubaccount, type SplitPart } from './types.js'
 
 /**
- * Glok Sandbox — a fake gateway so the whole platform (routing, failover, webhooks, reconciliation)
+ * SuyPay Sandbox — a fake gateway so the whole platform (routing, failover, webhooks, reconciliation)
  * can be exercised without real credentials. State lives in Redis for 7 days.
  *
  * Magic amounts (cents):
@@ -40,7 +40,7 @@ async function save(p: ProviderPayment) {
 
 function pixPayload(amount: number, ref: string) {
   const v = (amount / 100).toFixed(2)
-  return `00020126580014br.gov.bcb.pix0136glok-sandbox-${ref.slice(-12)}520400005303986540${v.length}${v}5802BR5912GLOK SANDBOX6009SAO PAULO62070503***6304ABCD`
+  return `00020126580014br.gov.bcb.pix0136suypay-sandbox-${ref.slice(-12)}520400005303986540${v.length}${v}5802BR5912SUYPAY TESTE6009SAO PAULO62070503***6304ABCD`
 }
 
 export const sandbox: ProviderAdapter = {

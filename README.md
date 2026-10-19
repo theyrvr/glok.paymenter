@@ -1,19 +1,19 @@
-# Glok — Payment Orchestration Platform
+# SuyPay — Payment Orchestration Platform
 
-Uma API para todos os gateways. A Glok conecta **Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi**, roteia cada cobrança (Pix, boleto ou cartão) para o gateway mais barato ou mais disponível, faz failover automático, unifica os webhooks e concilia tudo.
+Uma API para todos os gateways. A SuyPay conecta **Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi**, roteia cada cobrança (Pix, boleto ou cartão) para o gateway mais barato ou mais disponível, faz failover automático, unifica os webhooks e concilia tudo.
 
 ```
 apps/web     Dashboard + landing (Vite + React)            →  /, /app/*
 apps/docs    Documentação (Vite + React + Markdown)        →  docs.<domínio>
 server/      Backend (Hono): API REST e MCP, entrada em server/index.ts  →  /api/*, /mcp
-design/      Tokens e regras de design (DESIGN.md)
+design/      Marca, tokens e regras de design (DESIGN.md, LOGO.md, MOTION.md)
 ```
 
 Um único projeto Vercel com **services** (`vercel.json`):
 
 | Serviço | Pasta | Público em |
 |---|---|---|
-| `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.seudominio/v1/payments`, `api.seudominio/mcp`) e `/api/*` no `www` (usado pelo painel) |
+| `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.suypay.com/v1/payments`, `api.suypay.com/mcp`) e `/api/*` no `www` (usado pelo painel) |
 | `docs` | `apps/docs` | host `docs.*` |
 | `web` | `apps/web` | `www.*` e `pay.*` para páginas de pagamento. O domínio sem `www` redireciona (308) para `www` |
 
@@ -24,7 +24,7 @@ Nenhum serviço chama outro pelo servidor: o navegador fala com `/api` no mesmo 
 ```bash
 npm install
 cp .env.example .env   # preencha
-npm run db:migrate     # cria o schema "glok" (idempotente)
+npm run db:migrate     # cria o schema "suypay" (idempotente)
 npm run dev            # um único processo, uma porta
 ```
 
@@ -39,8 +39,8 @@ npm run dev            # um único processo, uma porta
 
 1. `vercel link`
 2. Configure as variáveis do `.env.example` (`vercel env add ...`)
-3. Adicione os domínios `seudominio.com`, `www.seudominio.com`, `api.seudominio.com`, `docs.seudominio.com` e `pay.seudominio.com` ao mesmo projeto. Configure o DNS do subdomínio `pay` conforme a Vercel indicar. Use `APP_URL=https://www.seudominio.com` e `PAY_URL=https://pay.seudominio.com`.
-4. No GitHub OAuth App, o callback é `https://www.seudominio.com/api/auth/github/callback`
+3. Adicione os domínios `suypay.com`, `www.suypay.com`, `api.suypay.com`, `docs.suypay.com` e `pay.suypay.com` ao mesmo projeto. Configure o DNS do subdomínio `pay` conforme a Vercel indicar. Use `APP_URL=https://www.suypay.com` e `PAY_URL=https://pay.suypay.com`.
+4. No GitHub OAuth App, o callback é `https://www.suypay.com/api/auth/github/callback`
 5. `vercel --prod`
 
 Para testar a configuração de services localmente: `vercel dev -L`.
@@ -49,15 +49,15 @@ Para testar a configuração de services localmente: `vercel dev -L`.
 
 - **Roteamento**: menor custo, prioridade, disponibilidade e ordem fixa; regras por método, valor e metadata; simulador
 - **Failover + circuit breaker**: retry em 5xx, 429 e timeout; 3 falhas seguidas abrem o circuito por 60 s (Redis)
-- **Webhooks unificados**: entrada por gateway (com verificação de assinatura) e saída normalizada com `Glok-Signature` HMAC; 8 tentativas com backoff
+- **Webhooks unificados**: entrada por gateway (com verificação de assinatura) e saída normalizada com `SuyPay-Signature` HMAC; 8 tentativas com backoff
 - **Conciliação**: compara status e taxas com cada gateway, corrige o que divergiu e mostra o líquido por provedor (cron diária)
 - **Multiempresa**: empresas separadas, convite por link (papel, validade e limite de usos), login só por GitHub OAuth2
 - **Segurança**: credenciais dos gateways em AES-256-GCM; chaves de API guardadas como hash SHA-256; idempotência; rate limit
-- **Pix Automático**: autorização por QR Code (jornada 3), ciclos criados pela Glok (Asaas) ou pela conta (Woovi), cron diário para os ciclos de valor fixo
+- **Pix Automático**: autorização por QR Code (jornada 3), ciclos criados pela SuyPay (Asaas) ou pela conta (Woovi), cron diário para os ciclos de valor fixo
 - **Contestações**: MED e chargeback normalizados (Stripe, Woovi, Mercado Pago, Asaas, Appmax), com prazo e resposta pela API onde a conta permite
 - **Link de pagamento**: página pública `pay.<domínio>/:id` com QR Code, boleto e situação ao vivo (`payment_url`); links antigos em `/pay/:id` continuam abrindo
 - **Regras por conta**: cada conta declara o que exige do cliente; contas sem os dados são puladas. Erros normalizados em `failure_code` com mensagem em português
 - **MCP**: 15 ferramentas (`create_payment`, `create_pix_automatic`, `list_disputes`, `submit_dispute_evidence`, `get_overview`...)
-- **Glok Sandbox**: gateway simulado para testar sem credenciais (valores `…99` simulam queda e `…13` recusa cartão)
+- **SuyPay Sandbox**: gateway simulado para testar sem credenciais (valores `…99` simulam queda e `…13` recusa cartão)
 
 Documentação completa em `docs.<domínio>` (local: http://docs.localhost:5173). Regras de design em [`design/DESIGN.md`](design/DESIGN.md).

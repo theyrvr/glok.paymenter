@@ -40,7 +40,7 @@ function useSeen<T extends Element>(active: boolean) {
 }
 
 /**
- * Glok's own numbers: real sales approved through it, never test mode (server/routes/stats.ts). The section only
+ * SuyPay's own numbers: real sales approved through it, never test mode (server/routes/stats.ts). The section only
  * shows up once there is something to show: an empty block would look broken.
  */
 export function Numbers() {
@@ -58,7 +58,7 @@ export function Numbers() {
       <div className="site-wrap">
         <header className="sec-head">
           <span className="kicker">Em números</span>
-          <h2>O que já foi aprovado pela Glok.</h2>
+          <h2>O que já foi aprovado pela SuyPay.</h2>
         </header>
         <div className="site-numbers" ref={ref}>
           <div className="site-number is-main">
@@ -89,7 +89,7 @@ export function Numbers() {
             )
           })}
         </ul>
-        <p className="site-numbers-note">Só vendas reais aprovadas, de todas as empresas na Glok. Modo de teste não conta. Atualizado a cada 5 minutos.</p>
+        <p className="site-numbers-note">Só vendas reais aprovadas, de todas as empresas na SuyPay. Modo de teste não conta. Atualizado a cada 5 minutos.</p>
       </div>
     </section>
   )

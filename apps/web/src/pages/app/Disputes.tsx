@@ -74,7 +74,7 @@ export function Disputes() {
       </Card>
       {providersHere.length > 0 && <Card title="Como cada conta trata contestações">
         <ul className="dispute-how">
-          {answerHere.length > 0 && <li><Badge tone="ok" dot>Responde aqui</Badge><span>{answerHere.join(', ')}: o aviso chega na hora e a defesa sai daqui da Glok.</span></li>}
+          {answerHere.length > 0 && <li><Badge tone="ok" dot>Responde aqui</Badge><span>{answerHere.join(', ')}: o aviso chega na hora e a defesa sai daqui da SuyPay.</span></li>}
           {alertOnly.map((a: any) => <li key={a.provider}><Badge tone="info" dot>Aviso aqui</Badge><span>{a.caps.disputes_note ?? `${providerName(a.provider)} avisa a contestação; a defesa é feita no painel dela.`}</span></li>)}
           {elsewhere.map((a: any) => <li key={a.provider}><Badge dot>No painel da conta</Badge><span>{a.caps.disputes_note}</span></li>)}
         </ul>

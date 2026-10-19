@@ -142,7 +142,7 @@ export async function applyAuthorizationUpdate(account: AccountRow, auth: NonNul
   return u
 }
 
-/** A cycle created by the provider itself (Woovi) shows up as a regular Pix payment in Glok. */
+/** A cycle created by the provider itself (Woovi) shows up as a regular Pix payment in SuyPay. */
 export async function recordRecurringCharge(account: AccountRow, ev: ProviderEvent) {
   const rc = ev.recurringCharge!
   const [s] = await sql`select * from subscriptions where provider_account_id = ${account.id} and provider_authorization_id = ${rc.providerAuthorizationId}`
@@ -259,7 +259,7 @@ export async function listSubscriptions(orgId: string, mode: Mode, q: Record<str
 
 /**
  * Daily: create the next cycle of every active fixed-amount Pix Automático whose due date is 3 days away,
- * on providers where Glok creates the cycles. Runs from the reconciliation cron.
+ * on providers where SuyPay creates the cycles. Runs from the reconciliation cron.
  */
 export async function runDueCycles() {
   const horizon = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10)

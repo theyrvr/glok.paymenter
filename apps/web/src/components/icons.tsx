@@ -37,6 +37,8 @@ export const I = {
   plus: base(<path d="M12 5v14M5 12h14" />),
   search: base(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>),
   copy: base(<><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>),
+  pause: base(<><path d="M9 5v14M15 5v14" /></>),
+  play: base(<path d="M7 4.5v15l12.5-7.5z" />),
   check: base(<path d="m5 12.5 4.5 4.5L19 7.5" />),
   info: base(<><circle cx="12" cy="12" r="9.5" /><path d="M12 11v5.5M12 7.6h.01" /></>),
   checkCircle: base(<><circle cx="12" cy="12" r="9.5" /><path d="m8 12.3 2.8 2.8L16.2 9.6" /></>),

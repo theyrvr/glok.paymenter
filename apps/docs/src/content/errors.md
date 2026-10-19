@@ -23,7 +23,7 @@ A `message` está sempre em português e diz o que fazer, então dá para mostra
 
 ## Motivos (`failure_code` e `error.code`)
 
-São os mesmos para todas as contas. A Glok traduz o erro de cada uma para esta lista.
+São os mesmos para todas as contas. A SuyPay traduz o erro de cada uma para esta lista.
 
 | Código | Quer dizer | O que fazer |
 |---|---|---|
@@ -37,7 +37,7 @@ São os mesmos para todas as contas. A Glok traduz o erro de cada uma para esta 
 | `invalid_data` | a conta recusou algum campo | conferir os dados do cliente |
 | `invalid_credentials` | as chaves da conta pararam de funcionar | atualizar em Contas conectadas |
 | `account_not_enabled` | o recurso não está liberado na conta | pedir a liberação à empresa da conta |
-| `provider_unavailable` / `timeout` / `rate_limited` | a conta está fora do ar ou lenta | tentar de novo; a Glok já tenta a próxima conta |
+| `provider_unavailable` / `timeout` / `rate_limited` | a conta está fora do ar ou lenta | tentar de novo; a SuyPay já tenta a próxima conta |
 | `already_paid` | a cobrança já foi paga | nada |
 | `not_refundable` | a conta não devolve isso pela API | devolver pelo painel da conta |
 | `not_cancelable` | a conta não cancela isso pela API | cancelar pelo painel da conta ou esperar vencer |
@@ -46,11 +46,11 @@ São os mesmos para todas as contas. A Glok traduz o erro de cada uma para esta 
 | `payout_blocked` | saques bloqueados na conta (KYC, bloqueio do provedor) | resolver no painel da conta |
 | `limit_exceeded` | passa do limite de saque (da conta ou o limite de 24 horas da empresa) | sacar menos ou ajustar o limite |
 | `missing_scope` | a chave da conta não tem a permissão (por exemplo, de transferência) | criar uma chave com a permissão e atualizar a conta |
-| `restricted_key` | a sua chave Glok é **só cobranças** e a rota pede uma chave completa | usar uma chave completa no seu servidor |
+| `restricted_key` | a sua chave SuyPay é **só cobranças** e a rota pede uma chave completa | usar uma chave completa no seu servidor |
 | `payouts_api_disabled` | saques pela API estão desligados | o dono liga em **Saques → Segurança** |
 
-## Quando a Glok tenta a próxima conta
+## Quando a SuyPay tenta a próxima conta
 
-Erros de **infraestrutura** (`provider_unavailable`, `timeout`, `rate_limited`) e chaves quebradas (`invalid_credentials`) fazem a Glok tentar a próxima conta na hora. Erros sobre a **venda** (cartão recusado, documento inválido) não: outra conta recusaria pelo mesmo motivo.
+Erros de **infraestrutura** (`provider_unavailable`, `timeout`, `rate_limited`) e chaves quebradas (`invalid_credentials`) fazem a SuyPay tentar a próxima conta na hora. Erros sobre a **venda** (cartão recusado, documento inválido) não: outra conta recusaria pelo mesmo motivo.
 
-Saques **nunca** trocam de conta nem se repetem sozinhos. Se a conta não responder, o saque fica com `uncertain: true` e a Glok consulta de novo, sem enviar outra vez. Veja [Saques](/payouts).
+Saques **nunca** trocam de conta nem se repetem sozinhos. Se a conta não responder, o saque fica com `uncertain: true` e a SuyPay consulta de novo, sem enviar outra vez. Veja [Saques](/payouts).

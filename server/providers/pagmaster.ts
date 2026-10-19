@@ -84,12 +84,12 @@ export const pagmaster: ProviderAdapter = {
   credentialFields: [
     { key: 'api_key', label: 'API key', secret: true, help: 'Na Pagmaster: Integrações › Keys (mk_live_…). Dê as permissões read e charges; para saques, também transfers; para subcontas, subaccounts.' },
     { key: 'subaccount_id', label: 'Subconta (opcional)', optional: true, help: 'UUID de uma subconta, para receber e sacar por ela em vez da conta principal.' },
-    { key: 'webhook_secret', label: 'Segredo do webhook (whsec_…)', secret: true, optional: true, help: 'Em Integrações › Webhooks, cadastre o endereço de avisos da Glok e cole aqui o segredo mostrado.' },
+    { key: 'webhook_secret', label: 'Segredo do webhook (whsec_…)', secret: true, optional: true, help: 'Em Integrações › Webhooks, cadastre o endereço de avisos da SuyPay e cole aqui o segredo mostrado.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 }, card: { pct: 0, fixed: 424 } },
   capabilities: {
     publicCardCheckout: true, partialRefund: false,
-    disputesNote: 'A Pagmaster não avisa MED pela API e trata as contestações no painel dela. Se o banco devolver o dinheiro, a Glok mostra a devolução no pagamento.',
+    disputesNote: 'A Pagmaster não avisa MED pela API e trata as contestações no painel dela. Se o banco devolver o dinheiro, a SuyPay mostra a devolução no pagamento.',
   },
 
   async verify(ctx) { await api(ctx, '/account') },

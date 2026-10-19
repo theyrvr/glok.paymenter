@@ -17,7 +17,7 @@ misc.get('/api-keys', sessionOnly, async (c) => {
 
 misc.post('/api-keys', sessionOnly, async (c) => {
   const { name, mode, scope } = await body(c, z.object({ name: z.string().min(1).max(60), mode: z.enum(['test', 'live']), scope: z.enum(['full', 'charges']).default('full') }))
-  const secret = `glk_${mode}_${randomString(32)}`
+  const secret = `suy_${mode}_${randomString(32)}`
   const row = { id: id('key'), org_id: c.get('auth').orgId, name, mode, scope, prefix: `${secret.slice(0, 13)}…${secret.slice(-4)}`, hash: sha256(secret) }
   await sql`insert into api_keys ${sql(row)}`
   // the only time the full secret is ever returned

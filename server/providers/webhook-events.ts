@@ -1,4 +1,4 @@
-/** Event names exposed by each provider's webhook configuration, grouped by Glok feature. */
+/** Event names exposed by each provider's webhook configuration, grouped by SuyPay feature. */
 export const webhookEvents: Record<string, { feature: string; events: string[]; setup?: string }[]> = {
   mercadopago: [
     { feature: 'Pagamentos e estornos', events: ['payment'], setup: 'Notificações de pagamento também são enviadas pela URL de cada cobrança.' },
@@ -18,7 +18,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Saques', events: ['payout.paid', 'payout.failed', 'payout.canceled', 'payout.updated'] },
   ],
   pagarme: [
-    { feature: 'Pagamentos', events: ['charge.paid', 'charge.pending', 'charge.payment_failed', 'charge.underpaid', 'charge.overpaid', 'order.canceled'], setup: 'Em Configurações › Webhooks, crie um webhook com o endereço de avisos e marque esses eventos. A Glok confere cada aviso consultando a cobrança na API.' },
+    { feature: 'Pagamentos', events: ['charge.paid', 'charge.pending', 'charge.payment_failed', 'charge.underpaid', 'charge.overpaid', 'order.canceled'], setup: 'Em Configurações › Webhooks, crie um webhook com o endereço de avisos e marque esses eventos. A SuyPay confere cada aviso consultando a cobrança na API.' },
     { feature: 'Estornos', events: ['charge.refunded', 'charge.partial_canceled'] },
     { feature: 'Subcontas (recebedores)', events: ['recipient.updated'] },
   ],
@@ -33,7 +33,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Pix Automático', events: ['PIX_AUTOMATIC_APPROVED', 'PIX_AUTOMATIC_REJECTED', 'PIX_AUTOMATIC_COBR_CREATED', 'PIX_AUTOMATIC_COBR_APPROVED', 'PIX_AUTOMATIC_COBR_REJECTED', 'PIX_AUTOMATIC_COBR_COMPLETED'] },
   ],
   evopay: [{ feature: 'Cobranças Pix', events: [], setup: 'A EvoPay recebe o endereço em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
-  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'Cadastre o endereço de avisos como webhook Pix da chave recebedora no portal Inter. A Glok confirma cada aviso consultando a cobrança com certificado e OAuth.' }],
+  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'Cadastre o endereço de avisos como webhook Pix da chave recebedora no portal Inter. A SuyPay confirma cada aviso consultando a cobrança com certificado e OAuth.' }],
   wyvipay: [
     { feature: 'Cobranças Pix e cartão', events: ['cobranca.paga', 'cobranca.expirada', 'cobranca.cancelada', 'cobranca.estornada'], setup: 'Crie o destino em Webhooks no painel da Wyvi Pay (ou por POST /webhooks) com o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
     { feature: 'Devoluções', events: ['reembolso.solicitado', 'reembolso.falhou'] },
@@ -51,7 +51,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'MED', events: ['med.opened', 'med.updated', 'med.closed'] },
   ],
   invictuspay: [
-    { feature: 'Cobranças', events: ['EVENT:CHARGE_PAID', 'EVENT:CHARGE_EXPIRED', 'EVENT:CHARGE_REFUND'], setup: 'A Glok manda o endereço de avisos em cada cobrança. Para saques, cadastre o mesmo endereço em Webhooks com o evento de saque.' },
+    { feature: 'Cobranças', events: ['EVENT:CHARGE_PAID', 'EVENT:CHARGE_EXPIRED', 'EVENT:CHARGE_REFUND'], setup: 'A SuyPay manda o endereço de avisos em cada cobrança. Para saques, cadastre o mesmo endereço em Webhooks com o evento de saque.' },
     { feature: 'Saques', events: ['EVENT:CASH_OUT'] },
   ],
   tribopay: [{ feature: 'Cobranças Pix e boleto', events: [], setup: 'A TriboPay recebe o endereço de avisos (postback_url) em cada cobrança. Não é preciso cadastrar eventos no painel.' }],

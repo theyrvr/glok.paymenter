@@ -8,6 +8,7 @@ import { Logo, ProviderLogo, Sheet } from '../ui'
 import { FailoverViz, FeeViz, PixAutoViz, ReconcileViz } from './landing/FeatureViz'
 import { Numbers } from './landing/Numbers'
 import { LiveDemo } from './landing/LiveDemo'
+import { Tutorial } from './landing/Tutorial'
 import { ACCOUNTS, feeOf } from './landing/sim'
 import '../styles/site.css'
 
@@ -52,15 +53,15 @@ const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'w
 const WAYS = [
   { icon: 'card' as const, t: 'Pelo painel', d: 'Escreva o valor e o nome do cliente. Em segundos você tem o Pix, o boleto ou o cartão aprovado.' },
   { icon: 'share' as const, t: 'Por link', d: 'Cada cobrança tem uma página com o QR Code e o boleto. Mande pelo WhatsApp: ela avisa sozinha quando o cliente paga.' },
-  { icon: 'code' as const, t: 'Direto do seu site', d: 'Quem cuida do seu site liga a Glok uma vez. Depois disso, trocar ou somar contas não muda nada lá.', docs: true },
+  { icon: 'code' as const, t: 'Direto do seu site', d: 'Quem cuida do seu site liga a SuyPay uma vez. Depois disso, trocar ou somar contas não muda nada lá.', docs: true },
 ]
 
 const FAQ = [
-  { q: 'A Glok fica com o meu dinheiro?', a: 'Não. O pagamento cai direto na sua conta (Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi). A Glok só decide por qual delas a cobrança passa e acompanha o resultado.' },
+  { q: 'A SuyPay fica com o meu dinheiro?', a: 'Não. O pagamento cai direto na sua conta (Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi). A SuyPay só decide por qual delas a cobrança passa e acompanha o resultado.' },
   { q: 'Preciso abrir conta nova?', a: 'Não. Você conecta as contas que já tem. Se ainda não tem nenhuma, comece pela conta de teste e conecte a de verdade depois.' },
-  { q: 'Tenho que saber programar?', a: 'Não. Você cria a cobrança no painel e manda o link para o cliente pelo WhatsApp ou e-mail. Se tiver um site, quem cuida dele liga a Glok uma vez e pronto.' },
+  { q: 'Tenho que saber programar?', a: 'Não. Você cria a cobrança no painel e manda o link para o cliente pelo WhatsApp ou e-mail. Se tiver um site, quem cuida dele liga a SuyPay uma vez e pronto.' },
   { q: 'Dá para cobrar mensalidade?', a: 'Dá, com o Pix Automático. O cliente aprova uma vez no app do banco e o valor sai sozinho todo mês, sem boleto e sem lembrete. Funciona com Asaas e Woovi.' },
-  { q: 'E se o cliente pedir o dinheiro de volta?', a: 'O aviso chega na Glok com o prazo para responder, seja MED no Pix ou chargeback no cartão. Em algumas contas você já responde por ali mesmo.' },
+  { q: 'E se o cliente pedir o dinheiro de volta?', a: 'O aviso chega na SuyPay com o prazo para responder, seja MED no Pix ou chargeback no cartão. Em algumas contas você já responde por ali mesmo.' },
   { q: 'O que acontece se uma conta sair do ar?', a: 'A cobrança é feita na próxima conta conectada, na mesma hora. Seu cliente paga normalmente.' },
   { q: 'Posso usar com a minha equipe?', a: 'Sim. Convide pessoas por link e escolha o que cada uma pode fazer. Se você atende várias empresas, cada uma fica separada.' },
 ]
@@ -81,17 +82,11 @@ function Faq() {
   )
 }
 
-const STEPS = [
-  { t: 'Conecte suas contas', d: 'As que você já usa: Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi. Para experimentar, a conta de teste não pede cadastro.' },
-  { t: 'Cobre do jeito que preferir', d: 'Crie a cobrança no painel e mande o link, ou deixe o seu site criar sozinho. Pix, boleto e cartão funcionam igual em qualquer conta.' },
-  { t: 'Acompanhe num lugar só', d: 'Vendas, taxas, devoluções e quanto cai em cada conta, sem abrir vários painéis.' },
-]
-
 const FEATURES = [
-  { t: 'Taxa menor em cada cobrança', d: 'Antes de cobrar, a Glok calcula quanto cada conta cobraria por aquela venda e manda pela mais barata. Se preferir, crie regras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe.', viz: FeeViz },
-  { t: 'Nenhuma venda perdida', d: 'Erro, lentidão ou limite de uso fazem a Glok tentar a próxima conta na hora. Depois de três falhas seguidas, a conta fica de fora por um minuto e volta sozinha.', viz: FailoverViz },
+  { t: 'Taxa menor em cada cobrança', d: 'Antes de cobrar, a SuyPay calcula quanto cada conta cobraria por aquela venda e manda pela mais barata. Se preferir, crie regras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe.', viz: FeeViz },
+  { t: 'Nenhuma venda perdida', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta na hora. Depois de três falhas seguidas, a conta fica de fora por um minuto e volta sozinha.', viz: FailoverViz },
   { t: 'Mensalidade sem boleto', d: 'Com o Pix Automático, o cliente aprova uma vez no app do banco e paga sozinho todo mês. Você não manda lembrete, ele não esquece de pagar.', viz: PixAutoViz },
-  { t: 'Tudo conferido de madrugada', d: 'A Glok compara cada venda com o que a conta registrou: situação, taxa e valor que vai cair. O que estiver diferente é corrigido e fica anotado.', viz: ReconcileViz },
+  { t: 'Tudo conferido de madrugada', d: 'A SuyPay compara cada venda com o que a conta registrou: situação, taxa e valor que vai cair. O que estiver diferente é corrigido e fica anotado.', viz: ReconcileViz },
 ]
 
 export function Landing() {
@@ -134,7 +129,7 @@ export function Landing() {
           <div className="hero-copy">
             <h1>Cada venda pela conta que cobra menos.</h1>
             <div className="hero-side">
-              <p className="lead">A Glok liga as contas onde você já recebe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
+              <p className="lead">A SuyPay liga as contas onde você já recebe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
               <div className="hero-ctas">
                 <Link to={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Criar conta'}</Link>
                 <a href={docsUrl('/quickstart')} className="btn btn-secondary btn-lg">Ler a documentação</a>
@@ -151,7 +146,7 @@ export function Landing() {
 
       <section className="section statement">
         <div className="site-wrap">
-          <p>A Glok fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez. Ela escolhe a conta, desvia de quem está fora do ar, avisa quando o dinheiro entra e confere tudo de madrugada.</span></p>
+          <p>A SuyPay fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez. Ela escolhe a conta, desvia de quem está fora do ar, avisa quando o dinheiro entra e confere tudo de madrugada.</span></p>
         </div>
       </section>
 
@@ -161,17 +156,9 @@ export function Landing() {
         <div className="site-wrap">
           <header className="sec-head">
             <span className="kicker">Como funciona</span>
-            <h2>Conecte uma vez. A Glok escolhe em cada cobrança.</h2>
+            <h2>Conecte uma vez. A SuyPay escolhe em cada cobrança.</h2>
           </header>
-          <ol className="how">
-            {STEPS.map((s, i) => (
-              <li key={s.t}>
-                <span className="how-n num">0{i + 1}</span>
-                <h3>{s.t}</h3>
-                <p>{s.d}</p>
-              </li>
-            ))}
-          </ol>
+          <Tutorial />
         </div>
       </section>
 
@@ -246,7 +233,7 @@ export function Landing() {
         <div className="site-wrap">
           <Logo height={18} />
           <nav>{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
-          <small>© {new Date().getFullYear()} Glok. As marcas das contas que você conecta pertencem aos seus donos.</small>
+          <small>© {new Date().getFullYear()} SuyPay. As marcas das contas que você conecta pertencem aos seus donos.</small>
         </div>
       </footer>
     </div>

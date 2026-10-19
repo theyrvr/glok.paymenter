@@ -138,7 +138,7 @@ export async function getPayment(orgId: string, paymentId: string) {
 
 /**
  * A payment as an API caller may see it. A restricted key or an app sees only the charges it created; charges from
- * before Glok recorded the creator (created_by empty) stay reachable by id, as they were.
+ * before SuyPay recorded the creator (created_by empty) stay reachable by id, as they were.
  */
 export async function reachablePayment(a: AuthCtx, paymentId: string) {
   const p = await getPayment(a.orgId, paymentId)
@@ -312,7 +312,7 @@ export async function processPayment(orgId: string, mode: Mode, input: SelectedP
 }
 
 // How far a payment got. Updates never move it back: a late "pending" webhook after "paid", or an account that still
-// says "approved" after a partial refund, must not undo what Glok already recorded. Canceled/failed can still turn
+// says "approved" after a partial refund, must not undo what SuyPay already recorded. Canceled/failed can still turn
 // into paid (a Pix paid right as it expired), since money that arrived has to show up.
 const STAGE: Record<PaymentStatus, number> = { pending: 0, processing: 0, failed: 1, canceled: 1, succeeded: 2, partially_refunded: 3, refunded: 4 }
 const settle = (from: PaymentStatus, to: PaymentStatus) => (STAGE[to] < STAGE[from] ? from : to)
@@ -347,7 +347,7 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
 }
 
 /**
- * Bring Glok's refunds in line with what the account reports: refunds asked through Glok that the account confirmed
+ * Bring SuyPay's refunds in line with what the account reports: refunds asked through SuyPay that the account confirmed
  * or turned down later, and refunds made straight in the account's dashboard (recorded with source "provider").
  * amount_refunded counts every refund that hasn't failed. Returns the payment row, fresh when something changed.
  */
@@ -355,7 +355,7 @@ export async function applyRefunds(payment: any, remote: Pick<ProviderEvent, 're
   if (!remote.refunds && remote.amountRefunded == null) return payment
   const changes: { refund: any; created: boolean }[] = []
   const row = await sql.begin(async (tx): Promise<any> => {
-    // same lock refundPayment holds while the account answers: a refund Glok is asking for right now is never
+    // same lock refundPayment holds while the account answers: a refund SuyPay is asking for right now is never
     // mistaken for one made outside
     const [p] = await tx`select * from payments where id = ${payment.id} for update`
     const mine = await tx`select * from refunds where payment_id = ${p.id} order by created_at`
@@ -376,7 +376,7 @@ export async function applyRefunds(payment: any, remote: Pick<ProviderEvent, 're
         else if (known.status !== r.status && known.status !== 'failed') await set(known, r.status)
       }
     } else {
-      // Only a confirmed total: Glok's refunds it covers (oldest first) are done, and what is left over was made outside
+      // Only a confirmed total: SuyPay's refunds it covers (oldest first) are done, and what is left over was made outside
       const confirmed = remote.amountRefunded!
       let covered = 0
       for (const r of mine.filter((m) => m.status !== 'failed')) {
@@ -459,7 +459,7 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
     if (res.status === 'failed') throw new ApiError(422, 'provider_error', `${adapter.name} recusou a devolução. Tente pelo painel dela.`, { code: 'not_refundable' })
     const refund = {
       id: id('re'), org_id: orgId, payment_id: p.id, amount: value, status: res.status, reason: reason ?? null,
-      provider_refund_id: res.providerRefundId, source: 'glok', idempotency_key: idempotencyKey ?? null,
+      provider_refund_id: res.providerRefundId, source: 'suypay', idempotency_key: idempotencyKey ?? null,
     }
     const [created] = await tx`insert into refunds ${tx(refund)} returning *`
     const total = Number(p.amount_refunded) + value
@@ -477,7 +477,7 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
 }
 
 /**
- * Cancel a charge the customer hasn't paid: the account stops accepting it (the Pix QR or boleto dies) and Glok
+ * Cancel a charge the customer hasn't paid: the account stops accepting it (the Pix QR or boleto dies) and SuyPay
  * marks it canceled. When the account says it was paid meanwhile, the payment is synced instead of failing silently.
  */
 export async function cancelPayment(orgId: string, paymentId: string) {

@@ -98,7 +98,7 @@ function normalizeCharge(d: any): ProviderPayment {
 
 async function normalizeCob(ctx: ProviderContext, c: any): Promise<ProviderPayment> {
   const status = COB_STATUS[c.status] ?? 'pending'
-  // each devolução has the id Glok chose when asking for it (or the one made in the Efí app)
+  // each devolução has the id SuyPay chose when asking for it (or the one made in the Efí app)
   const devolucoes = c.pix?.[0]?.devolucoes
   const out: ProviderPayment = {
     providerPaymentId: `pix:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c,
@@ -117,7 +117,7 @@ export const efi: ProviderAdapter = {
   name: 'Efí Bank',
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [
-    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Para a Glok acompanhar e responder MED, ative na aplicação os escopos gn.infractions.read e gn.infractions.write.' },
+    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Para a SuyPay acompanhar e responder MED, ative na aplicação os escopos gn.infractions.read e gn.infractions.write.' },
     { key: 'client_secret', label: 'Client Secret', secret: true },
     { key: 'pix_key', label: 'Chave Pix', optional: true, help: 'Necessária para receber por Pix.' },
     { key: 'certificate', label: 'Certificado (.p12 em base64)', secret: true, optional: true, multiline: true, help: 'Necessário para Pix. Baixe na Efí em API › Meus certificados.' },
@@ -144,7 +144,7 @@ export const efi: ProviderAdapter = {
         valor: { original: toReais(input.amount) },
         chave: ctx.credentials.pix_key,
         solicitacaoPagador: input.description?.slice(0, 140),
-        infoAdicionais: [{ nome: 'glok', valor: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([nome, valor]) => ({ nome, valor }))],
+        infoAdicionais: [{ nome: 'suypay', valor: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([nome, valor]) => ({ nome, valor }))],
       })
       return normalizeCob(ctx, c)
     }
@@ -221,7 +221,7 @@ export const efi: ProviderAdapter = {
     return null
   },
 
-  // Efí has no MED webhook: Glok lists the infractions of the period (production only, as Efí's homologation lacks it)
+  // Efí has no MED webhook: SuyPay lists the infractions of the period (production only, as Efí's homologation lacks it)
   async listDisputes(ctx, since, until) {
     if (ctx.environment !== 'production' || !ctx.credentials.certificate) return []
     const out: (ProviderDispute & { endToEndId?: string | null })[] = []

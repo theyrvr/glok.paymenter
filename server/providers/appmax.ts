@@ -54,7 +54,7 @@ function fromOrder(d: any): ProviderPayment {
     providerPaymentId: String(o.id),
     status: STATUS[o.status] ?? 'pending',
     paidAt: brTime(d.payment?.paid_at),
-    // "estornado" is a refund (in Glok or in the Appmax dashboard); a lost chargeback has its own status
+    // "estornado" is a refund (in SuyPay or in the Appmax dashboard); a lost chargeback has its own status
     amountRefunded: o.status === 'estornado' && o.total_paid ? Number(o.total_paid) : undefined,
     raw: d,
   }
@@ -90,7 +90,7 @@ export const appmax: ProviderAdapter = {
       document_number: doc || undefined,
       address: a?.zip ? { postcode: digits(a.zip), street: a.street, number: a.number, complement: a.complement, district: a.neighborhood, city: a.city, state: a.state } : undefined,
     })
-    const product = { sku: 'glok', name: (input.description || `Pagamento ${input.reference}`).slice(0, 120), quantity: 1, unit_value: input.amount, type: 'digital' }
+    const product = { sku: 'suypay', name: (input.description || `Pagamento ${input.reference}`).slice(0, 120), quantity: 1, unit_value: input.amount, type: 'digital' }
     const { order } = await api(ctx, '/v1/orders', { customer_id: customer.customer.id, products: [product], products_value: input.amount, discount_value: 0, shipping_value: 0 })
     const id = String(order.id)
 

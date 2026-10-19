@@ -78,12 +78,58 @@
 .sec-head h2, .final h2 { font-size: var(--fs-3xl); font-weight: 650; letter-spacing: -.045em; line-height: 1.06; }
 
 /* how it works */
-.how { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s8); }
-@media (min-width: 940px) { .how { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s12); } }
-.how li { padding-top: var(--s5); border-top: 1px solid var(--line-2); }
-.how-n { display: block; margin-bottom: var(--s4); color: var(--brand-hi); font: 500 var(--fs-sm) var(--mono); }
-.how h3 { font-size: var(--fs-lg); margin-bottom: var(--s2); }
-.how p { margin: 0; color: var(--text-3); }
+/* how it works — a tutorial that plays itself (landing/Tutorial.tsx) */
+.tut { display: grid; gap: var(--s6); }
+@media (min-width: 940px) { .tut { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--s12); align-items: center; } }
+.tut-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tut-steps li { position: relative; border-top: 1px solid var(--line-2); }
+.tut-steps button { display: flex; gap: var(--s4); width: 100%; padding: var(--s5) 0; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text-3); }
+.tut-n { flex: none; width: 28px; padding-top: 2px; color: var(--text-4); font: 500 var(--fs-sm) var(--mono); transition: color var(--t) var(--ease); }
+.tut-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tut-txt b { color: var(--text-2); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.02em; transition: color var(--t) var(--ease); }
+.tut-txt > span { display: none; font-size: var(--fs-md); }
+.tut-steps li.is-on .tut-n { color: var(--brand); }
+.tut-steps li.is-on .tut-txt b { color: var(--text); }
+.tut-steps li.is-on .tut-txt > span { display: block; animation: enter var(--t-slow) var(--ease) both; }
+.tut-bar { position: absolute; left: 0; right: 0; top: -1px; height: 2px; overflow: hidden; }
+.tut-bar i { display: block; height: 100%; width: 0; background: var(--brand); animation: tut-fill linear forwards; }
+@keyframes tut-fill { to { width: 100%; } }
+.tut-stage { position: relative; min-height: 300px; display: grid; place-items: center; padding: var(--s6) var(--s4); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--bg-elev); }
+@media (min-width: 640px) { .tut-stage { padding: var(--s10); } }
+.tut-stage > .scene-pause { top: 10px; right: 10px; }
+.tut-swap { width: 100%; max-width: 420px; animation: enter var(--t-slow) var(--ease) both; }
+.tut-screen { display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-2); font-size: var(--fs-sm); overflow: hidden; }
+.tut-title { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--text-3); font-size: var(--fs-xs); font-weight: 550; }
+.tut-acc, .tut-field, .tut-pay { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 48px; padding: 8px 14px; }
+.tut-acc + .tut-acc, .tut-field + .tut-field { border-top: 1px solid var(--line); }
+.tut-acc .plogo { color: var(--text-2); }
+.tut-btn { padding: 4px 10px; border-radius: var(--r-pill); box-shadow: 0 0 0 1px var(--line-2) inset; color: var(--text-2); font-size: var(--fs-xs); }
+.tut-on { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: var(--fs-xs); animation: enter var(--t) var(--ease) both; }
+.tut-field span { color: var(--text-3); }
+.tut-field b { color: var(--text); font-weight: 550; }
+.tut-chips { display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.tut-chips span { padding: 4px 10px; border-radius: var(--r-pill); box-shadow: 0 0 0 1px var(--line-2) inset; color: var(--text-3); font-size: var(--fs-xs); }
+.tut-chips span.is-on { background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand-line) inset; color: var(--text); }
+.tut-cta { margin: 4px 14px 14px; padding: 10px; border-radius: var(--r-md); background: var(--brand); color: var(--brand-ink); font-weight: 600; text-align: center; transition: transform var(--t-fast) var(--ease), filter var(--t-fast); }
+.tut-cta.is-press { transform: scale(.97); filter: brightness(.92); }
+.tut-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 14px 14px; padding: 10px 12px; border-radius: var(--r-md); background: var(--ok-soft); color: var(--text); animation: enter var(--t) var(--ease) both; }
+.tut-link svg { color: var(--ok); flex: none; }
+.tut-link small { margin-left: auto; color: var(--ok); font-size: var(--fs-xs); }
+.tut-pay > span { display: flex; flex-direction: column; }
+.tut-pay b { color: var(--text); font-weight: 550; }
+.tut-pay small { color: var(--text-3); font-size: var(--fs-xs); }
+.tut-pay-r { align-items: flex-end; }
+.tut-pay-r small.is-paid { color: var(--ok); animation: pop 300ms var(--ease-emph) both; }
+.tut-split { margin: 0; border-top: 1px solid var(--line); opacity: .3; transition: opacity var(--t-slow) var(--ease); }
+.tut-split.is-in { opacity: 1; }
+.tut-split div { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 8px 14px; }
+.tut-split dt { color: var(--text-3); }
+.tut-split dd { margin: 0; color: var(--text); }
+.tut-split div:last-child dd { font-weight: 600; }
+
+/* the stop button on every moving scene (landing/ScenePause.tsx) */
+.scene-pause { position: absolute; z-index: 1; top: 6px; right: 8px; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); cursor: pointer; transition: color var(--t-fast), background var(--t-fast); }
+.scene-pause:hover { color: var(--text); background: var(--surface-3); }
 
 /* features: even 2×2, separated by hairlines */
 .features { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; background: var(--line); gap: 1px; }
@@ -92,8 +138,8 @@
 @media (min-width: 640px) { .feat { padding: var(--s10); } }
 .feat h3 { font-size: var(--fs-xl); letter-spacing: -.03em; margin-bottom: var(--s3); }
 .feat > p { margin: 0 0 var(--s8); color: var(--text-3); max-width: 480px; }
-.fviz { margin-top: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-elev); font-size: var(--fs-sm); overflow: hidden; }
-.fv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s4); padding: 10px 14px; color: var(--text-4); font-size: var(--fs-xs); border-bottom: 1px solid var(--line); }
+.fviz { position: relative; margin-top: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-elev); font-size: var(--fs-sm); overflow: hidden; }
+.fv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s4); padding: 10px 42px 10px 14px; color: var(--text-4); font-size: var(--fs-xs); border-bottom: 1px solid var(--line); }
 .fv-swap { animation: enter 400ms var(--ease) both; }
 .fv-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) !important; }
 .fv-row { display: grid; gap: var(--s4); padding: 10px 14px; color: var(--text-2); transition: background var(--t) var(--ease); }
@@ -118,7 +164,7 @@
 .fv-log .plogo { color: var(--text-2); }
 .fv-log em { font-style: normal; color: var(--text-2); }
 .fv-log .bad { color: var(--bad); } .fv-log .ok { color: var(--ok); } .fv-log .warn { color: var(--warn); } .fv-log .muted { color: var(--text-3); }
-.fv-invite { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: var(--fs-xs); }
+.fv-invite { display: flex; align-items: center; gap: 8px; padding: 10px 42px 10px 14px; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: var(--fs-xs); }
 .fv-invite svg { color: var(--brand-hi); flex: none; }
 .fv-invite small { margin-left: auto; color: var(--text-4); white-space: nowrap; }
 .fv-person { display: flex; align-items: center; gap: 10px; padding: 9px 14px; color: var(--text-2); opacity: .25; transition: opacity var(--t-slow) var(--ease); }
@@ -214,3 +260,4 @@
 .site-method-val small { color: var(--text-3); font-weight: 400; font-size: var(--fs-xs, 12px); }
 .site-numbers-note { margin: var(--s6) 0 0; color: var(--text-3); font-size: var(--fs-sm); }
 @media (prefers-reduced-motion: reduce) { .site-method-bar i { transition: none; } }
+.live-bar .scene-pause { position: static; margin-right: -6px; }

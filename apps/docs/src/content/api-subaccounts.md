@@ -9,7 +9,7 @@ Subcontas recebem parte das vendas (split). Leia antes [Subcontas e split](/suba
 | `POST` | `/subaccounts` | criar (admin) |
 | `GET` | `/subaccounts` | lista (`?status=`, `?provider_account_id=`, `?q=`) |
 | `GET` | `/subaccounts/:id` | uma subconta, com `totals` e as últimas vendas divididas em `splits` |
-| `PATCH` | `/subaccounts/:id` | mudar `name` e `metadata` na Glok |
+| `PATCH` | `/subaccounts/:id` | mudar `name` e `metadata` na SuyPay |
 | `POST` | `/subaccounts/:id/sync` | consultar a situação na conta agora |
 | `POST` | `/subaccounts/:id/onboarding-link` | link de cadastro para o titular (Pagar.me, Asaas) |
 | `GET` | `/subaccounts/:id/balance` | saldo da subconta |
@@ -22,7 +22,7 @@ Chaves **só cobranças** não chegam a essas rotas.
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/subaccounts \
-  -H "Authorization: Bearer glk_live_..." \
+  -H "Authorization: Bearer suy_live_..." \
   -H "Content-Type: application/json" \
   -d '{
     "provider_account_id": "pa_...",
@@ -73,12 +73,12 @@ Se faltar um campo que a conta exige, a resposta é `400` dizendo qual, em `erro
 }
 ```
 
-No Asaas, a chave de API da subconta (que o Asaas mostra uma vez só) fica guardada com criptografia na Glok, para consultar a situação e o saldo dela. Ela nunca volta pela API.
+No Asaas, a chave de API da subconta (que o Asaas mostra uma vez só) fica guardada com criptografia na SuyPay, para consultar a situação e o saldo dela. Ela nunca volta pela API.
 
 ## Link de cadastro
 
 ```bash
-curl -X POST https://SEU-DOMINIO/api/v1/subaccounts/sub_.../onboarding-link -H "Authorization: Bearer glk_live_..."
+curl -X POST https://SEU-DOMINIO/api/v1/subaccounts/sub_.../onboarding-link -H "Authorization: Bearer suy_live_..."
 ```
 
 ```json
@@ -101,7 +101,7 @@ Todas as subcontas precisam ser da mesma conta conectada, e as partes somam meno
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/subaccounts/sub_.../withdrawals \
-  -H "Authorization: Bearer glk_live_..." \
+  -H "Authorization: Bearer suy_live_..." \
   -H "Idempotency-Key: repasse-joao-2026-10" \
   -H "Content-Type: application/json" \
   -d '{ "amount": 150000 }'

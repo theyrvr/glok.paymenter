@@ -130,7 +130,7 @@ export const wyvipay: ProviderAdapter = {
   async retrieve(ctx, id) {
     const r = await api(ctx, `/cobrancas/${encodeURIComponent(id)}`)
     const p = charge(r)
-    // A Pix refunded outside Glok arrives as "estornada" with no refund list: the whole amount went back
+    // A Pix refunded outside SuyPay arrives as "estornada" with no refund list: the whole amount went back
     if (r.situacao === 'estornada' && r.valor_centavos != null) p.amountRefunded = Number(r.valor_centavos)
     return p
   },
@@ -230,7 +230,7 @@ export const wyvipay: ProviderAdapter = {
   split: { methods: ['pix'], maxParts: 20 },
 
   // A subaccount is a Wyvi account of the merchant's customer, born active with the merchant's fee plan. Only people
-  // (PF) by API: a company needs its registration document uploaded, which Glok doesn't take. Withdrawals go only to
+  // (PF) by API: a company needs its registration document uploaded, which SuyPay doesn't take. Withdrawals go only to
   // the Pix key saved at creation (kept encrypted), debited from the subaccount (Wyvi-Account).
   subaccounts: {
     receives: 'pix_key',

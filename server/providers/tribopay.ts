@@ -1,7 +1,7 @@
 import { bareBase64, digits, http, ProviderError, type PaymentStatus, type PayoutStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout } from './types.js'
 
 // TriboPay (API pública v1): Pix and boleto sold through an offer the merchant creates in TriboPay, and saques
-// to the bank account or Pix key registered there. Card needs the raw card number, so Glok leaves it out.
+// to the bank account or Pix key registered there. Card needs the raw card number, so SuyPay leaves it out.
 // The token goes in the query string (?api_token=), as the API asks. Production only.
 const BASE = 'https://api.tribopay.com.br/api/public/v1'
 
@@ -59,11 +59,11 @@ export const tribopay: ProviderAdapter = {
   credentialFields: [
     { key: 'api_token', label: 'Token da API', secret: true, help: 'Na TriboPay: Configurações › API. O token vale para a conta inteira; guarde-o só aqui.' },
     { key: 'offer_hash', label: 'Hash da oferta', help: 'A TriboPay só vende por uma oferta. Crie um produto e uma oferta no painel (ou pela API) e cole o hash dela.' },
-    { key: 'product_hash', label: 'Hash do produto', help: 'O produto dono da oferta acima. O valor de cada cobrança vem da Glok, não do preço cadastrado.' },
+    { key: 'product_hash', label: 'Hash do produto', help: 'O produto dono da oferta acima. O valor de cada cobrança vem da SuyPay, não do preço cadastrado.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 }, boleto: { pct: 0, fixed: 0 } },
   capabilities: {
-    disputesNote: 'A TriboPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a Glok marca o pagamento como devolvido.',
+    disputesNote: 'A TriboPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a SuyPay marca o pagamento como devolvido.',
     partialRefund: true, refundBoleto: false, requires: { pix: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone', 'address'] },
   },
 
@@ -75,7 +75,7 @@ export const tribopay: ProviderAdapter = {
   },
 
   async create(ctx, input) {
-    if (input.method === 'card') throw new ProviderError('tribopay', 'O cartão da TriboPay pede o número do cartão, que a Glok não recebe. Use Pix ou boleto.', false, 400, undefined, 'account_not_enabled')
+    if (input.method === 'card') throw new ProviderError('tribopay', 'O cartão da TriboPay pede o número do cartão, que a SuyPay não recebe. Use Pix ou boleto.', false, 400, undefined, 'account_not_enabled')
     const c = input.customer
     const a = c.address ?? {}
     const t = await api(ctx, '/transactions', {

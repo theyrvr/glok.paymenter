@@ -79,7 +79,7 @@ webhookEndpoints.get('/webhook-endpoints/:id/deliveries', async (c) => {
 webhookEndpoints.post('/webhook-endpoints/:id/test', async (c) => {
   const [e] = await sql`select * from webhook_endpoints where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!e) throw notFound('Endereço')
-  const evt = { id: id('evt'), org_id: e.org_id, type: 'ping', data: { message: 'Hello from Glok 👋', endpoint_id: e.id } as any }
+  const evt = { id: id('evt'), org_id: e.org_id, type: 'ping', data: { message: 'Hello from SuyPay 👋', endpoint_id: e.id } as any }
   await sql`insert into events ${sql(evt)}`
   const d = { id: id('whd'), endpoint_id: e.id, event_id: evt.id, status: 'pending' }
   await sql`insert into webhook_deliveries ${sql(d)}`
@@ -95,7 +95,7 @@ webhookEndpoints.post('/webhook-deliveries/:id/retry', async (c) => {
   return c.json(await deliver(d.id))
 })
 
-// ── Inbound: gateways → Glok ──────────────────────────────────
+// ── Inbound: gateways → SuyPay ──────────────────────────────────
 export const inbound = new Hono()
 
 inbound.post('/:provider/:accountId', async (c) => {

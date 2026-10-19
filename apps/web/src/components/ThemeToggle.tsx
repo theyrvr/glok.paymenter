@@ -7,7 +7,7 @@ export function ThemeToggle() {
   const flip = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     document.documentElement.dataset.theme = next
-    try { localStorage.setItem('glok-theme', next) } catch { /* private mode */ }
+    try { localStorage.setItem('suypay-theme', next) } catch { /* private mode */ }
     setTheme(next)
   }
   return <button className="icon-btn" onClick={flip} aria-label="Alternar tema" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}><span key={theme} className="theme-ic">{theme === 'dark' ? <I.sun /> : <I.moon />}</span></button>

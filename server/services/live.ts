@@ -69,7 +69,7 @@ export function stream(c: Context<AppEnv>) {
       try {
         const m = JSON.parse(raw)
         if (m.mode && m.mode !== mode) return
-        s.writeSSE({ event: 'glok', data: raw }).catch(done)
+        s.writeSSE({ event: 'suypay', data: raw }).catch(done)
       } catch { /* ignore malformed */ }
     })
     await sub.subscribe(channel(orgId))

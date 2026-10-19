@@ -1,6 +1,6 @@
 # Bots de vendas (Discord e outros)
 
-Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do gateway" para gerar o Pix, esperar o pagamento e entregar o produto. A Glok foi pensada para esse uso: uma chave, um Pix, a imagem do QR Code e um aviso quando pagar, passando pela conta mais barata e seguindo por outra se uma cair.
+Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do gateway" para gerar o Pix, esperar o pagamento e entregar o produto. A SuyPay foi pensada para esse uso: uma chave, um Pix, a imagem do QR Code e um aviso quando pagar, passando pela conta mais barata e seguindo por outra se uma cair.
 
 ## 1. Crie uma chave só para o bot
 
@@ -17,7 +17,7 @@ Se o bot for de outra pessoa (um bot público ou comprado numa comunidade), use 
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/payments \
-  -H "Authorization: Bearer glk_live_..." \
+  -H "Authorization: Bearer suy_live_..." \
   -H "Idempotency-Key: pedido-discord-81723" \
   -H "Content-Type: application/json" \
   -d '{
@@ -30,7 +30,7 @@ curl https://SEU-DOMINIO/api/v1/payments \
   }'
 ```
 
-Use o id do pedido do bot na `Idempotency-Key`: se o bot repetir a chamada (queda, clique duplo), a Glok devolve o mesmo Pix em vez de criar outro.
+Use o id do pedido do bot na `Idempotency-Key`: se o bot repetir a chamada (queda, clique duplo), a SuyPay devolve o mesmo Pix em vez de criar outro.
 
 A resposta traz tudo que o bot mostra:
 
@@ -41,18 +41,18 @@ A resposta traz tudo que o bot mostra:
 | `payment_url` | uma página de pagamento com QR Code e situação ao vivo |
 | `expires_at` | até quando o Pix vale |
 
-Se a venda precisar de CPF, e-mail ou celular para alguma conta, mande em `customer`. Sem eles, a Glok usa as contas que não pedem; se nenhuma servir, a resposta diz qual dado falta.
+Se a venda precisar de CPF, e-mail ou celular para alguma conta, mande em `customer`. Sem eles, a SuyPay usa as contas que não pedem; se nenhuma servir, a resposta diz qual dado falta.
 
 ## 3. Saiba quando pagou
 
-O jeito certo é o [webhook](/webhooks): cadastre o endereço do bot, assine `payment.succeeded` e confira a assinatura `Glok-Signature`. Os `metadata` voltam no aviso, então o bot sabe quem comprou o quê.
+O jeito certo é o [webhook](/webhooks): cadastre o endereço do bot, assine `payment.succeeded` e confira a assinatura `SuyPay-Signature`. Os `metadata` voltam no aviso, então o bot sabe quem comprou o quê.
 
 Tem mais de um bot na mesma empresa? Ao criar o endereço em **Webhooks**, escolha **Só da chave** do bot: cada um recebe apenas os avisos das cobranças que ele criou (`only_source: "key:key_..."` pela API).
 
 Se o bot não tiver um endereço público, consulte a cobrança a cada 5 a 10 segundos enquanto ela estiver aberta:
 
 ```bash
-curl https://SEU-DOMINIO/api/v1/payments/pay_... -H "Authorization: Bearer glk_live_..."
+curl https://SEU-DOMINIO/api/v1/payments/pay_... -H "Authorization: Bearer suy_live_..."
 ```
 
 Entregue o produto só com `status: "succeeded"`. Pare de consultar quando o status for `failed` ou `canceled` (venceu).
@@ -60,11 +60,11 @@ Entregue o produto só com `status: "succeeded"`. Pare de consultar quando o sta
 ## Exemplo com discord.js
 
 ```js
-const glok = (rota, corpo, chave) =>
+const suypay = (rota, corpo, chave) =>
   fetch(`https://SEU-DOMINIO/api/v1${rota}`, {
     method: corpo ? 'POST' : 'GET',
     headers: {
-      Authorization: `Bearer ${process.env.GLOK_KEY}`,
+      Authorization: `Bearer ${process.env.SUYPAY_KEY}`,
       'Content-Type': 'application/json',
       ...(chave ? { 'Idempotency-Key': chave } : {}),
     },
@@ -73,7 +73,7 @@ const glok = (rota, corpo, chave) =>
 
 // dentro do comando /comprar
 const pedido = `${interaction.id}`
-const pix = await glok('/payments', {
+const pix = await suypay('/payments', {
   method: 'pix', amount: 2990, description: 'VIP 30 dias', expires_in_minutes: 30,
   customer: { name: interaction.user.username },
   metadata: { discord_user: interaction.user.id, produto: 'vip-30' },
@@ -90,7 +90,7 @@ await interaction.reply({
 
 ## Para quem vende bots
 
-Se você desenvolve um bot de vendas e quer oferecer a Glok como gateway, peça ao seu cliente só duas coisas: a chave **Só cobranças** e (opcional) o segredo do webhook. Funciona igual para todas as contas que ele conectar na Glok, e ele troca de conta sem mexer no bot.
+Se você desenvolve um bot de vendas e quer oferecer a SuyPay como gateway, peça ao seu cliente só duas coisas: a chave **Só cobranças** e (opcional) o segredo do webhook. Funciona igual para todas as contas que ele conectar na SuyPay, e ele troca de conta sem mexer no bot.
 
 ## Erros comuns
 
@@ -98,7 +98,7 @@ Se você desenvolve um bot de vendas e quer oferecer a Glok como gateway, peça 
 |---|---|
 | `restricted_key` | a rota pede uma chave completa; bots só precisam criar e consultar cobranças |
 | `missing_document` / `missing_email` | peça o dado ao comprador ou conecte uma conta que não exige |
-| `Nenhuma conta conectada aceita Pix` | conecte uma conta no modo da chave (`glk_test_` usa contas de teste) |
+| `Nenhuma conta conectada aceita Pix` | conecte uma conta no modo da chave (`suy_test_` usa contas de teste) |
 
 ## Um bot para várias empresas
 
@@ -106,7 +106,7 @@ Se você desenvolve um bot que outras lojas usam, não peça a chave de cada uma
 
 ## Bots com carteira (saldo)
 
-Muitos bots de vendas têm uma "carteira". Há dois tipos, e a Glok atende os dois:
+Muitos bots de vendas têm uma "carteira". Há dois tipos, e a SuyPay atende os dois:
 
 **Saldo do comprador** (ele recarrega e depois gasta no bot): a recarga é uma cobrança Pix normal com `metadata` como `{ "tipo": "recarga", "discord_user": "..." }`. Quando chegar `payment.succeeded`, o bot soma o valor no saldo que ele mesmo guarda. Use o id do evento para não somar duas vezes. Funciona com a chave **Só cobranças**.
 

@@ -24,14 +24,34 @@ export const hasLogo = (p: string | null | undefined) => !!(p && (PROVIDERS[p]?.
 export const providerName = (p: string | null | undefined) => (p ? PROVIDERS[p]?.name ?? p : '—')
 export const seriesVar = (p: string) => `var(--series-${PROVIDERS[p]?.series ?? 5})`
 
-// "glok" set in Geist Bold, tracked -0.05em, converted to outlines so it renders the same before the font loads
-const WORDMARK = { w: 206.2, y: -71, h: 87.20, d: "M30.60 16.20L30.60 16.20Q22.90 16.20 17.75 14.30Q12.60 12.40 9.55 9Q6.50 5.60 5.30 1.20L5.30 1.20L20.70 0.10Q21.50 2.70 23.75 4.20Q26 5.70 30.60 5.70L30.60 5.70Q36 5.70 38.85 3.15Q41.70 0.60 41.70-5L41.70-5L41.70-10.70Q39.80-7 35.60-4.75Q31.40-2.50 26.20-2.50L26.20-2.50Q19.60-2.50 14.50-5.75Q9.40-9 6.55-14.85Q3.70-20.70 3.70-28.60L3.70-28.60Q3.70-36.30 6.55-42.20Q9.40-48.10 14.45-51.45Q19.50-54.80 26-54.80L26-54.80Q31.90-54.80 35.95-52.20Q40-49.60 42.10-45.30L42.10-45.30L42.10-53.60L56.80-53.60L56.80-5.30Q56.80 1.90 53.50 6.65Q50.20 11.40 44.30 13.80Q38.40 16.20 30.60 16.20ZM30.50-13.60L30.50-13.60Q35.70-13.60 38.75-17.60Q41.80-21.60 41.80-28.70L41.80-28.70Q41.80-33.40 40.45-36.80Q39.10-40.20 36.55-42Q34-43.80 30.50-43.80L30.50-43.80Q25.10-43.80 22.10-39.70Q19.10-35.60 19.10-28.70L19.10-28.70Q19.10-21.70 22.20-17.65Q25.30-13.60 30.50-13.60ZM87.90 0L79 0Q72.40 0 68.70-3.30Q65-6.60 65-14L65-14L65-71L80-71L80-15.60Q80-13.20 81.10-12.20Q82.20-11.20 84.30-11.20L84.30-11.20L87.90-11.20L87.90 0ZM115.60 1.20L115.60 1.20Q107.40 1.20 101.30-2.25Q95.20-5.70 91.80-12Q88.40-18.30 88.40-26.80L88.40-26.80Q88.40-35.30 91.80-41.55Q95.20-47.80 101.30-51.30Q107.40-54.80 115.60-54.80L115.60-54.80Q123.80-54.80 129.90-51.30Q136-47.80 139.40-41.55Q142.80-35.30 142.80-26.80L142.80-26.80Q142.80-18.30 139.40-12Q136-5.70 129.90-2.25Q123.80 1.20 115.60 1.20ZM115.60-10.30L115.60-10.30Q121.20-10.30 124.30-14.65Q127.40-19 127.40-26.80L127.40-26.80Q127.40-34.60 124.30-38.95Q121.20-43.30 115.60-43.30L115.60-43.30Q110-43.30 106.90-38.95Q103.80-34.60 103.80-26.80L103.80-26.80Q103.80-19 106.90-14.65Q110-10.30 115.60-10.30ZM163.10 0L148.10 0L148.10-71L163.10-71L163.10-31.60L183-53.60L201-53.60L180.20-31.50L201.60 0L185.20 0L170.50-23L163.10-15.10L163.10 0Z" }
+// The SuyPay logo, drawn as strokes on the grid in design/LOGO.md (x-height 40, stroke 10, curves r15).
+// Regenerate with `node design/logo/build.mjs`; these paths are its output, so the logo never waits for a font.
+const WORDMARK = { w: 272, h: 60, d: "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2M45 0V20A15 15 0 0 0 75 20M75 0V40M93 0V20A15 15 0 0 0 123 20M123 0V40A15 15 0 0 1 108 55H96M141 0V60M141 20A15 15 0 1 0 171 20A15 15 0 1 0 141 20M219 20A15 15 0 1 0 189 20A15 15 0 1 0 219 20M219 0V40M237 0V20A15 15 0 0 0 267 20M267 0V40A15 15 0 0 1 252 55H240" }
+const S = "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2"
 
-/** The name is the logo. `height` is the cap-to-descender height in px. */
-export function Logo({ height = 22 }: { height?: number }) {
+/** The symbol: the "s" in dark ink on a pink tile (radius 24%). For favicons, avatars and tight spaces. */
+export function LogoSymbol({ size = 24 }: { size?: number }) {
   return (
-    <svg className="logo" height={height} viewBox={`0 ${WORDMARK.y} ${WORDMARK.w} ${WORDMARK.h}`} role="img" aria-label="Glok">
-      <path fill="currentColor" d={WORDMARK.d} />
+    <svg className="logo-symbol" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="SuyPay">
+      <rect width="48" height="48" rx="11.52" fill="var(--logo-tile, #ff3d7f)" />
+      <path transform="translate(14.08 11.6) scale(.62)" d={S} fill="none" stroke="#1a0510" strokeWidth="10" />
+    </svg>
+  )
+}
+
+/**
+ * The lockup: symbol + "suypay" in the text color. `height` is the x-height + descender of the name in px;
+ * the tile is 1.25 x-heights, centred on the x-height. `symbol={false}` leaves the name alone.
+ */
+export function Logo({ height = 22, symbol = true }: { height?: number; symbol?: boolean }) {
+  const tile = 50, gap = 20, top = symbol ? -5 : 0, x = symbol ? tile + gap : 0
+  return (
+    <svg className="logo" height={(height * (WORDMARK.h - top)) / WORDMARK.h} viewBox={`0 ${top} ${x + WORDMARK.w} ${WORDMARK.h - top}`} role="img" aria-label="SuyPay">
+      {symbol && <>
+        <rect y={top} width={tile} height={tile} rx={12} fill="var(--logo-tile, #ff3d7f)" />
+        <path transform={`translate(${14.08 * tile / 48} ${top + 11.6 * tile / 48}) scale(${.62 * tile / 48})`} d={S} fill="none" stroke="#1a0510" strokeWidth="10" />
+      </>}
+      <path transform={`translate(${x} 0)`} d={WORDMARK.d} fill="none" stroke="currentColor" strokeWidth="10" />
     </svg>
   )
 }

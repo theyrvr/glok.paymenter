@@ -2,4 +2,4 @@
 import { serve } from '@hono/node-server'
 import root from './index.js'
 
-serve({ fetch: root.fetch, port: 3000 }, (i) => console.log(`▲ glok api + mcp on http://localhost:${i.port}`))
+serve({ fetch: root.fetch, port: 3000 }, (i) => console.log(`▲ suypay api + mcp on http://localhost:${i.port}`))

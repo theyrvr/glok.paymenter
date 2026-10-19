@@ -1,7 +1,7 @@
 import { bareBase64, digits, findPixCode, http, ProviderError, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout } from './types.js'
 
 // InvictusPay (API v1): Pix and boleto, cash-out to a Pix key. Card needs the raw card number in the request,
-// which Glok never handles, so it is left out. Production only. Answers are { success, data }.
+// which SuyPay never handles, so it is left out. Production only. Answers are { success, data }.
 const BASE = 'https://api.invictuspayv2.com.br/api/v1'
 
 const STATUS: Record<string, PaymentStatus> = {
@@ -88,7 +88,7 @@ export const invictuspay: ProviderAdapter = {
   },
 
   async create(ctx, input) {
-    if (input.method === 'card') throw new ProviderError('invictuspay', 'O cartão da InvictusPay pede o número do cartão, que a Glok não recebe. Use Pix ou boleto.', false, 400, undefined, 'account_not_enabled')
+    if (input.method === 'card') throw new ProviderError('invictuspay', 'O cartão da InvictusPay pede o número do cartão, que a SuyPay não recebe. Use Pix ou boleto.', false, 400, undefined, 'account_not_enabled')
     const c = input.customer
     const a = c.address
     const t = await api(ctx, '/transactions', {
@@ -110,7 +110,7 @@ export const invictuspay: ProviderAdapter = {
   async retrieve(ctx, id) { return transaction(await api(ctx, `/transactions/${encodeURIComponent(id)}`)) },
 
   async refund() {
-    throw new ProviderError('invictuspay', 'A InvictusPay ainda não faz devolução pela API. Devolva pelo painel da InvictusPay: a Glok registra a devolução sozinha.', false, 400, undefined, 'not_refundable')
+    throw new ProviderError('invictuspay', 'A InvictusPay ainda não faz devolução pela API. Devolva pelo painel da InvictusPay: a SuyPay registra a devolução sozinha.', false, 400, undefined, 'not_refundable')
   },
 
   async parseWebhook(ctx, wh) {

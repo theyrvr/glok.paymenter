@@ -50,16 +50,16 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 }
 ```
 
-Responda com status `200` em até 8 segundos. Se o seu sistema não responder, a Glok tenta de novo depois de 1 min, 5 min, 30 min, 2 h, 6 h, 12 h e 24 h.
+Responda com status `200` em até 8 segundos. Se o seu sistema não responder, a SuyPay tenta de novo depois de 1 min, 5 min, 30 min, 2 h, 6 h, 12 h e 24 h.
 
-## Confirmar que veio da Glok
+## Confirmar que veio da SuyPay
 
-Todo aviso traz o cabeçalho `Glok-Signature`. Confira com a chave de assinatura do endereço:
+Todo aviso traz o cabeçalho `SuyPay-Signature`. Confira com a chave de assinatura do endereço:
 
 ```js
 import crypto from 'node:crypto'
 
-function veioDoGlok(corpo, cabecalho, chave) {
+function veioDoSuyPay(corpo, cabecalho, chave) {
   const { t, v1 } = Object.fromEntries(cabecalho.split(',').map((p) => p.split('=')))
   const esperado = crypto.createHmac('sha256', chave).update(`${t}.${corpo}`).digest('hex')
   const recente = Math.abs(Date.now() / 1000 - Number(t)) < 300

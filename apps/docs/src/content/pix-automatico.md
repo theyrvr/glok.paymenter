@@ -5,7 +5,7 @@ Para mensalidades, planos e assinaturas. O cliente aprova **uma vez** no app do 
 ## Como funciona
 
 1. Você cria o Pix Automático com o valor e a frequência.
-2. A Glok devolve um **QR Code**. Mande para o cliente.
+2. A SuyPay devolve um **QR Code**. Mande para o cliente.
 3. Ao escanear, o cliente paga o primeiro ciclo e autoriza os próximos no mesmo passo.
 4. Nos próximos ciclos, o banco do cliente paga sozinho no vencimento. Cada ciclo vira uma cobrança normal em **Pagamentos**, com os mesmos avisos (`payment.succeeded`, `payment.failed`).
 
@@ -13,12 +13,12 @@ Para mensalidades, planos e assinaturas. O cliente aprova **uma vez** no app do 
 
 | Conta | Pix Automático | Quem cria cada ciclo |
 |---|---|---|
-| Asaas | sim (peça a liberação ao Asaas) | a Glok, 3 dias antes do vencimento |
+| Asaas | sim (peça a liberação ao Asaas) | a SuyPay, 3 dias antes do vencimento |
 | Woovi | sim | a própria Woovi, 4 dias antes do vencimento |
-| Conta de teste | sim | a Glok |
+| Conta de teste | sim | a SuyPay |
 | Mercado Pago, Efí, Stripe, Appmax | ainda não | |
 
-O provedor oferecer Pix Automático não garante que **a sua conta** esteja liberada. Em **Contas conectadas**, abra a conta e marque **Liberado**, **Não liberado** ou **Ainda não sei**. A Glok prefere contas confirmadas; se precisar, tenta as que ainda não foram confirmadas. Ela não usa as marcadas como não liberadas. Quando uma autorização funciona, marca a conta como liberada. Se o provedor recusar claramente o acesso ao recurso, marca como não liberada e tenta outra conta compatível.
+O provedor oferecer Pix Automático não garante que **a sua conta** esteja liberada. Em **Contas conectadas**, abra a conta e marque **Liberado**, **Não liberado** ou **Ainda não sei**. A SuyPay prefere contas confirmadas; se precisar, tenta as que ainda não foram confirmadas. Ela não usa as marcadas como não liberadas. Quando uma autorização funciona, marca a conta como liberada. Se o provedor recusar claramente o acesso ao recurso, marca como não liberada e tenta outra conta compatível.
 
 ## Criar
 
@@ -26,7 +26,7 @@ Pelo painel, em **Pix Automático → Novo Pix Automático**. Ou pela API:
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/subscriptions \
-  -H "Authorization: Bearer glk_test_..." \
+  -H "Authorization: Bearer suy_test_..." \
   -H "Content-Type: application/json" \
   -d '{
     "frequency": "monthly",
@@ -49,16 +49,16 @@ O que você precisa saber:
 
 Quando o cliente aprova, chega o aviso `subscription.activated`. Se ele não aprovar a tempo, ou o banco dele não confirmar, chega `subscription.refused`.
 
-Com valor fixo, a Glok cobra cada ciclo sozinho. Com valor variável, cobre quando souber o valor:
+Com valor fixo, a SuyPay cobra cada ciclo sozinho. Com valor variável, cobre quando souber o valor:
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/subscriptions/sub_.../charge \
-  -H "Authorization: Bearer glk_test_..." \
+  -H "Authorization: Bearer suy_test_..." \
   -H "Content-Type: application/json" \
   -d '{ "amount": 7320, "due_date": "2026-11-10" }'
 ```
 
-O vencimento precisa ficar entre **2 e 10 dias úteis** a partir de hoje. Essa é uma regra do Pix Automático, não da Glok.
+O vencimento precisa ficar entre **2 e 10 dias úteis** a partir de hoje. Essa é uma regra do Pix Automático, não da SuyPay.
 
 ## Cancelar
 

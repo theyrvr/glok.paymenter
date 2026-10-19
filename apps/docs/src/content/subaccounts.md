@@ -8,7 +8,7 @@ Serve para marketplace (cada loja recebe a sua parte), comissão de afiliado ou 
 
 | Conta | Como a subconta recebe | Cadastro do titular | Split em |
 |---|---|---|---|
-| Pagar.me | na conta bancária do titular, por repasse automático ou saque pela Glok | link de prova de vida (KYC) | Pix, boleto e cartão |
+| Pagar.me | na conta bancária do titular, por repasse automático ou saque pela SuyPay | link de prova de vida (KYC) | Pix, boleto e cartão |
 | Asaas | numa conta Asaas própria, com login e app | link de envio de documentos | Pix, boleto e cartão |
 | Woovi | num saldo que sai de uma vez para a chave Pix do titular | não precisa | Pix |
 | Wyvi Pay | numa conta Wyvi do titular, sacada para a chave Pix salva na criação. Só pessoa física pela API | não precisa (CPF, e-mail, nascimento e CEP) | Pix, sobre o valor líquido |
@@ -37,7 +37,7 @@ Toda subconta nova avisa seus [webhooks](/webhooks) com `subaccount.created`.
 | Bloqueada (`blocked`) | suspensa ou bloqueada pela conta. Não recebe split |
 | Inativa (`inactive`) | encerrada pela conta |
 
-Na Pagar.me e no Asaas, abra a subconta e toque em **Link de cadastro**: mande o link ao titular para ele provar a identidade e enviar documentos. A situação muda sozinha quando a conta avisa (`subaccount.updated`); a Glok também confere uma vez por dia, e o botão **Atualizar situação** consulta na hora.
+Na Pagar.me e no Asaas, abra a subconta e toque em **Link de cadastro**: mande o link ao titular para ele provar a identidade e enviar documentos. A situação muda sozinha quando a conta avisa (`subaccount.updated`); a SuyPay também confere uma vez por dia, e o botão **Atualizar situação** consulta na hora.
 
 ## Pagmaster: a venda inteira na subconta
 
@@ -66,7 +66,7 @@ Na **Nova cobrança**, toque em **Dividir o valor com subcontas**, escolha cada 
 Regras:
 
 - **A conta principal fica com o resto e paga as taxas.** As partes somam menos que o valor, e sobra o bastante para a taxa estimada. No exemplo, a conta principal fica com R$ 25,00 e paga a taxa com eles.
-- **Porcentagem é do valor da venda**, antes das taxas, e a Glok guarda a parte já em centavos.
+- **Porcentagem é do valor da venda**, antes das taxas, e a SuyPay guarda a parte já em centavos.
 - **As subcontas de uma venda são da mesma conta conectada.** A cobrança vai por essa conta, sem passar pelas [regras](/rules) e sem troca automática de conta.
 - **A conta principal responde por devoluções e chargebacks.** Uma devolução feita depois sai na proporção que a conta decidir.
 - Chaves **só cobranças** não mandam `splits`: split é dinheiro saindo para outra pessoa.
@@ -81,7 +81,7 @@ Abra a subconta para ver o saldo (Pagar.me, Asaas, Woovi) e as vendas que mandar
 - **Woovi:** **Sacar** manda o saldo inteiro para a chave Pix do titular.
 - **Asaas:** o titular saca pelo app ou site do Asaas, com o login da subconta.
 
-O saque da subconta só vai para o destino dela, cadastrado na conta ao criar. Ninguém escolhe outro destino pela Glok, por isso ele não conta no limite de 24 horas dos [saques](/payouts). Pela API, ele precisa de **Saques pela API** ligado, como qualquer saque, e de uma `Idempotency-Key`.
+O saque da subconta só vai para o destino dela, cadastrado na conta ao criar. Ninguém escolhe outro destino pela SuyPay, por isso ele não conta no limite de 24 horas dos [saques](/payouts). Pela API, ele precisa de **Saques pela API** ligado, como qualquer saque, e de uma `Idempotency-Key`.
 
 ## Pela API
 

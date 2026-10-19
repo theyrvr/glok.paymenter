@@ -239,7 +239,7 @@ export function Pay() {
             </>
           )}
       </main></div>
-      <footer className="pay-foot">Página de pagamento da <Logo height={12} /></footer>
+      <footer className="pay-foot">Página de pagamento da <Logo height={12} symbol={false} /></footer>
     </div>
   )
 }

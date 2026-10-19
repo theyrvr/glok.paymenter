@@ -41,7 +41,7 @@ export function Overview() {
           </div>
           {!connected.length
             ? <Button variant="primary" iconRight={<I.arrow />} onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>
-            : <Button variant="primary" iconRight={<I.arrow />} onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Criar cobrança</Button>}
+            : <Button variant="primary" iconRight={<I.arrow />} onClick={() => dispatchEvent(new Event('suypay:new-payment'))}>Criar cobrança</Button>}
         </section>
       )}
 

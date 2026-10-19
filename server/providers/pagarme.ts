@@ -1,7 +1,7 @@
 import { digits, findPixCode, http, ProviderError, type Customer, type PaymentStatus, type PayoutStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout, type ProviderSubaccount, type SubaccountPerson, type SubaccountStatus } from './types.js'
 
 // Pagar.me API v5 (Stone). One base URL for both environments: sk_test_ keys run in the test environment.
-// Glok creates one closed order per payment and keeps the charge id (ch_), which is what refunds, cancels and
+// SuyPay creates one closed order per payment and keeps the charge id (ch_), which is what refunds, cancels and
 // webhooks point to. Split and recipients only work on accounts with the Pagar.me acquirer (PSP).
 const BASE = 'https://api.pagar.me/core/v5'
 
@@ -130,7 +130,7 @@ export const pagarme: ProviderAdapter = {
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 4.39, fixed: 0 }, boleto: { pct: 0, fixed: 349 } },
   capabilities: {
     partialRefund: true, maxInstallments: 12,
-    disputesNote: 'O Pagar.me não avisa contestações em andamento pela API: a defesa é feita no painel dele. Quando um chargeback é perdido, a Glok registra a contestação e marca o pagamento como devolvido.',
+    disputesNote: 'O Pagar.me não avisa contestações em andamento pela API: a defesa é feita no painel dele. Quando um chargeback é perdido, a SuyPay registra a contestação e marca o pagamento como devolvido.',
     requires: { pix: ['document', 'email', 'phone'], card: ['document', 'email'], boleto: ['document', 'email', 'address'] },
   },
   split: { methods: ['pix', 'card', 'boleto'], maxParts: 20 },
@@ -151,7 +151,7 @@ export const pagarme: ProviderAdapter = {
     feeMode: 'included',
     idempotent: true,
     async create(ctx, input) {
-      const t = await api(ctx, '/transfers', { body: { amount: input.amount, recipient_id: needRecipient(ctx, 'sacar'), metadata: { glok_payout_id: input.reference } }, idem: input.idempotencyKey })
+      const t = await api(ctx, '/transfers', { body: { amount: input.amount, recipient_id: needRecipient(ctx, 'sacar'), metadata: { suypay_payout_id: input.reference } }, idem: input.idempotencyKey })
       return transfer(t)
     },
     async retrieve(ctx, id) { return transfer(await api(ctx, `/transfers/${encodeURIComponent(id)}`)) },
@@ -178,9 +178,9 @@ export const pagarme: ProviderAdapter = {
       idem: input.idempotencyKey,
       body: {
         code: input.reference.slice(0, 52), closed: true, customer: customer(input.customer), ip: input.remoteIp,
-        items: [{ amount: input.amount, description: (input.description || 'Pagamento').slice(0, 256), quantity: 1, code: 'glok' }],
+        items: [{ amount: input.amount, description: (input.description || 'Pagamento').slice(0, 256), quantity: 1, code: 'suypay' }],
         payments: [payment],
-        metadata: { ...input.metadata, glok_payment_id: input.reference },
+        metadata: { ...input.metadata, suypay_payment_id: input.reference },
       },
     })
     const ch = order.charges?.[0]
@@ -212,7 +212,7 @@ export const pagarme: ProviderAdapter = {
     await api(ctx, `/charges/${encodeURIComponent(id)}`, { method: 'DELETE', body: {} })
   },
 
-  // The notification URL carries Glok's token (checked before this runs); the state is always read back from the API
+  // The notification URL carries SuyPay's token (checked before this runs); the state is always read back from the API
   async parseWebhook(ctx, wh) {
     const body = JSON.parse(wh.body || '{}')
     const type = String(body.type ?? '')
@@ -259,7 +259,7 @@ export const pagarme: ProviderAdapter = {
           transfer_settings: input.transferInterval
             ? { transfer_enabled: true, transfer_interval: INTERVAL[input.transferInterval], transfer_day: input.transferInterval === 'daily' ? 0 : input.transferInterval === 'weekly' ? 1 : 5 }
             : { transfer_enabled: false, transfer_interval: 'Daily', transfer_day: 0 },
-          metadata: { glok_subaccount_id: input.reference },
+          metadata: { suypay_subaccount_id: input.reference },
         },
       })
       return recipient(r)
@@ -276,7 +276,7 @@ export const pagarme: ProviderAdapter = {
     withdraw: {
       feeMode: 'included',
       async create(ctx, sub, input) {
-        return transfer(await api(ctx, '/transfers', { body: { amount: input.amount, recipient_id: sub.providerSubaccountId, metadata: { glok_payout_id: input.reference } }, idem: input.idempotencyKey }))
+        return transfer(await api(ctx, '/transfers', { body: { amount: input.amount, recipient_id: sub.providerSubaccountId, metadata: { suypay_payout_id: input.reference } }, idem: input.idempotencyKey }))
       },
       async retrieve(ctx, _sub, id) { return transfer(await api(ctx, `/transfers/${encodeURIComponent(id)}`)) },
     },

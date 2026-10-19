@@ -23,25 +23,31 @@ export function route(m: Method, cents: number, down: string | null) {
   return { pick, first: ranked[0], worst: ranked[ranked.length - 1] }
 }
 
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * A counter that advances every `ms` while the element is on screen.
- * Stops off screen and never starts with reduced motion, so each demo also has to read well as a still frame.
+ * A counter that advances every `ms` while the element is on screen and the tab is visible.
+ * Never starts with reduced motion (`still`), so each scene also has to read well as a still frame.
+ * `pause` is the visitor's own stop button (WCAG 2.2.2: anything that moves for more than 5 s can be paused).
  */
 export function useTicker<T extends Element>(ms: number) {
   const ref = useRef<T>(null)
   const [tick, setTick] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const [still] = useState(reduced)
   useEffect(() => {
     const el = ref.current
-    if (!el || reduced()) return
+    if (!el || still || paused) return
     let timer: ReturnType<typeof setInterval> | undefined
-    const io = new IntersectionObserver(([e]) => {
+    let onScreen = false
+    const run = () => {
       clearInterval(timer)
-      if (e.isIntersecting) timer = setInterval(() => setTick((t) => t + 1), ms)
-    }, { threshold: 0.2 })
+      if (onScreen && !document.hidden) timer = setInterval(() => setTick((t) => t + 1), ms)
+    }
+    const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; run() }, { threshold: 0.2 })
     io.observe(el)
-    return () => { io.disconnect(); clearInterval(timer) }
-  }, [ms])
-  return [ref, tick] as const
+    document.addEventListener('visibilitychange', run)
+    return () => { io.disconnect(); clearInterval(timer); document.removeEventListener('visibilitychange', run) }
+  }, [ms, still, paused])
+  return [ref, tick, { paused, still, setPaused, toggle: () => setPaused((v) => !v) }] as const
 }

@@ -25,7 +25,7 @@ export const EVENT_TYPES: EventType[] = [
 const BACKOFF_MIN = [1, 5, 30, 120, 360, 720, 1440] // minutes between attempts
 const MAX_ATTEMPTS = BACKOFF_MIN.length + 1
 
-/** Signs like Stripe: Glok-Signature: t=<unix>,v1=<hex hmac of "t.body"> */
+/** Signs like Stripe: SuyPay-Signature: t=<unix>,v1=<hex hmac of "t.body"> */
 export function sign(secret: string, body: string, t = Math.floor(Date.now() / 1000)) {
   return `t=${t},v1=${hmacHex(secret, `${t}.${body}`)}`
 }
@@ -37,7 +37,7 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
     data: data as any, raw: (opts.raw ?? null) as any, created_at: new Date(),
   }
   await sql`insert into events ${sql(evt)}`
-  // "ping" is Glok's own note (a webhook for a payment we don't know): kept in the log, never sent out
+  // "ping" is SuyPay's own note (a webhook for a payment we don't know): kept in the log, never sent out
   if (type === 'ping') return evt
   await publish(orgId, type, data, opts.paymentId)
   if (PAID_TYPES.has(type)) await countPaid(data)
@@ -58,8 +58,8 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
 const PAID_TYPES = new Set(['payment.succeeded', 'payment.partially_refunded', 'payment.refunded'])
 
 /**
- * Glok's own numbers (the landing page shows them): each real sale counted once, the first time it is seen paid.
- * Test mode and the Glok test account never count.
+ * SuyPay's own numbers (the landing page shows them): each real sale counted once, the first time it is seen paid.
+ * Test mode and the SuyPay test account never count.
  */
 async function countPaid(p: any) {
   if (p?.mode !== 'live' || !p.paid_at || !p.id || p.provider === 'sandbox' || typeof p.amount !== 'number') return
@@ -86,7 +86,7 @@ export async function deliver(deliveryId: string) {
   try {
     const res = await fetch(d.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Glok-Webhooks/1.0', 'Glok-Signature': sign(secretOf({ id: d.endpoint_id, org_id: d.org_id, secret: d.secret }), body), 'Glok-Event-Id': d.evt_id },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'SuyPay-Webhooks/1.0', 'SuyPay-Signature': sign(secretOf({ id: d.endpoint_id, org_id: d.org_id, secret: d.secret }), body), 'SuyPay-Event-Id': d.evt_id },
       body,
       signal: AbortSignal.timeout(8000),
     })

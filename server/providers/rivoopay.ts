@@ -40,7 +40,7 @@ export const rivoopay: ProviderAdapter = {
   name: 'RivooPay',
   methods: ['pix'],
   credentialFields: [
-    { key: 'api_key', label: 'Chave de API', secret: true, help: 'No painel da RivooPay. No modo de teste a Glok cria as cobranças com devMode, sem dinheiro de verdade.' },
+    { key: 'api_key', label: 'Chave de API', secret: true, help: 'No painel da RivooPay. No modo de teste a SuyPay cria as cobranças com devMode, sem dinheiro de verdade.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 } },
   capabilities: {

@@ -35,7 +35,7 @@ const WEBHOOK_HELP: Record<string, string> = {
   wyvipay: 'Na Wyvi Pay: Webhooks › Novo destino. Cole o segredo whsec_ em Editar › Chaves.',
   pagmaster: 'Na Pagmaster: Integrações › Webhooks. Cole o segredo whsec_ em Editar › Chaves.',
   clownpay: 'Na ClownPay: Integrações › Webhooks › Criar webhook. Cole o segredo em Editar › Chaves.',
-  invictuspay: 'A Glok manda o endereço em cada cobrança. Para saques, cadastre-o também em Webhooks com o evento de saque.',
+  invictuspay: 'A SuyPay manda o endereço em cada cobrança. Para saques, cadastre-o também em Webhooks com o evento de saque.',
   rivoopay: 'Na RivooPay: Webhooks › Novo webhook, com os eventos de cobrança.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
   inter: 'No Inter: configure o webhook Pix da chave recebedora com o endereço desta conta.',
@@ -48,7 +48,7 @@ function capTags(c: any, a: any) {
     : !a.methods.includes('pix') ? 'Pix Automático pausado'
       : a.pix_automatic_status === 'available' ? 'Pix Automático'
         : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
-  const disputes = c.dispute_evidence ? 'Contestações: responde pela Glok' : c.disputes ? 'Contestações: aviso na Glok' : c.disputes_note ? 'Contestações no painel da conta' : null
+  const disputes = c.dispute_evidence ? 'Contestações: responde pela SuyPay' : c.disputes ? 'Contestações: aviso na SuyPay' : c.disputes_note ? 'Contestações no painel da conta' : null
   const subs = c.subaccounts ? (c.split?.whole ? 'Subcontas (venda inteira)' : c.split ? 'Subcontas e split' : 'Subcontas') : null
   return [recurring, disputes, c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', subs].filter(Boolean) as string[]
 }
@@ -156,7 +156,7 @@ export function Connections() {
 
   return (
     <>
-      <PageHeader title="Contas conectadas" subtitle={s.mode === 'live' ? 'As contas onde o seu dinheiro cai. Com mais de uma, a Glok escolhe a melhor para cada venda.' : 'Contas usadas no modo de teste.'}
+      <PageHeader title="Contas conectadas" subtitle={s.mode === 'live' ? 'As contas onde o seu dinheiro cai. Com mais de uma, a SuyPay escolhe a melhor para cada venda.' : 'Contas usadas no modo de teste.'}
         actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setConnect(true)}>Conectar conta</Button>} />
 
       {!data ? <div className="conn-grid">{[1, 2, 3].map((i) => <Skeleton key={i} h={220} r={18} />)}</div>
@@ -253,18 +253,18 @@ function FeesEditor({ methods, fees, maxInstallments, onChange }: { methods: str
           </div>
         ))}
       </div>
-      <span className="field-msg">A Glok calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
+      <span className="field-msg">A SuyPay calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
     </div>
   )
 }
 
-/** Glok's page has no customization: whoever wants their own brand on it uses the account's page, set up there */
+/** SuyPay's page has no customization: whoever wants their own brand on it uses the account's page, set up there */
 function CheckoutField({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) {
   return (
     <Field label="Página de pagamento" hint={value === 'provider'
-      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. Para cartão, a Glok mostra a situação e a confirmação bancária quando necessária.`
-      : 'O link abre a página da Glok com Pix, boleto ou a situação do cartão. Para cartão, gere o token antes de criar a cobrança.'}>
-      <Segmented value={value} onChange={onChange} options={[{ value: 'glok', label: 'Da Glok' }, { value: 'provider', label: 'Da própria conta' }]} />
+      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. Para cartão, a SuyPay mostra a situação e a confirmação bancária quando necessária.`
+      : 'O link abre a página da SuyPay com Pix, boleto ou a situação do cartão. Para cartão, gere o token antes de criar a cobrança.'}>
+      <Segmented value={value} onChange={onChange} options={[{ value: 'suypay', label: 'Da SuyPay' }, { value: 'provider', label: 'Da própria conta' }]} />
     </Field>
   )
 }
@@ -276,7 +276,7 @@ const PIX_AUTO_OPTIONS = [
 ]
 
 function PixAutomaticField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <Field label="Pix Automático nesta conta" hint="Alguns provedores oferecem o recurso só para contas autorizadas. Confira no painel da conta. Se ainda não souber, a Glok tenta e atualiza esta situação quando receber uma resposta clara.">
+  return <Field label="Pix Automático nesta conta" hint="Alguns provedores oferecem o recurso só para contas autorizadas. Confira no painel da conta. Se ainda não souber, a SuyPay tenta e atualiza esta situação quando receber uma resposta clara.">
     <Select block value={value} onChange={onChange} options={PIX_AUTO_OPTIONS} />
   </Field>
 }
@@ -322,7 +322,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [label, setLabel] = useState('')
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [fees, setFees] = useState<any>({})
-  const [checkout, setCheckout] = useState('glok')
+  const [checkout, setCheckout] = useState('suypay')
   const [pixAutomaticStatus, setPixAutomaticStatus] = useState('unknown')
   const [busy, setBusy] = useState(false)
   const [fetchingFees, setFetchingFees] = useState(false)
@@ -330,7 +330,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [manualFeesOpen, setManualFeesOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const readyForFees = !!p?.credential_fields.every((f: any) => f.optional || !!creds[f.key]?.trim())
-  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('glok'); setPixAutomaticStatus(p.capabilities?.pix_automatic_always ? 'available' : 'unknown'); setError(null); setFeeNotes([]); setManualFeesOpen(false) } }, [provider]) // eslint-disable-line
+  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('suypay'); setPixAutomaticStatus(p.capabilities?.pix_automatic_always ? 'available' : 'unknown'); setError(null); setFeeNotes([]); setManualFeesOpen(false) } }, [provider]) // eslint-disable-line
 
   const fetchFees = async () => {
     if (!p) return
@@ -370,7 +370,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             <Field label="Nome da conta"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
             <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
           </section>
-          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A Glok usa esses valores para escolher a conta mais barata.</span></div>
+          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A SuyPay usa esses valores para escolher a conta mais barata.</span></div>
             <div className="fee-actions"><FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} /><Button variant="secondary" className="fee-manual-btn" onClick={() => setManualFeesOpen((open) => !open)} aria-expanded={manualFeesOpen}>{manualFeesOpen ? 'Ocultar taxas' : 'Preencher manualmente'}</Button></div>
             <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
@@ -393,7 +393,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const [label, setLabel] = useState(account.label)
   const [fees, setFees] = useState(account.fees)
   const [methods, setMethods] = useState<string[]>(account.methods)
-  const [checkout, setCheckout] = useState<string>(account.checkout ?? 'glok')
+  const [checkout, setCheckout] = useState<string>(account.checkout ?? 'suypay')
   const [pixAutomaticStatus, setPixAutomaticStatus] = useState<string>(account.pix_automatic_status ?? 'unknown')
   const [creds, setCreds] = useState<Record<string, string>>({})
   const [showCreds, setShowCreds] = useState(false)

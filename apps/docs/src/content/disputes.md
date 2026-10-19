@@ -15,15 +15,15 @@ Pela API, `GET /v1/disputes?status=open`. E pelos avisos `dispute.created`, `dis
 
 ## Como cada conta trata
 
-Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio painel; nesses casos a Glok mostra, em **Contestações**, onde responder, e marca o pagamento como devolvido se o dinheiro voltar ao cliente.
+Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio painel; nesses casos a SuyPay mostra, em **Contestações**, onde responder, e marca o pagamento como devolvido se o dinheiro voltar ao cliente.
 
-| Conta | Aviso na Glok | Responder pela Glok | O que a defesa aceita |
+| Conta | Aviso na SuyPay | Responder pela SuyPay | O que a defesa aceita |
 |---|---|---|---|
 | Stripe | chargeback | sim | texto e links |
 | Woovi | MED | sim | texto (até 500) e pelo menos um link |
 | ClownPay | MED | sim | texto (10 a 3.000) e de 1 a 10 links |
 | Wyvi Pay | MED | sim | só texto, de 20 a 1.000 caracteres, **sem links** |
-| Efí | MED (a Glok consulta todo dia e ao abrir Contestações) | sim | texto de 20 a 1.000 caracteres |
+| Efí | MED (a SuyPay consulta todo dia e ao abrir Contestações) | sim | texto de 20 a 1.000 caracteres |
 | Mercado Pago | chargeback | não, responda no painel do Mercado Pago | |
 | Asaas | chargeback | não, responda no painel do Asaas | |
 | Appmax | chargeback | não, responda no painel da Appmax | |
@@ -33,7 +33,7 @@ Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio
 
 Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections). Na Efí, a aplicação precisa dos escopos `gn.infractions.read` e `gn.infractions.write`; na Wyvi Pay, a chave precisa de `disputa:responder`.
 
-> A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A Glok confere o tamanho do texto e os links de acordo com a conta antes de mandar.
+> A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A SuyPay confere o tamanho do texto e os links de acordo com a conta antes de mandar.
 
 ## Responder
 
@@ -41,7 +41,7 @@ Conte o que foi vendido, quando foi entregue e para quem, com número do pedido,
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/disputes/dp_.../evidence \
-  -H "Authorization: Bearer glk_test_..." \
+  -H "Authorization: Bearer suy_test_..." \
   -H "Content-Type: application/json" \
   -d '{
     "text": "Plano anual comprado em 12/10. O cliente acessou 8 vezes e recebeu a nota fiscal por e-mail.",

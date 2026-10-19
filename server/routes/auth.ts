@@ -20,7 +20,7 @@ auth.get('/github', async (c) => {
   const wanted = c.req.query('redirect') ?? ''
   const redirect = /^\/(?![\/\\])[^\s]*$/.test(wanted) ? wanted : '/app'
   await redis().set(`oauth:${state}`, redirect, 'EX', 600)
-  setCookie(c, 'glok_oauth', state, { ...cookieOpts(), maxAge: 600 })
+  setCookie(c, 'suypay_oauth', state, { ...cookieOpts(), maxAge: 600 })
   const url = new URL('https://github.com/login/oauth/authorize')
   url.searchParams.set('client_id', env.GITHUB_CLIENT_ID)
   url.searchParams.set('redirect_uri', callbackUrl())
@@ -33,9 +33,9 @@ auth.get('/github', async (c) => {
 auth.get('/github/callback', async (c) => {
   const { code, state, error } = c.req.query()
   if (error) return c.redirect(`/login?error=${encodeURIComponent(error)}`)
-  const cookieState = getCookie(c, 'glok_oauth')
+  const cookieState = getCookie(c, 'suypay_oauth')
   const redirect = state ? await redis().getdel(`oauth:${state}`) : null
-  deleteCookie(c, 'glok_oauth', { path: '/' })
+  deleteCookie(c, 'suypay_oauth', { path: '/' })
   if (!code || !state || state !== cookieState || !redirect) return c.redirect('/login?error=invalid_state')
 
   const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -46,7 +46,7 @@ auth.get('/github/callback', async (c) => {
   if (!tokenRes.access_token) return c.redirect(`/login?error=${encodeURIComponent(tokenRes.error ?? 'token_exchange_failed')}`)
 
   const gh = (path: string) => fetch(`https://api.github.com${path}`, {
-    headers: { Authorization: `Bearer ${tokenRes.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'glok-pop' },
+    headers: { Authorization: `Bearer ${tokenRes.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'suypay-pop' },
   }).then((r) => r.json() as Promise<any>)
   const [profile, emails] = await Promise.all([gh('/user'), gh('/user/emails').catch(() => [])])
   const email = profile.email ?? (Array.isArray(emails) ? emails.find((e: any) => e.primary && e.verified)?.email : null) ?? null

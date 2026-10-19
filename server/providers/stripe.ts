@@ -120,7 +120,7 @@ export const stripe: ProviderAdapter = {
         customer_email: c.email ?? undefined,
         line_items: [{ price_data: { currency: 'brl', unit_amount: input.amount,
           product_data: { name: (input.description || 'Pagamento').slice(0, 100) } }, quantity: 1 }],
-        payment_intent_data: { metadata: { ...input.metadata, glok_payment_id: input.reference } },
+        payment_intent_data: { metadata: { ...input.metadata, suypay_payment_id: input.reference } },
         success_url: input.returnUrl, cancel_url: input.returnUrl,
       }, input.idempotencyKey)
       return checkoutPayment(ctx, session)
@@ -135,7 +135,7 @@ export const stripe: ProviderAdapter = {
       description: input.description ?? undefined,
       confirm: true,
       payment_method_types: [input.method],
-      metadata: { ...input.metadata, glok_payment_id: input.reference },
+      metadata: { ...input.metadata, suypay_payment_id: input.reference },
       return_url: input.method === 'card' ? input.returnUrl : undefined,
     }
     if (input.method === 'pix') {
@@ -227,7 +227,7 @@ export const stripe: ProviderAdapter = {
     idempotent: true,
     async create(ctx, input) {
       if (input.destination.type !== 'account') throw new ProviderError('stripe', 'A Stripe saca só para a conta bancária cadastrada nela.', false, 400, undefined, 'invalid_data')
-      return payout(await api(ctx, '/payouts', { amount: input.amount, currency: 'brl', description: input.description?.slice(0, 200) || undefined, metadata: { glok_payout: input.reference } }, input.idempotencyKey))
+      return payout(await api(ctx, '/payouts', { amount: input.amount, currency: 'brl', description: input.description?.slice(0, 200) || undefined, metadata: { suypay_payout: input.reference } }, input.idempotencyKey))
     },
     async retrieve(ctx, id) { return payout(await api(ctx, `/payouts/${encodeURIComponent(id)}`)) },
   },

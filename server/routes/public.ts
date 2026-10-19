@@ -13,7 +13,7 @@ import { payToken } from '../services/serialize.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
 
-/** Test charges whose account confirms payments through its own sandbox endpoint (or the Glok test account) */
+/** Test charges whose account confirms payments through its own sandbox endpoint (or the SuyPay test account) */
 const canSimulate = (p: { mode: string; status: string; provider: string | null }) =>
   p.mode === 'test' && p.status === 'pending' && !!p.provider && (p.provider === 'sandbox' || !!providers[p.provider]?.simulatePayment)
 

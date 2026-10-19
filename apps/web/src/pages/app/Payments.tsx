@@ -46,7 +46,7 @@ export function Payments() {
 
   return (
     <>
-      <PageHeader title="Pagamentos" subtitle="Todas as suas cobranças, de todas as contas." actions={<Button variant="primary" icon={<I.plus />} onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Nova cobrança</Button>} />
+      <PageHeader title="Pagamentos" subtitle="Todas as suas cobranças, de todas as contas." actions={<Button variant="primary" icon={<I.plus />} onClick={() => dispatchEvent(new Event('suypay:new-payment'))}>Nova cobrança</Button>} />
       <div className="stack" style={{ gap: 12 }}>
         <Input prefix={<I.search />} placeholder="Buscar cliente, pedido ou código" value={q} onChange={(e) => setQ(e.target.value)} suffix={q && <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={() => setQ('')} aria-label="Limpar"><I.x width={14} /></button>} />
         {/* five filters don't fit a phone in one row: a select there, tabs from 640px */}
@@ -59,7 +59,7 @@ export function Payments() {
           <div className="card-body stack">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={36} />)}</div>
         ) : !data?.data.length ? (
           <Empty icon={<I.card />} title={debounced || status ? 'Nada encontrado' : 'Nenhuma cobrança ainda'} text={debounced || status ? 'Tente outro filtro ou outra busca.' : 'Crie a primeira e ela aparece aqui na hora.'}
-            action={!debounced && !status && <Button variant="primary" onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Criar cobrança</Button>} />
+            action={!debounced && !status && <Button variant="primary" onClick={() => dispatchEvent(new Event('suypay:new-payment'))}>Criar cobrança</Button>} />
         ) : (
           <DataList rows={data.data} rowKey={(p: any) => p.id} fresh={fresh} onRow={(p: any) => nav(`/app/payments/${p.id}`)} card={(p: any) => <PaymentRow p={p} />}
             cardAction={(p: any) => p.payment_url && ['requires_method', 'pending', 'processing'].includes(p.status) ? <div className="dl-card-action"><Button size="sm" variant="ghost" icon={<I.link />} onClick={() => copyLink(p.payment_url)}>Copiar link de pagamento</Button></div> : null}

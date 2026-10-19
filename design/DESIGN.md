@@ -1,16 +1,18 @@
-# Regras de design da Glok
+# Regras de design da SuyPay
 
-Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação. Nenhuma cor, raio ou sombra fora dele. O porquê de várias regras está em [`RESEARCH.md`](./RESEARCH.md).
+Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação. Nenhuma cor, raio ou sombra fora dele. O porquê de várias regras está em [`RESEARCH.md`](./RESEARCH.md). A logo tem regras próprias em [`LOGO.md`](./LOGO.md) e o movimento (cenas, prévias, tutoriais) em [`MOTION.md`](./MOTION.md).
+
+A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 
 ## Marca
 
-- **O nome é a logo.** "glok" em Geist Bold, minúsculo, com −0,05em, convertido em contorno (`Logo` em `ui/brand.tsx`). Nada de símbolo ao lado.
-- A logo usa a cor do texto (`currentColor`). Nunca em gradiente.
-- O favicon é o "g" da mesma logo, branco sobre `--brand`.
+- **Logo desenhada numa grade**, não digitada: "suypay" em minúsculas, traço único, só retas e curvas, gerada por `design/logo/build.mjs`. Regras completas em [`LOGO.md`](./LOGO.md).
+- **Assinatura = símbolo + nome** (`Logo`) no topo do site, do painel e das docs. Nome sozinho (`Logo symbol={false}`) em rodapés e textos. Símbolo sozinho (`LogoSymbol`, favicon) abaixo de 24px.
+- O nome usa a cor do texto (`currentColor`). O símbolo é sempre o "s" escuro no quadrado rosa, nos dois temas. Nunca gradiente, sombra ou "pay" em outra cor.
 
 ## Base
 
-- **Escuro por padrão.** Fundo `#07080b` com superfícies em camadas (`--surface`, `-2`, `-3`). O tema claro é opcional.
+- **Escuro por padrão.** Fundo grafite quente `#0c0b0d` (um toque de rosa no preto, para o rosa da marca assentar) com superfícies em camadas (`--surface`, `-2`, `-3`). O tema claro é opcional.
 - **Fundo liso.** Sem grade, bolhas desfocadas, gradiente ou brilho atrás do conteúdo. Cor e movimento ficam no produto.
 - **Mobile-first.** O CSS começa no celular e cresce em `640`, `940` e `1264px`, os mesmos breakpoints do Stripe.
 - **Rolagem no celular.** Conteúdo comprido de qualquer diálogo ou folha rola dentro dele; a página volta a rolar ao fechar, inclusive depois de abrir diálogos sobrepostos. Grades e campos devem caber em 390px sem rolagem horizontal. Alças de arraste surgem após toque prolongado na conta e ocupam só a borda do item; quando ocultas, não reservam espaço nem interceptam toques.
@@ -18,17 +20,20 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 
 ## Cor
 
-- **Violeta** (`--brand`): ações principais, foco e item ativo. No máximo um botão principal por área.
-- **Lima** (`--lime`): destaques positivos, como economia e itens marcados. Usar pouco.
-- **Status** (ok, aviso, erro, info): sempre com texto ou ícone junto, nunca só a cor.
+- **Rosa SuyPay** (`--brand`, `#ff3d7f` no escuro, `#d8135c` no claro): ações principais, foco e item ativo. No máximo um botão principal por área. Nenhuma conta que conectamos usa rosa: azul, verde, laranja e violeta já têm dono (ver `RESEARCH.md`).
+- **Texto sobre o rosa é tinta escura** (`--brand-ink`, `#1a0510`, 5,9:1). Branco sobre esse rosa não passa contraste; no tema claro o rosa é mais fundo e aí o texto é branco (5:1). Sempre `color: var(--brand-ink)`, nunca `#fff` fixo.
+- **Rosa claro** (`--accent`): destaques positivos, como economia e itens marcados. Usar pouco; nunca uma segunda cor gritando.
+- **Neutros quentes:** cinzas com um pouco de vermelho (`--text-2` `#bfb6bb`), nunca o cinza azulado de antes.
+- **Status** (ok, aviso, erro, info): sempre com texto ou ícone junto, nunca só a cor. O erro (`--bad`) é vermelho-alaranjado, para nunca ser confundido com o rosa da marca.
 - **Logos das contas:** os arquivos oficiais de cada marca, desenhados em uma cor só (a do texto) com `ProviderLogo`. Sem quadro branco. O Mercado Pago usa a versão de traço do próprio logo (`mercadopago-mono.svg`).
 - **A logo já é o nome.** Nunca logo e nome da conta lado a lado ("ASAAS Asaas"). Use `Via`: texto só quando a conta não tem logo (conta de teste) ou quando o lojista deu outro nome a ela ("Efí loja 2").
 - **Gradiente:** nenhum em texto, fundo ou card.
-- **Gráficos:** `--series-1..5`, cada cor sempre presa à mesma conta.
+- **Gráficos:** `--series-1..7`, cada cor sempre presa à mesma conta. Nenhuma série é rosa, para não parecer botão.
 
 ## Tipo
 
-- **Fontes:** Geist para a interface e Geist Mono para códigos e IDs.
+- **Fontes:** Onest para a interface e JetBrains Mono para códigos e IDs. A Geist saiu porque Asaas, Woovi e Vercel usam a mesma; a Onest tem a geometria redonda que conversa com a logo.
+- **Valores grandes cabem no card.** A Onest é mais larga que a Geist: números de destaque (`.stat-value`) usam tamanho pela largura do card (`cqi`), nunca reticências.
 - **Títulos:** peso 600–650, `letter-spacing` de −0,025 a −0,055em e altura de linha curta. Quanto maior o título, mais fechado o espaçamento.
 - **Valores em dinheiro:** sempre com `tabular-nums` e no formato `R$ 1.234,56`. A API usa centavos; a tela, sempre reais.
 
@@ -36,7 +41,7 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 
 - **Raios:** 10px em campos e botões, 18px em cards, 24px em modais e sheets, e pílula nos botões grandes do site.
 - **Movimento:** saída com `cubic-bezier(.25,1,.5,1)` e ênfase com `(.05,.7,.1,1)`, em 140, 220 ou 420ms. Tudo desliga com `prefers-reduced-motion`.
-- **Animação mostra o produto trabalhando.** No site, as cenas rodam sozinhas (`useTicker`): param fora da tela, não rodam com "reduzir movimento" e o quadro parado também precisa fazer sentido. Se a pessoa mexe num bloco, a animação dele para.
+- **Animação mostra o produto trabalhando.** No site, as cenas rodam sozinhas (`useTicker`): param fora da tela e com a aba escondida, não rodam com "reduzir movimento" e o quadro parado também precisa fazer sentido. Se a pessoa mexe num bloco, a animação dele para. **Toda cena tem botão de pausa** (`ScenePause`). Regras completas, tipos de movimento e como testar em [`MOTION.md`](./MOTION.md).
 - **Uma ideia por cena.** Cada animação conta uma coisa só, em no máximo dois tempos (chega → pago). A do topo do site é uma lista curta de vendas e a economia somando; queda de conta, log e conferência ficam nas cenas dos recursos. Nada de KPIs, gráficos e status piscando todos juntos.
 - **Ritmo calmo:** um passo a cada 1,2 a 2,4 s. Se precisar explicar a cena em mais de uma frase, ela está complicada demais.
 - **Sem enfeite em loop:** nada de marquee, pulso decorativo, glow que segue o mouse ou card que sobe no hover.
@@ -68,21 +73,21 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 - **Eventos numa lista só.** Os nomes dos eventos ficam em `lib/events.ts`, igual a `EVENT_TYPES` do servidor. Webhooks e Eventos usam essa lista; evento novo entra nos dois lugares.
 - **Guia mora na documentação.** O painel mostra só o que é da conta (chaves, endereços) e linka o guia; não repete passo a passo.
 - **Movimento nos detalhes:** seta de menu gira ao abrir, ícone ativo da barra dá um pulinho, o ícone do tema gira ao trocar, `<details>` abre com a seta girando.
-- **Teste toda tela em 390px e 1280px** antes de dar como pronta.
+- **Teste toda tela em 390px e 1280px** antes de dar como pronta, com o Chromium de processo único descrito em [`MOTION.md`](./MOTION.md#testar-movimento-sem-matar-o-celular-signal-9) (nunca `vite dev` + navegador juntos: o Android mata a sessão com signal 9).
 - **Ícone do Pix** é o símbolo oficial (losango de quatro peças, preenchido), sempre em `#32bcad` ao lado do texto "Pix".
 
 ## Texto
 
 - **Português simples, falando com você.** Frases curtas, sem jargão: "Cai na sua conta", e não "valor líquido". "Se uma conta cair, a venda passa pela outra", e não "failover".
-- **A marca é a Glok.** Use o feminino em textos da interface: “pela Glok”, “da Glok”, “na Glok”. Mercado Pago, Asaas, Efí e Stripe são *contas que você conecta*.
+- **A marca é a SuyPay.** Use o feminino em textos da interface: “pela SuyPay”, “da SuyPay”, “na SuyPay”. Mercado Pago, Asaas, Efí e Stripe são *contas que você conecta*.
 - **Botões começam com verbo:** "Conectar conta", "Criar cobrança".
 - **Erros dizem o que fazer:** "O Asaas precisa do CPF ou CNPJ do cliente."
 - **Sem jargão de integração no site.** A página inicial fala de cobrar, receber e economizar. Código, API, MCP e nomes de assistentes de IA ficam na documentação e na tela de desenvolvedores.
-- **Nunca mostrar SDK, biblioteca ou recurso que não existe.** A Glok é uma API HTTP e um servidor MCP. Exemplos usam `curl` ou JSON.
+- **Nunca mostrar SDK, biblioteca ou recurso que não existe.** A SuyPay é uma API HTTP e um servidor MCP. Exemplos usam `curl` ou JSON.
 
 ## Site
 
-Ordem da página inicial: título e botões → vendas ao vivo (simulação simples) → logos das contas (grade de 5 no desktop) → parágrafo em dois tons → números da Glok (só vendas reais aprovadas; a seção some enquanto não houver nenhuma) → como funciona (3 passos) → recursos (2×2, cada um com uma cena) → calculadora → como cobrar (painel, link, site; sem código) → perguntas → chamada final.
+Ordem da página inicial: título e botões → vendas ao vivo (simulação simples) → logos das contas (grade de 5 no desktop) → parágrafo em dois tons → números da SuyPay (só vendas reais aprovadas; a seção some enquanto não houver nenhuma) → como funciona (tutorial de 3 passos que roda sozinho, `Tutorial.tsx`) → recursos (2×2, cada um com uma cena) → calculadora → como cobrar (painel, link, site; sem código) → perguntas → chamada final.
 
 - Um título por seção, curto. Rótulo pequeno em cinza acima (`kicker`), nunca colorido.
 - Nada de selo "Novo" sobre o título nem lista de benefícios com ✓ embaixo dos botões.
@@ -93,8 +98,8 @@ Ordem da página inicial: título e botões → vendas ao vivo (simulação simp
 - **Duas abas:** Guias (como fazer) e Referência da API (rotas e campos). A barra lateral mostra só a aba atual.
 - **Referência:** visão geral (endereço, autenticação, centavos, idempotência, paginação) → um recurso por página → erros.
 - **Toda página:** breadcrumb, botão "Copiar página" (Markdown), sumário à direita, anterior/próximo dentro da aba.
-- **Exemplos usam o endereço real.** No Markdown, escreva `https://SEU-DOMINIO`; a página troca pelo endereço da Glok que a pessoa usa.
-- **A Glok é um serviço.** A documentação não fala de hospedar, instalar ou configurar servidor.
+- **Exemplos usam o endereço real.** No Markdown, escreva `https://SEU-DOMINIO`; a página troca pelo endereço da SuyPay que a pessoa usa.
+- **A SuyPay é um serviço.** A documentação não fala de hospedar, instalar ou configurar servidor.
 
 ## Contas (provedores)
 

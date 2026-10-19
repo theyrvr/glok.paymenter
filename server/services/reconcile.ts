@@ -9,7 +9,7 @@ interface Item {
   payment_id: string
   provider: string
   issue: 'status_mismatch' | 'fee_mismatch' | 'refund_mismatch' | 'unreachable' | 'missing_at_provider'
-  glok: unknown
+  suypay: unknown
   provider_value: unknown
   fixed: boolean
 }
@@ -37,25 +37,25 @@ export async function runReconciliation(orgId: string, start: Date, end: Date, l
   const items: Item[] = []
   await pool(payments, 5, async (p) => {
     const a = accounts.get(p.provider_account_id)
-    if (!a) return items.push({ payment_id: p.id, provider: p.provider, issue: 'unreachable', glok: p.status, provider_value: 'account removed', fixed: false })
+    if (!a) return items.push({ payment_id: p.id, provider: p.provider, issue: 'unreachable', suypay: p.status, provider_value: 'account removed', fixed: false })
     try {
       const remote = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
-      // refunds made in the account's dashboard, or confirmed/turned down after Glok asked
+      // refunds made in the account's dashboard, or confirmed/turned down after SuyPay asked
       const synced = await applyRefunds(p, remote)
       if (num(synced.amount_refunded) !== num(p.amount_refunded)) {
-        items.push({ payment_id: p.id, provider: a.provider, issue: 'refund_mismatch', glok: num(p.amount_refunded), provider_value: num(synced.amount_refunded), fixed: true })
+        items.push({ payment_id: p.id, provider: a.provider, issue: 'refund_mismatch', suypay: num(p.amount_refunded), provider_value: num(synced.amount_refunded), fixed: true })
       }
       if (remote.status !== synced.status) {
         await applyProviderUpdate(synced, { status: remote.status, fee: remote.fee, paidAt: remote.paidAt, raw: { reconciliation: true } })
-        items.push({ payment_id: p.id, provider: a.provider, issue: 'status_mismatch', glok: synced.status, provider_value: remote.status, fixed: true })
+        items.push({ payment_id: p.id, provider: a.provider, issue: 'status_mismatch', suypay: synced.status, provider_value: remote.status, fixed: true })
       }
       if (remote.fee != null && p.fee != null && remote.fee !== num(p.fee)) {
         await sql`update payments set fee = ${remote.fee}, net = ${Number(p.amount) - remote.fee} where id = ${p.id}`
-        items.push({ payment_id: p.id, provider: a.provider, issue: 'fee_mismatch', glok: num(p.fee), provider_value: remote.fee, fixed: true })
+        items.push({ payment_id: p.id, provider: a.provider, issue: 'fee_mismatch', suypay: num(p.fee), provider_value: remote.fee, fixed: true })
       }
     } catch (e) {
       const status = (e as any).status
-      items.push({ payment_id: p.id, provider: a.provider, issue: status === 404 ? 'missing_at_provider' : 'unreachable', glok: p.status, provider_value: (e as Error).message, fixed: false })
+      items.push({ payment_id: p.id, provider: a.provider, issue: status === 404 ? 'missing_at_provider' : 'unreachable', suypay: p.status, provider_value: (e as Error).message, fixed: false })
     }
   })
 

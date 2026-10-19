@@ -85,7 +85,7 @@ export const clownpay: ProviderAdapter = {
       idempotencyKey: input.idempotencyKey,
       body: {
         amount: input.amount, payment_method: 'pix', external_reference: input.reference,
-        // ClownPay wants 3 to 160 letters in the name; Glok accepts 2
+        // ClownPay wants 3 to 160 letters in the name; SuyPay accepts 2
         buyer: { name: c.name.trim().padEnd(3, '.').slice(0, 160), document: digits(c.document), phone: digits(c.phone).replace(/^55(?=\d{10,11}$)/, ''), email: c.email },
       },
     })

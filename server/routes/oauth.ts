@@ -38,8 +38,8 @@ oauthDashboard.delete('/oauth-grants/:id', async (c) => c.json(await revokeGrant
 // ── The authorization server (/api/oauth) ──
 export const oauth = new Hono()
 
-const OAUTH_SESSION = 'glok_oauth_session'
-const OAUTH_STATE = 'glok_oauth_login'
+const OAUTH_SESSION = 'suypay_oauth_session'
+const OAUTH_STATE = 'suypay_oauth_login'
 const SESSION_TTL = 3600
 const cookieOpts = () => ({ httpOnly: true, secure: env.isProd, sameSite: 'Lax' as const, path: '/' })
 const sameHostAsApp = () => new URL(env.OAUTH_URL).host === new URL(env.APP_URL).host
@@ -128,7 +128,7 @@ oauth.get('/authorize', async (c) => {
  */
 oauth.post('/authorize', async (c) => {
   const origin = c.req.header('origin')
-  if (!origin || origin !== new URL(env.OAUTH_URL).origin || c.req.header('x-glok-oauth') !== '1') throw new ApiError(403, 'permission', 'Pedido de outra origem.')
+  if (!origin || origin !== new URL(env.OAUTH_URL).origin || c.req.header('x-suypay-oauth') !== '1') throw new ApiError(403, 'permission', 'Pedido de outra origem.')
   const userId = await oauthUser(c)
   if (!userId) throw new ApiError(401, 'authentication', 'Sua sessão terminou. Entre de novo.')
   await rateLimit(`oauthdecide:${userId}`, 20, 60)
@@ -152,7 +152,7 @@ async function form(c: Context): Promise<Record<string, string>> {
 }
 
 const tokenError = (c: Context, e: OAuthTokenError) => {
-  if (e.status === 401) c.header('WWW-Authenticate', 'Basic realm="glok"')
+  if (e.status === 401) c.header('WWW-Authenticate', 'Basic realm="suypay"')
   return c.json({ error: e.code, error_description: e.message }, e.status)
 }
 

@@ -20,7 +20,7 @@
 .tab:active svg, .more-item:active span { transform: scale(.9); }
 .tab svg, .more-item span { transition: transform var(--t-fast) var(--ease), background var(--t-fast), color var(--t-fast); }
 @keyframes ic-pop { 40% { transform: scale(1.18); } }
-.tab-fab span { width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; background: var(--brand); color: #fff; box-shadow: var(--glow); transition: transform var(--t) var(--ease-emph); }
+.tab-fab span { width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; background: var(--brand); color: var(--brand-ink); box-shadow: var(--glow); transition: transform var(--t) var(--ease-emph); }
 .tab-fab:active span { transform: scale(.92); }
 
 /* Every tile the same height: a two-line label ("Contas conectadas") must not stretch its row */
@@ -90,11 +90,11 @@
 /* stats — the 1px gaps show --line through, so an empty cell would read as a grey box.
    Flex with grow instead of a fixed grid: whatever the count, the last row stretches to fill. */
 .stats { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; }
-.stat { flex: 1 1 calc(50% - 1px); display: flex; flex-direction: column; gap: 4px; padding: var(--s4); background: var(--surface); min-width: 0; }
+.stat { container-type: inline-size; flex: 1 1 calc(50% - 1px); display: flex; flex-direction: column; gap: 4px; padding: var(--s4); background: var(--surface); min-width: 0; }
 @media (min-width: 940px) { .stat { flex-basis: calc(25% - 1px); } }
 @media (min-width: 640px) { .stat { padding: var(--s5) var(--s6); } }
 .stat-label { font-size: var(--fs-sm); color: var(--text-3); font-weight: 500; }
-.stat-value { font-size: clamp(1.25rem, 1rem + 1.4vw, 1.85rem); font-weight: 600; color: var(--text); letter-spacing: -.035em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-value { font-size: clamp(1.125rem, 12.5cqi, 1.85rem); /* by the card width: wide amounts never end in "…" */ font-weight: 600; color: var(--text); letter-spacing: -.035em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat-sub { font-size: var(--fs-xs); color: var(--text-3); }
 .stat-hero { flex-basis: 100%; }
 @media (min-width: 940px) { .stat-hero { flex-basis: calc(25% - 1px); } }
@@ -282,11 +282,11 @@
 /* secret */
 .secret { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-elev); border: 1px dashed var(--line-3); font: 500 var(--fs-sm) var(--mono); color: var(--text); word-break: break-all; }
 .secret > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.code { margin: 0; padding: 16px 18px; border-radius: var(--r-lg); background: #05060a; border: 1px solid var(--line); color: #d6dcea; font: 400 12.5px/1.75 var(--mono); overflow-x: auto; }
-:root[data-theme="light"] .code { background: #0b0d16; }
+.code { margin: 0; padding: 16px 18px; border-radius: var(--r-lg); background: #0a0809; border: 1px solid var(--line); color: #e6dfe2; font: 400 12.5px/1.75 var(--mono); overflow-x: auto; }
+:root[data-theme="light"] .code { background: #120e10; }
 /* on phones code wraps instead of hiding the end of each line behind a sideways scroll */
 @media (max-width: 639px) { .code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px; font-size: 12px; } }
-.code .k { color: #b9a6ff; } .code .s { color: #c6f35a; } .code .n { color: #ffcf7a; } .code .c { color: #5f6a80; }
+.code .k { color: #ff8fb5; } .code .s { color: #9fe3c4; } .code .n { color: #ffcf7a; } .code .c { color: #6e6469; }
 
 /* auth / invite */
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: var(--s6) var(--gutter); }
@@ -294,8 +294,8 @@
 @media (min-width: 640px) { .auth-card { padding: var(--s10); } }
 .auth-card h1 { font-size: var(--fs-2xl); letter-spacing: -.035em; }
 .auth-card p { margin: 8px 0 0; color: var(--text-3); }
-.btn-github { --h: 52px; width: 100%; border-radius: var(--r-pill); background: #fff; color: #07080b; font-size: var(--fs-base); }
-.btn-github:hover:not(:disabled) { background: #e8e8f0; }
+.btn-github { --h: 52px; width: 100%; border-radius: var(--r-pill); background: #fff; color: #0c0b0d; font-size: var(--fs-base); }
+.btn-github:hover:not(:disabled) { background: #efe9ec; }
 .invite-org { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--r-lg); background: var(--bg-elev); border: 1px solid var(--line); }
 .invite-org b { display: block; color: var(--text); font-size: var(--fs-lg); }
 

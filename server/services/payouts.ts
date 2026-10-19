@@ -11,7 +11,7 @@ import { envForMode, type AccountRow, type Mode } from './routing.js'
 
 /**
  * Money out of a connected account: a saque to the account the merchant registered inside the provider, or a Pix
- * transfer to a key saved in Glok. What keeps it safe:
+ * transfer to a key saved in SuyPay. What keeps it safe:
  * - by API key, only to a saved destination or to the provider's own registered account, and only when the owner
  *   turned API payouts on; restricted keys never reach this code
  * - a new destination waits an hour before it can receive money (live mode)
@@ -163,7 +163,7 @@ export async function createPayout(auth: AuthCtx, input: z.infer<typeof createPa
     const uncertain = ['timeout', 'provider_unavailable', 'rate_limited', 'unknown'].includes(err.code) && !(err.status && err.status >= 400 && err.status < 500)
     const [row] = await sql`update payouts set status = ${uncertain ? 'processing' : 'failed'}, uncertain = ${uncertain},
       failure_code = ${err.code}, failure_reason = ${uncertain
-        ? `${adapter.name} não confirmou o envio. Não repita o saque: a Glok consulta de novo e, se não der, confira o extrato da conta.`
+        ? `${adapter.name} não confirmou o envio. Não repita o saque: a SuyPay consulta de novo e, se não der, confira o extrato da conta.`
         : describeError(err, adapter.name)}, updated_at = now()
       where id = ${payout.row.id} returning *`
     const serialized = serializePayout(row)
@@ -243,11 +243,11 @@ export async function syncOpenPayouts(limit = 200) {
   return { checked: rows.length, failed: results.filter((r) => r.status === 'rejected').length }
 }
 
-/** A payout event from an account's webhook. Only payouts Glok created are matched; anything else is just logged. */
+/** A payout event from an account's webhook. Only payouts SuyPay created are matched; anything else is just logged. */
 export async function applyPayoutEvent(account: AccountRow, res: ProviderPayout, raw: unknown) {
   const [p] = await sql`select * from payouts where provider_account_id = ${account.id} and provider_payout_id = ${res.providerPayoutId}`
   if (!p) {
-    await emit(account.org_id, 'ping', { note: 'payout webhook for a transfer not made through Glok', provider_payout_id: res.providerPayoutId }, { provider: account.provider, raw })
+    await emit(account.org_id, 'ping', { note: 'payout webhook for a transfer not made through SuyPay', provider_payout_id: res.providerPayoutId }, { provider: account.provider, raw })
     return null
   }
   return applyPayoutUpdate(p, res)

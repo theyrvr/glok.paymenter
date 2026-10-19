@@ -38,7 +38,7 @@ export function serializePayment(p: any, customer?: any) {
     subscription_id: p.subscription_id ?? null,
     /** Parts of the amount sent to subaccounts; the main account keeps the rest and pays the fees */
     splits: p.splits ?? [],
-    /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise Glok's live payment status and next action. */
+    /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise SuyPay's live payment status and next action. */
     payment_url: p.checkout_url ?? paymentUrl(p.id),
     paid_at: p.paid_at,
     expires_at: p.expires_at,
@@ -55,8 +55,8 @@ export function serializeRefund(r: any) {
     amount: num(r.amount),
     status: r.status,
     reason: r.reason,
-    /** "glok": asked through Glok · "provider": made in the account's own dashboard */
-    source: r.source ?? 'glok',
+    /** "suypay": asked through SuyPay · "provider": made in the account's own dashboard */
+    source: r.source ?? 'suypay',
     provider_refund_id: r.provider_refund_id,
     created_at: r.created_at,
     updated_at: r.updated_at ?? r.created_at,
@@ -78,8 +78,8 @@ export function serializeAccount(a: any, appUrl: string) {
     fees: a.fees,
     priority: a.priority,
     enabled: a.enabled,
-    /** Where payment_url sends the customer: "glok" (Glok's page) or "provider" (the account's own page) */
-    checkout: a.checkout ?? 'glok',
+    /** Where payment_url sends the customer: "suypay" (SuyPay's page) or "provider" (the account's own page) */
+    checkout: a.checkout ?? 'suypay',
     pix_automatic_status: a.pix_automatic_status ?? 'unknown',
     webhook_url: `${appUrl}/api/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
     created_at: a.created_at,

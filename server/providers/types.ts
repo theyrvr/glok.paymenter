@@ -12,7 +12,7 @@ export interface Customer {
     street?: string; number?: string; complement?: string; neighborhood?: string
     city?: string; state?: string; zip?: string
   } | null
-  /** Buyer's IP. Falls back to the IP that called the Glok API (Asaas, Appmax and Mercado Pago use it against fraud). */
+  /** Buyer's IP. Falls back to the IP that called the SuyPay API (Asaas, Appmax and Mercado Pago use it against fraud). */
   ip?: string | null
 }
 
@@ -26,7 +26,7 @@ export interface CardInput {
 }
 
 export interface CreateInput {
-  /** Glok payment id — sent to providers as external reference */
+  /** SuyPay payment id — sent to providers as external reference */
   reference: string
   method: Method
   amount: number // cents
@@ -92,7 +92,7 @@ export interface WebhookContext {
   headers: Record<string, string>
   body: string
   query: Record<string, string>
-  webhookSecret: string // per-account secret Glok generated
+  webhookSecret: string // per-account secret SuyPay generated
 }
 
 export type DisputeStatus = 'open' | 'under_review' | 'won' | 'lost' | 'canceled'
@@ -125,14 +125,14 @@ export type PixKeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random'
 
 /**
  * Where a payout goes. "account": the bank account or Pix key the merchant registered inside the provider's own
- * dashboard (the provider decides the destination, nothing to tamper with). "pix_key": a key saved in Glok.
+ * dashboard (the provider decides the destination, nothing to tamper with). "pix_key": a key saved in SuyPay.
  */
 export type PayoutDestination =
   | { type: 'account' }
   | { type: 'pix_key'; keyType: PixKeyType; key: string; holderName?: string | null; holderDocument?: string | null }
 
 export interface PayoutInput {
-  /** Glok payout id, sent as the provider's external reference */
+  /** SuyPay payout id, sent as the provider's external reference */
   reference: string
   /** Cents asked to the provider. Whether its fee comes on top or out of it is the adapter's `feeMode`. */
   amount: number
@@ -195,7 +195,7 @@ export interface ProviderEvent {
   recurringCharge?: { providerAuthorizationId: string; payment: ProviderPayment; amount: number }
   /** A payout (saque/transferência) changed. Always fetched from the provider API, never taken from the body alone. */
   payout?: ProviderPayout
-  /** A subaccount changed (approval, block). Only the id: Glok reads the state back from the API. */
+  /** A subaccount changed (approval, block). Only the id: SuyPay reads the state back from the API. */
   subaccount?: { providerSubaccountId: string }
   raw: unknown
 }
@@ -221,7 +221,7 @@ export interface SubaccountPerson {
 }
 
 export interface SubaccountInput extends SubaccountPerson {
-  /** Glok subaccount id, sent as the provider's external code */
+  /** SuyPay subaccount id, sent as the provider's external code */
   reference: string
   type: SubaccountType
   address?: Customer['address']
@@ -251,7 +251,7 @@ export interface ProviderSubaccount {
   raw?: unknown
 }
 
-/** A subaccount as Glok stored it, handed back to the adapter */
+/** A subaccount as SuyPay stored it, handed back to the adapter */
 export interface SubaccountRef {
   providerSubaccountId: string
   splitRef: string
@@ -296,7 +296,7 @@ export interface SplitCapability {
 export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'semiannually' | 'annually'
 
 export interface AuthorizationInput {
-  /** Glok subscription id */
+  /** SuyPay subscription id */
   reference: string
   customer: Customer
   frequency: Frequency
@@ -328,19 +328,19 @@ export interface EvidenceRules {
 
 /** What an account can do beyond the basics — shown in the dashboard and used to validate requests */
 export interface Capabilities {
-  /** The provider safely collects card details for a public Glok payment link. */
+  /** The provider safely collects card details for a public SuyPay payment link. */
   publicCardCheckout?: boolean
   pixAutomatic?: boolean
   /** Pix Automático is always available on this provider, without account-level activation. */
   pixAutomaticAlways?: boolean
   /** Extra customer fields needed when creating a Pix Automático authorization. */
   pixAutomaticRequires?: ('document' | 'email' | 'phone' | 'address')[]
-  /** Glok hears about MED/chargebacks from this provider (webhook) and lists them in Contestações */
+  /** SuyPay hears about MED/chargebacks from this provider (webhook) and lists them in Contestações */
   disputes?: boolean
   /** The provider takes a defense through the API, and what it accepts */
   disputeEvidence?: EvidenceRules
   /**
-   * How MED and chargebacks work on a provider that doesn't report them to Glok: who handles them and where the
+   * How MED and chargebacks work on a provider that doesn't report them to SuyPay: who handles them and where the
    * merchant answers. Shown in Contas conectadas and Contestações, so nobody waits for an alert that never comes.
    */
   disputesNote?: string
@@ -349,7 +349,7 @@ export interface Capabilities {
   /** The account has its own page for Pix/boleto charges, which the merchant customizes there */
   hostedCheckout?: boolean
   maxInstallments?: number
-  /** Fields the provider needs that Glok treats as optional */
+  /** Fields the provider needs that SuyPay treats as optional */
   requires?: Partial<Record<Method, ('document' | 'email' | 'phone' | 'address')[]>>
 }
 
@@ -389,7 +389,7 @@ export interface ProviderAdapter {
   /** The account divides a payment between itself and its subaccounts when the payment is made */
   split?: SplitCapability
   /**
-   * MED/chargebacks opened in a period, for providers that report them only on request (Efí): Glok asks every day
+   * MED/chargebacks opened in a period, for providers that report them only on request (Efí): SuyPay asks every day
    * and when someone opens Contestações. Providers with webhooks may have it too, as a safety net.
    */
   listDisputes?(ctx: ProviderContext, since: Date, until: Date): Promise<(ProviderDispute & { endToEndId?: string | null })[]>
@@ -598,7 +598,7 @@ export function verifyTimestampedHmac(provider: string, secret: string, timestam
   if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ProviderError(provider, 'invalid webhook signature', false, 401)
 }
 
-/** Glok's Pix key type in the spelling each provider wants */
+/** SuyPay's Pix key type in the spelling each provider wants */
 export const PIX_KEY_TYPES: PixKeyType[] = ['cpf', 'cnpj', 'email', 'phone', 'random']
 
 /** Phone keys always go with +55: without it eleven digits can't be told apart from a CPF */

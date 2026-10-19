@@ -51,7 +51,7 @@ export const evopay: ProviderAdapter = {
   defaultFees: { pix: { pct: 0, fixed: 0 } },
   capabilities: {
     partialRefund: false,
-    disputesNote: 'A EvoPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a Glok marca o pagamento como devolvido.',
+    disputesNote: 'A EvoPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a SuyPay marca o pagamento como devolvido.',
   },
   async verify(ctx) { await api(ctx, '/account') },
   async create(ctx, input) {
@@ -74,7 +74,7 @@ export const evopay: ProviderAdapter = {
     return payment(r)
   },
   async retrieve(ctx, id) { return payment(await api(ctx, `/pix?id=${encodeURIComponent(id)}`)) },
-  async refund() { throw new ProviderError('evopay', 'A EvoPay não oferece estorno pela API. Devolva pelo painel da EvoPay: a Glok registra a devolução sozinha.', false, 400, undefined, 'not_refundable') },
+  async refund() { throw new ProviderError('evopay', 'A EvoPay não oferece estorno pela API. Devolva pelo painel da EvoPay: a SuyPay registra a devolução sozinha.', false, 400, undefined, 'not_refundable') },
   async parseWebhook(ctx, wh) {
     let body: any
     try { body = JSON.parse(wh.body) } catch { throw new ProviderError('evopay', 'Aviso inválido.', false, 400, undefined, 'invalid_data') }

@@ -10,7 +10,7 @@ Acesse o [painel](/app) e entre com a sua conta do GitHub. Sua empresa é criada
 
 Vá em **Contas conectadas → Conectar conta → Conta de teste**. Ela não pede cadastro nenhum.
 
-> **Dica:** conecte **duas** contas de teste com taxas diferentes. Assim você vê a Glok escolhendo a mais barata.
+> **Dica:** conecte **duas** contas de teste com taxas diferentes. Assim você vê a SuyPay escolhendo a mais barata.
 
 ## 3. Crie uma cobrança
 
@@ -26,7 +26,7 @@ Crie uma chave em **Desenvolvedores → Chaves e MCP** e faça a mesma cobrança
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/payments \
-  -H "Authorization: Bearer glk_test_..." \
+  -H "Authorization: Bearer suy_test_..." \
   -H "Content-Type: application/json" \
   -d '{
     "method": "pix",

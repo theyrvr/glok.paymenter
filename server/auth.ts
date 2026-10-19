@@ -83,7 +83,7 @@ export const actorOf = (a: AuthCtx) => (a.via === 'oauth' ? `app:${a.appId}` : a
 
 export type AppEnv = { Variables: { auth: AuthCtx } }
 
-export const SESSION_COOKIE = 'glok_session'
+export const SESSION_COOKIE = 'suypay_session'
 export const SESSION_TTL = 30 * 86400
 
 export async function sessionUser(c: Context): Promise<string | null> {
@@ -92,9 +92,9 @@ export async function sessionUser(c: Context): Promise<string | null> {
   return redis().get(`sess:${sha256(token)}`)
 }
 
-/** API key: "Authorization: Bearer glk_test_..." — org + mode come from the key. */
+/** API key: "Authorization: Bearer suy_test_..." — org + mode come from the key. glk_ keys were made before the rename and still work. */
 export async function resolveApiKey(raw: string): Promise<AuthCtx | null> {
-  const m = /^glk_(test|live)_[A-Za-z0-9]{32}$/.exec(raw)
+  const m = /^(?:suy|glk)_(test|live)_[A-Za-z0-9]{32}$/.exec(raw)
   if (!m) return null
   const hash = sha256(raw)
   const [k] = await sql`select id, org_id, mode, scope from api_keys where hash = ${hash} and revoked_at is null`
@@ -105,18 +105,18 @@ export async function resolveApiKey(raw: string): Promise<AuthCtx | null> {
   return { orgId: k.org_id, mode: k.mode, role: 'admin', apiKeyId: k.id, via: 'api_key', scope, perms: new Set(scope === 'charges' ? SCOPE_PERMS.charges : FULL_KEY) }
 }
 
-/** An API key (glk_test_/glk_live_) or an OAuth access token (glk_oat_) */
+/** An API key (suy_test_/suy_live_) or an OAuth access token (suy_oat_) */
 export async function resolveBearer(raw: string, wantedMode?: string | null): Promise<AuthCtx | null> {
-  if (raw.startsWith('glk_oat_')) return resolveAccessToken(raw, wantedMode)
+  if (/^(suy|glk)_oat_/.test(raw)) return resolveAccessToken(raw, wantedMode)
   return resolveApiKey(raw)
 }
 
 /**
- * OAuth access token. The company and the app come from the grant; the mode from Glok-Mode, limited to the modes the
+ * OAuth access token. The company and the app come from the grant; the mode from SuyPay-Mode, limited to the modes the
  * company allowed (live when allowed and not asked otherwise, since a bot in production means real sales).
  */
 async function resolveAccessToken(raw: string, wantedMode?: string | null): Promise<AuthCtx | null> {
-  if (!/^glk_oat_[A-Za-z0-9]{40}$/.test(raw)) return null
+  if (!/^(?:suy|glk)_oat_[A-Za-z0-9]{40}$/.test(raw)) return null
   const [t] = await sql`
     select t.grant_id, g.org_id, g.app_id, g.scopes, g.modes, a.scopes as app_scopes from oauth_tokens t
     join oauth_grants g on g.id = t.grant_id join oauth_apps a on a.id = g.app_id
@@ -205,13 +205,13 @@ const TOOL_PERMS: Record<string, Permission[]> = {
 export const allowedForScope = (a: AuthCtx, tool: string) => (TOOL_PERMS[tool] ?? []).some((p) => a.perms.has(p))
 
 /**
- * Dashboard (cookie) or API key. Dashboard picks the org with "Glok-Org" and the mode with "Glok-Mode".
+ * Dashboard (cookie) or API key. Dashboard picks the org with "SuyPay-Org" and the mode with "SuyPay-Mode".
  */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const bearer = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
   if (bearer) {
-    const auth = await resolveBearer(bearer, c.req.header('glok-mode'))
-    if (!auth) throw new ApiError(401, 'authentication', bearer.startsWith('glk_oat_') ? 'Token de acesso inválido ou vencido. Renove com o refresh_token.' : 'Chave de API inválida.')
+    const auth = await resolveBearer(bearer, c.req.header('suypay-mode'))
+    if (!auth) throw new ApiError(401, 'authentication', /^(suy|glk)_oat_/.test(bearer) ? 'Token de acesso inválido ou vencido. Renove com o refresh_token.' : 'Chave de API inválida.')
     await rateLimit(auth.via === 'oauth' ? `grant:${auth.grantId}` : `key:${auth.apiKeyId}`)
     c.set('auth', auth)
     return next()
@@ -219,11 +219,11 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const userId = await sessionUser(c)
   if (!userId) {
     // no cookie at all = an API call without a key; an expired cookie = someone in the dashboard
-    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Desenvolvedores › Chaves e MCP).')
+    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer suy_test_... (crie em Desenvolvedores › Chaves e MCP).')
     throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
   }
   // EventSource can't send headers, so the live stream passes org and mode in the query string
-  const wanted = c.req.header('glok-org') ?? c.req.query('org')
+  const wanted = c.req.header('suypay-org') ?? c.req.query('org')
   const [m] = wanted
     ? await sql`select org_id, role from memberships where user_id = ${userId} and org_id = ${wanted}`
     : await sql`select org_id, role from memberships where user_id = ${userId} order by created_at limit 1`
@@ -236,7 +236,7 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     throw new ApiError(403, 'permission', 'Você não faz parte desta empresa.')
   }
   const role = m.role as Role
-  c.set('auth', { orgId: m.org_id, role, userId, mode: (c.req.header('glok-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session', perms: new Set(ROLE_PERMS[role] ?? []) })
+  c.set('auth', { orgId: m.org_id, role, userId, mode: (c.req.header('suypay-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session', perms: new Set(ROLE_PERMS[role] ?? []) })
   return next()
 }
 

@@ -108,12 +108,12 @@ const START = [
 ]
 
 function Home({ onSearch }: { onSearch: () => void }) {
-  useEffect(() => { setMeta({ title: 'Documentação · Glok', description: 'Guias e referência da API da Glok: cobranças Pix, boleto e cartão, link de pagamento, Pix Automático, saques, webhooks, MCP e bots de vendas.', path: '/' }) }, [])
+  useEffect(() => { setMeta({ title: 'Documentação · SuyPay', description: 'Guias e referência da API da SuyPay: cobranças Pix, boleto e cartão, link de pagamento, Pix Automático, saques, webhooks, MCP e bots de vendas.', path: '/' }) }, [])
   return (
     <div className="home">
       <section className="home-hero">
         <h1>Documentação</h1>
-        <p>Como receber com o Glok, do primeiro Pix de teste até a integração com o seu sistema.</p>
+        <p>Como receber com a SuyPay, do primeiro Pix de teste até a integração com o seu sistema.</p>
         <button className="home-search" onClick={onSearch}><I.search /><span>Buscar na documentação</span><Kbd>⌘K</Kbd></button>
       </section>
       <section className="home-start">
@@ -163,7 +163,7 @@ function Doc() {
   const article = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    setMeta(LIST[i] ? { title: `${LIST[i].title} · Glok Docs`, description: LIST[i].desc, path: `/${slug}` } : { title: 'Página não encontrada · Glok Docs', noindex: true })
+    setMeta(LIST[i] ? { title: `${LIST[i].title} · SuyPay Docs`, description: LIST[i].desc, path: `/${slug}` } : { title: 'Página não encontrada · SuyPay Docs', noindex: true })
     if (loc.hash) setTimeout(() => document.getElementById(decodeURIComponent(loc.hash.slice(1)))?.scrollIntoView({ behavior: 'smooth' }), 30)
     else window.scrollTo(0, 0)
   }, [slug, loc.hash]) // eslint-disable-line

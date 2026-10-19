@@ -18,7 +18,7 @@ Em **Saques**, o painel mostra o saldo de cada conta conectada e tira dinheiro d
 
 Mercado Pago, Efí, Appmax, Woovi, EvoPay, Inter e RivooPay não oferecem saque pela API (ou pedem liberação especial). Saques de [subcontas](/subaccounts) aparecem aqui também. Nelas, o saldo aparece quando a conta informa e o saque é feito no painel delas.
 
-> **Dica:** "conta cadastrada" é a conta bancária ou chave que você validou **dentro** do provedor. É o destino mais seguro: ninguém consegue mudá-lo pela Glok.
+> **Dica:** "conta cadastrada" é a conta bancária ou chave que você validou **dentro** do provedor. É o destino mais seguro: ninguém consegue mudá-lo pela SuyPay.
 
 ## O que protege o seu dinheiro
 
@@ -26,7 +26,7 @@ Mercado Pago, Efí, Appmax, Woovi, EvoPay, Inter e RivooPay não oferecem saque 
 - **Espera de 1 hora.** Uma chave nova só recebe saques reais 1 hora depois de salva, e todos os seus webhooks recebem `payout_destination.created`. Se alguém entrar na sua conta e salvar uma chave, dá tempo de ver e remover.
 - **Limite de 24 horas.** A soma dos saques da empresa em 24 horas tem um teto (R$ 5.000,00 até você mudar). Ele é conferido com uma trava: dois pedidos ao mesmo tempo não passam juntos por baixo do limite.
 - **API desligada por padrão.** Saques pela API só funcionam depois que o dono liga em **Saques → Segurança**. Chaves **só cobranças** nunca sacam.
-- **Sem saque em dobro.** Cada saque tem uma `Idempotency-Key`. Repetir o pedido devolve o mesmo saque. Se a conta não responder (queda, demora), o saque fica **Confirmando** (`uncertain: true`) e a Glok consulta de novo; ele nunca é reenviado às cegas nem trocado de conta.
+- **Sem saque em dobro.** Cada saque tem uma `Idempotency-Key`. Repetir o pedido devolve o mesmo saque. Se a conta não responder (queda, demora), o saque fica **Confirmando** (`uncertain: true`) e a SuyPay consulta de novo; ele nunca é reenviado às cegas nem trocado de conta.
 
 ## Situações
 

@@ -88,7 +88,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       {method === 'choose' && <p className="field-msg">O link mostra apenas as formas disponíveis nas contas conectadas. CPF, e-mail e endereço podem ser necessários para boleto e algumas contas.</p>}
       {method === 'card' && (
         <div className="grid grid-2">
-          <Field label="Token do cartão" optional={s.mode === 'test'} hint="Vem do formulário de cartão do seu site. O número do cartão nunca passa pela Glok." error={errors['card.token']}>
+          <Field label="Token do cartão" optional={s.mode === 'test'} hint="Vem do formulário de cartão do seu site. O número do cartão nunca passa pela SuyPay." error={errors['card.token']}>
             <Input className="mono" value={token} onChange={(e) => setToken(e.target.value)} placeholder="tok_…" />
           </Field>
           <Field label="Parcelas" hint={req.maxInstallments > 1 ? `Até ${req.maxInstallments}x nas contas conectadas.` : 'As contas conectadas só aceitam à vista.'}>
@@ -100,7 +100,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       {!(more || /^(metadata|customer\.ip)/.test(error?.param ?? '')) ? <Button variant="ghost" size="sm" icon={<I.plus />} onClick={() => setMore(true)} style={{ alignSelf: 'flex-start' }}>Mais opções</Button> : (
         <>
           <MetadataEditor value={meta} onChange={setMeta} error={Object.entries(errors).find(([k]) => k.startsWith('metadata'))?.[1]} />
-          <Field label="IP do comprador" optional hint="Ajuda o antifraude no cartão. Se ficar vazio, a Glok usa o IP de quem criou a cobrança." error={errors['customer.ip']}>
+          <Field label="IP do comprador" optional hint="Ajuda o antifraude no cartão. Se ficar vazio, a SuyPay usa o IP de quem criou a cobrança." error={errors['customer.ip']}>
             <Input className="mono" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="177.12.34.56" inputMode="decimal" autoComplete="off" />
           </Field>
         </>

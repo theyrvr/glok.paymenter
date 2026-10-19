@@ -94,7 +94,7 @@ export const woovi: ProviderAdapter = {
       comment: input.description?.slice(0, 140) || undefined,
       expiresIn: (input.expires_in_minutes ?? 60 * 24) * 60,
       customer: customer(input.customer),
-      additionalInfo: [{ key: 'glok', value: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([key, value]) => ({ key, value }))],
+      additionalInfo: [{ key: 'suypay', value: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([key, value]) => ({ key, value }))],
       // virtual parts: the subaccount's balance grows at payment and leaves the main account only when withdrawn
       splits: input.splits?.length ? input.splits.map((p) => ({ pixKey: p.splitRef, value: p.amount, splitType: 'SPLIT_SUB_ACCOUNT' })) : undefined,
     })

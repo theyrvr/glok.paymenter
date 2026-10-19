@@ -16,7 +16,7 @@ export function Events() {
   const [open, setOpen] = useState<any>(null)
   return (
     <>
-      <PageHeader title="Eventos" subtitle="Tudo que aconteceu, na ordem, já no formato da Glok." actions={<Select value={type} onChange={setType} options={TYPES} label="Filtrar" />} />
+      <PageHeader title="Eventos" subtitle="Tudo que aconteceu, na ordem, já no formato da SuyPay." actions={<Select value={type} onChange={setType} options={TYPES} label="Filtrar" />} />
       <Card flush>
         {!data?.data?.length ? <Empty icon={<I.layers />} title="Nada por aqui" text="Os eventos aparecem quando suas cobranças mudam de situação." /> : (
           <DataList rows={data.data} rowKey={(e: any) => e.id} onRow={async (e: any) => setOpen(await api(`/v1/events/${e.id}`))} columns={[

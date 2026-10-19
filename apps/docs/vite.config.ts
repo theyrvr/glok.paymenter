@@ -14,7 +14,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repl
 function docsSeo(): Plugin {
   let outDir = 'dist'
   return {
-    name: 'glok-docs-seo',
+    name: 'suypay-docs-seo',
     apply: 'build',
     configResolved(c) { outDir = c.build.outDir },
     closeBundle() {
@@ -30,12 +30,12 @@ function docsSeo(): Plugin {
       for (const p of pages.filter((p) => known.has(p.slug))) {
         const md = readFileSync(new URL(`${p.slug}.md`, contentDir), 'utf8')
           .replaceAll('https://SEU-DOMINIO/api/', `${api}/`).replaceAll('https://SEU-DOMINIO/mcp', `${api}/mcp`).replaceAll('https://SEU-DOMINIO', app)
-        const title = `${p.title} · Glok Docs`
+        const title = `${p.title} · SuyPay Docs`
         const url = origin ? `${origin}/${p.slug}` : null
         const head = [
           `<title>${esc(title)}</title>`,
           `<meta name="description" content="${esc(p.desc)}" />`,
-          `<meta property="og:type" content="article" />`, `<meta property="og:site_name" content="Glok Docs" />`,
+          `<meta property="og:type" content="article" />`, `<meta property="og:site_name" content="SuyPay Docs" />`,
           `<meta property="og:title" content="${esc(title)}" />`, `<meta property="og:description" content="${esc(p.desc)}" />`,
           ...(url ? [`<link rel="canonical" href="${url}" />`, `<meta property="og:url" content="${url}" />`] : []),
         ].join('\n    ')

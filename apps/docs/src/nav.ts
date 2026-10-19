@@ -1,5 +1,5 @@
 const files = import.meta.glob('./content/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-// Pages write `https://SEU-DOMINIO`; show the real address of the Glok the reader is using.
+// Pages write `https://SEU-DOMINIO`; show the real address of the SuyPay the reader is using.
 // The public API lives on api.<domain> without the /api prefix, so API and MCP examples point there.
 export const page = (slug: string) => files[`./content/${slug}.md`]
   ?.replaceAll('https://oauth.SEU-DOMINIO', oauthUrl())
@@ -17,7 +17,7 @@ export const TABS: { id: Tab; label: string; home: string }[] = [
 // Two tabs, like most API docs: task-oriented guides, and the reference you look things up in.
 export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   { tab: 'guides', section: 'Começando', items: [
-    { slug: 'how-it-works', title: 'Como o Glok funciona', desc: 'O caminho de uma venda e onde fica o seu dinheiro' },
+    { slug: 'how-it-works', title: 'Como a SuyPay funciona', desc: 'O caminho de uma venda e onde fica o seu dinheiro' },
     { slug: 'quickstart', title: 'Comece em 5 minutos', desc: 'Sua primeira cobrança de teste, do começo ao fim' },
     { slug: 'testing', title: 'Modo de teste', desc: 'Teste tudo sem dinheiro de verdade' },
   ] },

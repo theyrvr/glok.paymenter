@@ -80,7 +80,7 @@ export function OAuthApps() {
 
       <Card title="Como funciona">
         <div className="stack small" style={{ gap: 8 }}>
-          <span>O seu app manda a pessoa para a página de autorização da Glok, ela escolhe a empresa e aprova. O app recebe um código, troca por um token e passa a usar a API com ele.</span>
+          <span>O seu app manda a pessoa para a página de autorização da SuyPay, ela escolhe a empresa e aprova. O app recebe um código, troca por um token e passa a usar a API com ele.</span>
           <span className="muted">Sempre com PKCE. O token vale 1 hora e é renovado com o refresh token, que muda a cada uso.</span>
           <a className="link small" href={docsUrl('/oauth')} target="_blank" rel="noreferrer">Guia de OAuth <I.arrow /></a>
         </div>
@@ -139,7 +139,7 @@ function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => 
       <Field label="Descrição" optional><Input value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="O que o app faz, em uma frase" maxLength={300} /></Field>
       <Field label="Site" optional><Input value={f.website} onChange={(e) => set('website', e.target.value)} placeholder="https://" /></Field>
       <Field label="Endereços de retorno" hint="Um por linha. Precisam ser exatamente iguais ao redirect_uri que o app envia. https://, ou http:// só para localhost.">
-        <Textarea value={f.redirects} onChange={(e) => set('redirects', e.target.value)} placeholder="https://meubot.com/glok/callback" style={{ minHeight: 72 }} />
+        <Textarea value={f.redirects} onChange={(e) => set('redirects', e.target.value)} placeholder="https://meubot.com/suypay/callback" style={{ minHeight: 72 }} />
       </Field>
       <Field label="O que o app pode pedir">
         <div className="stack" style={{ gap: 8 }}>
@@ -150,9 +150,9 @@ function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => 
         <Segmented block size="sm" value={f.type} onChange={(v) => set('type', v)} options={[{ value: 'confidential', label: 'Servidor' }, { value: 'public', label: 'Aparelho' }]} />
       </Field>}
       <Field label="Webhook do app" optional hint="Avisos de todas as empresas que autorizaram o app, num endereço só. Cada aviso diz de qual empresa é.">
-        <Input value={f.webhook} onChange={(e) => set('webhook', e.target.value)} placeholder="https://meubot.com/glok/webhook" />
+        <Input value={f.webhook} onChange={(e) => set('webhook', e.target.value)} placeholder="https://meubot.com/suypay/webhook" />
       </Field>
-      {cur?.webhook_secret && <Field label="Segredo do webhook" hint="Confira a assinatura Glok-Signature de cada aviso com ele."><div className="secret"><span>{cur.webhook_secret}</span><Copy text={cur.webhook_secret} /></div></Field>}
+      {cur?.webhook_secret && <Field label="Segredo do webhook" hint="Confira a assinatura SuyPay-Signature de cada aviso com ele."><div className="secret"><span>{cur.webhook_secret}</span><Copy text={cur.webhook_secret} /></div></Field>}
       {app && (
         <div className="row wrap" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 16 }}>
           {app.client_type === 'confidential' && <Button size="sm" onClick={rotate}>Trocar client_secret</Button>}

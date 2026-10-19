@@ -86,7 +86,7 @@ function FirstOrg() {
   return (
     <div className="auth"><div className="auth-card">
       <Logo />
-      <div><h1>Crie uma empresa</h1><p>Você não participa de nenhuma empresa agora. Crie uma, ou peça um convite para quem já usa a Glok.</p></div>
+      <div><h1>Crie uma empresa</h1><p>Você não participa de nenhuma empresa agora. Crie uma, ou peça um convite para quem já usa a SuyPay.</p></div>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="Nome"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja da Maria" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim().length >= 2 && create()} /></Field>
       <Button variant="primary" size="lg" block loading={busy} disabled={name.trim().length < 2} onClick={create}>Criar empresa</Button>
@@ -99,8 +99,8 @@ function OrgRedirect({ to }: { to: string }) {
   return <Navigate to={withOrg(to, s.org?.slug) as string} replace />
 }
 
-export const SITE_TITLE = 'Glok: Pix, boleto e cartão em todas as suas contas de pagamento'
-export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Glok escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
+export const SITE_TITLE = 'SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento'
+export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A SuyPay escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
 
 /** Only the public site is indexed; the panel, payment links and invites are private by nature */
 function useRouteMeta() {
@@ -110,8 +110,8 @@ function useRouteMeta() {
     const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
     if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
     setMeta({
-      title: pay ? 'Pagamento · Glok' : oauth ? 'Autorizar app · Glok' : pathname.startsWith('/login') ? 'Entrar · Glok' : pathname.startsWith('/convite') ? 'Convite · Glok' : 'Painel · Glok',
-      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta Glok.' : SITE_DESCRIPTION,
+      title: pay ? 'Pagamento · SuyPay' : oauth ? 'Autorizar app · SuyPay' : pathname.startsWith('/login') ? 'Entrar · SuyPay' : pathname.startsWith('/convite') ? 'Convite · SuyPay' : 'Painel · SuyPay',
+      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta SuyPay.' : SITE_DESCRIPTION,
       noindex: true,
     })
   }, [pathname])

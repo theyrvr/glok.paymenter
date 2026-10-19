@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { money } from '../../lib/format'
 import { ProviderLogo } from '../../ui'
+import { ScenePause } from './ScenePause'
 import { METHOD_LABEL, route, useTicker, type Method } from './sim'
 
 /*
@@ -27,7 +28,7 @@ function make(n: number, paid: boolean): Row {
 const first = () => Array.from({ length: SHOWN }, (_, i) => make(SHOWN - 1 - i, true))
 
 export function LiveDemo() {
-  const [ref, tick] = useTicker<HTMLDivElement>(TICK)
+  const [ref, tick, ctl] = useTicker<HTMLDivElement>(TICK)
   const [rows, setRows] = useState<Row[]>(first)
   const [saved, setSaved] = useState(() => 28_430 + first().reduce((a, r) => a + r.saved, 0))
 
@@ -47,6 +48,7 @@ export function LiveDemo() {
       <div className="live-bar">
         <span>Vendas de hoje</span>
         <span className="live-tag">simulação</span>
+        <ScenePause ctl={ctl} />
       </div>
       <ul className="live-list">
         {rows.map((r, i) => (

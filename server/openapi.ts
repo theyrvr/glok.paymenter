@@ -6,11 +6,11 @@ const idParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'stri
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'Glok API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
+  info: { title: 'SuyPay API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
   servers: [{ url: '/api/v1' }],
   security: [{ bearer: [] }],
   components: {
-    securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'glk_test_... or glk_live_...' } },
+    securitySchemes: { bearer: { type: 'http', scheme: 'bearer', description: 'suy_test_... or suy_live_...' } },
     schemas: {
       Error: { type: 'object', properties: { error: { type: 'object', properties: { type: { type: 'string' }, message: { type: 'string', description: 'Portuguese, says what to do' }, code: { type: 'string', description: 'Normalized reason, e.g. card_declined, missing_document, invalid_credentials' }, param: { type: 'string' } } } } },
       Customer: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ' }, phone: { type: 'string' }, address: { type: 'object' }, ip: { type: 'string', description: 'Buyer IP; defaults to the IP that called the API' } } },
@@ -42,7 +42,7 @@ export const openapi = {
         properties: {
           id: { type: 'string', example: 're_9Lm...' }, object: { const: 'refund' }, payment_id: { type: 'string' }, amount: { type: 'integer', description: 'cents' },
           status: { enum: ['pending', 'succeeded', 'failed'] }, reason: { type: 'string' },
-          source: { enum: ['glok', 'provider'], description: 'glok: asked through Glok · provider: made in the account dashboard, picked up by webhook or sync' },
+          source: { enum: ['suypay', 'provider'], description: 'suypay: asked through SuyPay · provider: made in the account dashboard, picked up by webhook or sync' },
           provider_refund_id: { type: 'string' }, created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
         },
       },
@@ -85,7 +85,7 @@ export const openapi = {
           id: { type: 'string', example: 'po_7Rt...' }, object: { const: 'payout' }, status: { enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] },
           amount: { type: 'integer', description: 'cents' }, fee: { type: ['integer', 'null'] }, provider: { type: 'string' }, provider_account_id: { type: 'string' },
           destination: { type: 'object', description: '{ type: "account" } or { type: "pix_key", key_type, key (masked), label }' },
-          uncertain: { type: 'boolean', description: 'The account did not confirm: do not create another payout, Glok keeps checking' },
+          uncertain: { type: 'boolean', description: 'The account did not confirm: do not create another payout, SuyPay keeps checking' },
           failure_code: { type: ['string', 'null'] }, failure_reason: { type: ['string', 'null'] }, paid_at: { type: ['string', 'null'], format: 'date-time' },
         },
       },
@@ -101,7 +101,7 @@ export const openapi = {
     '/payments/{id}/refund': { post: { summary: 'Refund (full or partial). Send Idempotency-Key to retry safely.', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, reason: { type: 'string' } } }), responses: { 201: ok({ type: 'object', properties: { refund: ref('Refund'), payment: ref('Payment') } }) } } },
     '/payments/{id}/cancel': { post: { summary: 'Cancel a payment nobody paid yet (the Pix QR or boleto stops working)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/sync': { post: { summary: 'Re-fetch status from the provider', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
-    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (Glok Sandbox, or the Asaas, Inter or RivooPay sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
+    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (SuyPay Sandbox, or the Asaas, Inter or RivooPay sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/simulate-dispute': { post: { summary: 'Test mode: open a MED/chargeback on a paid sandbox payment', parameters: idParam, responses: { 201: ok(ref('Dispute')) } } },
     '/subscriptions': {
       get: { summary: 'List Pix Automático', parameters: ['status', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },
@@ -143,7 +143,7 @@ export const openapi = {
         responses: { 201: ok(ref('Subaccount'), 'Created'), 400: ok(ref('Error'), 'A field the provider requires is missing (error.param)') },
       },
     },
-    '/subaccounts/{id}': { get: { summary: 'Retrieve a subaccount with totals and its recent split payments', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } }, patch: { summary: 'Change name or metadata in Glok', parameters: idParam, requestBody: json({ type: 'object' }), responses: { 200: ok(ref('Subaccount')) } } },
+    '/subaccounts/{id}': { get: { summary: 'Retrieve a subaccount with totals and its recent split payments', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } }, patch: { summary: 'Change name or metadata in SuyPay', parameters: idParam, requestBody: json({ type: 'object' }), responses: { 200: ok(ref('Subaccount')) } } },
     '/subaccounts/{id}/sync': { post: { summary: 'Ask the provider for the subaccount status now', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } } },
     '/subaccounts/{id}/onboarding-link': { post: { summary: 'Link where the owner proves identity and sends documents (Pagar.me KYC, Asaas)', parameters: idParam, responses: { 200: ok({ type: 'object', properties: { url: { type: 'string' }, expires_at: { type: 'string' } } }) } } },
     '/subaccounts/{id}/balance': { get: { summary: 'Balance of the subaccount', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },

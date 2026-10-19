@@ -13,7 +13,7 @@ const STATUS: Record<string, PaymentStatus> = {
 function api(ctx: ProviderContext, path: string, init: RequestInit = {}) {
   return http('asaas', `${base(ctx.environment)}${path}`, {
     ...init,
-    headers: { access_token: ctx.credentials.api_key, 'Content-Type': 'application/json', 'User-Agent': 'glok-pop', ...init.headers },
+    headers: { access_token: ctx.credentials.api_key, 'Content-Type': 'application/json', 'User-Agent': 'suypay-pop', ...init.headers },
   })
 }
 
@@ -204,7 +204,7 @@ export const asaas: ProviderAdapter = {
         delete body.value
       }
     }
-    // Asaas divides the net value: the fixed parts must fit after its fee, which Glok checked before calling
+    // Asaas divides the net value: the fixed parts must fit after its fee, which SuyPay checked before calling
     // (in installments the part is of the whole sale: totalFixedValue)
     if (input.splits?.length) body.split = input.splits.map((p) => ({ walletId: p.splitRef, [body.installmentCount ? 'totalFixedValue' : 'fixedValue']: Number(toReais(p.amount)) }))
     const p = await api(ctx, '/payments', { method: 'POST', body: JSON.stringify(body) })
@@ -249,7 +249,7 @@ export const asaas: ProviderAdapter = {
       return { providerPaymentId: '', authorization: a, raw: body }
     }
     if (event.startsWith('TRANSFER_') && body.transfer?.id) {
-      // only transfers Glok asked for are matched later; the state is read back from the API either way
+      // only transfers SuyPay asked for are matched later; the state is read back from the API either way
       return { providerPaymentId: '', payout: await this.payouts!.retrieve(ctx, body.transfer.id), raw: body }
     }
     if (!body.payment?.id || !event.startsWith('PAYMENT_')) return null
@@ -328,7 +328,7 @@ export const asaas: ProviderAdapter = {
           value: input.amount != null ? Number(toReais(input.amount)) : undefined,
           description: input.description ?? undefined,
           retryPolicy: input.retry ? 'ALLOW_THREE_IN_SEVEN_DAYS' : 'NOT_ALLOWED',
-          // Glok creates each cycle, so the dashboard can show and route them like any other charge
+          // SuyPay creates each cycle, so the dashboard can show and route them like any other charge
           paymentCreationMode: 'MANUAL',
           immediateQrCode: { expirationSeconds: 86400, originalValue: Number(toReais(input.firstAmount)), description: input.description ?? undefined },
         }),
