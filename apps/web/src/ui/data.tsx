@@ -34,7 +34,9 @@ export function DataList<T>({ rows, columns, onRow, rowKey, dense, card, cardAct
       <ul className="dl-cards">
         {rows.map((r) => (
           <li key={rowKey(r)} className={fresh?.has(rowKey(r)) ? 'is-fresh' : undefined}>
-            <button type="button" className="dl-card" onClick={onRow && (() => onRow(r))} disabled={!onRow}>
+            {/* a div, not a button: cells may hold their own buttons (Revogar, Remover), and a button inside a button
+                never gets the click, worse when the outer one is disabled */}
+            <div className="dl-card" {...(onRow && { role: 'button', tabIndex: 0, onClick: () => onRow(r), onKeyDown: (e: React.KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRow(r) } } })}>
               {card ? card(r) : <>
               <div className="dl-card-top">
                 <div className="dl-card-title">{title?.render(r)}</div>
@@ -47,7 +49,7 @@ export function DataList<T>({ rows, columns, onRow, rowKey, dense, card, cardAct
                 </dl>
               )}
               </>}
-            </button>
+            </div>
             {cardAction?.(r)}
           </li>
         ))}

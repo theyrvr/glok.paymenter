@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, useCallback } from 'react'
 import { Link as RLink, NavLink as RNavLink, useNavigate as useRNavigate, type LinkProps, type NavLinkProps, type NavigateOptions, type To } from 'react-router-dom'
 import { useSession } from './session'
 
@@ -13,8 +13,9 @@ export function withOrg(to: To, slug: string | undefined): To {
 
 export function useAppNavigate() {
   const nav = useRNavigate()
-  const s = useSession()
-  return (to: To | number, opts?: NavigateOptions) => (typeof to === 'number' ? nav(to) : nav(withOrg(to, s.org?.slug), opts))
+  const slug = useSession().org?.slug
+  // stable between renders: screens put it in effect dependencies, and a new function each time loops forever
+  return useCallback((to: To | number, opts?: NavigateOptions) => (typeof to === 'number' ? nav(to) : nav(withOrg(to, slug), opts)), [nav, slug])
 }
 
 export const Link = forwardRef<HTMLAnchorElement, LinkProps>(function Link({ to, ...rest }, ref) {

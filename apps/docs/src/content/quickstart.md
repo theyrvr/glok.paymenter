@@ -22,7 +22,7 @@ Na página da cobrança, clique em **Simular pagamento**. A situação muda para
 
 ## 5. Ligue no seu sistema (opcional)
 
-Crie uma chave em **Configuração → Chaves e MCP** e faça a mesma cobrança por código:
+Crie uma chave em **Desenvolvedores → Chaves e MCP** e faça a mesma cobrança por código:
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/payments \

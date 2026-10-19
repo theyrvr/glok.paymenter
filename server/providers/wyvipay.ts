@@ -90,7 +90,7 @@ export const wyvipay: ProviderAdapter = {
   methods: ['pix', 'card'],
   credentialFields: [
     { key: 'api_key', label: 'Chave de API', secret: true, help: 'No painel da Wyvi Pay: Chaves de API. Use wy_test_… no modo de teste e wy_live_… no modo real. Para saques, a chave precisa do escopo transferencia:criar; para subcontas, subconta:criar e subconta:ler; para MED, disputa:responder.' },
-    { key: 'webhook_secret', label: 'Segredo do webhook (whsec_…)', secret: true, optional: true, help: 'Mostrado uma única vez quando você cria o destino do webhook. Com ele conferimos a assinatura de cada aviso.' },
+    { key: 'webhook_secret', label: 'Segredo do webhook (whsec_…)', secret: true, optional: true, help: 'Mostrado uma única vez quando você cria o destino do webhook. Com ele conferimos a assinatura de cada aviso. Assine no destino os eventos de pagamento, med.* (MED) e subconta.* (subcontas).' },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 30 }, card: { pct: 7, fixed: 299 } },
   capabilities: {

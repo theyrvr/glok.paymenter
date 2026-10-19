@@ -280,8 +280,8 @@
 .dl-table { display: none; }
 .dl-cards { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-direction: column; gap: 2px; }
 .dl-card { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 0; border-radius: var(--r-lg); background: none; text-align: left; cursor: pointer; color: var(--text-2); transition: background var(--t-fast); }
-.dl-card:hover, .dl-card:active { background: var(--surface-2); }
-.dl-card:disabled { cursor: default; }
+.dl-card[role=button]:hover, .dl-card[role=button]:active { background: var(--surface-2); }
+.dl-card:not([role=button]) { cursor: default; }
 .dl-card-top { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
 .dl-card-title { color: var(--text); font-weight: 600; min-width: 0; overflow: hidden; }
 .dl-card-meta { flex: none; }

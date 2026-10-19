@@ -19,7 +19,7 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
 
   // live payment search
   useEffect(() => {
-    if (!open || q.trim().length < 2) { setFound([]); return }
+    if (!open || q.trim().length < 2) { setFound((f) => (f.length ? [] : f)); return }
     const t = setTimeout(async () => {
       try {
         const r = await api(`/v1/payments?limit=5&q=${encodeURIComponent(q.trim())}`)

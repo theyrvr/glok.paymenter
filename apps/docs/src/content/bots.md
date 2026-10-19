@@ -4,7 +4,7 @@ Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do 
 
 ## 1. Crie uma chave só para o bot
 
-Em **Configuração → Chaves e MCP → Criar chave**, escolha **Só cobranças**. Essa chave:
+Em **Desenvolvedores → Chaves e MCP → Criar chave**, escolha **Só cobranças**. Essa chave:
 
 - cria cobranças e vê **só as que ela mesma criou** (pelo id ou em `GET /v1/payments`, que lista só as dela);
 - **não** lista os seus clientes, **não** devolve dinheiro, **não** saca e **não** mexe em contas ou webhooks.
@@ -103,3 +103,18 @@ Se você desenvolve um bot de vendas e quer oferecer a Glok como gateway, peça 
 ## Um bot para várias empresas
 
 Se você desenvolve um bot que outras lojas usam, não peça a chave de cada uma. Crie um app em **Configuração → OAuth** e deixe cada loja autorizar o bot com um clique. Veja [OAuth para apps](/oauth).
+
+## Bots com carteira (saldo)
+
+Muitos bots de vendas têm uma "carteira". Há dois tipos, e a Glok atende os dois:
+
+**Saldo do comprador** (ele recarrega e depois gasta no bot): a recarga é uma cobrança Pix normal com `metadata` como `{ "tipo": "recarga", "discord_user": "..." }`. Quando chegar `payment.succeeded`, o bot soma o valor no saldo que ele mesmo guarda. Use o id do evento para não somar duas vezes. Funciona com a chave **Só cobranças**.
+
+**Saldo do vendedor** (um bot com vários vendedores, e o dono do bot fica com uma comissão): cada vendedor vira uma [subconta](/subaccounts) e cada venda manda a parte dele com `splits`. O dinheiro fica na conta de pagamento, não no bot:
+
+1. Conecte uma conta que tenha subcontas (Pagar.me, Asaas, Woovi, Wyvi Pay ou Pagmaster).
+2. Ao cadastrar um vendedor, crie a subconta (`POST /v1/subaccounts`) e guarde o `id` dele no bot. Dá para guardar o id do Discord em `metadata`.
+3. Em cada venda, mande `splits: [{ "subaccount_id": "sub_...", "percentage": 90 }]`. A conta principal fica com o resto e paga as taxas.
+4. O saldo do vendedor é `GET /v1/subaccounts/:id/balance`, e o saque (`POST /v1/subaccounts/:id/withdrawals`) só vai para a chave Pix dele, salva na criação.
+
+Isso exige uma chave **Completa**, guardada só no servidor do dono do bot: chaves **Só cobranças** não dividem vendas, porque split é dinheiro indo para outra pessoa. Não use os saques normais para pagar vendedores: eles só vão para as chaves Pix salvas da sua empresa.

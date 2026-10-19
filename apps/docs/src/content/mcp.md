@@ -9,7 +9,7 @@ A Glok tem um servidor MCP: conecte num assistente de IA que aceite MCP e peça 
 
 ## Conectar
 
-Crie uma chave em **Configuração → Chaves e MCP**. Comece por uma chave de teste. Depois, no seu assistente, adicione um servidor MCP com:
+Crie uma chave em **Desenvolvedores → Chaves e MCP**. Comece por uma chave de teste. Depois, no seu assistente, adicione um servidor MCP com:
 
 - **Endereço:** `https://SEU-DOMINIO/mcp`
 - **Cabeçalho:** `Authorization: Bearer glk_test_...` (ou o token de um [app OAuth](/oauth), `glk_oat_...`, que só vê as ferramentas das permissões aprovadas)

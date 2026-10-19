@@ -219,7 +219,7 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const userId = await sessionUser(c)
   if (!userId) {
     // no cookie at all = an API call without a key; an expired cookie = someone in the dashboard
-    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Configuração › Chaves e MCP).')
+    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Desenvolvedores › Chaves e MCP).')
     throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
   }
   // EventSource can't send headers, so the live stream passes org and mode in the query string

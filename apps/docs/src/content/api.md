@@ -10,7 +10,7 @@ A especificação completa em OpenAPI, para gerar clientes automaticamente, fica
 
 ## Autenticação
 
-Crie uma chave em **Configuração → Chaves e MCP**, no painel, e mande no cabeçalho `Authorization`:
+Crie uma chave em **Desenvolvedores → Chaves e MCP**, no painel, e mande no cabeçalho `Authorization`:
 
 ```bash
 Authorization: Bearer glk_test_...

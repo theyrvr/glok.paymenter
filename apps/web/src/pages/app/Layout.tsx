@@ -27,14 +27,14 @@ const RECEIVING: Item[] = [
   { to: '/app/reconciliation', label: 'Conferência', icon: I.scale },
 ]
 const DEV: Item[] = [
+  { to: '/app/developers', label: 'Chaves e MCP', icon: I.code, need: 'developers.read' },
   { to: '/app/webhooks', label: 'Webhooks', icon: I.zap, need: 'developers.read' },
   { to: '/app/events', label: 'Eventos', icon: I.layers, need: 'developers.read' },
 ]
-/** Everything about how the company is set up: who is in it, which keys and apps reach it */
+/** Everything about how the company is set up: who is in it and which apps reach it */
 const SETTINGS: Item[] = [
   { to: '/app/settings', label: 'Geral', icon: I.gear, end: true },
   { to: '/app/settings/team', label: 'Equipe', icon: I.users },
-  { to: '/app/settings/keys', label: 'Chaves e MCP', icon: I.code, need: 'developers.read' },
   { to: '/app/settings/oauth', label: 'OAuth', icon: I.shield, need: 'developers.read' },
 ]
 
@@ -187,21 +187,29 @@ export function Layout() {
         <button className={`tab ${more ? 'active' : ''}`} onClick={() => setMore(true)}><I.menu /><span>Mais</span></button>
       </nav>
 
-      <Sheet open={more} onClose={() => setMore(false)}>
-        <OrgSwitcher />
-        <div className="more-grid">
-          {/* Contas already has its own tab in the bar below */}
-          {[...MAIN.slice(2), ...RECEIVING.filter((i) => i.to !== '/app/connections'), ...DEV, ...SETTINGS].filter(allowed).map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.end} className="more-item"><span><i.icon /></span>{i.label === 'Geral' ? 'Configuração' : i.label}</NavLink>
-          ))}
-          <a className="more-item" href={docsUrl()} target="_blank" rel="noreferrer"><span><I.book /></span>Documentação</a>
-        </div>
+      {/* the person and "Sair" sit in the sheet's footer, so they stay in view however many screens the grid has */}
+      <Sheet open={more} onClose={() => setMore(false)} footer={
         <div className="me">
           <Avatar src={s.user?.avatar_url} name={s.user?.login} size={36} />
-          <span className="grow"><b>{s.user?.name ?? s.user?.login}</b><small>@{s.user?.login}</small></span>
+          <span className="grow"><b className="ellipsis">{s.user?.name ?? s.user?.login}</b><small>@{s.user?.login}</small></span>
           <ThemeToggle />
           <Button variant="ghost" size="sm" icon={<I.logout />} onClick={s.logout}>Sair</Button>
         </div>
+      }>
+        <OrgSwitcher />
+        {/* Contas already has its own tab in the bar below */}
+        {([['Vendas', MAIN.slice(2)], ['Recebimento', RECEIVING.filter((i) => i.to !== '/app/connections')], ['Desenvolvedores', DEV], ['Configuração', SETTINGS]] as const).map(([title, items]) => {
+          const visible = items.filter(allowed)
+          return visible.length ? (
+            <section key={title} className="more-sec">
+              <div className="nav-h">{title}</div>
+              <div className="more-grid">
+                {visible.map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="more-item"><span><i.icon /></span>{i.label}</NavLink>)}
+                {title === 'Configuração' && <a className="more-item" href={docsUrl()} target="_blank" rel="noreferrer"><span><I.book /></span>Documentação</a>}
+              </div>
+            </section>
+          ) : null
+        })}
       </Sheet>
 
       <CommandPalette open={cmdk} onClose={() => setCmdk(false)} commands={commands} />

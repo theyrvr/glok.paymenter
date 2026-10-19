@@ -151,9 +151,9 @@ export function App() {
           <Route path="events" element={<Events />} />
           <Route path="settings" element={<Settings />} />
           <Route path="settings/team" element={<Team />} />
-          <Route path="settings/keys" element={<Developers />} />
           <Route path="settings/oauth" element={<OAuthApps />} />
-          <Route path="developers" element={<OrgRedirect to="/app/settings/keys" />} />
+          <Route path="developers" element={<Developers />} />
+          <Route path="settings/keys" element={<OrgRedirect to="/app/developers" />} />
           <Route path="providers" element={<OrgRedirect to="/app/connections" />} />
           <Route path="routing" element={<OrgRedirect to="/app/rules" />} />
         </Route>

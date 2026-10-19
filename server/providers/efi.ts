@@ -117,7 +117,7 @@ export const efi: ProviderAdapter = {
   name: 'Efí Bank',
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [
-    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações.' },
+    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Para a Glok acompanhar e responder MED, ative na aplicação os escopos gn.infractions.read e gn.infractions.write.' },
     { key: 'client_secret', label: 'Client Secret', secret: true },
     { key: 'pix_key', label: 'Chave Pix', optional: true, help: 'Necessária para receber por Pix.' },
     { key: 'certificate', label: 'Certificado (.p12 em base64)', secret: true, optional: true, multiline: true, help: 'Necessário para Pix. Baixe na Efí em API › Meus certificados.' },
