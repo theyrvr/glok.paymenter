@@ -87,6 +87,15 @@ export function appUrl(path = '') {
   return `${base.replace(/\/$/, '')}${path}`
 }
 
+/** The panel: dash.<domain> (VITE_DASH_URL overrides). localhost and previews keep it at /app on the site. */
+export function dashUrl(path = '/') {
+  const env = import.meta.env.VITE_DASH_URL as string | undefined
+  if (env) return `${env.replace(/\/$/, '')}${path}`
+  const h = location.hostname
+  if (h.endsWith('localhost') || h.endsWith('.vercel.app') || !h.includes('.') || /^127\./.test(h)) return appUrl(`/app${path === '/' ? '' : path}`)
+  return `${location.protocol}//dash.${rootHost()}${path}`
+}
+
 /** Where companies authorize apps: oauth.<domain> */
 export function oauthUrl() {
   const env = import.meta.env.VITE_OAUTH_URL as string | undefined

@@ -34,7 +34,9 @@ export function useTicker<T extends Element>(ms: number) {
   const ref = useRef<T>(null)
   const [tick, setTick] = useState(0)
   const [paused, setPaused] = useState(false)
-  const [still] = useState(reduced)
+  // read after mount: the prerendered landing has no media queries, and the first client render must match it
+  const [still, setStill] = useState(false)
+  useEffect(() => setStill(reduced()), [])
   useEffect(() => {
     const el = ref.current
     if (!el || still || paused) return

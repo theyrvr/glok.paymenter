@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate as useRNavigate } from 'react-router-dom'
-import { NavLink, useAppNavigate as useNavigate } from '../../lib/router'
+import { NavLink, orgPath, panelSection, useAppNavigate as useNavigate } from '../../lib/router'
 import { I } from '../../components/icons'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { api } from '../../lib/api'
@@ -58,15 +58,15 @@ function OrgSwitcher() {
   const go = (o: Org) => {
     setOpen(false)
     if (o.id === s.org?.id) return
-    const section = loc.pathname.split('/')[3]
-    nav(`/app/${o.slug}${section ? `/${section}${section === 'settings' && loc.pathname.split('/')[4] ? `/${loc.pathname.split('/')[4]}` : ''}` : ''}`)
+    const [section, sub] = panelSection(loc.pathname)
+    nav(orgPath(o.slug, section ? `/${section}${section === 'settings' && sub ? `/${sub}` : ''}` : ''))
   }
 
   const create = async () => {
     setBusy(true)
     try {
       const o = await api('/v1/orgs', { body: { name } })
-      await s.refresh(); setCreating(false); setName(''); toast(`${o.name} criada`); nav(`/app/${o.slug}`)
+      await s.refresh(); setCreating(false); setName(''); toast(`${o.name} criada`); nav(orgPath(o.slug))
     } catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) }
   }
 

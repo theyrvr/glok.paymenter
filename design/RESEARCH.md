@@ -105,3 +105,23 @@ A MagnusPay troca a página por um vídeo do YouTube quando detecta navegador au
 
 Das big techs: **Stripe** anima a interface de verdade (checkout, gráficos), mas põe gradiente atrás, que não usamos. **Linear** também mostra produto e começa com a primeira dobra escura até o JavaScript animar, o mesmo problema da MagnusPay. **Vercel** e **Resend** mexem pouco: título, prova e botão, com o movimento concentrado num bloco só. Nenhum dos quatro tem botão de pausa visível nas cenas; nós temos (WCAG 2.2.2).
 
+
+## Segunda rodada (19/10/2026): fintechs, ferramentas e estúdios
+
+O dono pediu para usar como referência: Stripe, Linear, Cash App, Revolut, Mercury, Ramp, Brex, Wise, Airwallex, Checkout.com, Adyen, Mollie, Paddle, Petal, Resend, Vercel, Raycast, Arc, Figma, Framer, Pitch, Spline, Rive, Cuberto, Lusion, Active Theory, Awwwards, Apple (iPhone), Nothing, Monzo, Qonto, Pleo, Nubank e Ledger.
+
+Capturamos em Chromium de processo único (um site por vez, quadros a cada 900px de rolagem): **Linear, Resend, Mercury, Revolut, Wise, Monzo e Cash App** abriram. **Stripe, Ramp, Nubank e Raycast** derrubaram o navegador de processo único (WebGL/vídeo pesado); para eles, valeu o que já tínhamos estudado na primeira rodada. Os estúdios (Lusion, Active Theory, Cuberto, Spline, Rive) são WebGL/3D: servem de referência de acabamento, não de padrão para um produto de pagamento.
+
+| Padrão | Onde | O que viramos |
+|---|---|---|
+| **O produto numa janela grande logo abaixo do título**, com barra lateral e tudo, cortada pela borda direita da tela | Linear (app aberto sob o título), Stripe, Ramp | `HeroScene`: a tela **Pagamentos** do painel de verdade (menu, totais, lista, "por que esta conta"), não um card solto |
+| **Título entra em foco** (desfoque → nítido), uma vez | Linear | `focus-in` em CSS puro, roda sem JavaScript |
+| **Princípios em três colunas com linha fina entre elas e um desenho de traço** em cima | Linear ("Purpose-built / Powered by agents / Designed for speed") | `.promises` com desenhos da mesma grade da logo (`Art.tsx`) |
+| **Capítulo = título à esquerda, parágrafo à direita, depois uma composição grande** com duas telas | Linear ("Intake and integrations", "Planning and monitoring") | `.chapter`: `SecHead` + duas janelas escalonadas (`.sc-comp`) |
+| Lista com ícone de contorno num círculo e linha fina entre itens | Wise, Revolut | "Como cobrar" e "Segurança" sem caixas, só colunas com linhas finas |
+| Seção de segurança explícita ("Disappoint thieves", "O porto seguro do seu dinheiro") | Wise, Revolut, Cash App, Monzo | Seção **Segurança** com quatro fatos verificáveis no código |
+| Fechamento com frase em dois tons e botões ao lado | Linear ("Built for the future. Available today.") | `.final` |
+| Rodapé com colunas (Produto, Recursos, Empresa, Legal) | Linear, Mercury, Stripe, Wise | `.foot-cols` |
+| Prévia social grande (imagem 1200×630) | todos | `public/og.png` com a marca |
+
+O que **não** trouxemos: foto de pessoas/estilo de vida (Wise, Monzo, Mercury), paisagem atrás do título (Mercury), título serifado com brilho (Resend), banner de cookies, cartões 3D girando (Revolut, Nubank). Nossas cenas continuam sendo a interface, sem fundo decorado.

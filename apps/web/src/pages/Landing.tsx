@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { I } from '../components/icons'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { docsUrl, money } from '../lib/format'
+import { panelUrl } from '../lib/router'
 import { useSession } from '../lib/session'
 import { Logo, ProviderLogo, Sheet } from '../ui'
-import { FailoverViz, FeeViz, PixAutoViz, ReconcileViz } from './landing/FeatureViz'
+import { ArtDetour, ArtFee, ArtOne } from './landing/Art'
 import { Numbers } from './landing/Numbers'
-import { LiveDemo } from './landing/LiveDemo'
+import { FailoverScene, HeroScene, PixAutoScene, ReconcileScene, RoutingScene } from './landing/Scenes'
 import { Tutorial } from './landing/Tutorial'
 import { ACCOUNTS, feeOf } from './landing/sim'
 import '../styles/site.css'
@@ -82,22 +82,49 @@ function Faq() {
   )
 }
 
-const FEATURES = [
-  { t: 'Taxa menor em cada cobrança', d: 'Antes de cobrar, a SuyPay calcula quanto cada conta cobraria por aquela venda e manda pela mais barata. Se preferir, crie regras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe.', viz: FeeViz },
-  { t: 'Nenhuma venda perdida', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta na hora. Depois de três falhas seguidas, a conta fica de fora por um minuto e volta sozinha.', viz: FailoverViz },
-  { t: 'Mensalidade sem boleto', d: 'Com o Pix Automático, o cliente aprova uma vez no app do banco e paga sozinho todo mês. Você não manda lembrete, ele não esquece de pagar.', viz: PixAutoViz },
-  { t: 'Tudo conferido de madrugada', d: 'A SuyPay compara cada venda com o que a conta registrou: situação, taxa e valor que vai cair. O que estiver diferente é corrigido e fica anotado.', viz: ReconcileViz },
+/** Three promises under the hero: a drawing, a title, two sentences, hairlines between them */
+const PROMISES = [
+  { art: ArtOne, t: 'Uma integração, todas as contas', d: 'Conecte uma vez e use quantas contas quiser. Trocar ou somar uma conta não muda nada no seu site.' },
+  { art: ArtFee, t: 'A menor taxa em cada venda', d: 'Antes de cobrar, a SuyPay calcula quanto cada conta cobraria por aquela venda e manda pela mais barata.' },
+  { art: ArtDetour, t: 'Sempre no ar', d: 'Se uma conta falha ou fica lenta, a venda segue pela próxima na hora. O cliente nem percebe.' },
 ]
+
+/** Feature chapters: title left, text right, then the screen where it happens */
+const CHAPTERS = [
+  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a SuyPay escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', scene: RoutingScene },
+  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', scene: FailoverScene },
+  { id: 'pix-automatico', k: 'Pix Automático', t: 'Mensalidade que se paga sozinha.', d: 'O cliente autoriza uma vez no app do banco. Todo mês o valor sai sozinho, sem boleto, sem lembrete e sem esquecimento.', scene: PixAutoScene },
+  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', scene: ReconcileScene },
+]
+
+const TRUST = [
+  { icon: 'wallet' as const, t: 'O dinheiro não passa por nós', d: 'Cada pagamento cai direto na conta que você conectou. A SuyPay decide o caminho e acompanha; nunca segura o seu saldo.' },
+  { icon: 'lock' as const, t: 'Chaves guardadas com criptografia', d: 'As credenciais das suas contas ficam cifradas (AES-256) e nunca voltam para a tela depois de salvas.' },
+  { icon: 'shield' as const, t: 'Todo aviso é conferido', d: 'Antes de marcar uma venda como paga, a SuyPay confere a assinatura do aviso ou pergunta de novo para a conta.' },
+  { icon: 'users' as const, t: 'Cada pessoa vê o que deve', d: 'Convide a equipe com cargos: quem cuida do financeiro, quem só acompanha, quem mexe nas chaves.' },
+]
+
+/** Section title on the left, one sentence on the right (wide screens). One title per section, kicker in gray. */
+function SecHead({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
+  return (
+    <header className="sec-head">
+      <div><span className="kicker">{kicker}</span><h2>{title}</h2></div>
+      {children && <p>{children}</p>}
+    </header>
+  )
+}
 
 export function Landing() {
   const { status } = useSession()
   const [menu, setMenu] = useState(false)
   const authed = status === 'authenticated'
-  const cta = authed ? '/app' : '/login'
+  const cta = panelUrl(authed ? '/' : '/login')
+  const ctaLabel = authed ? 'Abrir painel' : 'Criar conta'
 
   const links = [
     { href: '#como-funciona', label: 'Como funciona' },
     { href: '#recursos', label: 'Recursos' },
+    { href: '#seguranca', label: 'Segurança' },
     { href: '#cobrar', label: 'Como cobrar' },
     { href: docsUrl(), label: 'Documentação' },
   ]
@@ -109,8 +136,8 @@ export function Landing() {
           <a href="/" className="site-logo"><Logo height={22} /></a>
           <nav className="site-links">{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
           <div className="site-cta">
-            {!authed && <Link to="/login" className="site-login">Entrar</Link>}
-            <Link to={cta} className="btn btn-primary btn-sm">{authed ? 'Abrir painel' : 'Criar conta'}</Link>
+            {!authed && <a href={panelUrl('/login')} className="site-login">Entrar</a>}
+            <a href={cta} className="btn btn-primary btn-sm">{ctaLabel}</a>
             <button className="icon-btn site-menu" onClick={() => setMenu(true)} aria-label="Menu"><I.menu /></button>
           </div>
         </div>
@@ -119,8 +146,8 @@ export function Landing() {
         <nav className="site-sheet">
           {links.map((l) => <a key={l.label} href={l.href} onClick={() => setMenu(false)}>{l.label}</a>)}
           <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted small">Tema</span><ThemeToggle /></div>
-          <Link to={cta} className="btn btn-primary btn-lg btn-block">{authed ? 'Abrir painel' : 'Criar conta'}</Link>
-          {!authed && <Link to="/login" className="btn btn-ghost btn-lg btn-block">Entrar</Link>}
+          <a href={cta} className="btn btn-primary btn-lg btn-block">{ctaLabel}</a>
+          {!authed && <a href={panelUrl('/login')} className="btn btn-ghost btn-lg btn-block">Entrar</a>}
         </nav>
       </Sheet>
 
@@ -128,79 +155,70 @@ export function Landing() {
         <div className="site-wrap">
           <div className="hero-copy">
             <h1>Cada venda pela conta que cobra menos.</h1>
-            <div className="hero-side">
-              <p className="lead">A SuyPay liga as contas onde você já recebe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
-              <div className="hero-ctas">
-                <Link to={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Criar conta'}</Link>
-                <a href={docsUrl('/quickstart')} className="btn btn-secondary btn-lg">Ler a documentação</a>
-              </div>
+            <p className="lead">A SuyPay liga as contas onde você já recebe, como Mercado Pago, Asaas e Stripe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
+            <div className="hero-ctas">
+              <a href={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Começar grátis'}<I.arrow /></a>
+              <a href="#como-funciona" className="btn btn-ghost btn-lg">Ver como funciona</a>
             </div>
           </div>
-          <LiveDemo />
+        </div>
+        <div className="hero-stage"><HeroScene /></div>
+        <div className="site-wrap">
           <div className="brands" aria-label="Contas que você pode conectar">
-            <span>Conecta com as contas que você já tem</span>
+            <span>Funciona com {BRANDS.length} contas de pagamento. Use várias ao mesmo tempo.</span>
             <div>{BRANDS.map((id) => <ProviderLogo key={id} provider={id} size="lg" />)}</div>
           </div>
         </div>
       </section>
 
-      <section className="section statement">
+      <section className="section promises-sec">
         <div className="site-wrap">
-          <p>A SuyPay fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez. Ela escolhe a conta, desvia de quem está fora do ar, avisa quando o dinheiro entra e confere tudo de madrugada.</span></p>
+          <p className="statement">A SuyPay fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez; ela escolhe a conta, desvia de quem está fora do ar e confere tudo de madrugada.</span></p>
+          <div className="promises">
+            {PROMISES.map((p) => <article key={p.t} className="reveal"><p.art /><h3>{p.t}</h3><p>{p.d}</p></article>)}
+          </div>
         </div>
       </section>
 
       <Numbers />
 
+      <div id="recursos">
+        {CHAPTERS.map((c) => (
+          <section key={c.id} id={c.id} className="section chapter">
+            <div className="site-wrap">
+              <SecHead kicker={c.k} title={c.t}>{c.d}</SecHead>
+            </div>
+            <div className="chapter-stage reveal"><c.scene /></div>
+          </section>
+        ))}
+      </div>
+
       <section className="section" id="como-funciona">
         <div className="site-wrap">
-          <header className="sec-head">
-            <span className="kicker">Como funciona</span>
-            <h2>Conecte uma vez. A SuyPay escolhe em cada cobrança.</h2>
-          </header>
+          <SecHead kicker="Como funciona" title="Três passos até a primeira venda.">
+            Nenhum deles pede para trocar de banco, e o seu site não muda mais depois.
+          </SecHead>
           <Tutorial />
-        </div>
-      </section>
-
-      <section className="section" id="recursos">
-        <div className="site-wrap">
-          <header className="sec-head">
-            <span className="kicker">Recursos</span>
-            <h2>O que acontece depois que você conecta.</h2>
-          </header>
-          <div className="features">
-            {FEATURES.map((f) => (
-              <article key={f.t} className="feat">
-                <h3>{f.t}</h3>
-                <p>{f.d}</p>
-                <f.viz />
-              </article>
-            ))}
-          </div>
         </div>
       </section>
 
       <section className="section">
         <div className="site-wrap">
-          <header className="sec-head">
-            <span className="kicker">Faça a conta</span>
-            <h2>Quanto você paga a mais usando uma conta só.</h2>
-          </header>
+          <SecHead kicker="Faça a conta" title="Quanto você paga a mais usando uma conta só.">
+            Arraste e veja a diferença entre a taxa mais cara e a mais barata para o seu volume.
+          </SecHead>
           <Savings />
         </div>
       </section>
 
       <section className="section" id="cobrar">
         <div className="site-wrap">
-          <header className="sec-head">
-            <span className="kicker">Como cobrar</span>
-            <h2>Três jeitos de cobrar. Todos passam pela conta mais barata.</h2>
-          </header>
+          <SecHead kicker="Como cobrar" title="Três jeitos de cobrar. Todos passam pela conta mais barata." />
           <div className="ways">
             {WAYS.map((w) => {
               const Ic = I[w.icon]
               return (
-                <article key={w.t} className="way">
+                <article key={w.t} className="way reveal">
                   <span className="way-ic"><Ic /></span>
                   <h3>{w.t}</h3>
                   <p>{w.d}</p>
@@ -212,28 +230,52 @@ export function Landing() {
         </div>
       </section>
 
+      <section className="section" id="seguranca">
+        <div className="site-wrap">
+          <SecHead kicker="Segurança" title="Seu dinheiro fica onde sempre esteve.">
+            A SuyPay escolhe o caminho de cada cobrança. O saldo, os saques e o contrato continuam com as suas contas.
+          </SecHead>
+          <div className="trust">
+            {TRUST.map((t) => {
+              const Ic = I[t.icon]
+              return <article key={t.t} className="reveal"><Ic /><h3>{t.t}</h3><p>{t.d}</p></article>
+            })}
+          </div>
+        </div>
+      </section>
+
       <section className="section">
         <div className="site-wrap faq-wrap">
-          <header className="sec-head"><span className="kicker">Perguntas</span><h2>Antes de começar.</h2></header>
+          <header className="sec-head sec-head-stack"><div><span className="kicker">Perguntas</span><h2>Antes de começar.</h2></div><p>Não achou a sua? A <a className="link" href={docsUrl()}>documentação</a> responde o resto.</p></header>
           <Faq />
         </div>
       </section>
 
       <section className="final">
         <div className="site-wrap final-inner">
-          <div>
-            <h2>Faça a primeira cobrança de teste agora.</h2>
-            <p>Entre com o GitHub. A conta de teste já vem pronta, sem cadastro em lugar nenhum.</p>
+          <h2>Cobre pela conta mais barata. <span>Comece hoje, com a conta de teste.</span></h2>
+          <div className="final-ctas">
+            <a href={cta} className="btn btn-primary btn-lg">{authed ? <>Abrir painel<I.arrow /></> : <><I.github width={18} />Entrar com GitHub</>}</a>
+            <a href={docsUrl('/quickstart')} className="btn btn-secondary btn-lg">Ler o guia rápido</a>
           </div>
-          <Link to={cta} className="btn btn-primary btn-lg"><I.github width={18} />{authed ? 'Abrir painel' : 'Entrar com GitHub'}</Link>
         </div>
       </section>
 
       <footer className="site-foot">
         <div className="site-wrap">
-          <Logo height={18} />
-          <nav>{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
-          <small>© {new Date().getFullYear()} SuyPay. As marcas das contas que você conecta pertencem aos seus donos.</small>
+          <div className="foot-brand">
+            <Logo height={20} />
+            <p>Pix, boleto e cartão por todas as suas contas, numa só integração.</p>
+          </div>
+          <nav className="foot-cols" aria-label="Rodapé">
+            <div><h4>Produto</h4><a href="#como-funciona">Como funciona</a><a href="#recursos">Recursos</a><a href="#cobrar">Como cobrar</a><a href="#seguranca">Segurança</a></div>
+            <div><h4>Desenvolvedores</h4><a href={docsUrl()}>Documentação</a><a href={docsUrl('/quickstart')}>Guia rápido</a><a href={docsUrl('/api')}>Referência da API</a><a href={docsUrl('/mcp')}>MCP</a></div>
+            <div><h4>Conta</h4><a href={panelUrl('/login')}>Entrar</a><a href={cta}>{ctaLabel}</a></div>
+          </nav>
+          <div className="foot-legal">
+            <small>© {new Date().getFullYear()} SuyPay. As marcas das contas que você conecta pertencem aos seus donos.</small>
+            <ThemeToggle />
+          </div>
         </div>
       </footer>
     </div>

@@ -357,3 +357,25 @@
 button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 @media (min-width: 640px) { .dispute-how li { display: grid; grid-template-columns: 150px minmax(0, 1fr); } .dispute-how li .badge { justify-self: start; } }
 @media (max-width: 639px) { .dispute-how li { flex-direction: column; gap: 6px; } }
+
+/* ── Boot: what shows while the session loads (and before JS, see index.html). One calm breath, no spinner. ── */
+.boot { min-height: 100dvh; display: grid; place-items: center; }
+.boot .logo-symbol { animation: boot 1.6s var(--ease-io) infinite; }
+@keyframes boot { 50% { opacity: .45; transform: scale(.94); } }
+
+/* ── Error screens (pages/NotFound.tsx): 404, crash, new version ── */
+.err { min-height: 100dvh; display: flex; flex-direction: column; }
+.err-top { display: flex; align-items: center; height: 64px; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); color: var(--text); }
+.err-body { flex: 1; width: min(640px, 100% - 2 * var(--gutter)); margin: 0 auto; padding: clamp(48px, 12vh, 140px) 0 var(--s16); }
+.err-code { display: inline-block; margin-bottom: var(--s5); padding: 3px 10px; border-radius: var(--r-pill); box-shadow: 0 0 0 1px var(--line-2) inset; color: var(--text-3); font-size: var(--fs-xs); }
+.err h1, .err-panel h1 { font-size: var(--fs-3xl); font-weight: 650; letter-spacing: -.045em; line-height: 1.04; }
+.err-text { margin: var(--s5) 0 var(--s8); color: var(--text-2); font-size: var(--fs-lg); }
+.err-text p { margin: 0 0 var(--s3); }
+.err-text code { padding: 1px 6px; border-radius: var(--r-xs); background: var(--surface-2); color: var(--text); font-size: .85em; word-break: break-all; }
+.err-detail { display: inline-block; }
+.err-actions { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.err-actions .btn { flex: 1 1 auto; }
+@media (min-width: 640px) { .err-actions .btn { flex: none; } }
+.err-panel { max-width: 520px; padding: var(--s12) 0; }
+.err-panel h1 { font-size: var(--fs-2xl); margin-bottom: var(--s3); }
+.err-panel p { margin: 0 0 var(--s6); color: var(--text-2); }

@@ -10,8 +10,11 @@ import { withUniqueSlug } from '../lib/slug.js'
 
 export const auth = new Hono()
 
-const cookieOpts = () => ({ httpOnly: true, secure: env.isProd, sameSite: 'Lax' as const, path: '/' })
-const callbackUrl = () => `${env.APP_URL}/api/auth/github/callback`
+const cookieOpts = () => ({ httpOnly: true, secure: env.isProd, sameSite: 'Lax' as const, path: '/', domain: env.COOKIE_DOMAIN })
+/** Must match the GitHub OAuth App's "Authorization callback URL" (GITHUB_CALLBACK_URL overrides) */
+const callbackUrl = () => process.env.GITHUB_CALLBACK_URL || `${env.API_URL}/auth/github/callback`
+/** Back to the panel after login. Server routes (the OAuth hand-off) stay on the site that started them. */
+const back = (path: string) => (path.startsWith('/api/') ? `${env.APP_URL}${path}` : env.panelUrl(path))
 
 // GitHub OAuth2 is the only way in.
 auth.get('/github', async (c) => {
@@ -32,18 +35,18 @@ auth.get('/github', async (c) => {
 
 auth.get('/github/callback', async (c) => {
   const { code, state, error } = c.req.query()
-  if (error) return c.redirect(`/login?error=${encodeURIComponent(error)}`)
+  if (error) return c.redirect(env.panelUrl(`/login?error=${encodeURIComponent(error)}`))
   const cookieState = getCookie(c, 'suypay_oauth')
   const redirect = state ? await redis().getdel(`oauth:${state}`) : null
-  deleteCookie(c, 'suypay_oauth', { path: '/' })
-  if (!code || !state || state !== cookieState || !redirect) return c.redirect('/login?error=invalid_state')
+  deleteCookie(c, 'suypay_oauth', { path: '/', domain: env.COOKIE_DOMAIN })
+  if (!code || !state || state !== cookieState || !redirect) return c.redirect(env.panelUrl('/login?error=invalid_state'))
 
   const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: callbackUrl() }),
   }).then((r) => r.json() as Promise<any>)
-  if (!tokenRes.access_token) return c.redirect(`/login?error=${encodeURIComponent(tokenRes.error ?? 'token_exchange_failed')}`)
+  if (!tokenRes.access_token) return c.redirect(env.panelUrl(`/login?error=${encodeURIComponent(tokenRes.error ?? 'token_exchange_failed')}`))
 
   const gh = (path: string) => fetch(`https://api.github.com${path}`, {
     headers: { Authorization: `Bearer ${tokenRes.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'suypay-pop' },
@@ -71,7 +74,7 @@ auth.get('/github/callback', async (c) => {
   const token = randomString(48)
   await redis().set(`sess:${sha256(token)}`, user.id, 'EX', SESSION_TTL)
   setCookie(c, SESSION_COOKIE, token, { ...cookieOpts(), maxAge: SESSION_TTL })
-  return c.redirect(redirect)
+  return c.redirect(back(redirect))
 })
 
 auth.get('/me', async (c) => {
@@ -88,6 +91,7 @@ auth.get('/me', async (c) => {
 auth.post('/logout', async (c) => {
   const token = getCookie(c, SESSION_COOKIE)
   if (token) await redis().del(`sess:${sha256(token)}`)
-  deleteCookie(c, SESSION_COOKIE, { path: '/' })
+  deleteCookie(c, SESSION_COOKIE, { path: '/', domain: env.COOKIE_DOMAIN })
+  deleteCookie(c, SESSION_COOKIE, { path: '/' }) // a host-only cookie from before the shared one
   return c.json({ ok: true })
 })

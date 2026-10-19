@@ -7,7 +7,7 @@ import { tokenOf } from '../lib/secrets.js'
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
 export const paymentUrl = (paymentId: string) => `${env.PAY_URL}/${paymentId}?t=${payToken(paymentId)}`
 /** The Pix QR code as an image anyone with the link can open (Discord embeds, e-mails, chats) */
-export const qrImageUrl = (paymentId: string) => `${env.APP_URL}/api/public/payments/${paymentId}/qr?t=${payToken(paymentId)}`
+export const qrImageUrl = (paymentId: string) => `${env.API_URL}/public/payments/${paymentId}/qr?t=${payToken(paymentId)}`
 
 /** next_action as stored, plus the image URL of an open Pix QR code */
 const nextAction = (p: any) => (p.next_action?.type === 'pix_qr' && p.status === 'pending' ? { ...p.next_action, qr_code_url: qrImageUrl(p.id) } : p.next_action)
@@ -67,7 +67,7 @@ export function serializeCustomer(c: any) {
   return { id: c.id, object: 'customer', name: c.name, email: c.email, document: c.document, phone: c.phone, address: c.address }
 }
 
-export function serializeAccount(a: any, appUrl: string) {
+export function serializeAccount(a: any, _appUrl?: string) {
   return {
     id: a.id,
     object: 'provider_account',
@@ -81,7 +81,7 @@ export function serializeAccount(a: any, appUrl: string) {
     /** Where payment_url sends the customer: "suypay" (SuyPay's page) or "provider" (the account's own page) */
     checkout: a.checkout ?? 'suypay',
     pix_automatic_status: a.pix_automatic_status ?? 'unknown',
-    webhook_url: `${appUrl}/api/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
+    webhook_url: `${env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
     created_at: a.created_at,
   }
 }

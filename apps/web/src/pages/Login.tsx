@@ -1,3 +1,4 @@
+import { API } from '../lib/api'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { useSession } from '../lib/session'
@@ -29,7 +30,7 @@ export function Login() {
           <p>Use sua conta do GitHub. No primeiro acesso, sua empresa é criada na hora.</p>
         </div>
         {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
-        <a className="btn btn-github" href={`/api/auth/github?redirect=${encodeURIComponent(redirect)}`}><I.github /> Continuar com GitHub</a>
+        <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`}><I.github /> Continuar com GitHub</a>
         <p className="xs muted" style={{ margin: 0 }}>Só pedimos seu nome, foto e e-mail. Nada dos seus repositórios.</p>
       </div>
     </div>

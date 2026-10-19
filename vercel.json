@@ -99,6 +99,31 @@
               "value": "frame-ancestors 'none'"
             }
           ]
+        },
+        {
+          "source": "/(.*)",
+          "has": [
+            {
+              "type": "host",
+              "value": {
+                "pre": "dash."
+              }
+            }
+          ],
+          "headers": [
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "DENY"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors 'none'"
+            }
+          ]
         }
       ]
     },
@@ -173,6 +198,12 @@
         {
           "type": "host",
           "value": {
+            "pre": "dash."
+          }
+        },
+        {
+          "type": "host",
+          "value": {
             "pre": "oauth."
           }
         },
@@ -191,6 +222,50 @@
       ],
       "destination": "https://www.:host/:path*",
       "permanent": true
+    },
+    {
+      "source": "/app",
+      "has": [
+        {
+          "type": "host",
+          "value": "www\\.(?<root>.+)"
+        }
+      ],
+      "destination": "https://dash.:root/",
+      "permanent": true
+    },
+    {
+      "source": "/app/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www\\.(?<root>.+)"
+        }
+      ],
+      "destination": "https://dash.:root/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/login",
+      "has": [
+        {
+          "type": "host",
+          "value": "www\\.(?<root>.+)"
+        }
+      ],
+      "destination": "https://dash.:root/login",
+      "permanent": false
+    },
+    {
+      "source": "/convite/:token",
+      "has": [
+        {
+          "type": "host",
+          "value": "www\\.(?<root>.+)"
+        }
+      ],
+      "destination": "https://dash.:root/convite/:token",
+      "permanent": false
     }
   ],
   "rewrites": [

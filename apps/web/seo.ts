@@ -7,7 +7,7 @@ export function siteRoot(): string | null {
   const raw = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL
   if (!raw) return null
   const host = raw.includes('://') ? new URL(raw).host : raw
-  return host.replace(/^(www|docs|api|pay)\./, '')
+  return host.replace(/^(www|docs|api|pay|dash|oauth)\./, '')
 }
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -27,10 +27,15 @@ export function webSeo(): Plugin {
   return {
     name: 'suypay-web-seo',
     apply: 'build',
+    // index.html is written for suypay.com; another domain at build time gets its own canonical and preview image
+    transformIndexHtml(html) {
+      const root = siteRoot()
+      return root && root !== 'suypay.com' ? html.replaceAll('https://www.suypay.com', `https://www.${root}`) : html
+    },
     generateBundle() {
       const root = siteRoot()
       const origin = root ? `https://www.${root}` : null
-      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots(origin, ['/app', '/pay/', '/login', '/convite/', '/api/']) })
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots(origin, ['/app', '/pay/', '/login', '/convite/', '/oauth/', '/api/']) })
       if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, ['/']) })
     },
   }

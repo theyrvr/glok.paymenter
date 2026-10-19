@@ -124,7 +124,7 @@ orgs.post('/current/invites', async (c) => {
     max_uses: input.max_uses, expires_at: new Date(Date.now() + input.expires_in_days * 86400_000),
   }
   await sql`insert into invites ${sql(row)}`
-  return c.json({ id: row.id, role: row.role, max_uses: row.max_uses, expires_at: row.expires_at, url: `${env.APP_URL}/convite/${token}` }, 201)
+  return c.json({ id: row.id, role: row.role, max_uses: row.max_uses, expires_at: row.expires_at, url: env.panelUrl(`/convite/${token}`) }, 201)
 })
 
 orgs.delete('/current/invites/:id', async (c) => {

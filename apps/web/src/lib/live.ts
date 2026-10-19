@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CHANGED, live, session } from './api'
+import { API, CHANGED, live, session } from './api'
 import { money } from './format'
 import { useSession } from './session'
 import { useToast } from '../ui'
@@ -14,7 +14,7 @@ export function useLiveUpdates() {
   const toast = useToast()
   useEffect(() => {
     if (!s.org || typeof EventSource === 'undefined') return
-    const es = new EventSource(`/api/v1/stream?org=${encodeURIComponent(s.org.id)}&mode=${session.mode}`, { withCredentials: true })
+    const es = new EventSource(`${API}/v1/stream?org=${encodeURIComponent(s.org.id)}&mode=${session.mode}`, { withCredentials: true })
     let t: ReturnType<typeof setTimeout> | undefined
     es.addEventListener('ready', () => { live.connected = true })
     es.addEventListener('suypay', (e) => {

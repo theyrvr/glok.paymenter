@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { IS_DASH, orgPath } from '../../lib/router'
 import { api } from '../../lib/api'
 import { can, roleLabel, ROLES } from '../../lib/perms'
 import { useSession } from '../../lib/session'
@@ -25,12 +26,12 @@ export function Settings() {
     try {
       const o = await api('/v1/orgs/current', { method: 'PATCH', body: { name: name.trim(), ...(slug !== s.org?.slug ? { slug } : {}) } })
       await s.refresh(); toast('Empresa atualizada')
-      if (o.slug !== s.org?.slug) nav(`/app/${o.slug}/settings`, { replace: true })
+      if (o.slug !== s.org?.slug) nav(orgPath(o.slug, '/settings'), { replace: true })
     } catch (e) { setError({ message: (e as Error).message, param: (e as { param?: string }).param }) } finally { setBusy(false) }
   }
   const leave = async () => {
     if (!(await confirm({ title: `Sair de ${s.org?.name}?`, text: 'Você perde o acesso a esta empresa. Para voltar, alguém precisa te convidar de novo.', confirm: 'Sair da empresa', danger: true }))) return
-    try { await api('/v1/orgs/current/leave', { method: 'POST' }); await s.refresh(); nav('/app', { replace: true }); toast('Você saiu da empresa') }
+    try { await api('/v1/orgs/current/leave', { method: 'POST' }); await s.refresh(); nav(IS_DASH ? '/' : '/app', { replace: true }); toast('Você saiu da empresa') }
     catch (e) { toast((e as Error).message, 'bad') }
   }
   const changed = name.trim() !== s.org?.name || slug !== s.org?.slug
@@ -44,7 +45,7 @@ export function Settings() {
             <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!manage} maxLength={80} />
           </Field>
           <Field label="Endereço no painel" hint="Aparece no navegador e nos links que você compartilha com a equipe. Ao mudar, links antigos deixam de abrir esta empresa." error={error?.param === 'slug' ? error.message : undefined}>
-            <Input prefix={<span className="mono small muted">/app/</span>} value={slug} onChange={(e) => setSlug(slugify(e.target.value))} disabled={!manage} className="mono" />
+            <Input prefix={<span className="mono small muted">{IS_DASH ? `${location.host}/` : '/app/'}</span>} value={slug} onChange={(e) => setSlug(slugify(e.target.value))} disabled={!manage} className="mono" />
           </Field>
           {error && !['name', 'slug'].includes(error.param ?? '') && <Notice tone="bad">{error.message}</Notice>}
           {manage && <div className="row"><Button variant="primary" loading={busy} disabled={!changed || name.trim().length < 2 || slug.length < 3} onClick={save}>Salvar</Button></div>}

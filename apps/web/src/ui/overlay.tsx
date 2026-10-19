@@ -247,10 +247,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setItems((x) => x.map((t) => (t.id === id ? { ...t, out: true } : t))), 3600)
     setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), 3900)
   }, [])
+  // the live region joins after the first paint: the prerendered landing is hydrated, and a portal can't be
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      {createPortal(
+      {mounted && createPortal(
         <div className="toasts" aria-live="polite">
           {items.map((t) => (
             <div key={t.id} className={`toast toast-${t.tone} ${t.out ? 'is-out' : ''}`}>

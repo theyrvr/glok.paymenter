@@ -1,3 +1,4 @@
+import { API } from '../lib/api'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
@@ -31,7 +32,7 @@ export function Pay() {
   const token = params.get('t') ?? ''
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}?t=${encodeURIComponent(token)}`, { signal, cache: 'no-store' })
+    const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}?t=${encodeURIComponent(token)}`, { signal, cache: 'no-store' })
     if (!r.ok) throw new Error(r.status === 404 ? 'Não encontramos essa cobrança. Confira o link com quem enviou.' : 'Não deu para carregar agora. Tente de novo.')
     const result = await r.json()
     setP(result); setError(null)
@@ -44,7 +45,7 @@ export function Pay() {
   const open = !!p && ['requires_method', 'pending', 'processing'].includes(p.status)
   useEffect(() => {
     if (!open || !id || typeof EventSource === 'undefined') return
-    const es = new EventSource(`/api/public/payments/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(token)}`)
+    const es = new EventSource(`${API}/public/payments/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(token)}`)
     es.addEventListener('ready', () => { streaming.current = true })
     es.addEventListener('changed', () => { void load().catch(() => null) })
     es.onerror = () => { streaming.current = false }
@@ -99,7 +100,7 @@ export function Pay() {
           zip: payer.zip.trim(), street: payer.street.trim(), number: payer.number.trim(), city: payer.city.trim(), state: payer.state.trim().toUpperCase(),
         } : undefined,
       } : undefined
-      const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
+      const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-payment-token': token },
         body: JSON.stringify({ method, customer }), cache: 'no-store',
       })
@@ -118,7 +119,7 @@ export function Pay() {
     if (!p?.can_simulate || simulating) return
     setSimulating(true); setActionError(null)
     try {
-      const r = await fetch(`/api/public/payments/${encodeURIComponent(id ?? '')}/simulate`, { method: 'POST', headers: { 'x-payment-token': token }, cache: 'no-store' })
+      const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}/simulate`, { method: 'POST', headers: { 'x-payment-token': token }, cache: 'no-store' })
       if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não foi possível confirmar o teste.') }
       await load()
     } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }

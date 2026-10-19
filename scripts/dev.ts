@@ -1,5 +1,6 @@
 // Dev server in ONE Node process, ONE port, routed by Host:
-//   http://localhost:5173        → dashboard + landing (apps/web)  + /api, /mcp (Hono)
+//   http://localhost:5173        → landing + dashboard at /app (apps/web) + /api, /mcp (Hono)
+//   http://dash.localhost:5173   → dashboard at the root, like dash.<domain>
 //   http://docs.localhost:5173   → documentation (apps/docs)
 //   http://api.localhost:5173    → public API without the /api prefix + /mcp (same as api.<domain>)
 //   http://pay.localhost:5173    → customer payment pages
@@ -35,6 +36,7 @@ createHttp((req, res) => {
   return web.middlewares(req, res)
 }).listen(PORT, () => {
   console.log(`▲ app   http://localhost:${PORT}`)
+  console.log(`▲ dash  http://dash.localhost:${PORT}`)
   console.log(`▲ docs  http://docs.localhost:${PORT}`)
   console.log(`▲ api   http://api.localhost:${PORT}/v1 · mcp http://api.localhost:${PORT}/mcp (e /api no app)`)
   console.log(`▲ pay   http://pay.localhost:${PORT}/<payment-id>`)

@@ -1,3 +1,4 @@
+import { API } from '../../lib/api'
 import { useEffect, useRef, useState } from 'react'
 import { I } from '../../components/icons'
 import { CountUp } from '../../ui'
@@ -47,7 +48,7 @@ export function Numbers() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [ref, seen] = useSeen<HTMLDivElement>(!!stats?.approved.count)
   useEffect(() => {
-    fetch('/api/public/stats').then((r) => (r.ok ? r.json() : null)).then(setStats).catch(() => null)
+    fetch(`${API}/public/stats`).then((r) => (r.ok ? r.json() : null)).then(setStats).catch(() => null)
   }, [])
   if (!stats || !stats.approved.count) return null
   const total = stats.approved.amount || 1

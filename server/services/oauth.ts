@@ -77,7 +77,7 @@ export function serializeApp(a: any, extra: { grants?: number } = {}) {
     redirect_uris: a.redirect_uris, scopes: a.scopes, client_type: a.client_type, secret_prefix: a.secret_prefix,
     webhook_url: a.webhook_url, webhook_secret: a.webhook_secret ? appSecretOf(a) : null,
     disabled: !!a.disabled_at, created_at: a.created_at, updated_at: a.updated_at, ...extra,
-    authorize_url: `${env.OAUTH_URL}/authorize`, token_url: `${env.APP_URL}/api/oauth/token`,
+    authorize_url: `${env.OAUTH_URL}/authorize`, token_url: `${env.API_URL}/oauth/token`,
   }
 }
 
@@ -407,8 +407,8 @@ export async function revokeToken(app: any, token: string) {
 export const metadata = () => ({
   issuer: env.OAUTH_URL,
   authorization_endpoint: `${env.OAUTH_URL}/authorize`,
-  token_endpoint: `${env.APP_URL}/api/oauth/token`,
-  revocation_endpoint: `${env.APP_URL}/api/oauth/revoke`,
+  token_endpoint: `${env.API_URL}/oauth/token`,
+  revocation_endpoint: `${env.API_URL}/oauth/revoke`,
   response_types_supported: ['code'],
   grant_types_supported: ['authorization_code', 'refresh_token'],
   code_challenge_methods_supported: ['S256'],

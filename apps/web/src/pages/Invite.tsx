@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { I } from '../components/icons'
-import { api } from '../lib/api'
+import { API, api } from '../lib/api'
 import { roleLabel } from '../lib/perms'
 import { useSession } from '../lib/session'
 import { Avatar, Button, Logo, Notice, Spinner } from '../ui'
@@ -49,7 +49,7 @@ export function Invite() {
                 <Notice tone="neutral" icon={<Avatar src={s.user?.avatar_url} name={s.user?.login} size={18} />}>Entrando como <b>@{s.user?.login}</b></Notice>
               </>
             ) : (
-              <a className="btn btn-github" href={`/api/auth/github?redirect=${encodeURIComponent(location.pathname)}`}><I.github /> Entrar com GitHub para aceitar</a>
+              <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(location.pathname)}`}><I.github /> Entrar com GitHub para aceitar</a>
             )}
           </>
         )}

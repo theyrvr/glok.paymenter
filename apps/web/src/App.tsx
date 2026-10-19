@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { setMeta } from './lib/seo'
 import { useSession } from './lib/session'
-import { Spinner } from './ui'
 import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
 import { Invite } from './pages/Invite'
@@ -21,18 +20,24 @@ import { Developers } from './pages/app/Developers'
 import { OAuthApps } from './pages/app/OAuthApps'
 import { Team } from './pages/app/Team'
 import { OAuthConsent } from './pages/OAuthConsent'
-import { withOrg } from './lib/router'
+import { IS_DASH, orgPath, PANEL, withOrg } from './lib/router'
+import { NotFound, PanelNotFound } from './pages/NotFound'
 import { api } from './lib/api'
-import { Avatar, Button, Card, Field, Input, Logo, Notice } from './ui'
+import { Avatar, Button, Card, Field, Input, Logo, LogoSymbol, Notice } from './ui'
 import { Webhooks } from './pages/app/Webhooks'
 import { Events } from './pages/app/Events'
 import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
 import { Subaccounts } from './pages/app/Subaccounts'
 
+/** While the session loads: the symbol, breathing once a second. Same look as the pre-JS screen in index.html. */
+export function Boot() {
+  return <div className="boot" role="status" aria-label="Carregando"><LogoSymbol size={40} /></div>
+}
+
 function Protected({ children }: { children: React.ReactNode }) {
   const { status } = useSession()
-  if (status === 'loading') return <div className="auth"><Spinner /></div>
+  if (status === 'loading') return <Boot />
   if (status === 'anonymous') return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`} replace />
   return <>{children}</>
 }
@@ -46,7 +51,7 @@ function OrgHome() {
   const { search } = useLocation()
   const org = s.org ?? s.orgs[0]
   if (!org) return <FirstOrg />
-  return <Navigate to={`/app/${org.slug}${search}`} replace />
+  return <Navigate to={`${orgPath(org.slug)}${search}`} replace />
 }
 
 /**
@@ -61,14 +66,14 @@ function OrgScope() {
   useEffect(() => { if (found && s.org?.id !== found.id) s.setOrg(found.id) }, [found?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!found) {
     const current = s.org ?? s.orgs[0]
-    if (slug && SECTIONS.has(slug) && current) return <Navigate to={`/app/${current.slug}${loc.pathname.slice(4)}${loc.search}`} replace />
+    if (slug && SECTIONS.has(slug) && current) return <Navigate to={`${orgPath(current.slug, loc.pathname.slice(PANEL.length))}${loc.search}`} replace />
     return (
       <div className="auth"><Card title="Empresa não encontrada" subtitle="Este endereço não é de uma empresa em que você está. Escolha uma:">
-        <div className="menu-list">{s.orgs.map((o) => <a key={o.id} className="menu-item" href={`/app/${o.slug}`}><Avatar name={o.name} size={26} /><span className="menu-text">{o.name}<small>/{o.slug}</small></span></a>)}</div>
+        <div className="menu-list">{s.orgs.map((o) => <a key={o.id} className="menu-item" href={orgPath(o.slug)}><Avatar name={o.name} size={26} /><span className="menu-text">{o.name}<small>/{o.slug}</small></span></a>)}</div>
       </Card></div>
     )
   }
-  if (s.org?.id !== found.id) return <div className="auth"><Spinner /></div>
+  if (s.org?.id !== found.id) return <Boot />
   return <Outlet />
 }
 
@@ -80,7 +85,7 @@ function FirstOrg() {
   const [error, setError] = useState<string | null>(null)
   const create = async () => {
     setBusy(true); setError(null)
-    try { const o = await api('/v1/orgs', { body: { name: name.trim() } }); await s.refresh(); location.assign(`/app/${o.slug}`) }
+    try { const o = await api('/v1/orgs', { body: { name: name.trim() } }); await s.refresh(); location.assign(orgPath(o.slug)) }
     catch (e) { setError((e as Error).message); setBusy(false) }
   }
   return (
@@ -92,6 +97,12 @@ function FirstOrg() {
       <Button variant="primary" size="lg" block loading={busy} disabled={name.trim().length < 2} onClick={create}>Criar empresa</Button>
     </div></div>
   )
+}
+
+/** dash.<domain>/app/acme → dash.<domain>/acme: old links and screens that still write /app */
+function DropApp() {
+  const { pathname, search, hash } = useLocation()
+  return <Navigate to={`${pathname.slice(4) || '/'}${search}${hash}`} replace />
 }
 
 function OrgRedirect({ to }: { to: string }) {
@@ -125,6 +136,43 @@ export function App() {
     <Route path="/pay/:id" element={<Pay />} />
     <Route path="*" element={<Pay />} />
   </Routes>
+  const org = (
+    <Route element={<Layout />}>
+      <Route index element={<Overview />} />
+      <Route path="payments" element={<Payments />} />
+      <Route path="payments/:id" element={<PaymentDetail />} />
+      <Route path="subscriptions" element={<Subscriptions />} />
+      <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
+      <Route path="disputes" element={<Disputes />} />
+      <Route path="customers" element={<Customers />} />
+      <Route path="payouts" element={<Payouts />} />
+      <Route path="subaccounts" element={<Subaccounts />} />
+      <Route path="connections" element={<Connections />} />
+      <Route path="rules" element={<Rules />} />
+      <Route path="reconciliation" element={<Reconciliation />} />
+      <Route path="webhooks" element={<Webhooks />} />
+      <Route path="events" element={<Events />} />
+      <Route path="settings" element={<Settings />} />
+      <Route path="settings/team" element={<Team />} />
+      <Route path="settings/oauth" element={<OAuthApps />} />
+      <Route path="developers" element={<Developers />} />
+      <Route path="settings/keys" element={<OrgRedirect to="/app/developers" />} />
+      <Route path="providers" element={<OrgRedirect to="/app/connections" />} />
+      <Route path="routing" element={<OrgRedirect to="/app/rules" />} />
+      <Route path="*" element={<PanelNotFound />} />
+    </Route>
+  )
+  // dash.<domain>: the panel at the root, nothing of the public site
+  if (IS_DASH) return (
+    <Routes>
+      <Route path="/" element={<Protected><OrgHome /></Protected>} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/convite/:token" element={<Invite />} />
+      <Route path="/app/*" element={<DropApp />} />
+      <Route path="/:org" element={<Protected><OrgScope /></Protected>}>{org}</Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  )
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
@@ -133,32 +181,8 @@ export function App() {
       <Route path="/pay/:id" element={<Pay />} />
       <Route path="/oauth/authorize" element={<OAuthConsent />} />
       <Route path="/app" element={<Protected><OrgHome /></Protected>} />
-      <Route path="/app/:org" element={<Protected><OrgScope /></Protected>}>
-        <Route element={<Layout />}>
-          <Route index element={<Overview />} />
-          <Route path="payments" element={<Payments />} />
-          <Route path="payments/:id" element={<PaymentDetail />} />
-          <Route path="subscriptions" element={<Subscriptions />} />
-          <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
-          <Route path="disputes" element={<Disputes />} />
-          <Route path="customers" element={<Customers />} />
-          <Route path="payouts" element={<Payouts />} />
-          <Route path="subaccounts" element={<Subaccounts />} />
-          <Route path="connections" element={<Connections />} />
-          <Route path="rules" element={<Rules />} />
-          <Route path="reconciliation" element={<Reconciliation />} />
-          <Route path="webhooks" element={<Webhooks />} />
-          <Route path="events" element={<Events />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="settings/team" element={<Team />} />
-          <Route path="settings/oauth" element={<OAuthApps />} />
-          <Route path="developers" element={<Developers />} />
-          <Route path="settings/keys" element={<OrgRedirect to="/app/developers" />} />
-          <Route path="providers" element={<OrgRedirect to="/app/connections" />} />
-          <Route path="routing" element={<OrgRedirect to="/app/rules" />} />
-        </Route>
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="/app/:org" element={<Protected><OrgScope /></Protected>}>{org}</Route>
+      <Route path="*" element={<NotFound />} />
     </Routes>
   )
 }

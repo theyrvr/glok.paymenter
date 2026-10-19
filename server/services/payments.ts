@@ -113,7 +113,7 @@ const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular'
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
 export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret'>) =>
-  `${env.APP_URL}/api/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`
+  `${env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`
 
 export async function upsertCustomer(orgId: string, c: CreatePaymentInput['customer']) {
   const document = c.document?.replace(/\D/g, '') || null

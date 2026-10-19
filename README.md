@@ -3,7 +3,7 @@
 Uma API para todos os gateways. A SuyPay conecta **Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi**, roteia cada cobrança (Pix, boleto ou cartão) para o gateway mais barato ou mais disponível, faz failover automático, unifica os webhooks e concilia tudo.
 
 ```
-apps/web     Dashboard + landing (Vite + React)            →  /, /app/*
+apps/web     Landing + painel (Vite + React)               →  www.<domínio>, dash.<domínio>
 apps/docs    Documentação (Vite + React + Markdown)        →  docs.<domínio>
 server/      Backend (Hono): API REST e MCP, entrada em server/index.ts  →  /api/*, /mcp
 design/      Marca, tokens e regras de design (DESIGN.md, LOGO.md, MOTION.md)
@@ -13,11 +13,11 @@ Um único projeto Vercel com **services** (`vercel.json`):
 
 | Serviço | Pasta | Público em |
 |---|---|---|
-| `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.suypay.com/v1/payments`, `api.suypay.com/mcp`) e `/api/*` no `www` (usado pelo painel) |
+| `api` | `.` (entrada `server/index.ts`) | host `api.*` (sem o prefixo: `api.suypay.com/v1/payments`, `api.suypay.com/mcp`), usado também pelo site, painel e página de pagamento. `/api/*` continua respondendo em qualquer host (webhooks antigos, prévias) |
 | `docs` | `apps/docs` | host `docs.*` |
-| `web` | `apps/web` | `www.*` e `pay.*` para páginas de pagamento. O domínio sem `www` redireciona (308) para `www` |
+| `web` | `apps/web` | `www.*` (site, pré-renderizado no build), `dash.*` (painel) e `pay.*` (páginas de pagamento). O domínio sem `www` redireciona (308) para `www`; `www/app/*`, `/login` e `/convite/*` redirecionam para `dash` |
 
-Nenhum serviço chama outro pelo servidor: o navegador fala com `/api` no mesmo domínio, então não há bindings.
+Nenhum serviço chama outro pelo servidor: o navegador fala direto com `api.<domínio>` (CORS com credenciais só para origens do próprio domínio; cookie de sessão em `.<domínio>`), então não há bindings.
 
 ## Rodando local
 
@@ -30,7 +30,8 @@ npm run dev            # um único processo, uma porta
 
 - Painel e site: http://localhost:5173
 - Documentação: http://docs.localhost:5173 (o navegador já resolve `*.localhost`)
-- API e MCP: http://api.localhost:5173/v1 e http://api.localhost:5173/mcp (o painel usa http://localhost:5173/api)
+- Painel: http://localhost:5173/app (ou http://dash.localhost:5173, igual ao `dash.` de produção)
+- API e MCP: http://api.localhost:5173/v1 e http://api.localhost:5173/mcp (em localhost o painel usa http://localhost:5173/api)
 - Pagamentos: http://pay.localhost:5173/<id> (o navegador já resolve `*.localhost`)
 
 > **Termux/Android:** `npm run dev` roda tudo num único processo Node (`scripts/dev.ts`), roteando pelo host. Isso evita o *phantom process killer* do Android, que mata com signal 9 quando há processos demais. O backend não recarrega sozinho: reinicie depois de editar `server/`.
@@ -39,8 +40,8 @@ npm run dev            # um único processo, uma porta
 
 1. `vercel link`
 2. Configure as variáveis do `.env.example` (`vercel env add ...`)
-3. Adicione os domínios `suypay.com`, `www.suypay.com`, `api.suypay.com`, `docs.suypay.com` e `pay.suypay.com` ao mesmo projeto. Configure o DNS do subdomínio `pay` conforme a Vercel indicar. Use `APP_URL=https://www.suypay.com` e `PAY_URL=https://pay.suypay.com`.
-4. No GitHub OAuth App, o callback é `https://www.suypay.com/api/auth/github/callback`
+3. Adicione os domínios `suypay.com`, `www.suypay.com`, `dash.suypay.com`, `api.suypay.com`, `docs.suypay.com`, `pay.suypay.com` e `oauth.suypay.com` ao mesmo projeto. Configure o DNS do subdomínio `pay` conforme a Vercel indicar. Use `APP_URL=https://www.suypay.com` e `PAY_URL=https://pay.suypay.com`.
+4. No GitHub OAuth App, o callback é `https://api.suypay.com/auth/github/callback` (antes era `www.suypay.com/api/...`: atualize no GitHub ao publicar esta versão, ou defina `GITHUB_CALLBACK_URL` com o antigo)
 5. `vercel --prod`
 
 Para testar a configuração de services localmente: `vercel dev -L`.

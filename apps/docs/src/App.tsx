@@ -7,7 +7,7 @@ import { ThemeToggle } from '../../web/src/components/ThemeToggle'
 import { Kbd } from '../../web/src/ui/primitives'
 import { Sheet } from '../../web/src/ui/overlay'
 import { Logo, ProviderLogo } from '../../web/src/ui/brand'
-import { appUrl, FLAT, INDEX, NAV, page, slugify, TABS, tabOf, type Tab } from './nav'
+import { appUrl, dashUrl, FLAT, INDEX, NAV, page, slugify, TABS, tabOf, type Tab } from './nav'
 import { setMeta } from '../../web/src/lib/seo'
 
 /* ── markdown ─────────────────────────────────────────────── */
@@ -59,7 +59,7 @@ renderer.table = function (t) {
 renderer.link = ({ href, tokens }) => {
   const text = marked.Parser.parseInline(tokens)
   const external = /^https?:/.test(href) || href.startsWith('/app') || href.startsWith('/api')
-  const url = href.startsWith('/app') || href.startsWith('/api') ? appUrl(href) : href
+  const url = href.startsWith('/app') ? dashUrl(href.slice(4) || '/') : href.startsWith('/api') ? appUrl(href) : href
   return `<a href="${url}"${external ? ' target="_blank" rel="noreferrer"' : ''}>${text}</a>`
 }
 marked.use({ renderer, gfm: true })
@@ -146,6 +146,25 @@ function Home({ onSearch }: { onSearch: () => void }) {
   )
 }
 
+/** A docs address that doesn't exist: say so, and offer the pages whose name looks like what was typed */
+function DocNotFound({ slug }: { slug: string }) {
+  const words = slug.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2)
+  const score = (x: (typeof FLAT)[number]) => words.filter((w) => `${x.slug} ${x.title}`.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(w)).length
+  const close = FLAT.map((x) => ({ x, n: score(x) })).filter((r) => r.n > 0).sort((a, b) => b.n - a.n).slice(0, 4).map((r) => r.x)
+  const list = close.length ? close : FLAT.filter((x) => ['quickstart', 'payments', 'api', 'errors'].includes(x.slug))
+  return (
+    <article className="prose doc-404">
+      <span className="doc-404-code">404</span>
+      <h1>Esta página não existe.</h1>
+      <p>Nada em <code>/{slug}</code>. Ela pode ter mudado de nome. {close.length ? 'Talvez seja uma destas:' : 'Comece por uma destas:'}</p>
+      <div className="doc-404-list">
+        {list.map((x) => <Link key={x.slug} to={`/${x.slug}`}><b>{x.title}</b>{x.desc && <span>{x.desc}</span>}</Link>)}
+      </div>
+      <p><Link to="/">Voltar para o início das docs</Link></p>
+    </article>
+  )
+}
+
 function Doc() {
   const { slug = '' } = useParams()
   const loc = useLocation()
@@ -176,7 +195,7 @@ function Doc() {
     return () => io.disconnect()
   }, [html])
 
-  if (!md) return <article className="prose"><h1>Página não encontrada</h1><p><Link to="/">Voltar para o início</Link></p></article>
+  if (!md) return <DocNotFound slug={slug} />
   return (
     <div className="doc">
       <div className="doc-main">
@@ -267,19 +286,20 @@ export function App() {
         <div className="docs-actions">
           <button className="icon-btn docs-search-mobile" onClick={() => setSearch(true)} aria-label="Buscar"><I.search /></button>
           <ThemeToggle />
-          <a href={appUrl('/app')} className="btn btn-primary btn-sm docs-cta">Abrir painel</a>
+          <a href={dashUrl()} className="btn btn-primary btn-sm docs-cta">Abrir painel</a>
         </div>
       </header>
       <aside className="docs-side"><SideNav tab={tab} /></aside>
       <Sheet open={menu} onClose={() => setMenu(false)}>
         <TabLinks active={tab} />
         <SideNav tab={tab} />
-        <a href={appUrl('/app')} className="btn btn-primary btn-lg btn-block">Abrir painel</a>
+        <a href={dashUrl()} className="btn btn-primary btn-lg btn-block">Abrir painel</a>
       </Sheet>
       <main className="docs-body">
         <Routes>
           <Route path="/" element={<Home onSearch={() => setSearch(true)} />} />
           <Route path="/:slug" element={<Doc />} />
+          <Route path="*" element={<DocNotFound slug={location.pathname.slice(1)} />} />
         </Routes>
       </main>
       <Search open={search} onClose={() => setSearch(false)} />

@@ -72,8 +72,15 @@ export const app = new Hono().basePath('/api')
 
 app.use('*', logger())
 app.use('*', secureHeaders())
-// Public API is called server-to-server; the dashboard is same-origin. CORS only matters for browser SDK use.
-app.use('/v1/*', cors({ origin: (o) => o, credentials: true, allowHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'SuyPay-Org', 'SuyPay-Mode'] }))
+// The site (www.), panel (dash.) and payment page (pay.) call api.<domain> from the browser. Only our own origins
+// get the session cookie; anyone else can still call /v1 with an API key in Authorization (no cookie).
+const allowHeaders = ['Authorization', 'Content-Type', 'Idempotency-Key', 'SuyPay-Org', 'SuyPay-Mode', 'x-payment-token']
+const own = cors({ origin: (o) => (env.isOwnOrigin(o) ? o : null), credentials: true, allowHeaders, maxAge: 600 })
+const open = cors({ origin: '*', allowHeaders, maxAge: 600 })
+app.use('/v1/*', (c, next) => (env.isOwnOrigin(c.req.header('origin') ?? '') ? own : open)(c, next))
+app.use('/auth/*', own)
+app.use('/invites/*', own)
+app.use('/public/*', open)
 
 app.get('/health', async (c) => {
   const started = Date.now()

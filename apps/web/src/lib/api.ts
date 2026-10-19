@@ -4,6 +4,19 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Where the browser calls the API: api.<domain> (routes without /api), from the site, the panel and the payment page.
+ * localhost and *.vercel.app previews have no api. host and keep /api on the same origin. VITE_API_URL overrides.
+ * The OAuth consent host keeps its own /api on purpose: its session cookie never leaves that host.
+ */
+export const API = (() => {
+  const env = import.meta.env.VITE_API_URL as string | undefined
+  if (env) return env.replace(/\/$/, '')
+  const { hostname, host, protocol } = location
+  if (hostname.startsWith('oauth.') || !hostname.includes('.') || hostname.endsWith('localhost') || hostname.endsWith('.vercel.app') || /^(127\.|\[)/.test(hostname)) return '/api'
+  return `${protocol}//api.${host.replace(/^(www|dash|pay)\./, '')}`
+})()
+
 let org: string | null = localStorage.getItem('suypay-org')
 let mode: 'test' | 'live' = (localStorage.getItem('suypay-mode') as 'test' | 'live') ?? 'test'
 
@@ -21,9 +34,9 @@ export const CHANGED = 'suypay:changed'
 export const live = { connected: false }
 
 export async function api<T = any>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API}${path}`, {
     method: init.method ?? (init.body ? 'POST' : 'GET'),
-    credentials: 'same-origin',
+    credentials: 'include',
     headers: {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       ...(org ? { 'SuyPay-Org': org } : {}),

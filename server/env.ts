@@ -38,5 +38,53 @@ export const env = {
     app.hostname = app.hostname === 'localhost' ? 'oauth.localhost' : `oauth.${app.hostname.replace(/^www\./, '')}`
     return app.origin
   },
+  /**
+   * The panel's own host: dash.<domain>. Preview deployments and localhost have no such host and keep the panel at
+   * APP_URL/app, so this is null there (DASH_URL overrides either way).
+   */
+  get DASH_URL(): string | null {
+    if (process.env.DASH_URL) return process.env.DASH_URL.replace(/\/$/, '')
+    const app = new URL(this.APP_URL)
+    if (!hasSubdomains(app.hostname)) return null
+    return `${app.protocol}//dash.${app.host.replace(/^www\./, '')}`
+  },
+  /** Where the panel's home is, as a full URL: dash.<domain> or APP_URL/app */
+  panelUrl(path = '/') {
+    const dash = this.DASH_URL
+    if (dash) return `${dash}${path.replace(/^\/app(?=\/|\?|$)/, '') || '/'}`
+    return `${this.APP_URL}${/^\/(login|convite)(\/|\?|$)/.test(path) || path.startsWith('/app') ? path : `/app${path === '/' ? '' : path}`}`
+  },
+  /**
+   * Public API: api.<domain>, routes without the /api prefix. The site, panel and payment page call it there too.
+   * Preview deployments and localhost keep APP_URL/api (API_URL overrides).
+   */
+  get API_URL() {
+    if (process.env.API_URL) return process.env.API_URL.replace(/\/$/, '')
+    const app = new URL(this.APP_URL)
+    if (!hasSubdomains(app.hostname)) return `${app.origin}/api`
+    return `${app.protocol}//api.${app.host.replace(/^www\./, '')}`
+  },
+  /**
+   * The session cookie is shared by www, dash and api (".suypay.com"), so logging in on the panel also shows
+   * "Abrir painel" on the site and the panel can call api.<domain>. Host-only where there are no subdomains.
+   */
+  get COOKIE_DOMAIN(): string | undefined {
+    if (process.env.COOKIE_DOMAIN) return process.env.COOKIE_DOMAIN
+    const host = new URL(this.APP_URL).hostname
+    return hasSubdomains(host) ? host.replace(/^www\./, '') : undefined
+  },
+  /** Browser origins of our own sites, allowed to call api.<domain> with the session cookie */
+  isOwnOrigin(origin: string) {
+    try {
+      const host = new URL(origin).hostname
+      const root = new URL(this.APP_URL).hostname.replace(/^www\./, '')
+      return host === root || host.endsWith(`.${root}`) || (!this.isProd && /^(localhost|127\.0\.0\.1)$|\.localhost$/.test(host))
+    } catch { return false }
+  },
   get isProd() { return process.env.NODE_ENV === 'production' || !!process.env.VERCEL },
+}
+
+/** localhost and *.vercel.app previews can't have dash./api. subdomains of their own */
+function hasSubdomains(host: string) {
+  return host.includes('.') && !host.endsWith('.vercel.app') && !/^(localhost|127\.|\[)/.test(host) && !host.endsWith('.localhost')
 }

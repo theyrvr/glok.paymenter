@@ -64,7 +64,8 @@ A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 - **Filtros com mais de três opções** viram `Select` no celular; `Segmented` só quando cabe na tela.
 - **Código no celular quebra linha** em vez de esconder o final atrás de rolagem lateral.
 - **Classes do site começam com `site-`** (`.site-wrap`). Site e painel saem no mesmo CSS, e um `.wrap` do site já encolheu todas as linhas `row wrap` do painel.
-- **O endereço diz a empresa.** O painel vive em `/app/<slug>/...`; as telas escrevem `/app/...` e `lib/router.tsx` coloca a empresa aberta. Nomes podem repetir, o slug nunca: quando há nomes iguais, o seletor mostra o `/slug` embaixo. Links antigos sem empresa (`/app/payments`) vão para a empresa aberta.
+- **O endereço diz a empresa.** O painel vive em `dash.<domínio>/<slug>/...` (em localhost e prévias da Vercel, que não têm subdomínio, em `/app/<slug>/...`). As telas escrevem `/app/...` e `lib/router.tsx` coloca a empresa aberta e tira o `/app` no `dash.`; `/app/...` no `dash.` redireciona, e `www.<domínio>/app/*`, `/login` e `/convite/*` redirecionam para o `dash.` (`vercel.json`).
+- **Um host por papel.** `www.` site, `dash.` painel, `api.` API (o navegador chama `api.<domínio>`, nunca `/api`; `lib/api.ts` → `API`), `docs.` documentação, `pay.` pagamento, `oauth.` consentimento de apps (este mantém `/api` próprio para o cookie de sessão nunca sair do host). O cookie de sessão vale para `.<domínio>`, e a API só aceita credenciais de origens nossas (`env.isOwnOrigin`). Nomes podem repetir, o slug nunca: quando há nomes iguais, o seletor mostra o `/slug` embaixo. Links antigos sem empresa (`/app/payments`) vão para a empresa aberta.
 - **Menu:** principal → Recebimento (contas, regras, conferência) → Desenvolvedores (webhooks, eventos) → Configuração (Geral, Equipe, Chaves e MCP, OAuth). Item que o cargo não pode ver não aparece.
 - **Cargo manda no que aparece.** A tabela de permissões fica em `server/auth.ts` (`ROLE_PERMS` e `RULES`, que nega toda rota não listada) e é copiada em `lib/perms.ts`. Botão de ação que o cargo não pode usar não aparece; a API recusa do mesmo jeito.
 - **Nunca pedir F5.** O painel escuta os eventos da empresa ao vivo (SSE em `/api/v1/stream`, `lib/live.ts`): pagou, devolveu ou contestou, toda tela aberta recarrega na hora e aparece um aviso. Na Vercel não existe WebSocket, então o stream fecha sozinho a cada 4 min e o navegador reconecta. Como rede de segurança, `useApi` também recarrega depois de qualquer alteração, quando a aba volta a ficar visível e a cada 30 s (a cada 2 min com o stream aberto). Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina. O que chega ao vivo é marcado: linha nova ou que mudou de situação acende por um instante (`useFreshRows`), e a situação do pagamento aberto entra com um pulinho.
@@ -75,6 +76,14 @@ A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 - **Movimento nos detalhes:** seta de menu gira ao abrir, ícone ativo da barra dá um pulinho, o ícone do tema gira ao trocar, `<details>` abre com a seta girando.
 - **Teste toda tela em 390px e 1280px** antes de dar como pronta, com o Chromium de processo único descrito em [`MOTION.md`](./MOTION.md#testar-movimento-sem-matar-o-celular-signal-9) (nunca `vite dev` + navegador juntos: o Android mata a sessão com signal 9).
 - **Ícone do Pix** é o símbolo oficial (losango de quatro peças, preenchido), sempre em `#32bcad` ao lado do texto "Pix".
+
+## Páginas de erro
+
+- **Mesma moldura para 404, erro e versão nova** (`pages/NotFound.tsx`): logo, um selo pequeno (`404`, `Erro`, `Nova versão`), título curto, uma frase do que aconteceu e para onde ir. Nunca redirecionar em silêncio para a página inicial.
+- **404 mostra o endereço pedido** e oferece o caminho certo: início e documentação no site; no painel, a tela de 404 fica dentro do menu (`PanelNotFound`), então a saída está ali.
+- **Erro inesperado** (`ErrorBoundary`) diz que nada se perdeu e mostra o código para o suporte. Se for arquivo antigo depois de um deploy, diz "A SuyPay foi atualizada" e pede para recarregar.
+- **Docs:** 404 sugere as páginas com nome parecido com o que foi digitado.
+- **Carregando:** o símbolo respirando (`Boot`), igual antes e depois do JavaScript. Nada de spinner genérico em tela cheia.
 
 ## Texto
 
@@ -87,7 +96,14 @@ A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 
 ## Site
 
-Ordem da página inicial: título e botões → vendas ao vivo (simulação simples) → logos das contas (grade de 5 no desktop) → parágrafo em dois tons → números da SuyPay (só vendas reais aprovadas; a seção some enquanto não houver nenhuma) → como funciona (tutorial de 3 passos que roda sozinho, `Tutorial.tsx`) → recursos (2×2, cada um com uma cena) → calculadora → como cobrar (painel, link, site; sem código) → perguntas → chamada final.
+Ordem da página inicial: título, frase e botões (alinhados à esquerda) → **janela do painel** (`HeroScene`: a tela Pagamentos com menu, totais, vendas chegando e "por que esta conta") → logos das contas → parágrafo em dois tons + três promessas com desenho de traço → números da SuyPay (só vendas reais; some sem venda) → **quatro capítulos** (Roteamento, Sem queda, Pix Automático, Conferência), cada um com título à esquerda, texto à direita e duas janelas do painel escalonadas → como funciona (tutorial de 3 passos) → calculadora → como cobrar → segurança → perguntas → fechamento → rodapé em colunas. Referências e o porquê em `RESEARCH.md` ("Segunda rodada").
+
+- **Cena é o painel, não widget.** Toda simulação usa a moldura `Win` (barra com o nome da tela) e as mesmas listas, logos e textos do painel. Nada de caixinha solta com barras e números sem contexto.
+- **Composição de capítulo:** a tela onde acontece (atrás, à esquerda) e o detalhe que muda (à frente, à direita e mais abaixo). Escalonadas, nunca uma cobrindo texto da outra.
+- **Linhas finas no lugar de caixas:** promessas, "Como cobrar" e "Segurança" são colunas separadas por 1px, sem card e sem ícone em quadrado cinza.
+- **Classes das cenas começam com `sc-`** e as do site com `site-`/`hw-`. `.health`, `.log`, `.rules` já existem no painel e quebraram a cena na primeira versão.
+- **A página existe antes do JavaScript.** A landing é renderizada no build (`src/prerender.tsx`) e o navegador só hidrata. Nada pode diferir entre o servidor e o primeiro render do cliente: `localStorage`, `matchMedia` e o tema são lidos em `useEffect`, e portais (toasts) entram depois da montagem.
+- **SEO:** título e descrição em `index.html` e `App.tsx` (`SITE_TITLE`), `canonical`, imagem `og.png` (1200×630), `apple-touch-icon.png`, JSON-LD e `sitemap.xml`/`robots.txt` gerados no build com o domínio real. Painel, pagamento, convite e OAuth são `noindex`.
 
 - Um título por seção, curto. Rótulo pequeno em cinza acima (`kicker`), nunca colorido.
 - Nada de selo "Novo" sobre o título nem lista de benefícios com ✓ embaixo dos botões.

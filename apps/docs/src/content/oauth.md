@@ -145,8 +145,8 @@ Com só `charges`, chegam apenas os avisos das cobranças que o app criou. Com `
 | retorno da autorização | `access_denied` | a pessoa cancelou |
 | retorno da autorização | `invalid_scope` | o app pediu uma permissão que não tem cadastrada |
 | retorno da autorização | `invalid_request` | faltou `state` ou PKCE (`code_challenge` com `S256`) |
-| `/api/oauth/token` | `invalid_client` | `client_id` ou `client_secret` errado, ou app desativado |
-| `/api/oauth/token` | `invalid_grant` | código vencido, já usado, de outro app, `redirect_uri` ou `code_verifier` diferente, ou `refresh_token` já usado |
+| `/oauth/token` | `invalid_client` | `client_id` ou `client_secret` errado, ou app desativado |
+| `/oauth/token` | `invalid_grant` | código vencido, já usado, de outro app, `redirect_uri` ou `code_verifier` diferente, ou `refresh_token` já usado |
 | API | `401` | token vencido ou revogado: renove com o `refresh_token` |
 | API | `403` `insufficient_scope` | o app não tem permissão para essa rota |
 

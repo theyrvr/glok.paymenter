@@ -15,10 +15,22 @@
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:title" content="SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento" />
     <meta property="og:description" content="Uma API para todas as suas contas de pagamento. A venda vai pela conta mais barata e segue por outra se uma sair do ar." />
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento" />
     <meta name="twitter:description" content="Uma API para todas as suas contas de pagamento. A venda vai pela conta mais barata e segue por outra se uma sair do ar." />
+    <link rel="canonical" href="https://www.suypay.com/" />
+    <meta property="og:url" content="https://www.suypay.com/" />
+    <meta property="og:image" content="https://www.suypay.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SuyPay: cada venda pela conta que cobra menos" />
+    <meta name="twitter:image" content="https://www.suypay.com/og.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- fonts start with the HTML instead of waiting for the CSS that @imports them -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@300..800&family=JetBrains+Mono:wght@400;500&display=swap" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -35,22 +47,10 @@
     <script>try{document.documentElement.dataset.theme=localStorage.getItem("suypay-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
   </head>
   <body>
-    <!-- What crawlers and link previews read before JavaScript runs; React replaces it on load -->
-    <div id="root">
-      <main style="max-width:720px;margin:0 auto;padding:48px 16px;font-family:system-ui,sans-serif">
-        <h1>SuyPay: receba Pix, boleto e cartão por todas as suas contas, numa API só</h1>
-        <p>Conecte Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay e RivooPay. Cada venda vai pela conta que cobra menos e, se uma sair do ar, segue por outra.</p>
-        <ul>
-          <li>Link de pagamento pronto para enviar ao cliente</li>
-          <li>Pix Automático para mensalidades</li>
-          <li>MED, chargeback e devoluções num lugar só</li>
-          <li>Saques e transferências com chaves salvas e limite diário</li>
-          <li>API, webhooks e MCP, com chave restrita para bots de vendas no Discord</li>
-        </ul>
-        <p><a href="/login">Entrar no painel</a></p>
-      </main>
-    </div>
-    <script>if(/^pay\./.test(location.hostname)||/^\/(pay|app|login|convite)(\/|$)/.test(location.pathname))document.getElementById("root").innerHTML=""</script>
+    <!-- The landing is rendered into #root at build (src/prerender.tsx). Other screens (panel, payment page) get the
+         boot mark below until their script draws them: same symbol as the Boot component in App.tsx. -->
+    <div id="root"><!--app--></div>
+    <script>(function(){var r=document.getElementById("root");if(/^(pay|dash|oauth)\./.test(location.hostname)||location.pathname!=="/"){delete r.dataset.prerendered;r.innerHTML='<div class="boot" role="status" aria-label="Carregando"><svg class="logo-symbol" width="40" height="40" viewBox="0 0 48 48"><rect width="48" height="48" rx="11.52" fill="#ff3d7f"/><path transform="translate(14.08 11.6) scale(.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10"/></svg></div>'}})()</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
