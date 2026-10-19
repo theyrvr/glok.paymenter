@@ -19,7 +19,41 @@ export async function publish(orgId: string, type: string, data: any, paymentId?
     amount: typeof data?.amount === 'number' ? data.amount : null,
     customer: typeof data?.customer === 'object' ? data.customer?.name ?? null : null,
   }
-  try { await redis().publish(channel(orgId), JSON.stringify(msg)) } catch { /* live updates are best effort; polling still covers it */ }
+  try {
+    await redis().publish(channel(orgId), JSON.stringify(msg))
+    // the customer's payment page listens to its own payment only, and learns nothing but that it changed
+    if (paymentId && /^(payment|refund|dispute)\./.test(type)) await redis().publish(payChannel(paymentId), JSON.stringify({ type }))
+  } catch { /* live updates are best effort; polling still covers it */ }
+}
+
+const payChannel = (paymentId: string) => `live:pay:${paymentId}`
+
+/**
+ * The payment page's stream (/api/public/payments/:id/stream?t=...). Each message only says "this payment changed";
+ * the page then reads it again through the public endpoint, which shows the payer only what it always did.
+ */
+export function paymentStream(c: Context, paymentId: string) {
+  c.header('Cache-Control', 'no-cache, no-transform')
+  c.header('X-Accel-Buffering', 'no')
+  c.header('Referrer-Policy', 'no-referrer')
+  return streamSSE(c, async (s) => {
+    const sub = redis().duplicate()
+    let done: () => void = () => {}
+    const finished = new Promise<void>((r) => (done = r))
+    sub.on('message', (_ch, raw) => {
+      let type = 'payment.updated'
+      try { type = String(JSON.parse(raw).type ?? type) } catch { /* keep the generic one */ }
+      s.writeSSE({ event: 'changed', data: JSON.stringify({ type }) }).catch(done)
+    })
+    await sub.subscribe(payChannel(paymentId))
+    await s.writeSSE({ event: 'ready', data: '{}', retry: 2000 })
+    const beat = setInterval(() => s.write(': ping\n\n').catch(done), HEARTBEAT_MS)
+    const end = setTimeout(done, LIFETIME_MS)
+    s.onAbort(done)
+    await finished
+    clearInterval(beat); clearTimeout(end)
+    sub.disconnect()
+  })
 }
 
 export function stream(c: Context<AppEnv>) {

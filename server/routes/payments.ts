@@ -1,11 +1,11 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { ApiError, badRequest } from '../lib/errors.js'
-import type { AppEnv } from '../auth.js'
+import { actorOf, ownOnly, type AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { body } from '../lib/validate.js'
 import { eventPayload } from '../services/events.js'
-import { cancelPayment, createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
+import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer, reachablePayment, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
 import { serializeDispute, serializeRefund } from '../services/serialize.js'
 import { serializePayment } from '../services/serialize.js'
 
@@ -14,9 +14,9 @@ export const paymentRoutes = new Hono<AppEnv>()
 paymentRoutes.post('/payments', async (c) => {
   const input = await body(c, createPaymentSchema)
   const a = c.get('auth')
-  if (input.splits?.length && a.scope === 'charges') throw new ApiError(403, 'permission', 'Chaves restritas não dividem pagamentos: splits mandam dinheiro para subcontas. Use uma chave completa.', { code: 'restricted_key' })
+  if (input.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos: splits mandam dinheiro para subcontas. Use uma chave completa.', { code: a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
-  const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip)
+  const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip, { createdBy: actorOf(a), ownOnly: ownOnly(a) })
   return c.json(p, 201)
 })
 
@@ -28,6 +28,7 @@ paymentRoutes.get('/payments', async (c) => {
   const rows = await sql`
     select p.*, cu.name as customer_name, cu.email as customer_email from payments p left join customers cu on cu.id = p.customer_id
     where p.org_id = ${a.orgId} and p.mode = ${a.mode}
+      ${ownOnly(a) ? sql`and p.created_by = ${actorOf(a)}` : sql``}
       ${q.status === 'open' ? sql`and p.status in ('requires_method', 'pending', 'processing')` : q.status ? sql`and p.status = ${q.status}` : sql``}
       ${q.method ? sql`and p.method = ${q.method}` : sql``}
       ${q.provider ? sql`and p.provider = ${q.provider}` : sql``}
@@ -43,7 +44,7 @@ paymentRoutes.get('/payments', async (c) => {
 })
 
 paymentRoutes.get('/payments/:id', async (c) => {
-  const p = await getPayment(c.get('auth').orgId, c.req.param('id'))
+  const p = await reachablePayment(c.get('auth'), c.req.param('id'))
   const [attempts, refunds, events, disputes] = await Promise.all([
     sql`select id, provider, provider_account_id, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`,
     sql`select * from refunds where payment_id = ${p.id} order by created_at`,
@@ -65,15 +66,18 @@ paymentRoutes.post('/payments/:id/refund', async (c) => {
 })
 
 paymentRoutes.post('/payments/:id/cancel', async (c) => {
+  await reachablePayment(c.get('auth'), c.req.param('id'))
   return c.json(await paymentWithCustomer(await cancelPayment(c.get('auth').orgId, c.req.param('id'))))
 })
 
 paymentRoutes.post('/payments/:id/sync', async (c) => {
+  await reachablePayment(c.get('auth'), c.req.param('id'))
   return c.json(await paymentWithCustomer(await syncPayment(c.get('auth').orgId, c.req.param('id'))))
 })
 
 paymentRoutes.post('/payments/:id/simulate', async (c) => {
   if (c.get('auth').mode !== 'test') throw badRequest('Use uma chave de teste para simular pagamentos.')
+  await reachablePayment(c.get('auth'), c.req.param('id'))
   return c.json(await paymentWithCustomer(await simulatePaid(c.get('auth').orgId, c.req.param('id'))))
 })
 

@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
+import { Link, useAppNavigate as useNavigate } from '../../lib/router'
 import { Amount, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
 import { useAccounts } from '../../lib/accounts'
 import { api, ApiError } from '../../lib/api'
 import { date, FREQUENCY_LABEL, money, SUB_STATUS_LABEL } from '../../lib/format'
+import { useCan } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Status, useConfirm, useToast, type Tone } from '../../ui'
@@ -18,6 +20,7 @@ const FILTERS = [{ value: '', label: 'Todos' }, { value: 'active', label: 'Ativo
 
 export function Subscriptions() {
   const nav = useNavigate()
+  const can = useCan()
   const [status, setStatus] = useState('')
   const [creating, setCreating] = useState(false)
   const { data, reload } = useApi(`/v1/subscriptions?limit=50${status ? `&status=${status}` : ''}`)
@@ -29,7 +32,7 @@ export function Subscriptions() {
   return (
     <>
       <PageHeader title="Pix Automático" subtitle="O cliente autoriza uma vez no app do banco e paga sozinho em cada ciclo, sem boleto e sem lembrete."
-        actions={<Button variant="primary" icon={<I.plus />} disabled={ready && !able.length} onClick={() => setCreating(true)}>Novo Pix Automático</Button>} />
+        actions={can('payments.create') && <Button variant="primary" icon={<I.plus />} disabled={ready && !able.length} onClick={() => setCreating(true)}>Novo Pix Automático</Button>} />
       {ready && !able.length && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav(connectedCompatible ? '/app/connections' : '/app/connections?connect=1')}>{connectedCompatible ? 'Ver contas' : 'Conectar conta'}</Button>}>
           Nenhuma conta disponível para Pix Automático. Conecte uma conta compatível ou confira a liberação das contas existentes.
@@ -43,7 +46,7 @@ export function Subscriptions() {
         {!data ? <div className="card-body stack">{[1, 2, 3, 4].map((i) => <Skeleton key={i} h={36} />)}</div>
           : !data.data.length ? (
             <Empty icon={<I.repeat />} title={status ? 'Nada aqui' : 'Nenhum Pix Automático ainda'} text={status ? 'Tente outro filtro.' : 'Bom para mensalidades, assinaturas e planos. O cliente aprova uma vez e o dinheiro cai todo ciclo.'}
-              action={!status && able.length > 0 && <Button variant="primary" onClick={() => setCreating(true)}>Criar o primeiro</Button>} />
+              action={!status && able.length > 0 && can('payments.create') && <Button variant="primary" onClick={() => setCreating(true)}>Criar o primeiro</Button>} />
           ) : (
             <DataList rows={data.data} rowKey={(s: any) => s.id} onRow={(s: any) => nav(`/app/subscriptions/${s.id}`)} columns={[
               { key: 'amount', label: 'Valor', render: (s: any) => s.amount != null ? <Amount cents={s.amount} /> : <span className="muted">Variável</span>, mobile: 'title' },
@@ -115,6 +118,7 @@ function NewSubscription({ accounts, onClose, onDone }: { accounts: any[]; onClo
 export function SubscriptionDetail() {
   const { id } = useParams()
   const nav = useNavigate()
+  const can = useCan()
   const toast = useToast()
   const confirm = useConfirm()
   const { data: sub, reload, error } = useApi(`/v1/subscriptions/${id}`)
@@ -143,7 +147,7 @@ export function SubscriptionDetail() {
         <div className="row wrap">
           {sub.mode === 'test' && sub.provider === 'sandbox' && sub.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/subscriptions/${sub.id}/simulate`, {}, 'Cliente aprovou (teste)')}>Simular aprovação</Button>}
           {sub.status === 'active' && ['asaas', 'sandbox'].includes(sub.provider) && <Button icon={<I.plus />} onClick={() => setCharge(sub.amount ?? 0)}>Cobrar ciclo agora</Button>}
-          {open && <Button variant="danger" loading={busy === 'cancel'} onClick={cancel}>Cancelar</Button>}
+          {open && can('payments.refund') && <Button variant="danger" loading={busy === 'cancel'} onClick={cancel}>Cancelar</Button>}
         </div>
       </div>
 

@@ -38,10 +38,12 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Cobranças Pix e cartão', events: ['cobranca.paga', 'cobranca.expirada', 'cobranca.cancelada', 'cobranca.estornada'], setup: 'Crie o destino em Webhooks no painel da Wyvi Pay (ou por POST /webhooks) com o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
     { feature: 'Devoluções', events: ['reembolso.solicitado', 'reembolso.falhou'] },
     { feature: 'Transferências', events: ['transferencia.concluida', 'transferencia.falhou'] },
+    { feature: 'MED', events: ['med.aberto', 'med.atualizado', 'med.prazo_perto', 'med.encerrado', 'med.respondido', 'med.resposta_recusada'] },
+    { feature: 'Subcontas', events: ['subconta.criada', 'subconta.atualizada', 'subconta.bloqueada', 'subconta.desbloqueada'] },
   ],
   pagmaster: [
     { feature: 'Cobranças Pix e cartão', events: ['payment.pending', 'payment.paid', 'payment.expired', 'payment.failed'], setup: 'Em Integrações › Webhooks, cadastre o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
-    { feature: 'Transferências', events: ['transfer.pending', 'transfer.completed', 'transfer.failed', 'transfer.cancelled'] },
+    { feature: 'Transferências e saques das subcontas', events: ['transfer.pending', 'transfer.completed', 'transfer.failed', 'transfer.cancelled'] },
   ],
   clownpay: [
     { feature: 'Cobranças Pix', events: ['payment.pending', 'payment.paid', 'payment.failed', 'payment.canceled', 'payment.refunded', 'payment.chargeback'], setup: 'Em Integrações › Webhooks, crie o webhook com o endereço de avisos e cole o segredo mostrado em Contas conectadas.' },

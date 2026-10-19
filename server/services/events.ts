@@ -40,7 +40,13 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
   // "ping" is Glok's own note (a webhook for a payment we don't know): kept in the log, never sent out
   if (type === 'ping') return evt
   await publish(orgId, type, data, opts.paymentId)
-  const endpoints = await sql`select id from webhook_endpoints where org_id = ${orgId} and enabled and (${type} = any(events) or '*' = any(events))`
+  if (PAID_TYPES.has(type)) await countPaid(data)
+  let endpoints: any[] = await sql`select id, only_source from webhook_endpoints where org_id = ${orgId} and enabled and (${type} = any(events) or '*' = any(events))`
+  // An endpoint tied to one key or app (a bot) hears only about the charges that key or app created
+  if (endpoints.some((e) => e.only_source)) {
+    const [p] = opts.paymentId ? await sql`select created_by from payments where id = ${opts.paymentId}` : []
+    endpoints = endpoints.filter((e) => !e.only_source || (p?.created_by && p.created_by === e.only_source))
+  }
   if (endpoints.length) {
     const deliveries = endpoints.map((e) => ({ id: id('whd'), endpoint_id: e.id, event_id: evt.id, status: 'pending', next_retry_at: new Date() }))
     await sql`insert into webhook_deliveries ${sql(deliveries)}`
@@ -49,17 +55,32 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
   return evt
 }
 
+const PAID_TYPES = new Set(['payment.succeeded', 'payment.partially_refunded', 'payment.refunded'])
+
+/**
+ * Glok's own numbers (the landing page shows them): each real sale counted once, the first time it is seen paid.
+ * Test mode and the Glok test account never count.
+ */
+async function countPaid(p: any) {
+  if (p?.mode !== 'live' || !p.paid_at || !p.id || p.provider === 'sandbox' || typeof p.amount !== 'number') return
+  try {
+    await sql`insert into platform_paid (payment_id, method, provider, amount, paid_at) values (${p.id}, ${p.method ?? null}, ${p.provider ?? null}, ${p.amount}, ${new Date(p.paid_at)})
+      on conflict do nothing`
+  } catch (e) { console.error('[platform_paid]', (e as Error).message) }
+}
+
 export function eventPayload(e: any) {
   return { id: e.id, object: 'event', type: e.type, created: Math.floor(new Date(e.created_at).getTime() / 1000), data: { object: e.data } }
 }
 
 export async function deliver(deliveryId: string) {
   const [d] = await sql`
-    select d.*, e.url, e.secret, e.org_id, ev.id as evt_id, ev.type, ev.data, ev.created_at as evt_created
+    select d.*, e.url, e.secret, e.org_id, e.oauth_grant_id, ev.id as evt_id, ev.type, ev.data, ev.created_at as evt_created
     from webhook_deliveries d join webhook_endpoints e on e.id = d.endpoint_id join events ev on ev.id = d.event_id
     where d.id = ${deliveryId}`
   if (!d) return
-  const body = JSON.stringify(eventPayload({ id: d.evt_id, type: d.type, data: d.data, created_at: d.evt_created }))
+  // an app hears from many companies: each event says which one
+  const body = JSON.stringify({ ...eventPayload({ id: d.evt_id, type: d.type, data: d.data, created_at: d.evt_created }), ...(d.oauth_grant_id ? { organization: d.org_id } : {}) })
   let code: number | null = null
   let text = ''
   try {

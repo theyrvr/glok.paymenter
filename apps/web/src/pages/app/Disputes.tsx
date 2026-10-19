@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
+import { useAppNavigate as useNavigate } from '../../lib/router'
 import { Amount, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { useAccounts } from '../../lib/accounts'
 import { api } from '../../lib/api'
 import { date, DISPUTE_STATUS_LABEL, money } from '../../lib/format'
+import { useFreshRows } from '../../lib/live'
+import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, DataList, Dialog, Empty, Field, Notice, PageHeader, Segmented, Skeleton, Textarea, useToast, type Tone } from '../../ui'
+import { Badge, Button, Card, DataList, Dialog, Empty, Field, Notice, PageHeader, providerName, Segmented, Skeleton, Textarea, useToast, type Tone } from '../../ui'
 
 const TONE: Record<string, Tone> = { open: 'bad', under_review: 'warn', won: 'ok', lost: 'neutral', canceled: 'neutral' }
 const DisputeStatus = ({ status }: { status: string }) => <Badge tone={TONE[status] ?? 'neutral'} dot>{DISPUTE_STATUS_LABEL[status] ?? status}</Badge>
@@ -27,6 +30,11 @@ export function Disputes() {
   const { data, reload } = useApi(`/v1/disputes?limit=100${status ? `&status=${status}` : ''}`)
   const { list } = useAccounts()
   const [answer, setAnswer] = useState<any>(null)
+  const can = useCan()
+  const fresh = useFreshRows<any>(data?.data, (d) => d.id, (d) => d.status, status)
+  // accounts that report MED only when asked (Efí) are asked as the page opens; the server limits it to once a minute
+  const polled = list.some((a: any) => a.caps?.disputes_polled)
+  useEffect(() => { if (polled) api('/v1/disputes/sync', { method: 'POST' }).then((r) => r?.found && reload()).catch(() => null) }, [polled]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const id = params.get('open')
@@ -37,7 +45,13 @@ export function Disputes() {
     }
   }, [params, data, setParams])
 
-  const canAnswer = (d: any) => ['open', 'under_review'].includes(d.status) && list.find((a: any) => a.id === d.provider_account_id || a.provider === d.provider)?.caps?.dispute_evidence
+  const accountOf = (d: any) => list.find((a: any) => a.id === d.provider_account_id) ?? list.find((a: any) => a.provider === d.provider)
+  const canAnswer = (d: any) => can('disputes.respond') && ['open', 'under_review'].includes(d.status) && !d.evidence_sent_at && !!accountOf(d)?.caps?.dispute_evidence
+  // how each connected account deals with MED, so nobody waits for an alert that never comes
+  const providersHere = [...new Map(list.map((a: any) => [a.provider, a])).values()].filter((a: any) => a.provider !== 'sandbox')
+  const answerHere = providersHere.filter((a: any) => a.caps?.dispute_evidence).map((a: any) => providerName(a.provider))
+  const alertOnly = providersHere.filter((a: any) => a.caps?.disputes && !a.caps?.dispute_evidence)
+  const elsewhere = providersHere.filter((a: any) => !a.caps?.disputes && a.caps?.disputes_note)
 
   return (
     <>
@@ -48,7 +62,7 @@ export function Disputes() {
           : !data.data.length ? (
             <Empty icon={<I.shield />} title={status === 'open' ? 'Nenhuma contestação em aberto' : 'Nada aqui'} text="Quando uma conta avisar que um cliente contestou um pagamento, ele aparece aqui com o prazo para responder." />
           ) : (
-            <DataList rows={data.data} rowKey={(d: any) => d.id} onRow={(d: any) => (canAnswer(d) ? setAnswer(d) : d.payment && nav(`/app/payments/${d.payment.id}`))} columns={[
+            <DataList rows={data.data} rowKey={(d: any) => d.id} fresh={fresh} onRow={(d: any) => (canAnswer(d) ? setAnswer(d) : d.payment && nav(`/app/payments/${d.payment.id}`))} columns={[
               { key: 'amount', label: 'Valor', render: (d: any) => <Amount cents={d.amount ?? d.payment?.amount} />, mobile: 'title' },
               { key: 'status', label: 'Situação', render: (d: any) => <DisputeStatus status={d.status} />, mobile: 'meta' },
               { key: 'kind', label: 'Tipo', render: (d: any) => <span className="small">{KIND[d.kind]}</span>, mobile: 'sub' },
@@ -58,39 +72,52 @@ export function Disputes() {
             ]} />
           )}
       </Card>
-      <Notice tone="neutral">
-        Pela Glok você responde contestações do Stripe e da Woovi. Nas outras contas, o aviso chega aqui e a resposta é feita no painel delas.
-      </Notice>
-      {answer && <AnswerDialog dispute={answer} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
+      {providersHere.length > 0 && <Card title="Como cada conta trata contestações">
+        <ul className="dispute-how">
+          {answerHere.length > 0 && <li><Badge tone="ok" dot>Responde aqui</Badge><span>{answerHere.join(', ')}: o aviso chega na hora e a defesa sai daqui da Glok.</span></li>}
+          {alertOnly.map((a: any) => <li key={a.provider}><Badge tone="info" dot>Aviso aqui</Badge><span>{a.caps.disputes_note ?? `${providerName(a.provider)} avisa a contestação; a defesa é feita no painel dela.`}</span></li>)}
+          {elsewhere.map((a: any) => <li key={a.provider}><Badge dot>No painel da conta</Badge><span>{a.caps.disputes_note}</span></li>)}
+        </ul>
+      </Card>}
+      {answer && <AnswerDialog dispute={answer} rules={accountOf(answer)?.caps?.dispute_evidence} provider={providerName(answer.provider)} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
     </>
   )
 }
 
-function AnswerDialog({ dispute, onClose, onDone }: { dispute: any; onClose: () => void; onDone: () => void }) {
+function AnswerDialog({ dispute, rules, provider, onClose, onDone }: { dispute: any; rules?: { links: 'required' | 'optional' | 'none'; minText?: number; maxText?: number }; provider: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
   const nav = useNavigate()
   const [text, setText] = useState('')
   const [urls, setUrls] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // each account has its own rules; Wyvi and Efí take text only, Woovi and ClownPay need proof links
+  const min = Math.max(10, rules?.minText ?? 10)
+  const max = rules?.maxText ?? 5000
+  const links = rules?.links ?? 'optional'
+  const urlList = urls.split(/\s+/).filter(Boolean)
+  const len = text.trim().length
+  const ready = len >= min && len <= max && (links !== 'required' || urlList.length > 0)
   const submit = async () => {
     setBusy(true); setError(null)
     try {
-      await api(`/v1/disputes/${dispute.id}/evidence`, { body: { text, urls: urls.split(/\s+/).filter(Boolean) } })
+      await api(`/v1/disputes/${dispute.id}/evidence`, { body: { text, urls: links === 'none' ? [] : urlList } })
       toast('Defesa enviada'); onDone()
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <Dialog open onClose={onClose} title="Responder contestação" description={`${KIND[dispute.kind]} de ${money(dispute.amount ?? dispute.payment?.amount)}${dispute.reason ? ` · motivo: ${dispute.reason}` : ''}`}
-      footer={<><Button variant="ghost" onClick={() => dispute.payment && nav(`/app/payments/${dispute.payment.id}`)}>Ver pagamento</Button><Button variant="primary" loading={busy} disabled={text.trim().length < 10} onClick={submit}>Enviar defesa</Button></>}>
+      footer={<><Button variant="ghost" onClick={() => dispute.payment && nav(`/app/payments/${dispute.payment.id}`)}>Ver pagamento</Button><Button variant="primary" loading={busy} disabled={!ready} onClick={submit}>Enviar defesa</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       {dispute.due_at && <Notice tone="warn">{deadline(dispute.due_at)} (até {date(dispute.due_at)}).</Notice>}
-      <Field label="Por que a venda é legítima" hint="Conte o que foi vendido, quando foi entregue e como o cliente confirmou. Seja direto.">
-        <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: O cliente comprou o plano anual em 12/10, acessou o produto 8 vezes e recebeu a nota fiscal por e-mail." style={{ fontFamily: 'var(--font)' }} />
+      <Field label="Por que a venda é legítima" hint={<>Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. <span className={len > max ? 'is-bad' : undefined}>{len}/{max}</span>{len < min && ` · mínimo ${min}`}</>}>
+        <Textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={max + 200} placeholder="Ex.: Plano anual comprado em 12/10 (pedido 4471), acessado 8 vezes. Nota fiscal 1234 enviada ao e-mail do cliente no mesmo dia." style={{ fontFamily: 'var(--font)' }} />
       </Field>
-      <Field label="Links das provas" optional hint="Nota fiscal, comprovante de entrega, conversa. Um link público por linha.">
-        <Textarea value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://…" style={{ minHeight: 72 }} />
-      </Field>
+      {links === 'none'
+        ? <Notice tone="neutral">{provider} não aceita links nem anexos na defesa: descreva as provas no texto. Se pedirem documentos, eles chegam pelo atendimento da {provider}.</Notice>
+        : <Field label="Links das provas" optional={links !== 'required'} hint={links === 'required' ? `${provider} pede pelo menos um link público: nota fiscal, comprovante de entrega, conversa. Um por linha.` : 'Nota fiscal, comprovante de entrega, conversa. Um link público por linha.'}>
+          <Textarea value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://…" style={{ minHeight: 72 }} />
+        </Field>}
     </Dialog>
   )
 }

@@ -1,3 +1,4 @@
+import { actorOf, ownOnly, type AuthCtx } from '../auth.js'
 import { isIP } from 'node:net'
 import { z } from 'zod'
 import { env } from '../env.js'
@@ -135,6 +136,17 @@ export async function getPayment(orgId: string, paymentId: string) {
   return p
 }
 
+/**
+ * A payment as an API caller may see it. A restricted key or an app sees only the charges it created; charges from
+ * before Glok recorded the creator (created_by empty) stay reachable by id, as they were.
+ */
+export async function reachablePayment(a: AuthCtx, paymentId: string) {
+  const p = await getPayment(a.orgId, paymentId)
+  if (ownOnly(a) && p.created_by && p.created_by !== actorOf(a)) throw notFound('Pagamento')
+  if (a.via !== 'session' && p.mode !== a.mode) throw notFound('Pagamento')
+  return p
+}
+
 export async function paymentWithCustomer(p: any) {
   const [c] = p.customer_id ? await sql`select * from customers where id = ${p.customer_id}` : []
   return serializePayment(p, c)
@@ -144,9 +156,11 @@ export async function paymentWithCustomer(p: any) {
  * Create a payment: idempotency → customer → route → try each candidate (failover on retriable errors).
  * Always returns the payment object; when every provider fails, status = "failed" with failure_reason.
  */
-export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string) {
+export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string, opts: { createdBy?: string; ownOnly?: boolean } = {}) {
   if (idempotencyKey) {
     const [existing] = await sql`select * from payments where org_id = ${orgId} and idempotency_key = ${idempotencyKey}`
+    // a bot reusing another one's key gets a conflict, never the other bot's charge
+    if (existing && opts.ownOnly && existing.created_by && existing.created_by !== opts.createdBy) throw new ApiError(409, 'conflict', 'Essa Idempotency-Key já foi usada por outra integração desta empresa. Use uma chave única por cobrança.', { param: 'Idempotency-Key' })
     if (existing) return paymentWithCustomer(existing)
   }
 
@@ -160,7 +174,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     // the main account pays the fee out of what is left: the parts can't eat into it
     const fee = input.method ? estimateFee(resolved.account, input.method, input.amount, input.card?.installments ?? 1) : 0
     const total = resolved.splits.reduce((t, p) => t + p.amount, 0)
-    if (total + fee > input.amount) throw badRequest(`As partes somam ${(total / 100).toFixed(2).replace('.', ',')} e a taxa estimada é ${(fee / 100).toFixed(2).replace('.', ',')}: não sobra para a conta principal pagar a taxa.`, 'splits')
+    if (!resolved.whole && total + fee > input.amount) throw badRequest(`As partes somam ${(total / 100).toFixed(2).replace('.', ',')} e a taxa estimada é ${(fee / 100).toFixed(2).replace('.', ',')}: não sobra para a conta principal pagar a taxa.`, 'splits')
     splits = resolved.splits
     input = { ...input, provider_account_id: resolved.account.id }
   }
@@ -179,7 +193,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     const customer = await upsertCustomer(orgId, input.customer)
     const payment = {
       id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
-      description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null,
+      description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null, created_by: opts.createdBy ?? null,
       provider_account_id: !input.method ? input.provider_account_id ?? null : null, splits: splits ? sql.json(splits as any) : null,
       expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
     };

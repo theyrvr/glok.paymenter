@@ -11,6 +11,8 @@ Serve para marketplace (cada loja recebe a sua parte), comissão de afiliado ou 
 | Pagar.me | na conta bancária do titular, por repasse automático ou saque pela Glok | link de prova de vida (KYC) | Pix, boleto e cartão |
 | Asaas | numa conta Asaas própria, com login e app | link de envio de documentos | Pix, boleto e cartão |
 | Woovi | num saldo que sai de uma vez para a chave Pix do titular | não precisa | Pix |
+| Wyvi Pay | numa conta Wyvi do titular, sacada para a chave Pix salva na criação. Só pessoa física pela API | não precisa (CPF, e-mail, nascimento e CEP) | Pix, sobre o valor líquido |
+| Pagmaster | num saldo separado dentro da sua conta, sacado para a chave Pix salva na criação | não precisa | não divide: a cobrança inteira entra na subconta (Pix e cartão) |
 | Conta de teste | saldo fictício | link de teste que aprova na hora | Pix, boleto e cartão |
 
 A Pagar.me só faz split em contas com a adquirência Pagar.me (PSP). O Asaas só cria subcontas para contas com CNPJ. Na Woovi, o recurso de subconta precisa estar liberado na conta.
@@ -36,6 +38,14 @@ Toda subconta nova avisa seus [webhooks](/webhooks) com `subaccount.created`.
 | Inativa (`inactive`) | encerrada pela conta |
 
 Na Pagar.me e no Asaas, abra a subconta e toque em **Link de cadastro**: mande o link ao titular para ele provar a identidade e enviar documentos. A situação muda sozinha quando a conta avisa (`subaccount.updated`); a Glok também confere uma vez por dia, e o botão **Atualizar situação** consulta na hora.
+
+## Pagmaster: a venda inteira na subconta
+
+A Pagmaster não divide uma venda. Em vez disso, a cobrança é criada **dentro** da subconta e o valor todo entra no saldo dela, que paga a taxa. Na cobrança, escolha **Receber numa subconta**; pela API, mande uma parte só, sem `amount`:
+
+```json
+{ "splits": [{ "subaccount_id": "sub_..." }] }
+```
 
 ## Dividir uma venda
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AuthCtx } from '../auth.js'
+import { actorOf, type AuthCtx } from '../auth.js'
 import { isValidDocument } from '../lib/br.js'
 import { num, sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
@@ -96,7 +96,7 @@ export async function createPayout(auth: AuthCtx, input: z.infer<typeof createPa
   if (replay) return serializePayout(replay)
 
   const settings = await payoutSettings(orgId)
-  if (auth.via === 'api_key' && !settings.api_enabled) {
+  if (auth.via !== 'session' && !settings.api_enabled) {
     throw new ApiError(403, 'permission', 'Saques pela API estão desligados. O dono da empresa pode ligar em Saques › Segurança.', { code: 'payouts_api_disabled' })
   }
   const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
@@ -141,7 +141,7 @@ export async function createPayout(auth: AuthCtx, input: z.infer<typeof createPa
     const row = {
       id: id('po'), org_id: orgId, mode, status: 'pending', amount: input.amount, provider: account.provider, provider_account_id: account.id,
       destination: snapshot as any, destination_id: destinationId, description: input.description ?? null, idempotency_key: idempotencyKey,
-      requested_by: auth.via === 'api_key' ? `key:${auth.apiKeyId}` : `user:${auth.userId}`, metadata: input.metadata as any,
+      requested_by: actorOf(auth), metadata: input.metadata as any,
     }
     const [created] = await tx`insert into payouts ${tx(row)} returning *`
     return { row: created, replayed: false }

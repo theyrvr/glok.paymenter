@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
@@ -38,17 +38,31 @@ export function Pay() {
     return result
   }, [id, token])
 
+  // Live: the payment's own stream says when it changed, and the page reads it again. Polling stays as a safety net,
+  // slower while the stream is open.
+  const streaming = useRef(false)
+  const open = !!p && ['requires_method', 'pending', 'processing'].includes(p.status)
+  useEffect(() => {
+    if (!open || !id || typeof EventSource === 'undefined') return
+    const es = new EventSource(`/api/public/payments/${encodeURIComponent(id)}/stream?t=${encodeURIComponent(token)}`)
+    es.addEventListener('ready', () => { streaming.current = true })
+    es.addEventListener('changed', () => { void load().catch(() => null) })
+    es.onerror = () => { streaming.current = false }
+    return () => { es.close(); streaming.current = false }
+  }, [open, id, token, load])
+
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
+    const every = () => (document.hidden ? 15000 : streaming.current ? 20000 : 5000)
     const poll = async () => {
       try {
         const j = await load(controller.signal)
-        if (j.status === 'pending' || j.status === 'processing') timer = setTimeout(poll, document.hidden ? 15000 : 5000)
+        if (['pending', 'processing'].includes(j.status)) timer = setTimeout(poll, every())
       } catch (e) {
         if (!controller.signal.aborted) {
           setError((e as Error).message)
-          timer = setTimeout(poll, document.hidden ? 15000 : 5000)
+          timer = setTimeout(poll, every())
         }
       }
     }
@@ -61,14 +75,18 @@ export function Pay() {
     if (p) setMeta({ title: `${money(p.amount)} para ${p.merchant} · Pagamento`, description: `Pague ${money(p.amount)} para ${p.merchant} por Pix, boleto ou cartão.`, noindex: true })
   }, [p?.amount, p?.merchant]) // eslint-disable-line
 
+  // The celebration is for the moment it happens: only when this page saw the payment go from open to paid.
+  // Opening (or coming back to) a link that was already paid shows the receipt, without the animation.
+  const lastStatus = useRef<string | null>(null)
   useEffect(() => {
-    if (!p || !['succeeded', 'partially_refunded'].includes(p.status)) return
-    const key = `glok-paid:${p.id}`
-    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1') } catch { /* animation still works without storage */ }
+    if (!p) return
+    const before = lastStatus.current
+    lastStatus.current = p.status
+    if (!before || !['requires_method', 'pending', 'processing'].includes(before) || !['succeeded', 'partially_refunded'].includes(p.status)) return
     setSuccessScene(true)
     const timer = setTimeout(() => setSuccessScene(false), 1800)
     return () => clearTimeout(timer)
-  }, [p?.id, p?.status])
+  }, [p?.id, p?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = async (method: string, withDetails = false) => {
     if (selecting) return

@@ -11,9 +11,15 @@ const ERRORS: Record<string, string> = {
 export function Login() {
   const [params] = useSearchParams()
   const { status } = useSession()
-  const redirect = params.get('redirect') ?? '/app'
+  // only a path on this site, never "//other-site"
+  const wanted = params.get('redirect') ?? ''
+  const redirect = /^\/(?![\/\\])/.test(wanted) ? wanted : '/app'
   const error = params.get('error')
-  if (status === 'authenticated') return <Navigate to={redirect} replace />
+  if (status === 'authenticated') {
+    // server routes (the OAuth hand-off) are full page loads, not screens of this app
+    if (redirect.startsWith('/api/')) { location.replace(redirect); return null }
+    return <Navigate to={redirect} replace />
+  }
   return (
     <div className="auth">
       <div className="auth-card">

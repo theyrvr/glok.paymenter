@@ -5,8 +5,11 @@
 import { Hono } from 'hono'
 import { app } from './app.js'
 import { mcp } from './mcp/server.js'
+import { metadata } from './services/oauth.js'
 
 const root = new Hono()
+// RFC 8414: where OAuth clients (and MCP clients) discover the authorization server
+root.get('/.well-known/oauth-authorization-server', (c) => c.json(metadata()))
 root.route('/', mcp)
 root.route('/', app)
 
@@ -15,7 +18,7 @@ export function toInternal(req: Request): Request {
   const url = new URL(req.url)
   const host = (req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? url.host).toLowerCase()
   const p = url.pathname
-  if (!host.startsWith('api.') || p === '/api' || p.startsWith('/api/') || p.startsWith('/mcp')) return req
+  if (!host.startsWith('api.') || p === '/api' || p.startsWith('/api/') || p.startsWith('/mcp') || p.startsWith('/.well-known/')) return req
   url.pathname = p === '/' ? '/api/health' : `/api${p}`
   const hasBody = !['GET', 'HEAD'].includes(req.method)
   return new Request(url, { method: req.method, headers: req.headers, body: hasBody ? req.body : undefined, ...(hasBody ? { duplex: 'half' } : {}) } as RequestInit)

@@ -3,9 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { METHOD_LABEL, money, pct } from '../../lib/format'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Checkbox, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, providerName, Segmented, Skeleton, Switch, Textarea, Select, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Checkbox, Chips, Copy, Dialog, Empty, Field, Input, Menu, MoneyInput, Notice, PageHeader, ProviderLogo, PROVIDERS, hasLogo, providerName, Segmented, Skeleton, Switch, Textarea, Select, useConfirm, useToast } from '../../ui'
 
 const BLURB: Record<string, string> = {
   mercadopago: 'Pix, cartão e boleto.',
@@ -47,7 +48,9 @@ function capTags(c: any, a: any) {
     : !a.methods.includes('pix') ? 'Pix Automático pausado'
       : a.pix_automatic_status === 'available' ? 'Pix Automático'
         : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
-  return [recurring, c.disputes && 'MED e chargeback', c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', c.subaccounts && 'Subcontas e split'].filter(Boolean) as string[]
+  const disputes = c.dispute_evidence ? 'Contestações: responde pela Glok' : c.disputes ? 'Contestações: aviso na Glok' : c.disputes_note ? 'Contestações no painel da conta' : null
+  const subs = c.subaccounts ? (c.split?.whole ? 'Subcontas (venda inteira)' : c.split ? 'Subcontas e split' : 'Subcontas') : null
+  return [recurring, disputes, c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', subs].filter(Boolean) as string[]
 }
 
 function health(h: any): { tone: string; label: string } {
@@ -98,7 +101,7 @@ export function Connections() {
     const ai = order.indexOf(a.id), bi = order.indexOf(b.id)
     return ai < 0 || bi < 0 ? a.priority - b.priority : ai - bi
   })
-  const admin = s.org?.role !== 'member'
+  const admin = can(s.org?.role, 'accounts.manage')
 
   useEffect(() => { setOrder((data?.data ?? []).filter((a: any) => a.environment === env).map((a: any) => a.id)) }, [data, env])
 
@@ -176,7 +179,7 @@ export function Connections() {
                   onTouchCancel={stopRevealTimer}>
                   {admin && accounts.length > 1 && <button type="button" className="conn-drag" aria-label={`Arrastar ${a.label} para mudar a preferência. Use as setas para mover.`} onFocus={() => setRevealed(a.id)} onBlur={() => { if (!drag.current) setRevealed(null) }} onPointerDown={(e) => pointerStart(e, a.id)} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerCancel} onKeyDown={(e) => { if (e.key === 'ArrowUp' && index > 0) { e.preventDefault(); void reorder(a.id, accounts[index - 1].id) } else if (e.key === 'ArrowDown' && index < accounts.length - 1) { e.preventDefault(); void reorder(a.id, accounts[index + 1].id) } }}>⋮<br />⋮</button>}
                   <div className="conn-top">
-                    {PROVIDERS[a.provider]?.logo ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
+                    {hasLogo(a.provider) ? <ProviderLogo provider={a.provider} size="md" /> : <b>{a.label}</b>}
                     {admin && <div className="conn-actions">
                       <Menu trigger={({ onClick, ref }) => <button ref={ref} className="icon-btn" onClick={onClick} aria-label="Opções"><I.more /></button>} items={[
                         { label: 'Editar', icon: <I.gear />, onSelect: () => setEdit(a) },
@@ -186,7 +189,7 @@ export function Connections() {
                     </div>}
                   </div>
                   <div className="conn-head">
-                    {own && PROVIDERS[a.provider]?.logo && <b className="ellipsis">{a.label}</b>}
+                    {own && hasLogo(a.provider) && <b className="ellipsis">{a.label}</b>}
                     <span className="health" style={{ color: h.tone }}><i style={{ background: h.tone }} /><span style={{ color: 'var(--text-2)' }}>{a.enabled ? h.label : 'Pausada: não recebe vendas novas'}</span></span>
                   </div>
                   {tags.length > 0 && <div className="row wrap" style={{ gap: 6 }}>{tags.map((t) => <Badge key={t} tone="neutral">{t}</Badge>)}</div>}
@@ -355,7 +358,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
         <div className="pick-grid">
           {options.map((c) => (
             <button key={c.id} type="button" className="pick" onClick={() => setProvider(c.id)}>
-              {PROVIDERS[c.id]?.logo ? <ProviderLogo provider={c.id} size="md" /> : <b>{c.id === 'sandbox' ? 'Conta de teste' : c.name}</b>}
+              {hasLogo(c.id) ? <ProviderLogo provider={c.id} size="md" /> : <b>{c.id === 'sandbox' ? 'Conta de teste' : c.name}</b>}
               <span><p>{BLURB[c.id] ?? c.methods.map((m: string) => METHOD_LABEL[m]).join(', ')}</p></span>
             </button>
           ))}

@@ -30,5 +30,13 @@ export const env = {
     app.hostname = app.hostname === 'localhost' ? 'pay.localhost' : `pay.${app.hostname.replace(/^www\./, '')}`
     return app.origin
   },
+  /** Where companies authorize third-party apps (oauth.<domain>). Preview deployments keep it on their own host. */
+  get OAUTH_URL() {
+    if (process.env.OAUTH_URL) return process.env.OAUTH_URL.replace(/\/$/, '')
+    const app = new URL(this.APP_URL)
+    if (app.hostname.endsWith('.vercel.app')) return app.origin
+    app.hostname = app.hostname === 'localhost' ? 'oauth.localhost' : `oauth.${app.hostname.replace(/^www\./, '')}`
+    return app.origin
+  },
   get isProd() { return process.env.NODE_ENV === 'production' || !!process.env.VERCEL },
 }

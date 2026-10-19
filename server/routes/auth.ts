@@ -6,6 +6,7 @@ import { sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
+import { withUniqueSlug } from '../lib/slug.js'
 
 export const auth = new Hono()
 
@@ -15,7 +16,9 @@ const callbackUrl = () => `${env.APP_URL}/api/auth/github/callback`
 // GitHub OAuth2 is the only way in.
 auth.get('/github', async (c) => {
   const state = randomString(32)
-  const redirect = c.req.query('redirect')?.startsWith('/') ? c.req.query('redirect')! : '/app'
+  // only a path on this site: "//evil.com" and "/\\evil.com" are other sites to a browser
+  const wanted = c.req.query('redirect') ?? ''
+  const redirect = /^\/(?![\/\\])[^\s]*$/.test(wanted) ? wanted : '/app'
   await redis().set(`oauth:${state}`, redirect, 'EX', 600)
   setCookie(c, 'glok_oauth', state, { ...cookieOpts(), maxAge: 600 })
   const url = new URL('https://github.com/login/oauth/authorize')
@@ -57,11 +60,12 @@ auth.get('/github/callback', async (c) => {
   // First login → personal organization
   const [hasOrg] = await sql`select 1 from memberships where user_id = ${user.id} limit 1`
   if (!hasOrg) {
-    await sql.begin(async (tx) => {
-      const orgId = id('org')
-      await tx`insert into organizations (id, name, slug) values (${orgId}, ${profile.name ?? profile.login}, ${`${profile.login.toLowerCase()}-${randomString(4).toLowerCase()}`})`
+    const orgId = id('org')
+    const name = profile.name ?? profile.login
+    await withUniqueSlug(profile.login, (slug) => sql.begin(async (tx) => {
+      await tx`insert into organizations (id, name, slug) values (${orgId}, ${name}, ${slug})`
       await tx`insert into memberships (org_id, user_id, role) values (${orgId}, ${user.id}, 'owner')`
-    })
+    }))
   }
 
   const token = randomString(48)
@@ -76,7 +80,7 @@ auth.get('/me', async (c) => {
   const [user] = await sql`select id, login, name, email, avatar_url, created_at from users where id = ${userId}`
   if (!user) throw new ApiError(401, 'authentication', 'Not signed in')
   const orgs = await sql`
-    select o.id, o.name, o.slug, m.role from memberships m join organizations o on o.id = m.org_id
+    select o.id, o.name, o.slug, m.role, o.created_at from memberships m join organizations o on o.id = m.org_id
     where m.user_id = ${userId} order by m.created_at`
   return c.json({ user, organizations: orgs })
 })

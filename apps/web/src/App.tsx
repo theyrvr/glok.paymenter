@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { setMeta } from './lib/seo'
 import { useSession } from './lib/session'
 import { Spinner } from './ui'
@@ -18,6 +18,12 @@ import { Connections } from './pages/app/Connections'
 import { Rules } from './pages/app/Rules'
 import { Reconciliation } from './pages/app/Reconciliation'
 import { Developers } from './pages/app/Developers'
+import { OAuthApps } from './pages/app/OAuthApps'
+import { Team } from './pages/app/Team'
+import { OAuthConsent } from './pages/OAuthConsent'
+import { withOrg } from './lib/router'
+import { api } from './lib/api'
+import { Avatar, Button, Card, Field, Input, Logo, Notice } from './ui'
 import { Webhooks } from './pages/app/Webhooks'
 import { Events } from './pages/app/Events'
 import { Settings } from './pages/app/Settings'
@@ -31,6 +37,68 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+/** Words after /app/ that are screens, not companies: an old link like /app/payments goes to the open company */
+const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'connections', 'rules', 'reconciliation', 'developers', 'webhooks', 'events', 'settings', 'providers', 'routing'])
+
+/** /app → the company opened last (or the first one) */
+function OrgHome() {
+  const s = useSession()
+  const { search } = useLocation()
+  const org = s.org ?? s.orgs[0]
+  if (!org) return <FirstOrg />
+  return <Navigate to={`/app/${org.slug}${search}`} replace />
+}
+
+/**
+ * The company comes from the address, so two tabs can show two companies, and a shared link opens the right one.
+ * Names may repeat between companies; the slug never does.
+ */
+function OrgScope() {
+  const s = useSession()
+  const { org: slug } = useParams()
+  const loc = useLocation()
+  const found = s.orgs.find((o) => o.slug === slug)
+  useEffect(() => { if (found && s.org?.id !== found.id) s.setOrg(found.id) }, [found?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!found) {
+    const current = s.org ?? s.orgs[0]
+    if (slug && SECTIONS.has(slug) && current) return <Navigate to={`/app/${current.slug}${loc.pathname.slice(4)}${loc.search}`} replace />
+    return (
+      <div className="auth"><Card title="Empresa não encontrada" subtitle="Este endereço não é de uma empresa em que você está. Escolha uma:">
+        <div className="menu-list">{s.orgs.map((o) => <a key={o.id} className="menu-item" href={`/app/${o.slug}`}><Avatar name={o.name} size={26} /><span className="menu-text">{o.name}<small>/{o.slug}</small></span></a>)}</div>
+      </Card></div>
+    )
+  }
+  if (s.org?.id !== found.id) return <div className="auth"><Spinner /></div>
+  return <Outlet />
+}
+
+/** Someone without any company (they left the last one): start a new one */
+function FirstOrg() {
+  const s = useSession()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const create = async () => {
+    setBusy(true); setError(null)
+    try { const o = await api('/v1/orgs', { body: { name: name.trim() } }); await s.refresh(); location.assign(`/app/${o.slug}`) }
+    catch (e) { setError((e as Error).message); setBusy(false) }
+  }
+  return (
+    <div className="auth"><div className="auth-card">
+      <Logo />
+      <div><h1>Crie uma empresa</h1><p>Você não participa de nenhuma empresa agora. Crie uma, ou peça um convite para quem já usa a Glok.</p></div>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <Field label="Nome"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja da Maria" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim().length >= 2 && create()} /></Field>
+      <Button variant="primary" size="lg" block loading={busy} disabled={name.trim().length < 2} onClick={create}>Criar empresa</Button>
+    </div></div>
+  )
+}
+
+function OrgRedirect({ to }: { to: string }) {
+  const s = useSession()
+  return <Navigate to={withOrg(to, s.org?.slug) as string} replace />
+}
+
 export const SITE_TITLE = 'Glok: Pix, boleto e cartão em todas as suas contas de pagamento'
 export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Glok escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
 
@@ -39,10 +107,11 @@ function useRouteMeta() {
   const { pathname } = useLocation()
   useEffect(() => {
     const pay = window.location.hostname.startsWith('pay.') || pathname.startsWith('/pay/')
+    const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
     if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
     setMeta({
-      title: pay ? 'Pagamento · Glok' : pathname.startsWith('/login') ? 'Entrar · Glok' : pathname.startsWith('/convite') ? 'Convite · Glok' : 'Painel · Glok',
-      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : SITE_DESCRIPTION,
+      title: pay ? 'Pagamento · Glok' : oauth ? 'Autorizar app · Glok' : pathname.startsWith('/login') ? 'Entrar · Glok' : pathname.startsWith('/convite') ? 'Convite · Glok' : 'Painel · Glok',
+      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta Glok.' : SITE_DESCRIPTION,
       noindex: true,
     })
   }, [pathname])
@@ -50,6 +119,7 @@ function useRouteMeta() {
 
 export function App() {
   useRouteMeta()
+  if (window.location.hostname.startsWith('oauth.')) return <Routes><Route path="*" element={<OAuthConsent />} /></Routes>
   if (window.location.hostname.startsWith('pay.')) return <Routes>
     <Route path="/:id" element={<Pay />} />
     <Route path="/pay/:id" element={<Pay />} />
@@ -61,25 +131,32 @@ export function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/convite/:token" element={<Invite />} />
       <Route path="/pay/:id" element={<Pay />} />
-      <Route path="/app" element={<Protected><Layout /></Protected>}>
-        <Route index element={<Overview />} />
-        <Route path="payments" element={<Payments />} />
-        <Route path="payments/:id" element={<PaymentDetail />} />
-        <Route path="subscriptions" element={<Subscriptions />} />
-        <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
-        <Route path="disputes" element={<Disputes />} />
-        <Route path="customers" element={<Customers />} />
-        <Route path="payouts" element={<Payouts />} />
-        <Route path="subaccounts" element={<Subaccounts />} />
-        <Route path="connections" element={<Connections />} />
-        <Route path="rules" element={<Rules />} />
-        <Route path="reconciliation" element={<Reconciliation />} />
-        <Route path="developers" element={<Developers />} />
-        <Route path="webhooks" element={<Webhooks />} />
-        <Route path="events" element={<Events />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="providers" element={<Navigate to="/app/connections" replace />} />
-        <Route path="routing" element={<Navigate to="/app/rules" replace />} />
+      <Route path="/oauth/authorize" element={<OAuthConsent />} />
+      <Route path="/app" element={<Protected><OrgHome /></Protected>} />
+      <Route path="/app/:org" element={<Protected><OrgScope /></Protected>}>
+        <Route element={<Layout />}>
+          <Route index element={<Overview />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="payments/:id" element={<PaymentDetail />} />
+          <Route path="subscriptions" element={<Subscriptions />} />
+          <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
+          <Route path="disputes" element={<Disputes />} />
+          <Route path="customers" element={<Customers />} />
+          <Route path="payouts" element={<Payouts />} />
+          <Route path="subaccounts" element={<Subaccounts />} />
+          <Route path="connections" element={<Connections />} />
+          <Route path="rules" element={<Rules />} />
+          <Route path="reconciliation" element={<Reconciliation />} />
+          <Route path="webhooks" element={<Webhooks />} />
+          <Route path="events" element={<Events />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="settings/team" element={<Team />} />
+          <Route path="settings/keys" element={<Developers />} />
+          <Route path="settings/oauth" element={<OAuthApps />} />
+          <Route path="developers" element={<OrgRedirect to="/app/settings/keys" />} />
+          <Route path="providers" element={<OrgRedirect to="/app/connections" />} />
+          <Route path="routing" element={<OrgRedirect to="/app/rules" />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

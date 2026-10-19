@@ -16,9 +16,10 @@ const CLOSED = ['won', 'lost', 'canceled']
  */
 export async function upsertDispute(account: AccountRow, ev: ProviderEvent) {
   const d = ev.dispute!
-  const [payment] = ev.providerPaymentId
+  let [payment] = ev.providerPaymentId
     ? await sql`select id from payments where provider_account_id = ${account.id} and provider_payment_id = ${ev.providerPaymentId}`
-    : d.endToEndId ? await sql`select id from payments where org_id = ${account.org_id} and end_to_end_id = ${d.endToEndId}` : []
+    : []
+  if (!payment && d.endToEndId) [payment] = await sql`select id from payments where org_id = ${account.org_id} and end_to_end_id = ${d.endToEndId}`
   const [cur] = await sql`select * from disputes where provider_account_id = ${account.id} and provider_dispute_id = ${d.providerDisputeId}`
   if (cur && cur.status === d.status) return cur
 
@@ -71,6 +72,17 @@ export async function submitEvidence(orgId: string, disputeId: string, input: z.
   if (!a) throw badRequest('A conta que recebeu este pagamento foi desconectada.')
   const adapter = getProvider(a.provider)
   if (!adapter.submitDisputeEvidence) throw badRequest(`${adapter.name} não recebe defesa pela API. Responda pelo painel da ${adapter.name}.`)
+  // each account has its own rules; checked here so the merchant reads them in plain words before anything is sent
+  const rules = adapter.capabilities?.disputeEvidence
+  if (rules) {
+    const len = input.text.trim().length
+    if (rules.minText && len < rules.minText) throw badRequest(`${adapter.name} pede pelo menos ${rules.minText} caracteres na defesa.`, 'text')
+    if (rules.maxText && len > rules.maxText) throw badRequest(`${adapter.name} aceita até ${rules.maxText} caracteres na defesa. Resuma o texto.`, 'text')
+    if (rules.links === 'required' && !input.urls.length) throw badRequest(`${adapter.name} pede pelo menos um link público de comprovante.`, 'urls')
+    if (rules.links === 'none' && (input.urls.length || /https?:\/\/|www\./i.test(input.text))) {
+      throw badRequest(`${adapter.name} recusa links na defesa. Descreva as provas (pedido, nota, rastreio) e envie os documentos pelo atendimento dela.`, 'urls')
+    }
+  }
   try {
     await adapter.submitDisputeEvidence(contextFor(a), d.provider_dispute_id, input)
   } catch (e) {
@@ -80,4 +92,27 @@ export async function submitEvidence(orgId: string, disputeId: string, input: z.
   const [saved] = await sql`update disputes set evidence = ${sql.json(input)}, evidence_sent_at = now(), status = 'under_review', updated_at = now() where id = ${d.id} returning *`
   await emit(orgId, 'dispute.updated', serializeDispute(saved), { paymentId: saved.payment_id ?? undefined, provider: a.provider })
   return serializeDispute(saved)
+}
+
+/**
+ * Ask the accounts that report MED only on request (Efí) for the disputes of the last 30 days. Runs daily and when
+ * someone opens Contestações; a failure in one account doesn't stop the others.
+ */
+export async function syncDisputes(orgId?: string) {
+  const accounts = await sql<AccountRow[]>`select * from provider_accounts where enabled and environment = 'production' ${orgId ? sql`and org_id = ${orgId}` : sql``}`
+  const until = new Date()
+  const since = new Date(until.getTime() - 30 * 86400_000)
+  let found = 0, failed = 0
+  for (const a of accounts) {
+    const adapter = getProvider(a.provider)
+    if (!adapter.listDisputes) continue
+    try {
+      const list = await adapter.listDisputes(contextFor(a), since, until)
+      for (const d of list) { await upsertDispute(a, { providerPaymentId: '', dispute: d, raw: null }); found++ }
+    } catch (e) {
+      failed++
+      console.error(`[disputes ${a.id}]`, e instanceof ProviderError ? `${e.provider} ${e.status ?? '-'} [${e.code}] ${e.message}` : (e as Error).message)
+    }
+  }
+  return { accounts: accounts.length, found, failed }
 }

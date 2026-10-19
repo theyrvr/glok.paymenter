@@ -2,7 +2,8 @@ const files = import.meta.glob('./content/*.md', { query: '?raw', import: 'defau
 // Pages write `https://SEU-DOMINIO`; show the real address of the Glok the reader is using.
 // The public API lives on api.<domain> without the /api prefix, so API and MCP examples point there.
 export const page = (slug: string) => files[`./content/${slug}.md`]
-  ?.replaceAll('https://SEU-DOMINIO/api/', `${apiUrl()}/`)
+  ?.replaceAll('https://oauth.SEU-DOMINIO', oauthUrl())
+  .replaceAll('https://SEU-DOMINIO/api/', `${apiUrl()}/`)
   .replaceAll('https://SEU-DOMINIO/mcp', `${apiUrl()}/mcp`)
   .replaceAll('https://SEU-DOMINIO', appUrl())
 
@@ -37,10 +38,11 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   { tab: 'guides', section: 'Integrar', items: [
     { slug: 'webhooks', title: 'Webhooks', desc: 'Avisos de pagamento no seu sistema' },
     { slug: 'bots', title: 'Bots de vendas (Discord)', desc: 'Pix com QR Code em imagem e chave restrita para bots' },
+    { slug: 'oauth', title: 'OAuth para apps', desc: 'Seu bot ou plugin autorizado por várias empresas' },
     { slug: 'mcp', title: 'Usar com IA (MCP)', desc: 'Crie cobranças e veja relatórios conversando' },
   ] },
   { tab: 'guides', section: 'Sua empresa', items: [
-    { slug: 'team', title: 'Empresas e equipe', desc: 'Convites por link e permissões' },
+    { slug: 'team', title: 'Empresas e equipe', desc: 'Convites, cargos e o endereço de cada empresa' },
   ] },
   { tab: 'api', section: 'Primeiros passos', items: [
     { slug: 'api', title: 'Visão geral', desc: 'Endereço, autenticação, valores e paginação' },
@@ -83,4 +85,10 @@ export function appUrl(path = '') {
   const env = import.meta.env.VITE_APP_URL as string | undefined
   const base = env || `${location.protocol}//${location.host.replace(/^docs\./, '')}`
   return `${base.replace(/\/$/, '')}${path}`
+}
+
+/** Where companies authorize apps: oauth.<domain> */
+export function oauthUrl() {
+  const env = import.meta.env.VITE_OAUTH_URL as string | undefined
+  return (env || `${location.protocol}//oauth.${rootHost()}`).replace(/\/$/, '')
 }

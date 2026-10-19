@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireRole, sessionOnly, type AppEnv } from '../auth.js'
+import { sessionOnly, type AppEnv } from '../auth.js'
 import { isValidDocument } from '../lib/br.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
@@ -39,7 +39,7 @@ payoutRoutes.get('/payouts/:id', async (c) => {
 })
 
 // Admins and owners in the dashboard; by API only when the owner turned it on (checked inside createPayout)
-payoutRoutes.post('/payouts', requireRole('admin'), async (c) => {
+payoutRoutes.post('/payouts', async (c) => {
   const input = await body(c, createPayoutSchema)
   const key = c.req.header('idempotency-key')
   if (!key) throw badRequest('Envie um cabeçalho Idempotency-Key único para cada saque. Ele impede que uma repetição envie o dinheiro duas vezes.', 'Idempotency-Key')
@@ -56,7 +56,7 @@ payoutRoutes.get('/payout-destinations', async (c) => {
   return c.json({ data: rows.map(serializeDestination) })
 })
 
-payoutRoutes.post('/payout-destinations', sessionOnly, requireRole('owner'), async (c) => {
+payoutRoutes.post('/payout-destinations', sessionOnly, async (c) => {
   const input = await body(c, z.object({
     label: z.string().trim().min(1).max(60),
     holder_name: z.string().trim().max(120).optional(),
@@ -80,7 +80,7 @@ payoutRoutes.post('/payout-destinations', sessionOnly, requireRole('owner'), asy
   }
 })
 
-payoutRoutes.delete('/payout-destinations/:id', sessionOnly, requireRole('owner'), async (c) => {
+payoutRoutes.delete('/payout-destinations/:id', sessionOnly, async (c) => {
   const r = await sql`update payout_destinations set disabled_at = now() where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} and disabled_at is null`
   if (!r.count) throw notFound('Chave Pix salva')
   return c.json({ deleted: true })
@@ -88,7 +88,7 @@ payoutRoutes.delete('/payout-destinations/:id', sessionOnly, requireRole('owner'
 
 payoutRoutes.get('/payout-settings', async (c) => c.json(await payoutSettings(c.get('auth').orgId)))
 
-payoutRoutes.patch('/payout-settings', sessionOnly, requireRole('owner'), async (c) => {
+payoutRoutes.patch('/payout-settings', sessionOnly, async (c) => {
   const input = await body(c, z.object({
     api_enabled: z.boolean().optional(),
     daily_limit: z.number().int().min(0).max(100_000_000).optional(),

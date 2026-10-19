@@ -2,11 +2,13 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
-import { enforceScope, requireAuth, sessionOnly, type AppEnv } from './auth.js'
+import { authorize, requireAuth, sessionOnly, type AppEnv } from './auth.js'
 import { env } from './env.js'
 import { sql } from './lib/db.js'
 import { ApiError } from './lib/errors.js'
 import { auth } from './routes/auth.js'
+import { oauth, oauthDashboard } from './routes/oauth.js'
+import { publicStats } from './routes/stats.js'
 import { invites } from './routes/invites.js'
 import { misc } from './routes/misc.js'
 import { orgs } from './routes/orgs.js'
@@ -21,6 +23,7 @@ import { retryDueDeliveries } from './services/events.js'
 import { syncPendingRefunds } from './services/payments.js'
 import { syncOpenPayouts } from './services/payouts.js'
 import { syncPendingSubaccounts } from './services/subaccounts.js'
+import { syncDisputes } from './services/disputes.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
 import { openapi } from './openapi.js'
@@ -29,7 +32,7 @@ import { stream } from './services/live.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
-v1.use('*', enforceScope)
+v1.use('*', authorize)
 v1.get('/stream', sessionOnly, stream)
 v1.route('/orgs', orgs)
 v1.route('/', providerRoutes)
@@ -39,6 +42,7 @@ v1.route('/', payoutRoutes)
 v1.route('/', subaccountRoutes)
 v1.route('/', webhookEndpoints)
 v1.route('/', misc)
+v1.route('/', oauthDashboard)
 
 const cron = new Hono()
 cron.use('*', async (c, next) => {
@@ -59,7 +63,9 @@ cron.get('/reconcile', async (c) => {
   const payouts = await syncOpenPayouts()
   // subaccounts waiting for the provider's approval
   const subaccounts = await syncPendingSubaccounts()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, subaccounts })
+  // MED of accounts that only report it on request (Efí)
+  const disputes = await syncDisputes()
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, subaccounts, disputes })
 })
 
 export const app = new Hono().basePath('/api')
@@ -78,6 +84,8 @@ app.get('/openapi.json', (c) => c.json(openapi))
 app.route('/auth', auth)
 app.route('/invites', invites)
 app.route('/public', publicRoutes)
+app.route('/public', publicStats)
+app.route('/oauth', oauth)
 app.route('/v1', v1)
 app.route('/webhooks', inbound)
 app.route('/cron', cron)

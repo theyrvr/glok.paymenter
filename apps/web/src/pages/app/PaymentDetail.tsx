@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
+import { Link } from '../../lib/router'
 import { Method, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
 import { api } from '../../lib/api'
 import { date, DISPUTE_STATUS_LABEL, METHOD_LABEL, money } from '../../lib/format'
+import { useFreshRows } from '../../lib/live'
+import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, Skeleton, Status, useConfirm, useToast } from '../../ui'
 
@@ -40,6 +43,9 @@ export function PaymentDetail() {
   const splitTotal = (p?.splits ?? []).reduce((t: number, x: any) => t + x.amount, 0)
   const canSimulate = !!catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities?.simulate_payment
   useEffect(() => { if (p) setWatch(['requires_method', 'pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
+  // the status that changed while this page was open (paid, refunded) settles in with a small motion
+  const changed = useFreshRows<any>(p ? [p] : null, (x) => x.id, (x) => x.status, id)
+  const can = useCan()
   const [busy, setBusy] = useState<string | null>(null)
   const [refund, setRefund] = useState<number | null>(null)
 
@@ -55,8 +61,8 @@ export function PaymentDetail() {
 
   const na = p.next_action
   const remaining = p.amount - p.amount_refunded
-  const canRefund = ['succeeded', 'partially_refunded'].includes(p.status)
-  const canCancel = p.status === 'requires_method' || (['pending', 'processing'].includes(p.status) && !!p.provider_payment_id)
+  const canRefund = can('payments.refund') && ['succeeded', 'partially_refunded'].includes(p.status)
+  const canCancel = can('charges.create') && (p.status === 'requires_method' || (['pending', 'processing'].includes(p.status) && !!p.provider_payment_id))
   const cancel = async () => {
     const what = p.method === 'pix' ? 'O QR code' : p.method === 'boleto' ? 'O boleto' : 'O link'
     if (!(await confirm({ title: 'Cancelar esta cobrança?', text: `${what} para de funcionar e o cliente não consegue mais pagar. Não dá para desfazer.`, confirm: 'Cancelar cobrança', cancel: 'Voltar', danger: true }))) return
@@ -75,7 +81,7 @@ export function PaymentDetail() {
     <>
       <Link to="/app/payments" className="back"><I.back />Pagamentos</Link>
       <div className="pay-hero">
-        <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount">{money(p.amount)}</span><Status status={p.status} /></div>
+        <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount">{money(p.amount)}</span><span key={p.status} className={changed.has(p.id) ? 'is-fresh-pop' : undefined}><Status status={p.status} /></span></div>
         <div className="pay-meta">
           <Method method={p.method} />
           <span>{p.customer?.name}</span>
@@ -83,7 +89,7 @@ export function PaymentDetail() {
           <Copy text={p.id} label={p.id} />
         </div>
         <div className="row wrap">
-          {p.mode === 'test' && canSimulate && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
+          {p.mode === 'test' && canSimulate && can('charges.create') && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
           {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'succeeded' && !p.disputes?.length && <Button icon={<I.alert />} loading={busy === 'dsp'} onClick={() => act('dsp', `/v1/payments/${p.id}/simulate-dispute`, {}, p.method === 'pix' ? 'MED aberto (teste)' : 'Chargeback aberto (teste)')}>Simular contestação</Button>}
           {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
           {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}

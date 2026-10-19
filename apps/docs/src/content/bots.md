@@ -4,9 +4,9 @@ Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do 
 
 ## 1. Crie uma chave só para o bot
 
-Em **Chaves e MCP → Criar chave**, escolha **Só cobranças**. Essa chave:
+Em **Configuração → Chaves e MCP → Criar chave**, escolha **Só cobranças**. Essa chave:
 
-- cria cobranças e consulta as que criou, pelo id;
+- cria cobranças e vê **só as que ela mesma criou** (pelo id ou em `GET /v1/payments`, que lista só as dela);
 - **não** lista os seus clientes, **não** devolve dinheiro, **não** saca e **não** mexe em contas ou webhooks.
 
 Se o bot for de outra pessoa (um bot público ou comprado numa comunidade), use sempre essa chave. Se ela vazar, o pior que dá para fazer com ela é gerar cobranças **para você receber**. Revogue em um clique quando quiser.
@@ -46,6 +46,8 @@ Se a venda precisar de CPF, e-mail ou celular para alguma conta, mande em `custo
 ## 3. Saiba quando pagou
 
 O jeito certo é o [webhook](/webhooks): cadastre o endereço do bot, assine `payment.succeeded` e confira a assinatura `Glok-Signature`. Os `metadata` voltam no aviso, então o bot sabe quem comprou o quê.
+
+Tem mais de um bot na mesma empresa? Ao criar o endereço em **Webhooks**, escolha **Só da chave** do bot: cada um recebe apenas os avisos das cobranças que ele criou (`only_source: "key:key_..."` pela API).
 
 Se o bot não tiver um endereço público, consulte a cobrança a cada 5 a 10 segundos enquanto ela estiver aberta:
 
@@ -97,3 +99,7 @@ Se você desenvolve um bot de vendas e quer oferecer a Glok como gateway, peça 
 | `restricted_key` | a rota pede uma chave completa; bots só precisam criar e consultar cobranças |
 | `missing_document` / `missing_email` | peça o dado ao comprador ou conecte uma conta que não exige |
 | `Nenhuma conta conectada aceita Pix` | conecte uma conta no modo da chave (`glk_test_` usa contas de teste) |
+
+## Um bot para várias empresas
+
+Se você desenvolve um bot que outras lojas usam, não peça a chave de cada uma. Crie um app em **Configuração → OAuth** e deixe cada loja autorizar o bot com um clique. Veja [OAuth para apps](/oauth).

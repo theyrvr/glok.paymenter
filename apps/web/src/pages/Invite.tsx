@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { api } from '../lib/api'
+import { roleLabel } from '../lib/perms'
 import { useSession } from '../lib/session'
 import { Avatar, Button, Logo, Notice, Spinner } from '../ui'
 
@@ -40,7 +41,7 @@ export function Invite() {
             </div>
             <div className="invite-org">
               <Avatar name={inv.organization.name} size={44} />
-              <span><b>{inv.organization.name}</b><span className="small muted">Entrar como {inv.role === 'admin' ? 'admin' : 'membro'}</span></span>
+              <span><b>{inv.organization.name}</b><span className="small muted">Entrar como {roleLabel(inv.role).toLowerCase()}</span></span>
             </div>
             {s.status === 'authenticated' ? (
               <>

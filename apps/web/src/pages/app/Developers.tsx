@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date, docsUrl, relative, apiUrl } from '../../lib/format'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, useConfirm, useToast } from '../../ui'
@@ -15,7 +16,7 @@ export function Developers() {
   const [name, setName] = useState('')
   const [scope, setScope] = useState<'charges' | 'full'>('charges')
   const [created, setCreated] = useState<any>(null)
-  const admin = s.org?.role !== 'member'
+  const admin = can(s.org?.role, 'developers.manage')
   const keys = (data?.data ?? []).filter((k: any) => k.mode === s.mode && !k.revoked_at)
   const origin = apiUrl()
 
@@ -61,6 +62,7 @@ export function Developers() {
             <a className="link small" href={docsUrl('/quickstart')} target="_blank" rel="noreferrer">Guia de 5 minutos <I.arrow /></a>
             <a className="link small" href={docsUrl('/mcp')} target="_blank" rel="noreferrer">Como conectar um assistente <I.arrow /></a>
             <a className="link small" href={docsUrl('/bots')} target="_blank" rel="noreferrer">Usar num bot de vendas (Discord) <I.arrow /></a>
+            <a className="link small" href={docsUrl('/oauth')} target="_blank" rel="noreferrer">Seu bot em várias empresas (OAuth) <I.arrow /></a>
           </div>
         </div>
       </Card>
@@ -69,7 +71,7 @@ export function Developers() {
         footer={<><Button variant="ghost" onClick={() => setCreate(false)}>Cancelar</Button><Button variant="primary" disabled={!name.trim()} onClick={mint}>Criar</Button></>}>
         <Field label="Onde você vai usar?"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: bot do Discord, site da loja, ERP" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim() && mint()} /></Field>
         <Field label="O que ela pode fazer" hint={scope === 'charges'
-          ? 'Cria cobranças e consulta as que criou. Não devolve dinheiro, não saca, não lista seus clientes. Use em bots, plugins e sistemas de terceiros.'
+          ? 'Cria cobranças e vê só as que ela mesma criou. Não devolve dinheiro, não saca, não vê seus clientes. Use em bots, plugins e sistemas de terceiros. Em Webhooks, dá para mandar a cada bot só os avisos das cobranças dele.'
           : 'Tudo pela API: devoluções, contas, regras, webhooks e saques (se ligados em Saques). Use só no seu próprio servidor.'}>
           <Segmented block size="sm" value={scope} onChange={setScope} options={[{ value: 'charges', label: 'Só cobranças' }, { value: 'full', label: 'Completa' }]} />
         </Field>

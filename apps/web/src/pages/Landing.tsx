@@ -6,6 +6,7 @@ import { docsUrl, money } from '../lib/format'
 import { useSession } from '../lib/session'
 import { Logo, ProviderLogo, Sheet } from '../ui'
 import { FailoverViz, FeeViz, PixAutoViz, ReconcileViz } from './landing/FeatureViz'
+import { Numbers } from './landing/Numbers'
 import { LiveDemo } from './landing/LiveDemo'
 import { ACCOUNTS, feeOf } from './landing/sim'
 import '../styles/site.css'
@@ -46,7 +47,7 @@ function Savings() {
   )
 }
 
-const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'appmax', 'woovi', 'inter', 'wyvipay', 'clownpay']
+const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'woovi', 'inter', 'wyvipay', 'clownpay', 'evopay', 'tribopay', 'rivoopay', 'invictuspay', 'pagmaster']
 
 const WAYS = [
   { icon: 'card' as const, t: 'Pelo painel', d: 'Escreva o valor e o nome do cliente. Em segundos você tem o Pix, o boleto ou o cartão aprovado.' },
@@ -154,6 +155,8 @@ export function Landing() {
         </div>
       </section>
 
+      <Numbers />
+
       <section className="section" id="como-funciona">
         <div className="site-wrap">
           <header className="sec-head">
@@ -243,7 +246,7 @@ export function Landing() {
         <div className="site-wrap">
           <Logo height={18} />
           <nav>{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
-          <small>© {new Date().getFullYear()} Glok. Mercado Pago, Asaas, Efí, Stripe, Appmax e Woovi são marcas dos seus donos.</small>
+          <small>© {new Date().getFullYear()} Glok. As marcas das contas que você conecta pertencem aos seus donos.</small>
         </div>
       </footer>
     </div>

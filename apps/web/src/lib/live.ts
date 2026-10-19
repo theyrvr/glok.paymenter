@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CHANGED, live, session } from './api'
 import { money } from './format'
 import { useSession } from './session'
@@ -30,4 +30,29 @@ export function useLiveUpdates() {
     es.onerror = () => { live.connected = false }
     return () => { es.close(); clearTimeout(t); live.connected = false }
   }, [s.org?.id, s.mode]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/**
+ * Rows that just arrived or changed while the screen was open (a sale paid, a refund done), so the list can mark
+ * them for a moment. The first load marks nothing: what was already there isn't news.
+ */
+export function useFreshRows<T>(rows: T[] | undefined | null, key: (r: T) => string, signature: (r: T) => string, scope = '', ms = 2400) {
+  const seen = useRef<Map<string, string> | null>(null)
+  const seenScope = useRef(scope)
+  const [fresh, setFresh] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!rows) return
+    // another filter or search is a different list, not news
+    if (seenScope.current !== scope) { seenScope.current = scope; seen.current = null; return }
+    const now = new Map(rows.map((r) => [key(r), signature(r)]))
+    const before = seen.current
+    seen.current = now
+    if (!before) return
+    const changed = [...now].filter(([k, sig]) => before.get(k) !== sig).map(([k]) => k)
+    if (!changed.length) return
+    setFresh((f) => new Set([...f, ...changed]))
+    // not cleared on the next change: each mark lives its own time
+    setTimeout(() => setFresh((f) => { const n = new Set(f); changed.forEach((k) => n.delete(k)); return n }), ms)
+  }, [rows, scope]) // eslint-disable-line react-hooks/exhaustive-deps
+  return fresh
 }

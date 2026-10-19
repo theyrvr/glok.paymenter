@@ -3,16 +3,19 @@ import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { EVENT_GROUPS, EVENT_LABEL } from '../../lib/events'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Switch, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Select, Switch, useConfirm, useToast } from '../../ui'
 
 export function Webhooks() {
   const s = useSession()
   const { data, reload } = useApi('/v1/webhook-endpoints')
   const [create, setCreate] = useState(false)
   const [open, setOpen] = useState<any>(null)
-  const admin = s.org?.role !== 'member'
+  const admin = can(s.org?.role, 'developers.manage')
+  const keys = useApi('/v1/api-keys')
+  const keyName = (src: string | null) => src && (keys.data?.data ?? []).find((k: any) => `key:${k.id}` === src)?.name
   return (
     <>
       <PageHeader title="Webhooks" subtitle="Avise o seu sistema na hora em que algo acontece, sempre no mesmo formato, seja qual for a conta que recebeu."
@@ -22,33 +25,37 @@ export function Webhooks() {
           <DataList rows={data.data} rowKey={(e: any) => e.id} onRow={setOpen} columns={[
             { key: 'u', label: 'Endereço', render: (e: any) => <span className="mono small ellipsis" style={{ maxWidth: 360, display: 'block' }}>{e.url}</span>, mobile: 'title' },
             { key: 's', label: 'Situação', render: (e: any) => e.enabled ? <Badge tone="ok" dot>Ativo</Badge> : <Badge>Pausado</Badge>, mobile: 'meta' },
-            { key: 'e', label: 'Avisos', render: (e: any) => <span className="muted small">{e.events.includes('*') ? 'Todos' : `${e.events.length} tipos`}</span>, mobile: 'sub' },
+            { key: 'e', label: 'Avisos', render: (e: any) => <span className="muted small">{e.events.includes('*') ? 'Todos' : `${e.events.length} tipos`}{e.only_source && ` · só da chave ${keyName(e.only_source) ?? 'removida'}`}</span>, mobile: 'sub' },
             { key: 'f', label: 'Falhas', render: (e: any) => e.failed_count ? <Badge tone="bad">{e.failed_count}</Badge> : <span className="muted">0</span>, align: 'right', mobile: 'sub' },
           ]} />
         )}
       </Card>
-      {create && <CreateEndpoint onClose={() => setCreate(false)} onDone={() => { setCreate(false); reload() }} />}
+      {create && <CreateEndpoint keys={(keys.data?.data ?? []).filter((k: any) => !k.revoked_at)} onClose={() => setCreate(false)} onDone={() => { setCreate(false); reload() }} />}
       {open && <EndpointDialog endpoint={open} admin={admin} onClose={() => setOpen(null)} onChange={() => { setOpen(null); reload() }} />}
     </>
   )
 }
 
-function CreateEndpoint({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function CreateEndpoint({ keys, onClose, onDone }: { keys: any[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
   const [url, setUrl] = useState('https://')
+  const [source, setSource] = useState<string>('')
   const [all, setAll] = useState(true)
   const [events, setEvents] = useState<string[]>(['payment.succeeded'])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true); setError(null)
-    try { await api('/v1/webhook-endpoints', { body: { url, events: all ? ['*'] : events } }); toast('Endereço adicionado'); onDone() }
+    try { await api('/v1/webhook-endpoints', { body: { url, events: all ? ['*'] : events, only_source: source || null } }); toast('Endereço adicionado'); onDone() }
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <Dialog open onClose={onClose} title="Novo endereço" footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!all && !events.length} onClick={save}>Adicionar</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="URL do seu sistema" hint="Precisa começar com https://"><Input className="mono" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus /></Field>
+      {keys.length > 0 && <Field label="De quais cobranças" hint={source ? 'Só avisos das cobranças criadas por essa chave: cada bot recebe o que é dele.' : 'Avisos de todas as cobranças da empresa.'}>
+        <Select block value={source} onChange={setSource} options={[{ value: '', label: 'Todas as cobranças' }, ...keys.map((k) => ({ value: `key:${k.id}`, label: `Só da chave ${k.name} (${k.mode === 'live' ? 'real' : 'teste'})` }))]} />
+      </Field>}
       <div className="row" style={{ justifyContent: 'space-between' }}><span className="strong small">Receber todos os avisos</span><Switch checked={all} onChange={setAll} /></div>
       {!all && (
         <div className="stack" style={{ gap: 14 }}>

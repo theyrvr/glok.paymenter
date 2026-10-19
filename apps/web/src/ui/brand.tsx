@@ -1,6 +1,7 @@
 // Official files from each brand's own site, drawn as a one-color mask in the theme's text color.
 // `scale` evens out the optical size: each file has its own proportions and padding.
-export const PROVIDERS: Record<string, { name: string; logo?: string; ratio?: number; scale?: number; series: number }> = {
+// `mark` is for brands that only publish a symbol: it is drawn next to the name set in type.
+export const PROVIDERS: Record<string, { name: string; logo?: string; mark?: string; ratio?: number; scale?: number; series: number }> = {
   mercadopago: { name: 'Mercado Pago', logo: '/logos/mercadopago-mono.svg', ratio: 92 / 22.5, scale: .95, series: 1 },
   efi: { name: 'Efí Bank', logo: '/logos/efi.svg', ratio: 349.36 / 135.73, scale: 1.05, series: 2 },
   asaas: { name: 'Asaas', logo: '/logos/asaas.svg', ratio: 100 / 17, scale: .62, series: 3 },
@@ -10,15 +11,16 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; ratio?: nu
   woovi: { name: 'Woovi', logo: '/logos/woovi.svg', ratio: 356 / 107, scale: .78, series: 7 },
   evopay: { name: 'EvoPay', logo: '/logos/evopay.png', ratio: 785 / 179, scale: .86, series: 1 },
   inter: { name: 'Inter', logo: '/logos/inter.svg', ratio: 1720 / 450, scale: .78, series: 2 },
-  wyvipay: { name: 'Wyvi Pay', logo: '/logos/wyvipay.png', ratio: 900 / 151, scale: 1, series: 3 },
+  wyvipay: { name: 'Wyvi Pay', logo: '/logos/wyvipay.png', ratio: 900 / 151, scale: .8, series: 3 },
   clownpay: { name: 'ClownPay', logo: '/logos/clownpay.png', ratio: 2172 / 724, scale: 1.7, series: 4 },
-  // no official file with a transparent background yet: the name is set in type, in the same single color
-  pagmaster: { name: 'Pagmaster', series: 6 },
-  invictuspay: { name: 'InvictusPay', series: 7 },
-  tribopay: { name: 'TriboPay', series: 1 },
-  rivoopay: { name: 'RivooPay', series: 2 },
+  invictuspay: { name: 'InvictusPay', logo: '/logos/invictuspay.png', ratio: 334 / 72, scale: .78, series: 7 },
+  tribopay: { name: 'TriboPay', logo: '/logos/tribopay.svg', ratio: 125 / 35, scale: .9, series: 1 },
+  rivoopay: { name: 'RivooPay', logo: '/logos/rivoopay.png', ratio: 238 / 80, scale: .8, series: 2 },
+  pagmaster: { name: 'Pagmaster', mark: '/logos/pagmaster.png', ratio: 181 / 120, series: 6 },
   sandbox: { name: 'Conta de teste', series: 5 },
 }
+/** A drawn logo (or symbol + name) exists, so it can stand in for the name */
+export const hasLogo = (p: string | null | undefined) => !!(p && (PROVIDERS[p]?.logo || PROVIDERS[p]?.mark))
 export const providerName = (p: string | null | undefined) => (p ? PROVIDERS[p]?.name ?? p : '—')
 export const seriesVar = (p: string) => `var(--series-${PROVIDERS[p]?.series ?? 5})`
 
@@ -40,7 +42,15 @@ const HEIGHT = { sm: 18, md: 24, lg: 32 }
 export function ProviderLogo({ provider, size = 'md' }: { provider: string; size?: keyof typeof HEIGHT }) {
   const p = PROVIDERS[provider]
   if (provider === 'sandbox' || !p) return <span className={`plogo plogo-${size} plogo-test`} title={p?.name ?? provider}>{provider === 'sandbox' ? 'teste' : provider}</span>
-  if (!p.logo) return <span className={`plogo plogo-${size} plogo-word`} role="img" aria-label={p.name} title={p.name}>{p.name}</span>
+  if (!p.logo) {
+    const m = Math.round(HEIGHT[size] * .62)
+    return (
+      <span className={`plogo plogo-${size} plogo-word`} role="img" aria-label={p.name} title={p.name}>
+        {p.mark && <i aria-hidden style={{ width: Math.round(m * (p.ratio ?? 1)), height: m, WebkitMaskImage: `url(${p.mark})`, maskImage: `url(${p.mark})` }} />}
+        {p.name}
+      </span>
+    )
+  }
   const h = Math.round(HEIGHT[size] * (p.scale ?? 1))
   return (
     <span className={`plogo plogo-${size}`} role="img" aria-label={p.name} title={p.name}>

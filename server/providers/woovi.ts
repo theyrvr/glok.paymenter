@@ -81,7 +81,7 @@ export const woovi: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Chave HMAC do webhook', secret: true, optional: true, help: 'Opcional. Os avisos já vêm assinados pela Woovi; com esta chave conferimos também o seu webhook.' },
   ],
   defaultFees: { pix: { pct: 0.8, fixed: 0 } },
-  capabilities: { pixAutomatic: true, pixAutomaticRequires: ['address'], disputes: true, disputeEvidence: true, partialRefund: true, hostedCheckout: true },
+  capabilities: { pixAutomatic: true, pixAutomaticRequires: ['address'], disputes: true, disputeEvidence: { links: 'required', maxText: 500 }, partialRefund: true, hostedCheckout: true },
 
   async verify(ctx) {
     await api(ctx, '/api/v1/charge?limit=1')

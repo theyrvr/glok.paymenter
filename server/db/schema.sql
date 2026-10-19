@@ -376,3 +376,87 @@ CREATE INDEX IF NOT EXISTS payments_splits ON payments USING gin (splits jsonb_p
 
 -- A withdrawal from a subaccount to its own registered bank account or Pix key
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS subaccount_id text REFERENCES subaccounts(id) ON DELETE SET NULL;
+
+-- ── 2026-10: cargos, OAuth para apps de terceiros, origem das cobranças, números da Glok ──
+
+-- Roles: owner (everything) · admin (everything but the owner's money settings) · developer (keys, webhooks, apps;
+-- no money out) · finance (refunds, payouts, disputes; no keys or accounts) · member (sells and follows) · viewer (reads)
+DO $$ BEGIN
+  ALTER TABLE memberships DROP CONSTRAINT IF EXISTS memberships_role_check;
+  ALTER TABLE memberships ADD CONSTRAINT memberships_role_check CHECK (role IN ('owner','admin','developer','finance','member','viewer'));
+  ALTER TABLE invites DROP CONSTRAINT IF EXISTS invites_role_check;
+  ALTER TABLE invites ADD CONSTRAINT invites_role_check CHECK (role IN ('admin','developer','finance','member','viewer'));
+END $$;
+
+-- Who created a charge: 'user:<id>' | 'key:<id>' | 'app:<oauth app id>'. A bot only sees what it created.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS created_by text;
+CREATE INDEX IF NOT EXISTS payments_created_by ON payments(org_id, created_by, created_at DESC) WHERE created_by IS NOT NULL;
+
+-- A webhook endpoint that only hears about charges made by one key or app (a bot's own endpoint)
+ALTER TABLE webhook_endpoints ADD COLUMN IF NOT EXISTS only_source text;
+-- Endpoints Glok keeps for an OAuth app in each company that authorized it (hidden from the company's own list)
+ALTER TABLE webhook_endpoints ADD COLUMN IF NOT EXISTS oauth_grant_id text;
+
+-- Apps other people build on Glok (a Discord sales bot, a plugin). Companies authorize them on oauth.<domain>.
+CREATE TABLE IF NOT EXISTS oauth_apps (
+  id              text PRIMARY KEY,           -- also the client_id
+  org_id          text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE, -- the developer's company
+  name            text NOT NULL,
+  description     text,
+  website         text,
+  redirect_uris   text[] NOT NULL,
+  scopes          text[] NOT NULL,            -- the most it may ask for
+  client_type     text NOT NULL CHECK (client_type IN ('confidential','public')),
+  secret_hash     text,                       -- sha256 of the client secret (confidential apps only)
+  secret_prefix   text,
+  webhook_url     text,
+  webhook_secret  text,                       -- AES-256-GCM, bound to the app row
+  created_by      text REFERENCES users(id) ON DELETE SET NULL,
+  disabled_at     timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS oauth_apps_org ON oauth_apps(org_id, created_at DESC);
+
+-- One company's permission for one app
+CREATE TABLE IF NOT EXISTS oauth_grants (
+  id            text PRIMARY KEY,
+  app_id        text NOT NULL REFERENCES oauth_apps(id) ON DELETE CASCADE,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id       text REFERENCES users(id) ON DELETE SET NULL,   -- who said yes
+  scopes        text[] NOT NULL,
+  modes         text[] NOT NULL,                                -- test | live
+  last_used_at  timestamptz,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS oauth_grants_active ON oauth_grants(app_id, org_id) WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS oauth_grants_org ON oauth_grants(org_id) WHERE revoked_at IS NULL;
+
+-- Access tokens (1 h) and refresh tokens (rotated on every use; reusing an old one revokes the whole family)
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+  hash          text PRIMARY KEY,
+  grant_id      text NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
+  kind          text NOT NULL CHECK (kind IN ('access','refresh')),
+  family        text NOT NULL,
+  expires_at    timestamptz NOT NULL,
+  used_at       timestamptz,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens(grant_id);
+CREATE INDEX IF NOT EXISTS oauth_tokens_family ON oauth_tokens(family);
+
+-- Glok's own numbers: every real sale ever approved, once. No foreign key: a company leaving doesn't erase history.
+CREATE TABLE IF NOT EXISTS platform_paid (
+  payment_id    text PRIMARY KEY,
+  method        text,
+  provider      text,
+  amount        bigint NOT NULL,
+  paid_at       timestamptz NOT NULL
+);
+INSERT INTO platform_paid (payment_id, method, provider, amount, paid_at)
+  SELECT id, method, provider, amount, paid_at FROM payments
+  WHERE mode = 'live' AND paid_at IS NOT NULL AND provider IS DISTINCT FROM 'sandbox'
+ON CONFLICT DO NOTHING;

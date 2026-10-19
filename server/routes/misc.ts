@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireRole, sessionOnly, type AppEnv } from '../auth.js'
+import { sessionOnly, type AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { notFound } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
@@ -15,7 +15,7 @@ misc.get('/api-keys', sessionOnly, async (c) => {
   return c.json({ data: rows })
 })
 
-misc.post('/api-keys', sessionOnly, requireRole('admin'), async (c) => {
+misc.post('/api-keys', sessionOnly, async (c) => {
   const { name, mode, scope } = await body(c, z.object({ name: z.string().min(1).max(60), mode: z.enum(['test', 'live']), scope: z.enum(['full', 'charges']).default('full') }))
   const secret = `glk_${mode}_${randomString(32)}`
   const row = { id: id('key'), org_id: c.get('auth').orgId, name, mode, scope, prefix: `${secret.slice(0, 13)}…${secret.slice(-4)}`, hash: sha256(secret) }
@@ -24,7 +24,7 @@ misc.post('/api-keys', sessionOnly, requireRole('admin'), async (c) => {
   return c.json({ id: row.id, name, mode, scope, prefix: row.prefix, secret, created_at: new Date() }, 201)
 })
 
-misc.delete('/api-keys/:id', sessionOnly, requireRole('admin'), async (c) => {
+misc.delete('/api-keys/:id', sessionOnly, async (c) => {
   const r = await sql`update api_keys set revoked_at = now() where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} and revoked_at is null`
   if (!r.count) throw notFound('Chave')
   return c.json({ revoked: true })
@@ -91,7 +91,7 @@ misc.get('/reconciliation-runs', async (c) => {
   return c.json({ data: rows })
 })
 
-misc.post('/reconciliation-runs', requireRole('admin'), async (c) => {
+misc.post('/reconciliation-runs', async (c) => {
   const input = await body(c, z.object({ start: z.coerce.date().optional(), end: z.coerce.date().optional() }))
   const end = input.end ?? new Date()
   const start = input.start ?? new Date(end.getTime() - 7 * 86400_000)

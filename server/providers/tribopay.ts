@@ -62,7 +62,10 @@ export const tribopay: ProviderAdapter = {
     { key: 'product_hash', label: 'Hash do produto', help: 'O produto dono da oferta acima. O valor de cada cobrança vem da Glok, não do preço cadastrado.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 }, boleto: { pct: 0, fixed: 0 } },
-  capabilities: { partialRefund: true, refundBoleto: false, requires: { pix: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone', 'address'] } },
+  capabilities: {
+    disputesNote: 'A TriboPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a Glok marca o pagamento como devolvido.',
+    partialRefund: true, refundBoleto: false, requires: { pix: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone', 'address'] },
+  },
 
   async verify(ctx) { await api(ctx, '/balance') },
 

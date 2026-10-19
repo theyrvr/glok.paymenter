@@ -1,9 +1,9 @@
 import { Hono } from 'hono'
-import { allowedForScope, resolveApiKey, type AuthCtx } from '../auth.js'
+import { actorOf, allowedForScope, ownOnly, resolveBearer, type AuthCtx } from '../auth.js'
 import { env } from '../env.js'
 import { num, sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
-import { cancelPayment, createPayment, createPaymentSchema, getPayment, paymentWithCustomer, refundPayment, simulatePaid, syncPayment } from '../services/payments.js'
+import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer, reachablePayment, refundPayment, simulatePaid, syncPayment } from '../services/payments.js'
 import { evidenceSchema, listDisputes, submitEvidence } from '../services/disputes.js'
 import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
@@ -55,10 +55,10 @@ const tools: Tool[] = [
       idempotency_key: { type: 'string' },
     }, ['method', 'amount', 'customer']),
     run: async (a, args) => {
-      if (args.splits?.length && a.scope === 'charges') throw new ApiError(403, 'permission', 'Chaves restritas não dividem pagamentos.')
+      if (args.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos.')
       const { card_token, installments, idempotency_key, ...rest } = args
       const input = createPaymentSchema.parse({ ...rest, card: card_token ? { token: card_token, installments } : undefined })
-      return createPayment(a.orgId, a.mode, input, args.idempotency_key)
+      return createPayment(a.orgId, a.mode, input, args.idempotency_key, undefined, { createdBy: actorOf(a), ownOnly: ownOnly(a) })
     },
   },
   {
@@ -68,7 +68,8 @@ const tools: Tool[] = [
     inputSchema: obj({ id: { type: 'string' }, sync: { type: 'boolean', description: 'Re-fetch status from the gateway first' } }, ['id']),
     annotations: { readOnlyHint: true },
     run: async (a, { id, sync }) => {
-      const p = sync ? await syncPayment(a.orgId, id) : await getPayment(a.orgId, id)
+      await reachablePayment(a, id)
+      const p = sync ? await syncPayment(a.orgId, id) : await reachablePayment(a, id)
       const attempts = await sql`select provider, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`
       return { ...(await paymentWithCustomer(p)), attempts }
     },
@@ -80,6 +81,7 @@ const tools: Tool[] = [
     inputSchema: obj({ id: { type: 'string', description: 'pay_... payment id' } }, ['id']),
     run: async (a, { id }) => {
       if (a.mode !== 'test') throw new ApiError(400, 'invalid_request', 'Use uma chave de teste para simular pagamentos.')
+      await reachablePayment(a, id)
       return paymentWithCustomer(await simulatePaid(a.orgId, id))
     },
   },
@@ -94,7 +96,7 @@ const tools: Tool[] = [
     annotations: { readOnlyHint: true },
     run: async (a, q) => {
       const rows = await sql`
-        select * from payments where org_id = ${a.orgId} and mode = ${a.mode}
+        select * from payments where org_id = ${a.orgId} and mode = ${a.mode} ${ownOnly(a) ? sql`and created_by = ${actorOf(a)}` : sql``}
           ${q.status ? sql`and status = ${q.status}` : sql``} ${q.method ? sql`and method = ${q.method}` : sql``} ${q.provider ? sql`and provider = ${q.provider}` : sql``}
         order by created_at desc limit ${Math.min(q.limit ?? 20, 100)}`
       return { data: rows.map((p) => serializePayment(p)) }
@@ -114,7 +116,7 @@ const tools: Tool[] = [
     description: 'Cancel a payment the customer has not paid yet (pending Pix QR, boleto or card waiting). The QR code or boleto stops working. For paid payments use refund_payment.',
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true },
-    run: async (a, { id }) => paymentWithCustomer(await cancelPayment(a.orgId, id)),
+    run: async (a, { id }) => { await reachablePayment(a, id); return paymentWithCustomer(await cancelPayment(a.orgId, id)) },
   },
   {
     name: 'list_subaccounts',
@@ -312,10 +314,10 @@ const paths = ['/mcp', '/api/mcp']
 for (const p of paths) {
   mcp.post(p, async (c) => {
     const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
-    const auth = await resolveApiKey(key)
+    const auth = await resolveBearer(key, c.req.header('glok-mode')).catch(() => null)
     if (!auth) {
       c.header('WWW-Authenticate', 'Bearer realm="glok", error="invalid_token"')
-      return c.json(rpcError(null, -32001, 'Unauthorized: pass a Glok API key as Authorization: Bearer glk_...'), 401)
+      return c.json(rpcError(null, -32001, 'Unauthorized: pass a Glok API key (glk_...) or an OAuth access token (glk_oat_...) as Authorization: Bearer'), 401)
     }
     let body: any
     try { body = await c.req.json() } catch { return c.json(rpcError(null, -32700, 'Parse error'), 400) }

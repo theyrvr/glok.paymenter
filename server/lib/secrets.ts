@@ -13,6 +13,7 @@ export const accountCredentials = at('provider_accounts', 'credentials')
 export const accountToken = at('provider_accounts', 'webhook_secret')
 export const endpointSecret = at('webhook_endpoints', 'secret')
 export const subaccountCredentials = at('subaccounts', 'credentials')
+export const appWebhookSecret = at('oauth_apps', 'webhook_secret')
 
 export const credentialsOf = (a: Row & { credentials: string }) => decrypt<Record<string, string>>(a.credentials, accountCredentials.aad(a))
 export const subaccountCredentialsOf = (s: Row & { credentials: string | null }) => (s.credentials ? decrypt<Record<string, string>>(s.credentials, subaccountCredentials.aad(s)) : {})
@@ -20,3 +21,5 @@ export const subaccountCredentialsOf = (s: Row & { credentials: string | null })
 export const tokenOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, accountToken.aad(a))
 /** The whsec_ that signs what Glok sends to this endpoint */
 export const secretOf = (e: Row & { secret: string }) => openSecret(e.secret, endpointSecret.aad(e))
+/** The whsec_ that signs what Glok sends to an OAuth app's webhook */
+export const appSecretOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, appWebhookSecret.aad(a))

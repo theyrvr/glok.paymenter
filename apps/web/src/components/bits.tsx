@@ -1,5 +1,5 @@
 import { METHOD_LABEL, money, relative } from '../lib/format'
-import { PROVIDERS, ProviderLogo, providerName, Status } from '../ui'
+import { PROVIDERS, hasLogo, ProviderLogo, providerName, Status } from '../ui'
 import { I } from './icons'
 
 export const Amount = ({ cents, currency }: { cents: number | null | undefined; currency?: boolean }) => (
@@ -17,7 +17,7 @@ export function Method({ method }: { method: string | null | undefined }) {
 export function Via({ provider, label }: { provider: string | null; label?: string }) {
   if (!provider) return <span className="muted">—</span>
   const own = label && label !== providerName(provider) ? label : null
-  if (!PROVIDERS[provider]?.logo) return <span className="ellipsis">{own ?? providerName(provider)}</span>
+  if (!hasLogo(provider)) return <span className="ellipsis">{own ?? providerName(provider)}</span>
   return <span className="via"><ProviderLogo provider={provider} size="sm" />{own && <span className="ellipsis">{own}</span>}</span>
 }
 

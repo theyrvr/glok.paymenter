@@ -1,5 +1,5 @@
 import { request } from 'node:https'
-import { digits, http, metaPairs, ProviderError, toCents, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
+import { digits, http, metaPairs, ProviderError, toCents, toReais, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderDispute, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
 
 // Efí has two APIs: "Cobranças" (boleto/cartão, OAuth basic) and "Pix" (OAuth + mTLS with a .p12 certificate).
 // Provider payment ids are namespaced so we know which API owns them: "charge:<id>" | "pix:<txid>".
@@ -67,6 +67,9 @@ function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Rec
   })
 }
 
+// MED as the Pix arrangement calls it: ACEITA means the payer's bank won (money goes back)
+const INFRACTION: Record<string, DisputeStatus> = { ABERTA: 'open', EM_DEFESA: 'under_review', ACEITA: 'lost', REJEITADA: 'won', CANCELADA_EFI: 'canceled', CANCELADA: 'canceled' }
+
 async function pix(ctx: ProviderContext, method: string, path: string, body?: unknown) {
   const k = `pix:${ctx.credentials.client_id}:${ctx.environment}`
   let c = tokens.get(k)
@@ -121,7 +124,11 @@ export const efi: ProviderAdapter = {
     { key: 'certificate_password', label: 'Senha do certificado', secret: true, optional: true },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.49, fixed: 29 }, boleto: { pct: 0, fixed: 345 } },
-  capabilities: { partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] } },
+  capabilities: {
+    partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] },
+    // MED by API in production only; the application needs the gn.infractions.read/write scopes
+    disputes: true, disputeEvidence: { links: 'optional', minText: 20, maxText: 1000 },
+  },
 
   async verify(ctx) {
     await cobToken(ctx)
@@ -213,5 +220,29 @@ export const efi: ProviderAdapter = {
     }
     return null
   },
-}
 
+  // Efí has no MED webhook: Glok lists the infractions of the period (production only, as Efí's homologation lacks it)
+  async listDisputes(ctx, since, until) {
+    if (ctx.environment !== 'production' || !ctx.credentials.certificate) return []
+    const out: (ProviderDispute & { endToEndId?: string | null })[] = []
+    for (let page = 0; page < 20; page++) {
+      const q = new URLSearchParams({ inicio: since.toISOString().replace(/\.\d{3}Z$/, 'Z'), fim: until.toISOString().replace(/\.\d{3}Z$/, 'Z'), 'paginacao.paginaAtual': String(page) })
+      const r = await pix(ctx, 'GET', `/v2/gn/infracoes?${q}`)
+      for (const i of r.infracoes ?? []) {
+        out.push({
+          providerDisputeId: i.idInfracao, endToEndId: i.endToEndId ?? null, kind: 'med', status: INFRACTION[i.status] ?? 'open',
+          amount: i.valor != null ? toCents(i.valor) : null, reason: [i.razao, i.tipoSituacao].filter(Boolean).join(' · ') || null,
+          dueAt: i.dadosAnalise?.prazoFinalizacao ?? null,
+        })
+      }
+      const pages = r.parametros?.paginacao?.quantidadeDePaginas ?? 1
+      if (page + 1 >= pages) break
+    }
+    return out
+  },
+
+  async submitDisputeEvidence(ctx, id, evidence) {
+    const text = [evidence.text.trim(), ...evidence.urls].join('\n').slice(0, 1000)
+    await pix(ctx, 'POST', `/v2/gn/infracoes/${encodeURIComponent(id)}/defesa`, { analise: 'rejeitado', justificativa: text })
+  },
+}

@@ -87,7 +87,10 @@ export const inter: ProviderAdapter = {
     { key: 'account', label: 'Conta corrente', optional: true, help: 'Só quando a integração está ligada a mais de uma conta: número com dígito, sem zeros à esquerda.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 } },
-  capabilities: { partialRefund: true },
+  capabilities: {
+    partialRefund: true,
+    disputesNote: 'O Inter não avisa MED pela API: as notificações chegam no app e no Internet Banking do Inter, onde a defesa é feita.',
+  },
   async verify(ctx) { await token(ctx) },
   async create(ctx, input) {
     const txid = createHash('sha256').update(input.reference).digest('hex').slice(0, 32)

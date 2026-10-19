@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, session } from './api'
 
 export interface User { id: string; login: string; name: string | null; email: string | null; avatar_url: string | null }
-export interface Org { id: string; name: string; slug: string; role: 'owner' | 'admin' | 'member' }
+export interface Org { id: string; name: string; slug: string; role: 'owner' | 'admin' | 'developer' | 'finance' | 'member' | 'viewer'; created_at?: string }
 
 interface SessionState {
   status: 'loading' | 'anonymous' | 'authenticated'

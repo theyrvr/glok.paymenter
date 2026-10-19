@@ -59,7 +59,11 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 - **Filtros com mais de três opções** viram `Select` no celular; `Segmented` só quando cabe na tela.
 - **Código no celular quebra linha** em vez de esconder o final atrás de rolagem lateral.
 - **Classes do site começam com `site-`** (`.site-wrap`). Site e painel saem no mesmo CSS, e um `.wrap` do site já encolheu todas as linhas `row wrap` do painel.
-- **Nunca pedir F5.** O painel escuta os eventos da empresa ao vivo (SSE em `/api/v1/stream`, `lib/live.ts`): pagou, devolveu ou contestou, toda tela aberta recarrega na hora e aparece um aviso. Na Vercel não existe WebSocket, então o stream fecha sozinho a cada 4 min e o navegador reconecta. Como rede de segurança, `useApi` também recarrega depois de qualquer alteração, quando a aba volta a ficar visível e a cada 30 s (a cada 2 min com o stream aberto). Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina.
+- **O endereço diz a empresa.** O painel vive em `/app/<slug>/...`; as telas escrevem `/app/...` e `lib/router.tsx` coloca a empresa aberta. Nomes podem repetir, o slug nunca: quando há nomes iguais, o seletor mostra o `/slug` embaixo. Links antigos sem empresa (`/app/payments`) vão para a empresa aberta.
+- **Menu:** principal → Recebimento (contas, regras, conferência) → Desenvolvedores (webhooks, eventos) → Configuração (Geral, Equipe, Chaves e MCP, OAuth). Item que o cargo não pode ver não aparece.
+- **Cargo manda no que aparece.** A tabela de permissões fica em `server/auth.ts` (`ROLE_PERMS` e `RULES`, que nega toda rota não listada) e é copiada em `lib/perms.ts`. Botão de ação que o cargo não pode usar não aparece; a API recusa do mesmo jeito.
+- **Nunca pedir F5.** O painel escuta os eventos da empresa ao vivo (SSE em `/api/v1/stream`, `lib/live.ts`): pagou, devolveu ou contestou, toda tela aberta recarrega na hora e aparece um aviso. Na Vercel não existe WebSocket, então o stream fecha sozinho a cada 4 min e o navegador reconecta. Como rede de segurança, `useApi` também recarrega depois de qualquer alteração, quando a aba volta a ficar visível e a cada 30 s (a cada 2 min com o stream aberto). Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina. O que chega ao vivo é marcado: linha nova ou que mudou de situação acende por um instante (`useFreshRows`), e a situação do pagamento aberto entra com um pulinho.
+- **Checkout ao vivo.** A página de pagamento ouve só o próprio pagamento (`/api/public/payments/:id/stream`, mesmo token do link); a mensagem diz só "mudou" e a página lê de novo. A comemoração de "Pagamento confirmado" toca apenas quando a página viu a cobrança passar de aberta para paga, nunca ao reabrir um link já pago.
 - **Sem seleção de texto.** O site é um app: nada fica azul ao tocar ou clicar duas vezes. Só campos, código, IDs (`.mono`) e `.selectable` podem ser selecionados.
 - **Eventos numa lista só.** Os nomes dos eventos ficam em `lib/events.ts`, igual a `EVENT_TYPES` do servidor. Webhooks e Eventos usam essa lista; evento novo entra nos dois lugares.
 - **Guia mora na documentação.** O painel mostra só o que é da conta (chaves, endereços) e linka o guia; não repete passo a passo.
@@ -78,7 +82,7 @@ Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação
 
 ## Site
 
-Ordem da página inicial: título e botões → vendas ao vivo (simulação simples) → logos das contas → parágrafo em dois tons → como funciona (3 passos) → recursos (2×2, cada um com uma cena) → calculadora → como cobrar (painel, link, site; sem código) → perguntas → chamada final.
+Ordem da página inicial: título e botões → vendas ao vivo (simulação simples) → logos das contas (grade de 5 no desktop) → parágrafo em dois tons → números da Glok (só vendas reais aprovadas; a seção some enquanto não houver nenhuma) → como funciona (3 passos) → recursos (2×2, cada um com uma cena) → calculadora → como cobrar (painel, link, site; sem código) → perguntas → chamada final.
 
 - Um título por seção, curto. Rótulo pequeno em cinza acima (`kicker`), nunca colorido.
 - Nada de selo "Novo" sobre o título nem lista de benefícios com ✓ embaixo dos botões.
@@ -96,7 +100,7 @@ Ordem da página inicial: título e botões → vendas ao vivo (simulação simp
 
 Regras que valem para toda conta, inclusive as que entrarem depois. O código está em `server/providers/`.
 
-- **Cada conta declara o que faz** em `capabilities`: Pix Automático, contestações, resposta de contestação, parcelas máximas e os dados do cliente que ela exige (`requires`). O painel e as regras leem daí; nada de `if (provider === ...)` espalhado.
+- **Cada conta declara o que faz** em `capabilities`: Pix Automático, contestações, resposta de contestação (`disputeEvidence`, com as regras de texto e links), como trata MED quando não avisa pela API (`disputesNote`), parcelas máximas e os dados do cliente que ela exige (`requires`). Conta que só informa MED quando perguntada (Efí) implementa `listDisputes`. O painel e as regras leem daí; nada de `if (provider === ...)` espalhado.
 - **Faltou dado, pula a conta.** Se a conta exige e-mail, celular, CPF/CNPJ ou endereço e a venda não tem, ela é pulada (`skipped` no histórico) e a venda segue para a próxima. O formulário marca como obrigatório o que todas as contas pedem e explica o que só algumas pedem.
 - **Erro tem código.** Todo erro de conta vira um `FailureCode` (`card_declined`, `missing_document`, `invalid_credentials`...) com uma frase em português que diz o que fazer (`FAILURE_MESSAGE`). A mensagem original da conta vai junto, entre parênteses.
 - **Quando tentar a próxima:** fora do ar, lenta, limite de uso ou chaves quebradas → próxima conta. Problema na venda (cartão recusado, CPF inválido) → para, porque outra conta recusaria igual.

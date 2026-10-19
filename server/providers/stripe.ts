@@ -106,7 +106,7 @@ export const stripe: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Segredo do webhook', secret: true, optional: true, help: 'Em Desenvolvedores › Webhooks. Começa com whsec_.' },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.99, fixed: 39 }, boleto: { pct: 0, fixed: 345 } },
-  capabilities: { publicCardCheckout: true, disputes: true, disputeEvidence: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
+  capabilities: { publicCardCheckout: true, disputes: true, disputeEvidence: { links: 'optional', maxText: 20000 }, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
 
   async verify(ctx) {
     await api(ctx, '/balance')

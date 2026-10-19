@@ -1,37 +1,50 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate as useRNavigate } from 'react-router-dom'
+import { NavLink, useAppNavigate as useNavigate } from '../../lib/router'
 import { I } from '../../components/icons'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { api } from '../../lib/api'
 import { docsUrl } from '../../lib/format'
 import { useLiveUpdates } from '../../lib/live'
-import { useSession } from '../../lib/session'
+import { useSession, type Org } from '../../lib/session'
+import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
 
-type Item = { to: string; label: string; icon: (p: React.SVGProps<SVGSVGElement>) => React.ReactElement; end?: boolean }
+type Item = { to: string; label: string; icon: (p: React.SVGProps<SVGSVGElement>) => React.ReactElement; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
   { to: '/app', label: 'Início', icon: I.home, end: true },
   { to: '/app/payments', label: 'Pagamentos', icon: I.card },
   { to: '/app/subscriptions', label: 'Pix Automático', icon: I.repeat },
   { to: '/app/disputes', label: 'Contestações', icon: I.alert },
-  { to: '/app/payouts', label: 'Saques', icon: I.wallet },
-  { to: '/app/subaccounts', label: 'Subcontas', icon: I.split },
+  { to: '/app/payouts', label: 'Saques', icon: I.wallet, need: 'payouts.read' },
+  { to: '/app/subaccounts', label: 'Subcontas', icon: I.split, need: 'payouts.read' },
   { to: '/app/customers', label: 'Clientes', icon: I.users },
 ]
-const SETUP: Item[] = [
+const RECEIVING: Item[] = [
   { to: '/app/connections', label: 'Contas conectadas', icon: I.plug },
   { to: '/app/rules', label: 'Regras', icon: I.route },
   { to: '/app/reconciliation', label: 'Conferência', icon: I.scale },
 ]
 const DEV: Item[] = [
-  { to: '/app/developers', label: 'Chaves e MCP', icon: I.code },
-  { to: '/app/webhooks', label: 'Webhooks', icon: I.zap },
-  { to: '/app/events', label: 'Eventos', icon: I.layers },
+  { to: '/app/webhooks', label: 'Webhooks', icon: I.zap, need: 'developers.read' },
+  { to: '/app/events', label: 'Eventos', icon: I.layers, need: 'developers.read' },
 ]
+/** Everything about how the company is set up: who is in it, which keys and apps reach it */
+const SETTINGS: Item[] = [
+  { to: '/app/settings', label: 'Geral', icon: I.gear, end: true },
+  { to: '/app/settings/team', label: 'Equipe', icon: I.users },
+  { to: '/app/settings/keys', label: 'Chaves e MCP', icon: I.code, need: 'developers.read' },
+  { to: '/app/settings/oauth', label: 'OAuth', icon: I.shield, need: 'developers.read' },
+]
+
+/** Same name twice in the list: the address tells them apart */
+const twin = (orgs: Org[], o: Org) => orgs.filter((x) => x.name.trim().toLowerCase() === o.name.trim().toLowerCase()).length > 1
 
 function OrgSwitcher() {
   const s = useSession()
+  const nav = useRNavigate()
+  const loc = useLocation()
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -39,21 +52,30 @@ function OrgSwitcher() {
   const ref = useRef<HTMLButtonElement>(null)
   const mobile = useIsMobile()
   const toast = useToast()
+  const sameName = name.trim().length >= 2 && s.orgs.some((o) => o.name.trim().toLowerCase() === name.trim().toLowerCase())
+
+  /** Same screen in the other company; a detail page (one payment) goes back to its list */
+  const go = (o: Org) => {
+    setOpen(false)
+    if (o.id === s.org?.id) return
+    const section = loc.pathname.split('/')[3]
+    nav(`/app/${o.slug}${section ? `/${section}${section === 'settings' && loc.pathname.split('/')[4] ? `/${loc.pathname.split('/')[4]}` : ''}` : ''}`)
+  }
 
   const create = async () => {
     setBusy(true)
     try {
       const o = await api('/v1/orgs', { body: { name } })
-      await s.refresh(); s.setOrg(o.id); setCreating(false); setName(''); toast(`${o.name} criada`)
+      await s.refresh(); setCreating(false); setName(''); toast(`${o.name} criada`); nav(`/app/${o.slug}`)
     } catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) }
   }
 
   const list = (
     <div className="menu-list">
       {s.orgs.map((o) => (
-        <button key={o.id} type="button" className="menu-item" aria-selected={o.id === s.org?.id} onClick={() => { s.setOrg(o.id); setOpen(false) }}>
+        <button key={o.id} type="button" className="menu-item" aria-selected={o.id === s.org?.id} onClick={() => go(o)}>
           <Avatar name={o.name} size={26} />
-          <span className="menu-text">{o.name}<small>{o.role === 'owner' ? 'Dona' : o.role === 'admin' ? 'Admin' : 'Membro'}</small></span>
+          <span className="menu-text">{o.name}<small>{roleLabel(o.role)}{twin(s.orgs, o) && <> · <span className="mono">/{o.slug}</span></>}</small></span>
           {o.id === s.org?.id && <I.check width={16} className="menu-check" />}
         </button>
       ))}
@@ -65,14 +87,16 @@ function OrgSwitcher() {
     <>
       <button ref={ref} className={`org-btn ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
         <Avatar name={s.org?.name} size={30} />
-        <span className="grow"><b className="ellipsis">{s.org?.name}</b><small>{s.orgs.length > 1 ? `${s.orgs.length} empresas` : 'Sua empresa'}</small></span>
+        <span className="grow"><b className="ellipsis">{s.org?.name}</b><small className="ellipsis">{s.org && twin(s.orgs, s.org) ? `/${s.org.slug}` : s.orgs.length > 1 ? `${s.orgs.length} empresas` : 'Sua empresa'}</small></span>
         <I.chevron width={16} className="org-chev" />
       </button>
       {mobile ? <Sheet open={open} onClose={() => setOpen(false)} title="Empresas">{list}</Sheet>
         : <Popover anchor={ref.current} open={open} onClose={() => setOpen(false)} width="anchor" className="popover-menu">{list}</Popover>}
       <Dialog open={creating} onClose={() => setCreating(false)} title="Nova empresa" description="Cada empresa tem as próprias contas, equipe e dados." size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancelar</Button><Button variant="primary" loading={busy} disabled={name.trim().length < 2} onClick={create}>Criar empresa</Button></>}>
-        <Field label="Nome"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja da Maria" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim().length >= 2 && create()} /></Field>
+        <Field label="Nome" hint={sameName ? 'Você já tem uma empresa com esse nome. As duas ficam com endereços diferentes, mas um nome distinto evita confusão.' : undefined}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja da Maria" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim().length >= 2 && create()} />
+        </Field>
       </Dialog>
     </>
   )
@@ -86,28 +110,38 @@ export function Layout() {
   const [cmdk, setCmdk] = useState(false)
   const [newPay, setNewPay] = useState(false)
   useLiveUpdates()
+  const can = useCan()
+  const allowed = (i: Item) => !i.need || can(i.need)
+  // a read-only role sees no "Nova cobrança" anywhere; the server refuses it anyway
+  const sells = can('charges.create')
+  const sellsNow = useRef(sells)
+  sellsNow.current = sells
 
   useEffect(() => { setMore(false); window.scrollTo({ top: 0 }) }, [loc.pathname])
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdk((v) => !v) }
-      if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest('input,textarea,[contenteditable]')) setNewPay(true)
+      if (sellsNow.current && e.key === 'c' && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest('input,textarea,[contenteditable]')) setNewPay(true)
     }
-    const open = () => setNewPay(true)
+    const open = () => sellsNow.current && setNewPay(true)
     addEventListener('keydown', h)
     addEventListener('glok:new-payment', open)
     return () => { removeEventListener('keydown', h); removeEventListener('glok:new-payment', open) }
   }, [])
 
   const commands: Command[] = useMemo(() => [
-    { id: 'new', group: 'Ações', label: 'Nova cobrança', icon: <I.plus />, hint: 'Atalho: C', run: () => setNewPay(true), keywords: 'criar pix boleto cartão cobrar' },
+    ...(sells ? [{ id: 'new', group: 'Ações', label: 'Nova cobrança', icon: <I.plus />, hint: 'Atalho: C', run: () => setNewPay(true), keywords: 'criar pix boleto cartão cobrar' }] : []),
     { id: 'sub', group: 'Ações', label: 'Novo Pix Automático', icon: <I.repeat />, run: () => nav('/app/subscriptions'), keywords: 'recorrente assinatura mensalidade' },
     { id: 'mode', group: 'Ações', label: s.mode === 'test' ? 'Mudar para dados reais' : 'Mudar para modo de teste', icon: <I.eye />, run: () => s.setMode(s.mode === 'test' ? 'live' : 'test') },
-    ...[...MAIN, ...SETUP, ...DEV, { to: '/app/settings', label: 'Equipe e empresa', icon: I.gear }].map((i) => ({ id: i.to, group: 'Ir para', label: i.label, icon: <i.icon />, run: () => nav(i.to) })),
+    ...[...MAIN, ...RECEIVING, ...DEV, ...SETTINGS].filter(allowed).map((i) => ({ id: i.to, group: 'Ir para', label: i.label === 'Geral' ? 'Configuração geral' : i.label, icon: <i.icon />, run: () => nav(i.to) })),
     { id: 'docs', group: 'Ajuda', label: 'Abrir documentação', icon: <I.book />, run: () => window.open(docsUrl(), '_blank') },
   ], [s, nav])
 
   const link = (i: Item) => <NavLink key={i.to} to={i.to} end={i.end} className="nav-link"><i.icon />{i.label}</NavLink>
+  const group = (title: string, items: Item[]) => {
+    const visible = items.filter(allowed)
+    return visible.length ? <><div className="nav-h">{title}</div><nav className="nav">{visible.map(link)}</nav></> : null
+  }
 
   return (
     <div className={`shell ${s.mode === 'test' ? 'is-test' : ''}`}>
@@ -115,14 +149,12 @@ export function Layout() {
         <div className="side-top"><Logo /><ThemeToggle /></div>
         <OrgSwitcher />
         <button className="side-search" onClick={() => setCmdk(true)}><I.search width={16} /><span className="grow">Buscar</span><Kbd>⌘K</Kbd></button>
-        <nav className="nav">{MAIN.map(link)}</nav>
-        <div className="nav-h">Configuração</div>
-        <nav className="nav">{SETUP.map(link)}</nav>
-        <div className="nav-h">Desenvolvedores</div>
-        <nav className="nav">{DEV.map(link)}</nav>
+        <nav className="nav">{MAIN.filter(allowed).map(link)}</nav>
+        {group('Recebimento', RECEIVING)}
+        {group('Desenvolvedores', DEV)}
+        {group('Configuração', SETTINGS)}
         <div className="side-foot">
           <a className="nav-link" href={docsUrl()} target="_blank" rel="noreferrer"><I.book />Documentação<I.external width={12} className="nav-ext" /></a>
-          {link({ to: '/app/settings', label: 'Equipe e empresa', icon: I.gear })}
           <div className="me">
             <Avatar src={s.user?.avatar_url} name={s.user?.login} size={32} />
             <span className="grow"><b className="ellipsis">{s.user?.name ?? s.user?.login}</b><small>@{s.user?.login}</small></span>
@@ -140,7 +172,7 @@ export function Layout() {
           </div>
           <div className="topbar-actions">
             <button className="icon-btn topbar-search" onClick={() => setCmdk(true)} aria-label="Buscar"><I.search /></button>
-            <Button variant="primary" size="sm" icon={<I.plus />} onClick={() => setNewPay(true)} className="topbar-new">Nova cobrança</Button>
+            {sells && <Button variant="primary" size="sm" icon={<I.plus />} onClick={() => setNewPay(true)} className="topbar-new">Nova cobrança</Button>}
           </div>
         </header>
         <main className="content" key={`${s.org?.id}:${s.mode}`}>
@@ -150,7 +182,7 @@ export function Layout() {
 
       <nav className="tabbar">
         {MAIN.slice(0, 2).map((i) => <NavLink key={i.to} to={i.to} end={i.end} className="tab"><i.icon /><span>{i.label}</span></NavLink>)}
-        <button className="tab tab-fab" onClick={() => setNewPay(true)} aria-label="Nova cobrança"><span><I.plus /></span></button>
+        {sells && <button className="tab tab-fab" onClick={() => setNewPay(true)} aria-label="Nova cobrança"><span><I.plus /></span></button>}
         <NavLink to="/app/connections" className="tab"><I.plug /><span>Contas</span></NavLink>
         <button className={`tab ${more ? 'active' : ''}`} onClick={() => setMore(true)}><I.menu /><span>Mais</span></button>
       </nav>
@@ -159,8 +191,8 @@ export function Layout() {
         <OrgSwitcher />
         <div className="more-grid">
           {/* Contas already has its own tab in the bar below */}
-          {[...MAIN.slice(2), ...SETUP.filter((i) => i.to !== '/app/connections'), ...DEV, { to: '/app/settings', label: 'Equipe', icon: I.gear }].map((i) => (
-            <NavLink key={i.to} to={i.to} className="more-item"><span><i.icon /></span>{i.label}</NavLink>
+          {[...MAIN.slice(2), ...RECEIVING.filter((i) => i.to !== '/app/connections'), ...DEV, ...SETTINGS].filter(allowed).map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.end} className="more-item"><span><i.icon /></span>{i.label === 'Geral' ? 'Configuração' : i.label}</NavLink>
           ))}
           <a className="more-item" href={docsUrl()} target="_blank" rel="noreferrer"><span><I.book /></span>Documentação</a>
         </div>

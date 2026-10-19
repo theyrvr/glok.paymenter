@@ -77,19 +77,19 @@ O Inter usa OAuth e certificado mTLS. A Glok guarda as credenciais criptografada
 
 ## Wyvi Pay
 
-1. No painel da Wyvi Pay, abra **Chaves de API** e crie uma chave. Use `wy_test_…` no modo de teste e `wy_live_…` no modo real (o endereço da API é o mesmo; a chave decide o ambiente). Para fazer [saques](/payouts), marque o escopo `transferencia:criar`.
+1. No painel da Wyvi Pay, abra **Chaves de API** e crie uma chave. Use `wy_test_…` no modo de teste e `wy_live_…` no modo real (o endereço da API é o mesmo; a chave decide o ambiente). Para fazer [saques](/payouts), marque o escopo `transferencia:criar`; para [subcontas](/subaccounts), `subconta:criar` e `subconta:ler`; para responder [MED](/disputes), `disputa:responder`.
 2. Cole na Glok.
 3. Em **Webhooks**, crie um destino com o **endereço de avisos** e os eventos `cobranca.*`, `reembolso.*` e `transferencia.*`. Copie o segredo `whsec_…` (ele aparece uma vez só) e cole em **Editar → Chaves**.
 
-A Wyvi Pay recebe Pix e cartão. O cartão abre a página segura da Wyvi Pay, não existe no modo de teste e não é devolvido pela API. Pix pode ser devolvido no todo ou em parte.
+A Wyvi Pay recebe Pix e cartão. O cartão abre a página segura da Wyvi Pay, não existe no modo de teste e não é devolvido pela API. Pix pode ser devolvido no todo ou em parte. Para receber avisos de MED e de subcontas, assine também os eventos `med.*` e `subconta.*` no webhook da Wyvi Pay.
 
 ## Pagmaster
 
-1. Na Pagmaster, abra **Integrações → Keys** e crie uma chave `mk_live_…` com as permissões `read` e `charges` (e `transfers`, para [saques](/payouts)).
+1. Na Pagmaster, abra **Integrações → Keys** e crie uma chave `mk_live_…` com as permissões `read` e `charges` (e `transfers`, para [saques](/payouts); `subaccounts`, para [subcontas](/subaccounts)).
 2. Cole na Glok. Se quiser receber por uma subconta, informe o UUID dela.
 3. Em **Integrações → Webhooks**, cadastre o endereço de avisos e cole o segredo `whsec_…` na Glok.
 
-A Pagmaster recebe Pix de R$ 2 a R$ 2.000 e cartão de R$ 5 a R$ 2.000 numa página segura. Não publica ambiente de testes nem devolução pela API.
+A Pagmaster recebe Pix de R$ 2 a R$ 2.000 e cartão de R$ 5 a R$ 2.000 numa página segura. Não publica ambiente de testes nem devolução pela API, e trata MED no painel dela.
 
 ## ClownPay
 
@@ -128,19 +128,19 @@ A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 |---|---|---|---|---|---|---|---|---|
 | Mercado Pago | sim | sim | sim | | aviso | até 12x | | |
 | Asaas | sim | sim | sim | sim | aviso | até 21x | chave Pix | sim |
-| Efí | sim | sim | sim | | | até 12x | | |
+| Efí | sim | sim | sim | | MED: aviso (consulta diária) e resposta | até 12x | | |
 | Stripe | sim | sim | sim | | aviso e resposta | até 12x | conta bancária cadastrada | |
-| Pagar.me | sim | sim | sim | | | até 12x | conta bancária cadastrada | sim |
+| Pagar.me | sim | sim | sim | | chargeback perdido | até 12x | conta bancária cadastrada | sim |
 | Appmax | sim | sim | sim | | aviso | até 12x | | |
 | Woovi | sim | | | sim | aviso e resposta | | | sim (Pix) |
-| EvoPay | sim | | | | | | | |
-| Inter | sim | | | | | | | |
-| Wyvi Pay | sim | | página segura | | | | chave Pix | |
-| Pagmaster | sim | | página segura | | | | chave Pix | |
+| EvoPay | sim | | | | no painel da EvoPay | | | |
+| Inter | sim | | | | no app do Inter | | | |
+| Wyvi Pay | sim | | página segura | | MED: aviso e resposta (só texto) | | chave Pix | sim (Pix, pessoa física) |
+| Pagmaster | sim | | página segura | | no painel da Pagmaster | | chave Pix | subcontas (venda inteira) |
 | ClownPay | sim | | | | aviso e resposta | | conta cadastrada e chave Pix | |
 | InvictusPay | sim | sim | | | aviso | | chave Pix | |
-| TriboPay | sim | sim | | | | | conta cadastrada | |
-| RivooPay | sim | | | | | | | |
+| TriboPay | sim | sim | | | no painel da TriboPay | | conta cadastrada | |
+| RivooPay | sim | | | | no painel da RivooPay | | | |
 
 ## Contas que pedem mais dados
 

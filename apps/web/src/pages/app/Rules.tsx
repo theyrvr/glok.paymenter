@@ -3,6 +3,7 @@ import { Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { METHOD_LABEL, money, STRATEGY_HELP, STRATEGY_LABEL } from '../../lib/format'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Checkbox, Chips, Dialog, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast } from '../../ui'
@@ -24,7 +25,7 @@ export function Rules() {
   const { data: rules, reload } = useApi('/v1/routing-rules')
   const { data: accounts } = useApi('/v1/provider-accounts')
   const [edit, setEdit] = useState<any>(null)
-  const admin = s.org?.role !== 'member'
+  const admin = can(s.org?.role, 'accounts.manage')
   const env = s.mode === 'live' ? 'production' : 'sandbox'
   const accs = (accounts?.data ?? []).filter((a: any) => a.environment === env)
 

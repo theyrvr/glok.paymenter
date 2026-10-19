@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
-import { requireRole, type AppEnv } from '../auth.js'
+import type { AppEnv } from '../auth.js'
 import { env } from '../env.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
@@ -75,15 +75,16 @@ providerRoutes.get('/providers', (c) =>
       capabilities: {
         pix_automatic: !!p.pixAutomatic, pix_automatic_always: !!p.capabilities?.pixAutomaticAlways,
         pix_automatic_requires: p.capabilities?.pixAutomaticRequires ?? [],
-        disputes: !!p.capabilities?.disputes, dispute_evidence: !!p.submitDisputeEvidence,
+        disputes: !!p.capabilities?.disputes, dispute_evidence: p.submitDisputeEvidence ? (p.capabilities?.disputeEvidence ?? { links: 'optional' }) : null,
+        disputes_note: p.capabilities?.disputesNote ?? null, disputes_polled: !!p.listDisputes,
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
         public_card_checkout: !!p.capabilities?.publicCardCheckout, simulate_payment: p.id === 'sandbox' || !!p.simulatePayment,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
         payouts: p.payouts ? { destinations: p.payouts.destinations, min_amount: p.payouts.minAmount ?? null, fee_mode: p.payouts.feeMode } : null,
         balance: !!p.balance,
-        split: p.split ? { methods: p.split.methods, max_parts: p.split.maxParts } : null,
+        split: p.split ? { methods: p.split.methods, max_parts: p.split.maxParts, whole: !!p.split.whole } : null,
         subaccounts: p.subaccounts ? {
-          requires: p.subaccounts.requires, receives: p.subaccounts.receives, onboarding: !!p.subaccounts.onboardingLink, balance: !!p.subaccounts.balance,
+          types: p.subaccounts.types ?? ['individual', 'company'], requires: p.subaccounts.requires, receives: p.subaccounts.receives, onboarding: !!p.subaccounts.onboardingLink, balance: !!p.subaccounts.balance,
           withdraw: p.subaccounts.withdraw ? { full_balance_only: !!p.subaccounts.withdraw.fullBalanceOnly, min_amount: p.subaccounts.withdraw.minAmount ?? null, fee_mode: p.subaccounts.withdraw.feeMode } : null,
         } : null,
       },
@@ -91,7 +92,7 @@ providerRoutes.get('/providers', (c) =>
   }),
 )
 
-providerRoutes.post('/providers/:provider/fees/preview', requireRole('admin'), async (c) => {
+providerRoutes.post('/providers/:provider/fees/preview', async (c) => {
   const input = await body(c, z.object({ environment: z.enum(['sandbox', 'production']), credentials: z.record(z.string()) }))
   const provider = providers[c.req.param('provider')]
   if (!provider?.fetchFees) throw badRequest('Essa conta não oferece consulta de taxas pela API.', 'provider')
@@ -118,7 +119,7 @@ const createSchema = z.object({
   verify: z.boolean().default(true),
 })
 
-providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
+providerRoutes.post('/provider-accounts', async (c) => {
   const input = await body(c, createSchema)
   const adapter = providers[input.provider]
   if (!adapter) throw badRequest(`Não conhecemos a conta “${input.provider}”.`, 'provider')
@@ -154,7 +155,7 @@ providerRoutes.post('/provider-accounts', requireRole('admin'), async (c) => {
   return c.json(serializeAccount(a, env.APP_URL), 201)
 })
 
-providerRoutes.put('/provider-accounts/order', requireRole('admin'), async (c) => {
+providerRoutes.put('/provider-accounts/order', async (c) => {
   const input = await body(c, z.object({ environment: z.enum(['sandbox', 'production']), ids: z.array(z.string()).min(1) }))
   if (new Set(input.ids).size !== input.ids.length) throw badRequest('A lista contém contas repetidas.', 'ids')
   const orgId = c.get('auth').orgId
@@ -168,7 +169,7 @@ providerRoutes.put('/provider-accounts/order', requireRole('admin'), async (c) =
   return c.json({ data: input.ids })
 })
 
-providerRoutes.post('/provider-accounts/:id/fees/preview', requireRole('admin'), async (c) => {
+providerRoutes.post('/provider-accounts/:id/fees/preview', async (c) => {
   const [account] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!account) throw notFound('Conta')
   const provider = providers[account.provider]
@@ -176,7 +177,7 @@ providerRoutes.post('/provider-accounts/:id/fees/preview', requireRole('admin'),
   return c.json(await provider.fetchFees({ environment: account.environment, credentials: credentialsOf(account as any) }))
 })
 
-providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) => {
+providerRoutes.patch('/provider-accounts/:id', async (c) => {
   const input = await body(c, z.object({
     label: z.string().min(1).max(80).optional(), enabled: z.boolean().optional(), priority: z.number().int().min(0).max(1000).optional(),
     methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string()).optional(), checkout: checkout.optional(),
@@ -212,13 +213,13 @@ providerRoutes.patch('/provider-accounts/:id', requireRole('admin'), async (c) =
   return c.json(serializeAccount(a, env.APP_URL))
 })
 
-providerRoutes.delete('/provider-accounts/:id', requireRole('admin'), async (c) => {
+providerRoutes.delete('/provider-accounts/:id', async (c) => {
   const r = await sql`delete from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!r.count) throw notFound('Conta')
   return c.json({ deleted: true })
 })
 
-providerRoutes.post('/provider-accounts/:id/verify', requireRole('admin'), async (c) => {
+providerRoutes.post('/provider-accounts/:id/verify', async (c) => {
   const [a] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!a) throw notFound('Conta')
   const adapter = providers[a.provider]
@@ -250,13 +251,13 @@ providerRoutes.get('/routing-rules', async (c) => {
   return c.json({ data: rows.map((r) => ({ object: 'routing_rule', ...r, org_id: undefined })) })
 })
 
-providerRoutes.post('/routing-rules', requireRole('admin'), async (c) => {
+providerRoutes.post('/routing-rules', async (c) => {
   const input = await body(c, ruleSchema)
   const [r] = await sql`insert into routing_rules ${sql({ id: id('rr'), org_id: c.get('auth').orgId, ...input, conditions: input.conditions as any })} returning *`
   return c.json({ object: 'routing_rule', ...r, org_id: undefined }, 201)
 })
 
-providerRoutes.patch('/routing-rules/:id', requireRole('admin'), async (c) => {
+providerRoutes.patch('/routing-rules/:id', async (c) => {
   const input = await body(c, ruleSchema.partial())
   const patch: Record<string, unknown> = { ...input }
   if (input.conditions) patch.conditions = sql.json(input.conditions as any)
@@ -268,7 +269,7 @@ providerRoutes.patch('/routing-rules/:id', requireRole('admin'), async (c) => {
   return c.json({ object: 'routing_rule', ...r, org_id: undefined })
 })
 
-providerRoutes.delete('/routing-rules/:id', requireRole('admin'), async (c) => {
+providerRoutes.delete('/routing-rules/:id', async (c) => {
   const r = await sql`delete from routing_rules where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!r.count) throw notFound('Regra')
   return c.json({ deleted: true })

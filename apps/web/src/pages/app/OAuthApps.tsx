@@ -1,0 +1,166 @@
+import { useState } from 'react'
+import { I } from '../../components/icons'
+import { api } from '../../lib/api'
+import { date, docsUrl, relative } from '../../lib/format'
+import { can } from '../../lib/perms'
+import { useSession } from '../../lib/session'
+import { useApi } from '../../lib/useApi'
+import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast } from '../../ui'
+
+const SCOPES: { value: string; label: string; detail: string }[] = [
+  { value: 'charges', label: 'Criar cobranças', detail: 'Cria e acompanha as cobranças que ele mesmo criar.' },
+  { value: 'payments.read', label: 'Ver pagamentos e clientes', detail: 'Todas as vendas da empresa, com dados de quem pagou.' },
+  { value: 'refunds', label: 'Devolver pagamentos', detail: 'Devolve dinheiro de vendas já recebidas.' },
+]
+const scopeLabel = (s: string) => SCOPES.find((x) => x.value === s)?.label ?? s
+
+/**
+ * Configuração › OAuth. Two sides of the same thing: apps this company let in (a bot someone else built), and apps
+ * this company builds for other companies to authorize.
+ */
+export function OAuthApps() {
+  const s = useSession()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const authorize = can(s.org?.role, 'apps.authorize')
+  const manage = can(s.org?.role, 'developers.manage')
+  const grants = useApi('/v1/oauth-grants')
+  const apps = useApi('/v1/oauth-apps')
+  const [editing, setEditing] = useState<any | 'new' | null>(null)
+  const [secret, setSecret] = useState<{ client_id: string; client_secret: string | null } | null>(null)
+
+  const revoke = async (g: any) => {
+    if (!(await confirm({ title: `Tirar o acesso de ${g.app.name}?`, text: 'O app para de funcionar nesta empresa na hora. Para voltar, alguém autoriza de novo.', confirm: 'Tirar acesso', danger: true }))) return
+    try { await api(`/v1/oauth-grants/${g.id}`, { method: 'DELETE' }); grants.reload(); toast('Acesso removido') }
+    catch (e) { toast((e as Error).message, 'bad') }
+  }
+
+  return (
+    <>
+      <PageHeader title="OAuth" subtitle="Apps de outras pessoas que usam a sua conta, e apps que você cria para outras empresas usarem." actions={manage && <Button variant="primary" icon={<I.plus />} onClick={() => setEditing('new')}>Criar app</Button>} />
+
+      {secret && (
+        <Notice tone="ok" action={<Button size="sm" variant="ghost" onClick={() => setSecret(null)}>Pronto</Button>}>
+          <b>{secret.client_secret ? 'Copie o segredo agora: ele não aparece de novo.' : 'App criado.'}</b>
+          <div className="stack" style={{ gap: 8, marginTop: 10 }}>
+            <div className="secret"><span>{secret.client_id}</span><Copy text={secret.client_id} /></div>
+            {secret.client_secret && <div className="secret"><span>{secret.client_secret}</span><Copy text={secret.client_secret} /></div>}
+          </div>
+        </Notice>
+      )}
+
+      <Card title="Apps com acesso a esta empresa" subtitle="Cada app vê e faz só o que foi aprovado. Tire o acesso a qualquer momento." flush>
+        {!grants.data ? null : !grants.data.data.length ? (
+          <Empty icon={<I.shield />} title="Nenhum app autorizado" text="Quando alguém da empresa autorizar um app (um bot de vendas, um plugin), ele aparece aqui." />
+        ) : (
+          <DataList rows={grants.data.data} rowKey={(g: any) => g.id} columns={[
+            { key: 'a', label: 'App', render: (g: any) => <span style={{ minWidth: 0 }}><span className="strong" style={{ display: 'block' }}>{g.app.name}</span><span className="xs muted">de {g.app.developer}{g.app.disabled ? ' · desativado' : ''}</span></span>, mobile: 'title' },
+            { key: 's', label: 'Pode', render: (g: any) => <span className="row wrap" style={{ gap: 4 }}>{g.scopes.map((x: string) => <Badge key={x}>{scopeLabel(x)}</Badge>)}</span>, mobile: 'sub' },
+            { key: 'm', label: 'Modo', render: (g: any) => <span className="small">{g.modes.includes('live') ? (g.modes.includes('test') ? 'Real e teste' : 'Real') : 'Teste'}</span>, mobile: 'sub' },
+            { key: 'u', label: 'Último uso', render: (g: any) => <span className="muted small">{g.last_used_at ? relative(g.last_used_at) : 'ainda não usou'}</span>, mobile: 'sub' },
+            { key: 'b', label: 'Autorizado', render: (g: any) => <span className="muted small">{date(g.created_at, false)}{g.approved_by ? ` por @${g.approved_by}` : ''}</span> },
+            { key: 'x', label: '', render: (g: any) => authorize && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); revoke(g) }}>Tirar acesso</Button>, align: 'right', mobile: 'meta' },
+          ]} />
+        )}
+      </Card>
+
+      <Card title="Seus apps" subtitle="Para quem desenvolve: outras empresas autorizam o seu app em vez de te passar uma chave." flush>
+        {!apps.data ? null : !apps.data.data.length ? (
+          <Empty icon={<I.code />} title="Nenhum app criado" text="Crie um app para o seu bot ou plugin ser usado por várias empresas, cada uma autorizando com um clique."
+            action={manage && <Button variant="primary" onClick={() => setEditing('new')}>Criar app</Button>} />
+        ) : (
+          <DataList rows={apps.data.data} rowKey={(a: any) => a.id} onRow={manage ? (a: any) => setEditing(a) : undefined} columns={[
+            { key: 'n', label: 'App', render: (a: any) => <span className="strong">{a.name}</span>, mobile: 'title' },
+            { key: 'g', label: 'Empresas', render: (a: any) => <span className="small">{a.grants === 1 ? '1 empresa' : `${a.grants} empresas`}</span>, mobile: 'meta' },
+            { key: 'c', label: 'client_id', render: (a: any) => <span className="mono small">{a.client_id}</span>, mobile: 'sub' },
+            { key: 's', label: 'Situação', render: (a: any) => a.disabled ? <Badge tone="warn">Desativado</Badge> : <Badge tone="ok" dot>Ativo</Badge>, mobile: 'sub' },
+          ]} />
+        )}
+      </Card>
+
+      <Card title="Como funciona">
+        <div className="stack small" style={{ gap: 8 }}>
+          <span>O seu app manda a pessoa para a página de autorização da Glok, ela escolhe a empresa e aprova. O app recebe um código, troca por um token e passa a usar a API com ele.</span>
+          <span className="muted">Sempre com PKCE. O token vale 1 hora e é renovado com o refresh token, que muda a cada uso.</span>
+          <a className="link small" href={docsUrl('/oauth')} target="_blank" rel="noreferrer">Guia de OAuth <I.arrow /></a>
+        </div>
+      </Card>
+
+      {editing && <AppDialog app={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(r) => { apps.reload(); setEditing(null); if (r?.client_secret !== undefined) setSecret({ client_id: r.client_id, client_secret: r.client_secret }) }} />}
+    </>
+  )
+}
+
+function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => void; onSaved: (r?: any) => void }) {
+  const toast = useToast()
+  const confirm = useConfirm()
+  const [f, setF] = useState({
+    name: app?.name ?? '', description: app?.description ?? '', website: app?.website ?? '',
+    redirects: (app?.redirect_uris ?? []).join('\n'), scopes: (app?.scopes ?? ['charges']) as string[],
+    type: (app?.client_type ?? 'confidential') as 'confidential' | 'public', webhook: app?.webhook_url ?? '',
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [cur, setCur] = useState(app)
+  const set = (k: keyof typeof f, v: any) => setF({ ...f, [k]: v })
+
+  const save = async () => {
+    setBusy(true); setError(null)
+    const body = {
+      name: f.name.trim(), description: f.description.trim() || null, website: f.website.trim() || null,
+      redirect_uris: f.redirects.split(/\s+/).filter(Boolean), scopes: f.scopes, webhook_url: f.webhook.trim() || null,
+      ...(app ? {} : { client_type: f.type }),
+    }
+    try {
+      const r = app ? await api(`/v1/oauth-apps/${app.id}`, { method: 'PATCH', body }) : await api('/v1/oauth-apps', { body })
+      toast(app ? 'App atualizado' : 'App criado'); onSaved(app ? undefined : r)
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  const rotate = async () => {
+    if (!(await confirm({ title: 'Trocar o segredo?', text: 'O segredo atual para de funcionar na hora. Atualize o seu servidor logo depois.', confirm: 'Trocar segredo', danger: true }))) return
+    try { const r = await api(`/v1/oauth-apps/${app.id}/secret`, { method: 'POST' }); onSaved(r) } catch (e) { toast((e as Error).message, 'bad') }
+  }
+  const rotateWebhook = async () => {
+    try { setCur(await api(`/v1/oauth-apps/${app.id}/webhook-secret`, { method: 'POST' })); toast('Segredo do webhook trocado') } catch (e) { toast((e as Error).message, 'bad') }
+  }
+  const toggle = async () => {
+    try { setCur(await api(`/v1/oauth-apps/${app.id}`, { method: 'PATCH', body: { disabled: !cur.disabled } })); toast(cur.disabled ? 'App reativado' : 'App desativado') } catch (e) { toast((e as Error).message, 'bad') }
+  }
+  const remove = async () => {
+    if (!(await confirm({ title: `Excluir ${app.name}?`, text: `Ele para de funcionar em ${app.grants === 1 ? '1 empresa' : `${app.grants} empresas`} e não dá para desfazer.`, confirm: 'Excluir app', danger: true }))) return
+    try { await api(`/v1/oauth-apps/${app.id}`, { method: 'DELETE' }); toast('App excluído'); onSaved() } catch (e) { toast((e as Error).message, 'bad') }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={app ? app.name : 'Criar app'} description={app ? `client_id ${app.client_id}` : 'Outras empresas vão ver o nome, a descrição e o site na hora de autorizar.'} size="lg"
+      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={f.name.trim().length < 2 || !f.redirects.trim() || !f.scopes.length} onClick={save}>{app ? 'Salvar' : 'Criar app'}</Button></>}>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <Field label="Nome"><Input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Bot de Vendas" maxLength={60} /></Field>
+      <Field label="Descrição" optional><Input value={f.description} onChange={(e) => set('description', e.target.value)} placeholder="O que o app faz, em uma frase" maxLength={300} /></Field>
+      <Field label="Site" optional><Input value={f.website} onChange={(e) => set('website', e.target.value)} placeholder="https://" /></Field>
+      <Field label="Endereços de retorno" hint="Um por linha. Precisam ser exatamente iguais ao redirect_uri que o app envia. https://, ou http:// só para localhost.">
+        <Textarea value={f.redirects} onChange={(e) => set('redirects', e.target.value)} placeholder="https://meubot.com/glok/callback" style={{ minHeight: 72 }} />
+      </Field>
+      <Field label="O que o app pode pedir">
+        <div className="stack" style={{ gap: 8 }}>
+          {SCOPES.map((x) => <Checkbox key={x.value} checked={f.scopes.includes(x.value)} onChange={(on) => set('scopes', on ? [...f.scopes, x.value] : f.scopes.filter((y) => y !== x.value))}><span><b>{x.label}</b><span className="xs muted" style={{ display: 'block' }}>{x.detail}</span></span></Checkbox>)}
+        </div>
+      </Field>
+      {!app && <Field label="Onde o app roda" hint={f.type === 'confidential' ? 'Num servidor seu, que guarda o client_secret.' : 'No aparelho da pessoa (app, extensão, CLI): sem segredo, só PKCE.'}>
+        <Segmented block size="sm" value={f.type} onChange={(v) => set('type', v)} options={[{ value: 'confidential', label: 'Servidor' }, { value: 'public', label: 'Aparelho' }]} />
+      </Field>}
+      <Field label="Webhook do app" optional hint="Avisos de todas as empresas que autorizaram o app, num endereço só. Cada aviso diz de qual empresa é.">
+        <Input value={f.webhook} onChange={(e) => set('webhook', e.target.value)} placeholder="https://meubot.com/glok/webhook" />
+      </Field>
+      {cur?.webhook_secret && <Field label="Segredo do webhook" hint="Confira a assinatura Glok-Signature de cada aviso com ele."><div className="secret"><span>{cur.webhook_secret}</span><Copy text={cur.webhook_secret} /></div></Field>}
+      {app && (
+        <div className="row wrap" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 16 }}>
+          {app.client_type === 'confidential' && <Button size="sm" onClick={rotate}>Trocar client_secret</Button>}
+          {cur?.webhook_secret && <Button size="sm" onClick={rotateWebhook}>Trocar segredo do webhook</Button>}
+          <Button size="sm" onClick={toggle}>{cur?.disabled ? 'Reativar' : 'Desativar'}</Button>
+          <Button size="sm" variant="danger" onClick={remove}>Excluir</Button>
+        </div>
+      )}
+    </Dialog>
+  )
+}

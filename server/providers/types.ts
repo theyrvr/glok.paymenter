@@ -205,7 +205,7 @@ export type SubaccountType = 'individual' | 'company'
 
 /** Data a subaccount may need, so the dashboard asks only what the provider wants */
 export type SubaccountField =
-  | 'email' | 'phone' | 'birthdate' | 'mother_name' | 'occupation' | 'monthly_income' | 'address' | 'bank_account' | 'pix_key'
+  | 'email' | 'phone' | 'birthdate' | 'mother_name' | 'occupation' | 'monthly_income' | 'address' | 'zip' | 'bank_account' | 'pix_key'
   | 'trading_name' | 'company_type' | 'founding_date' | 'annual_revenue' | 'partner'
 
 export interface SubaccountPerson {
@@ -259,6 +259,8 @@ export interface SubaccountRef {
 }
 
 export interface SubaccountAdapter {
+  /** Who can be a subaccount by API; both when absent */
+  types?: SubaccountType[]
   /** Fields required besides name and CPF/CNPJ, per type of person */
   requires: Record<SubaccountType, SubaccountField[]>
   /** Where the subaccount's money ends up: its bank account, its Pix key, or an account it gets at the provider */
@@ -284,6 +286,11 @@ export interface SplitCapability {
   methods: Method[]
   /** Subaccounts per payment */
   maxParts: number
+  /**
+   * The provider can't divide a sale: it creates the whole charge inside one subaccount instead (Pagmaster).
+   * Then a payment names one subaccount and all of it goes there, fees paid by that subaccount.
+   */
+  whole?: boolean
 }
 
 export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'semiannually' | 'annually'
@@ -312,6 +319,13 @@ export interface PixAutomaticAdapter {
   chargeCycle?(ctx: ProviderContext, authorizationId: string, input: { reference: string; amount: number; dueDate: string; customer: Customer; description?: string | null }): Promise<ProviderPayment>
 }
 
+export interface EvidenceRules {
+  /** Proof links: some providers need them (Woovi, ClownPay), some refuse any link in the text (Wyvi Pay) */
+  links: 'required' | 'optional' | 'none'
+  minText?: number
+  maxText?: number
+}
+
 /** What an account can do beyond the basics — shown in the dashboard and used to validate requests */
 export interface Capabilities {
   /** The provider safely collects card details for a public Glok payment link. */
@@ -321,9 +335,15 @@ export interface Capabilities {
   pixAutomaticAlways?: boolean
   /** Extra customer fields needed when creating a Pix Automático authorization. */
   pixAutomaticRequires?: ('document' | 'email' | 'phone' | 'address')[]
+  /** Glok hears about MED/chargebacks from this provider (webhook) and lists them in Contestações */
   disputes?: boolean
-  /** The provider lets us send a defense for a dispute through the API */
-  disputeEvidence?: boolean
+  /** The provider takes a defense through the API, and what it accepts */
+  disputeEvidence?: EvidenceRules
+  /**
+   * How MED and chargebacks work on a provider that doesn't report them to Glok: who handles them and where the
+   * merchant answers. Shown in Contas conectadas and Contestações, so nobody waits for an alert that never comes.
+   */
+  disputesNote?: string
   refundBoleto?: boolean
   partialRefund?: boolean
   /** The account has its own page for Pix/boleto charges, which the merchant customizes there */
@@ -368,6 +388,11 @@ export interface ProviderAdapter {
   subaccounts?: SubaccountAdapter
   /** The account divides a payment between itself and its subaccounts when the payment is made */
   split?: SplitCapability
+  /**
+   * MED/chargebacks opened in a period, for providers that report them only on request (Efí): Glok asks every day
+   * and when someone opens Contestações. Providers with webhooks may have it too, as a safety net.
+   */
+  listDisputes?(ctx: ProviderContext, since: Date, until: Date): Promise<(ProviderDispute & { endToEndId?: string | null })[]>
   /** Send a defense for a dispute (text + public document URLs) */
   submitDisputeEvidence?(ctx: ProviderContext, providerDisputeId: string, evidence: { text: string; urls: string[] }): Promise<void>
   /** Optional: verify credentials when connecting */

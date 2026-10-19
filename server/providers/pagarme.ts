@@ -130,6 +130,7 @@ export const pagarme: ProviderAdapter = {
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 4.39, fixed: 0 }, boleto: { pct: 0, fixed: 349 } },
   capabilities: {
     partialRefund: true, maxInstallments: 12,
+    disputesNote: 'O Pagar.me não avisa contestações em andamento pela API: a defesa é feita no painel dele. Quando um chargeback é perdido, a Glok registra a contestação e marca o pagamento como devolvido.',
     requires: { pix: ['document', 'email', 'phone'], card: ['document', 'email'], boleto: ['document', 'email', 'address'] },
   },
   split: { methods: ['pix', 'card', 'boleto'], maxParts: 20 },
@@ -220,7 +221,12 @@ export const pagarme: ProviderAdapter = {
     const chargeId = type.startsWith('charge.') ? data.id : type.startsWith('order.') ? data.charges?.[0]?.id : null
     if (!chargeId) return null
     const p = await this.retrieve(ctx, chargeId)
-    return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, amountRefunded: p.amountRefunded, raw: body }
+    // Pagar.me says nothing while a chargeback is in progress; when lost, the charge turns "chargedback"
+    const lost = (p.raw as any)?.status === 'chargedback'
+    return {
+      providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, amountRefunded: lost ? undefined : p.amountRefunded, raw: body,
+      ...(lost ? { dispute: { providerDisputeId: `cb:${chargeId}`, kind: 'chargeback' as const, status: 'lost' as const, amount: (p.raw as any)?.amount ?? null, reason: null, dueAt: null } } : {}),
+    }
   },
 
   // Recipients: each seller gets its own bank account and goes through Pagar.me's KYC (prova de vida)

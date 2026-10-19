@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
-import { requireRole, type AppEnv } from '../auth.js'
+import type { AppEnv } from '../auth.js'
+import { redis } from '../lib/redis.js'
 import { sql } from '../lib/db.js'
 import { notFound } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
-import { evidenceSchema, listDisputes, submitEvidence } from '../services/disputes.js'
+import { evidenceSchema, listDisputes, syncDisputes, submitEvidence } from '../services/disputes.js'
 import { serializeDispute } from '../services/serialize.js'
 import {
   cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, simulateApproval, subscriptionDetail,
@@ -28,10 +29,16 @@ recurring.post('/subscriptions/:id/charge', async (c) => {
 
 recurring.post('/subscriptions/:id/simulate', async (c) => c.json(await simulateApproval(c.get('auth').orgId, c.req.param('id'))))
 
-recurring.post('/subscriptions/:id/cancel', requireRole('admin'), async (c) => c.json(await cancelSubscription(c.get('auth').orgId, c.req.param('id'))))
+recurring.post('/subscriptions/:id/cancel', async (c) => c.json(await cancelSubscription(c.get('auth').orgId, c.req.param('id'))))
 
 // ── Contestações (MED e chargeback) ───────────────────────────
 recurring.get('/disputes', async (c) => c.json({ object: 'list', data: await listDisputes(c.get('auth').orgId, c.req.query()) }))
+// Accounts without MED webhooks (Efí) are asked now; at most once a minute per company
+recurring.post('/disputes/sync', async (c) => {
+  const orgId = c.get('auth').orgId
+  if (!(await redis().set(`disputesync:${orgId}`, '1', 'EX', 60, 'NX'))) return c.json({ skipped: true })
+  return c.json(await syncDisputes(orgId))
+})
 
 recurring.get('/disputes/:id', async (c) => {
   const [d] = await sql`select * from disputes where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
@@ -39,7 +46,7 @@ recurring.get('/disputes/:id', async (c) => {
   return c.json(serializeDispute(d))
 })
 
-recurring.post('/disputes/:id/evidence', requireRole('admin'), async (c) => {
+recurring.post('/disputes/:id/evidence', async (c) => {
   const input = await body(c, evidenceSchema)
   return c.json(await submitEvidence(c.get('auth').orgId, c.req.param('id'), input))
 })

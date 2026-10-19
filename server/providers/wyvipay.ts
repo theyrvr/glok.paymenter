@@ -1,13 +1,18 @@
-import { bareBase64, digits, http, pixPhone, ProviderError, verifyTimestampedHmac, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout, type RefundStatus } from './types.js'
+import { bareBase64, digits, http, pixPhone, ProviderError, verifyTimestampedHmac, type DisputeStatus, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderContext, type ProviderDispute, type ProviderPayment, type ProviderPayout, type ProviderSubaccount, type RefundStatus } from './types.js'
 
-// Wyvi Pay: Pix (rota White) and hosted card checkout, refunds, Pix transfers. One host for both environments:
-// the key decides it (wy_test_ never reaches the Pix network). Every value is an integer in cents.
+// Wyvi Pay: Pix (rota White) and hosted card checkout, refunds, Pix transfers, subaccounts with split, and MED.
+// One host for both environments: the key decides it (wy_test_ never reaches the Pix network). Every value is an
+// integer in cents. Subaccount routes answer in an envelope ({ success, data }); the rest answers the object itself.
 const BASE = 'https://api.wyvipay.com.br/api/v1'
 
 const STATUS: Record<string, PaymentStatus> = { pendente: 'pending', concluida: 'succeeded', cancelada: 'canceled', falhou: 'canceled', estornada: 'refunded' }
 const PAYOUT: Record<string, PayoutStatus> = { pendente: 'processing', concluida: 'paid', falhou: 'failed', cancelada: 'canceled' }
 const REFUND: Record<string, RefundStatus> = { EM_PROCESSAMENTO: 'pending', DEVOLVIDO: 'succeeded', NAO_REALIZADO: 'failed' }
 const KEY_TYPE: Record<PixKeyType, string> = { cpf: 'CPF', cnpj: 'CNPJ', email: 'EMAIL', phone: 'TELEFONE', random: 'ALEATORIA' }
+// MED as the Pix arrangement reports it: ACEITA means the payer's bank won and the money goes back
+const MED: Record<string, DisputeStatus> = { ABERTA: 'open', EM_DEFESA: 'under_review', ACEITA: 'lost', REJEITADA: 'won', CANCELADA_ARRANJO: 'canceled' }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const pixKeyFor = (keyType: PixKeyType, key: string) => (keyType === 'phone' ? pixPhone(key) : keyType === 'cpf' || keyType === 'cnpj' ? digits(key) : key)
 
 function keyMatchesEnvironment(ctx: ProviderContext) {
   const key = ctx.credentials.api_key ?? ''
@@ -17,16 +22,36 @@ function keyMatchesEnvironment(ctx: ProviderContext) {
   }
 }
 
-function api(ctx: ProviderContext, path: string, init: { method?: string; body?: unknown; idempotencyKey?: string } = {}) {
+function api(ctx: ProviderContext, path: string, init: { method?: string; body?: unknown; idempotencyKey?: string; headers?: Record<string, string> } = {}) {
   keyMatchesEnvironment(ctx)
   return http('wyvipay', `${BASE}${path}`, {
     method: init.method ?? (init.body ? 'POST' : 'GET'),
     headers: {
       Authorization: `Bearer ${ctx.credentials.api_key}`, 'Content-Type': 'application/json',
       ...(init.idempotencyKey ? { 'Idempotency-Key': init.idempotencyKey.slice(0, 120) } : {}),
+      ...init.headers,
     },
     body: init.body ? JSON.stringify(init.body) : undefined,
   })
+}
+
+/** Subaccount routes wrap the answer: { success, message, data, requestId } */
+const unwrap = (r: any) => (r && typeof r === 'object' && 'data' in r && 'success' in r ? r.data : r)
+
+function subaccountState(d: any): ProviderSubaccount {
+  if (!d?.id) throw new ProviderError('wyvipay', 'Resposta incompleta da Wyvi Pay.', true, 502, undefined, 'provider_unavailable')
+  const locked = d.lockMode && d.lockMode !== 'NONE'
+  const status = d.status === 'CLOSED' ? 'inactive' : d.status === 'BLOCKED' || locked ? 'blocked' : 'active'
+  const detail = d.status === 'CLOSED' ? 'Subconta excluída na Wyvi Pay.'
+    : locked ? `A Wyvi Pay travou ${d.lockMode === 'CREDIT' ? 'os recebimentos' : d.lockMode === 'DEBIT' ? 'os envios' : 'os recebimentos e os envios'} desta subconta.` : null
+  return { providerSubaccountId: d.id, splitRef: d.id, status, statusDetail: detail, details: d.limits ? { limits: d.limits } : undefined, raw: d }
+}
+
+function dispute(d: any): ProviderDispute & { endToEndId?: string | null } {
+  return {
+    providerDisputeId: d.id, endToEndId: d.endToEndId ?? null, kind: 'med', status: MED[d.status] ?? (d.situacao === 'encerrada' ? 'canceled' : 'open'),
+    amount: d.valorCentavos ?? null, reason: [d.razao, d.tipoSituacao].filter(Boolean).join(' · ') || null, dueAt: d.prazoParaResponder ?? d.responderAte ?? null,
+  }
 }
 
 function charge(r: any): ProviderPayment {
@@ -64,11 +89,15 @@ export const wyvipay: ProviderAdapter = {
   name: 'Wyvi Pay',
   methods: ['pix', 'card'],
   credentialFields: [
-    { key: 'api_key', label: 'Chave de API', secret: true, help: 'No painel da Wyvi Pay: Chaves de API. Use wy_test_… no modo de teste e wy_live_… no modo real. Para saques, a chave precisa do escopo transferencia:criar.' },
+    { key: 'api_key', label: 'Chave de API', secret: true, help: 'No painel da Wyvi Pay: Chaves de API. Use wy_test_… no modo de teste e wy_live_… no modo real. Para saques, a chave precisa do escopo transferencia:criar; para subcontas, subconta:criar e subconta:ler; para MED, disputa:responder.' },
     { key: 'webhook_secret', label: 'Segredo do webhook (whsec_…)', secret: true, optional: true, help: 'Mostrado uma única vez quando você cria o destino do webhook. Com ele conferimos a assinatura de cada aviso.' },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 30 }, card: { pct: 7, fixed: 299 } },
-  capabilities: { publicCardCheckout: true, partialRefund: true, hostedCheckout: true, requires: { card: ['document'] } },
+  capabilities: {
+    publicCardCheckout: true, partialRefund: true, hostedCheckout: true, requires: { card: ['document'] },
+    // the defense goes to the Pix arrangement as text only: Wyvi refuses links and attachments (those go by ticket)
+    disputes: true, disputeEvidence: { links: 'none', minText: 20, maxText: 1000 },
+  },
 
   async verify(ctx) { await api(ctx, '/saldo') },
 
@@ -91,6 +120,8 @@ export const wyvipay: ProviderAdapter = {
         expiracao_segundos: Math.min(Math.max((input.expires_in_minutes ?? 60) * 60, 60), 2_592_000),
         pagador: { nome: input.customer.name.slice(0, 80), ...(doc.length === 11 ? { cpf: doc } : doc.length === 14 ? { cnpj: doc } : {}) },
         ...(input.customer.email ? { customer: { nome: input.customer.name.slice(0, 80), email: input.customer.email } } : {}),
+        // parts are cents of the NET amount at Wyvi, frozen at creation; the main account keeps the rest
+        ...(input.splits?.length ? { split: input.splits.map((p) => ({ conta: p.splitRef, valor_centavos: p.amount })) } : {}),
       },
     })
     return charge(r)
@@ -139,6 +170,16 @@ export const wyvipay: ProviderAdapter = {
       const p = payout(await api(ctx, `/transferencias/${encodeURIComponent(data.txid)}`))
       return { providerPaymentId: '', payout: p, raw: body }
     }
+    if (event.startsWith('med.')) {
+      const did = data.id ?? data.disputa_id ?? data.disputaId ?? data.infracaoId
+      if (!did || !UUID.test(String(did))) return null
+      const d = unwrap(await api(ctx, `/disputas/${encodeURIComponent(did)}`))
+      return { providerPaymentId: d.transacaoId ?? '', dispute: dispute(d), raw: body }
+    }
+    if (event.startsWith('subconta.')) {
+      const sid = data.id ?? data.subconta_id ?? data.subcontaId
+      return sid ? { providerPaymentId: '', subaccount: { providerSubaccountId: String(sid) }, raw: body } : null
+    }
     if ((event.startsWith('cobranca.') || event.startsWith('reembolso.')) && data.txid) {
       const p = await this.retrieve(ctx, data.txid)
       return { providerPaymentId: p.providerPaymentId, status: p.status, fee: p.fee, paidAt: p.paidAt, endToEndId: p.endToEndId, amountRefunded: p.amountRefunded, raw: body }
@@ -158,7 +199,7 @@ export const wyvipay: ProviderAdapter = {
         idempotencyKey: input.idempotencyKey,
         body: {
           valor_centavos: input.amount, modo: 'AUTOMATICO',
-          chave: d.keyType === 'phone' ? pixPhone(d.key) : d.keyType === 'cpf' || d.keyType === 'cnpj' ? digits(d.key) : d.key,
+          chave: pixKeyFor(d.keyType, d.key),
           tipo_chave: KEY_TYPE[d.keyType],
           descricao: input.description?.slice(0, 140) || undefined,
           referencia: input.reference,
@@ -167,5 +208,72 @@ export const wyvipay: ProviderAdapter = {
       return payout(r)
     },
     async retrieve(ctx, id) { return payout(await api(ctx, `/transferencias/${encodeURIComponent(id)}`)) },
+  },
+
+  async listDisputes(ctx, since) {
+    const out: (ProviderDispute & { endToEndId?: string | null })[] = []
+    let cursor: string | null = null
+    for (let page = 0; page < 10; page++) {
+      const r = unwrap(await api(ctx, `/disputas?limite=100${cursor ? `&antes_de=${encodeURIComponent(cursor)}` : ''}`))
+      const items: any[] = r?.itens ?? []
+      for (const d of items) if (!d.abertaEm || new Date(d.abertaEm) >= since || d.situacao === 'aberta') out.push(dispute(d))
+      cursor = r?.proximo ?? null
+      if (!cursor || items.some((d) => d.abertaEm && new Date(d.abertaEm) < since)) break
+    }
+    return out
+  },
+
+  async submitDisputeEvidence(ctx, id, evidence) {
+    await api(ctx, `/disputas/${encodeURIComponent(id)}/defesa`, { body: { justificativa: evidence.text.trim().slice(0, 1000) } })
+  },
+
+  split: { methods: ['pix'], maxParts: 20 },
+
+  // A subaccount is a Wyvi account of the merchant's customer, born active with the merchant's fee plan. Only people
+  // (PF) by API: a company needs its registration document uploaded, which Glok doesn't take. Withdrawals go only to
+  // the Pix key saved at creation (kept encrypted), debited from the subaccount (Wyvi-Account).
+  subaccounts: {
+    receives: 'pix_key',
+    types: ['individual'],
+    requires: { individual: ['email', 'birthdate', 'zip', 'pix_key'], company: [] },
+    async create(ctx, input) {
+      if (input.type !== 'individual') throw new ProviderError('wyvipay', 'A Wyvi Pay só cria subcontas de pessoa física pela API. Empresas são cadastradas no painel da Wyvi Pay.', false, 400, undefined, 'invalid_data')
+      const k = input.pixKey!
+      const d = unwrap(await api(ctx, '/subcontas', {
+        idempotencyKey: `sub:${input.reference}`,
+        body: {
+          personType: 'PF', fullName: input.name.slice(0, 200), cpf: digits(input.document), email: input.email, birthDate: input.birthdate,
+          postalCode: digits(input.address?.zip), externalReference: input.reference,
+          ...(input.monthlyIncome != null ? { monthlyIncome: Math.round(input.monthlyIncome / 100) } : {}),
+          ...(input.occupation ? { profession: input.occupation.slice(0, 120) } : {}),
+          ...(input.motherName ? { filiation: input.motherName.slice(0, 500) } : {}),
+        },
+      }))
+      return { ...subaccountState(d), credentials: { pix_key: pixKeyFor(k.keyType, k.key), pix_key_type: k.keyType }, details: { pix_key_type: k.keyType, limits: d.limits ?? null } }
+    },
+    async retrieve(ctx, sub) {
+      return subaccountState(unwrap(await api(ctx, `/subcontas/${encodeURIComponent(sub.providerSubaccountId)}`)))
+    },
+    async balance(ctx, sub) {
+      const b = unwrap(await api(ctx, `/subcontas/${encodeURIComponent(sub.providerSubaccountId)}/saldo`))
+      return { available: Number(b.spendableCentavos ?? b.availableCentavos ?? 0), pending: b.pendingCentavos ?? null, blocked: b.lockedCentavos ?? null }
+    },
+    withdraw: {
+      minAmount: 30,
+      feeMode: 'added',
+      async create(ctx, sub, input) {
+        const key = sub.credentials.pix_key
+        const type = sub.credentials.pix_key_type as PixKeyType
+        if (!key || !KEY_TYPE[type]) throw new ProviderError('wyvipay', 'Essa subconta não tem chave Pix salva. Crie a subconta de novo com a chave do titular.', false, 400, undefined, 'invalid_pix_key')
+        return payout(await api(ctx, '/transferencias', {
+          idempotencyKey: input.idempotencyKey,
+          headers: { 'Wyvi-Account': sub.providerSubaccountId },
+          body: { valor_centavos: input.amount, modo: 'AUTOMATICO', chave: key, tipo_chave: KEY_TYPE[type], descricao: 'Saque da subconta', referencia: input.reference },
+        }))
+      },
+      async retrieve(ctx, sub, id) {
+        return payout(await api(ctx, `/transferencias/${encodeURIComponent(id)}`, { headers: { 'Wyvi-Account': sub.providerSubaccountId } }))
+      },
+    },
   },
 }

@@ -13,21 +13,31 @@ Em **Contestações** no painel, com as abertas no topo e ordenadas pelo prazo. 
 
 Pela API, `GET /v1/disputes?status=open`. E pelos avisos `dispute.created`, `dispute.updated` e `dispute.closed`.
 
-## De quais contas o aviso chega
+## Como cada conta trata
 
-| Conta | Aviso | Responder pela Glok |
-|---|---|---|
-| Stripe | chargeback | sim |
-| Woovi | MED | sim, com links das provas |
-| Mercado Pago | chargeback | não, responda no painel do Mercado Pago |
-| Asaas | chargeback | não, responda no painel do Asaas |
-| Appmax | chargeback | não, responda no painel da Appmax |
+Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio painel; nesses casos a Glok mostra, em **Contestações**, onde responder, e marca o pagamento como devolvido se o dinheiro voltar ao cliente.
 
-Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections).
+| Conta | Aviso na Glok | Responder pela Glok | O que a defesa aceita |
+|---|---|---|---|
+| Stripe | chargeback | sim | texto e links |
+| Woovi | MED | sim | texto (até 500) e pelo menos um link |
+| ClownPay | MED | sim | texto (10 a 3.000) e de 1 a 10 links |
+| Wyvi Pay | MED | sim | só texto, de 20 a 1.000 caracteres, **sem links** |
+| Efí | MED (a Glok consulta todo dia e ao abrir Contestações) | sim | texto de 20 a 1.000 caracteres |
+| Mercado Pago | chargeback | não, responda no painel do Mercado Pago | |
+| Asaas | chargeback | não, responda no painel do Asaas | |
+| Appmax | chargeback | não, responda no painel da Appmax | |
+| InvictusPay | MED e chargeback | não, responda no painel da InvictusPay | |
+| Pagar.me | chargeback perdido | não, a defesa é no painel do Pagar.me | |
+| Inter, EvoPay, TriboPay, RivooPay, Pagmaster | não avisam pela API | responda no painel da conta | |
+
+Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections). Na Efí, a aplicação precisa dos escopos `gn.infractions.read` e `gn.infractions.write`; na Wyvi Pay, a chave precisa de `disputa:responder`.
+
+> A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A Glok confere o tamanho do texto e os links de acordo com a conta antes de mandar.
 
 ## Responder
 
-Conte o que foi vendido, quando foi entregue e como o cliente confirmou. Junte links públicos das provas: nota fiscal, comprovante de entrega, conversa.
+Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. Nas contas que aceitam links, junte links públicos das provas: nota fiscal, comprovante de entrega, conversa. Na Wyvi Pay, descreva as provas só no texto: ela recusa qualquer link.
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/disputes/dp_.../evidence \

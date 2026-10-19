@@ -49,7 +49,10 @@ export const evopay: ProviderAdapter = {
   environments: ['production'],
   credentialFields: [{ key: 'api_key', label: 'Token API', secret: true, help: 'Na EvoPay: Configurações › Token. Use o token da conta que receberá os pagamentos.' }],
   defaultFees: { pix: { pct: 0, fixed: 0 } },
-  capabilities: { partialRefund: false },
+  capabilities: {
+    partialRefund: false,
+    disputesNote: 'A EvoPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a Glok marca o pagamento como devolvido.',
+  },
   async verify(ctx) { await api(ctx, '/account') },
   async create(ctx, input) {
     if (input.method !== 'pix') throw new ProviderError('evopay', 'A EvoPay aceita apenas Pix nesta integração.', false, 400, undefined, 'invalid_data')

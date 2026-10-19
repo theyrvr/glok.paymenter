@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
+import { useAppNavigate as useNavigate } from '../../lib/router'
 import { Amount, Method, PaymentRow, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
+import { useFreshRows } from '../../lib/live'
 import { useApi } from '../../lib/useApi'
 import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Select, Skeleton, Status, useIsMobile, useToast } from '../../ui'
 
@@ -27,6 +29,7 @@ export function Payments() {
   // a refresh would drop the pages loaded with "Mostrar mais", so it stays still once you page
   const { data, loading, setData } = useApi(`/v1/payments?${qs}`, [], { live: !paged })
   const mobile = useIsMobile()
+  const fresh = useFreshRows<any>(data?.data, (p) => p.id, (p) => `${p.status}:${p.amount_refunded}`, `${qs}:${paged}`)
   const setStatus = (v: string) => { const p = new URLSearchParams(params); v ? p.set('status', v) : p.delete('status'); setParams(p, { replace: true }) }
 
   const loadMore = async () => {
@@ -58,7 +61,7 @@ export function Payments() {
           <Empty icon={<I.card />} title={debounced || status ? 'Nada encontrado' : 'Nenhuma cobrança ainda'} text={debounced || status ? 'Tente outro filtro ou outra busca.' : 'Crie a primeira e ela aparece aqui na hora.'}
             action={!debounced && !status && <Button variant="primary" onClick={() => dispatchEvent(new Event('glok:new-payment'))}>Criar cobrança</Button>} />
         ) : (
-          <DataList rows={data.data} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} card={(p: any) => <PaymentRow p={p} />}
+          <DataList rows={data.data} rowKey={(p: any) => p.id} fresh={fresh} onRow={(p: any) => nav(`/app/payments/${p.id}`)} card={(p: any) => <PaymentRow p={p} />}
             cardAction={(p: any) => p.payment_url && ['requires_method', 'pending', 'processing'].includes(p.status) ? <div className="dl-card-action"><Button size="sm" variant="ghost" icon={<I.link />} onClick={() => copyLink(p.payment_url)}>Copiar link de pagamento</Button></div> : null}
             columns={[
             { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },

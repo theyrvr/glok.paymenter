@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '../../lib/router'
 import { Amount, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date, money, STATUS_LABEL } from '../../lib/format'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range } from '../../ui'
@@ -36,7 +37,7 @@ export function Reconciliation() {
   return (
     <>
       <PageHeader title="Conferência" subtitle="A Glok compara cada venda com o que a conta registrou, corrige o que estiver diferente e mostra quanto você tem a receber. Isso roda sozinho todo dia."
-        actions={s.org?.role !== 'member' && <><DateRangePicker value={range} onChange={setRange} /><Button variant="primary" icon={<I.scale />} loading={busy} onClick={go}>Conferir agora</Button></>} />
+        actions={can(s.org?.role, 'reconciliation.run') && <><DateRangePicker value={range} onChange={setRange} /><Button variant="primary" icon={<I.scale />} loading={busy} onClick={go}>Conferir agora</Button></>} />
 
       {run && (
         <>

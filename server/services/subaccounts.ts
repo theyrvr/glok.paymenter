@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AuthCtx } from '../auth.js'
+import { actorOf, type AuthCtx } from '../auth.js'
 import { isValidDocument, isValidPhone } from '../lib/br.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
@@ -66,7 +66,7 @@ export type CreateSubaccountInput = z.infer<typeof createSubaccountSchema>
 
 const FIELD_LABEL: Record<SubaccountField, string> = {
   email: 'e-mail', phone: 'celular', birthdate: 'data de nascimento', mother_name: 'nome da mãe', occupation: 'profissão',
-  monthly_income: 'renda ou faturamento mensal', address: 'endereço completo', bank_account: 'conta bancária', pix_key: 'chave Pix',
+  monthly_income: 'renda ou faturamento mensal', address: 'endereço completo', zip: 'CEP', bank_account: 'conta bancária', pix_key: 'chave Pix',
   trading_name: 'razão social', company_type: 'tipo de empresa', founding_date: 'data de abertura', annual_revenue: 'faturamento anual',
   partner: 'dados do sócio administrador',
 }
@@ -75,6 +75,7 @@ function has(input: CreateSubaccountInput, f: SubaccountField) {
   const a = input.address
   switch (f) {
     case 'address': return !!(a?.street && a.number && a.neighborhood && a.city && a.state && a.zip)
+    case 'zip': return (a?.zip ?? '').replace(/\D/g, '').length === 8
     case 'bank_account': return !!input.bank_account
     case 'pix_key': return !!input.pix_key
     case 'trading_name': return !!input.company?.trading_name
@@ -119,11 +120,12 @@ export async function createSubaccount(auth: AuthCtx, input: CreateSubaccountInp
   if (!account.enabled || account.environment !== envForMode(auth.mode)) throw badRequest(`Essa conta não está ativa no modo ${auth.mode === 'live' ? 'real' : 'de teste'}.`, 'provider_account_id')
   const adapter = getProvider(account.provider)
   const sub = adapter.subaccounts
-  if (!sub) throw badRequest(`${adapter.name} não cria subcontas pela API. Use uma conta Pagar.me, Asaas ou Woovi.`, 'provider_account_id')
+  if (!sub) throw badRequest(`${adapter.name} não cria subcontas pela API. Use uma conta Pagar.me, Asaas, Woovi, Wyvi Pay ou Pagmaster.`, 'provider_account_id')
 
   const doc = digits(input.document)
   const type = input.type ?? (doc.length === 14 ? 'company' : 'individual')
   if ((type === 'company') !== (doc.length === 14)) throw badRequest(type === 'company' ? 'Empresa usa CNPJ.' : 'Pessoa física usa CPF.', 'document')
+  if (sub.types && !sub.types.includes(type)) throw badRequest(`${adapter.name} só cria subcontas de ${sub.types.includes('individual') ? 'pessoa física (CPF)' : 'empresa (CNPJ)'} pela API.`, 'document')
   const missing = sub.requires[type].filter((f) => !has(input, f))
   if (missing.length) throw badRequest(`${adapter.name} precisa de ${missing.map((f) => FIELD_LABEL[f]).join(', ')} para criar a subconta.`, missing[0])
   const [dup] = await sql`select id from subaccounts where org_id = ${auth.orgId} and provider_account_id = ${account.id} and document = ${doc} and status not in ('refused', 'inactive')`
@@ -158,7 +160,7 @@ export async function createSubaccount(auth: AuthCtx, input: CreateSubaccountInp
     provider_subaccount_id: res.providerSubaccountId, split_ref: res.splitRef, type, name: input.name, document: doc, email: input.email ?? null,
     status: res.status, status_detail: res.statusDetail ?? null, details: (res.details ?? {}) as any,
     credentials: res.credentials ? subaccountCredentials.seal(ref, res.credentials) : null,
-    metadata: input.metadata as any, created_by: auth.via === 'api_key' ? `key:${auth.apiKeyId}` : `user:${auth.userId}`,
+    metadata: input.metadata as any, created_by: actorOf(auth),
   }
   const [created] = await sql`insert into subaccounts ${sql(row)} returning *`
   const out = serializeSubaccount(created)
@@ -225,7 +227,7 @@ export async function withdrawSubaccount(auth: AuthCtx, subaccountId: string, in
   if (!/^[\w.:-]{8,120}$/.test(idempotencyKey)) throw badRequest('Envie um cabeçalho Idempotency-Key único para cada saque (8 a 120 letras, números, ponto, hífen ou dois-pontos).', 'Idempotency-Key')
   const [replay] = await sql`select * from payouts where org_id = ${auth.orgId} and idempotency_key = ${idempotencyKey}`
   if (replay) return serializePayout(replay)
-  if (auth.via === 'api_key' && !(await payoutSettings(auth.orgId)).api_enabled) {
+  if (auth.via !== 'session' && !(await payoutSettings(auth.orgId)).api_enabled) {
     throw new ApiError(403, 'permission', 'Saques pela API estão desligados. O dono da empresa pode ligar em Saques › Segurança.', { code: 'payouts_api_disabled' })
   }
   const { s, account, adapter, sub } = await load(auth.orgId, subaccountId)
@@ -246,7 +248,7 @@ export async function withdrawSubaccount(auth: AuthCtx, subaccountId: string, in
   const row = {
     id: id('po'), org_id: auth.orgId, mode: auth.mode, status: 'pending', amount, provider: account.provider, provider_account_id: account.id,
     subaccount_id: s.id, destination: { type: 'subaccount', subaccount_id: s.id, label: s.name } as any, description: input.description ?? null,
-    idempotency_key: idempotencyKey, requested_by: auth.via === 'api_key' ? `key:${auth.apiKeyId}` : `user:${auth.userId}`, metadata: {} as any,
+    idempotency_key: idempotencyKey, requested_by: actorOf(auth), metadata: {} as any,
   }
   let created: any
   try {

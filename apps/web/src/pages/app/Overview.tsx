@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useAppNavigate as useNavigate } from '../../lib/router'
 import { PaymentRow, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { VolumeChart } from '../../components/VolumeChart'

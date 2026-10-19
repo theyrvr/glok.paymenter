@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireRole, type AppEnv } from '../auth.js'
+import type { AppEnv } from '../auth.js'
 import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
 import { badRequest, notFound } from '../lib/errors.js'
@@ -27,34 +27,44 @@ const endpointSchema = z.object({
   description: z.string().max(200).optional(),
   events: z.array(z.enum(['*', ...EVENT_TYPES] as [string, ...string[]])).min(1).default(['*']),
   enabled: z.boolean().default(true),
+  /** Only events of charges created by this key ("key:<id>"): the endpoint of one bot or plugin */
+  only_source: z.string().regex(/^key:key_\w+$/, 'Escolha uma chave desta empresa.').nullable().optional(),
 })
+
+async function checkSource(orgId: string, source: string | null | undefined) {
+  if (!source) return
+  const [k] = await sql`select 1 from api_keys where org_id = ${orgId} and id = ${source.slice(4)}`
+  if (!k) throw badRequest('Essa chave não é desta empresa.', 'only_source')
+}
 
 webhookEndpoints.get('/webhook-endpoints', async (c) => {
   const rows = await sql`
     select e.*, (select count(*)::int from webhook_deliveries d where d.endpoint_id = e.id and d.status = 'failed') as failed_count
-    from webhook_endpoints e where org_id = ${c.get('auth').orgId} order by created_at`
+    from webhook_endpoints e where org_id = ${c.get('auth').orgId} and oauth_grant_id is null order by created_at`
   return c.json({ data: rows.map(serializeEndpoint) })
 })
 
-webhookEndpoints.post('/webhook-endpoints', requireRole('admin'), async (c) => {
+webhookEndpoints.post('/webhook-endpoints', async (c) => {
   const input = await body(c, endpointSchema)
+  await checkSource(c.get('auth').orgId, input.only_source)
   const ref = { id: id('we'), org_id: c.get('auth').orgId }
   const [r] = await sql`insert into webhook_endpoints ${sql({ ...ref, ...input, events: input.events, secret: endpointSecret.seal(ref, `whsec_${randomString(32)}`) })} returning *`
   return c.json(serializeEndpoint(r), 201)
 })
 
-webhookEndpoints.patch('/webhook-endpoints/:id', requireRole('admin'), async (c) => {
+webhookEndpoints.patch('/webhook-endpoints/:id', async (c) => {
   const input = await body(c, endpointSchema.partial())
+  await checkSource(c.get('auth').orgId, input.only_source)
   const patch: Record<string, unknown> = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined))
   if (input.events) patch.events = sql.array(input.events)
   if (!Object.keys(patch).length) throw badRequest('Nothing to update')
-  const [r] = await sql`update webhook_endpoints set ${sql(patch as any)} where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} returning *`
+  const [r] = await sql`update webhook_endpoints set ${sql(patch as any)} where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} and oauth_grant_id is null returning *`
   if (!r) throw notFound('Endereço')
   return c.json(serializeEndpoint(r))
 })
 
-webhookEndpoints.delete('/webhook-endpoints/:id', requireRole('admin'), async (c) => {
-  const r = await sql`delete from webhook_endpoints where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+webhookEndpoints.delete('/webhook-endpoints/:id', async (c) => {
+  const r = await sql`delete from webhook_endpoints where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId} and oauth_grant_id is null`
   if (!r.count) throw notFound('Endereço')
   return c.json({ deleted: true })
 })
@@ -66,7 +76,7 @@ webhookEndpoints.get('/webhook-endpoints/:id/deliveries', async (c) => {
   return c.json({ data: rows })
 })
 
-webhookEndpoints.post('/webhook-endpoints/:id/test', requireRole('admin'), async (c) => {
+webhookEndpoints.post('/webhook-endpoints/:id/test', async (c) => {
   const [e] = await sql`select * from webhook_endpoints where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!e) throw notFound('Endereço')
   const evt = { id: id('evt'), org_id: e.org_id, type: 'ping', data: { message: 'Hello from Glok 👋', endpoint_id: e.id } as any }
@@ -76,7 +86,7 @@ webhookEndpoints.post('/webhook-endpoints/:id/test', requireRole('admin'), async
   return c.json(await deliver(d.id))
 })
 
-webhookEndpoints.post('/webhook-deliveries/:id/retry', requireRole('admin'), async (c) => {
+webhookEndpoints.post('/webhook-deliveries/:id/retry', async (c) => {
   const [d] = await sql`
     select d.id from webhook_deliveries d join webhook_endpoints e on e.id = d.endpoint_id
     where d.id = ${c.req.param('id')} and e.org_id = ${c.get('auth').orgId}`

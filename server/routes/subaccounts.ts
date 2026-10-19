@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { requireRole, type AppEnv } from '../auth.js'
+import type { AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
@@ -28,7 +28,7 @@ subaccountRoutes.get('/subaccounts', async (c) => {
 })
 
 // Admins and owners, in the dashboard or with a full API key (a marketplace onboards its sellers by API)
-subaccountRoutes.post('/subaccounts', requireRole('admin'), async (c) => {
+subaccountRoutes.post('/subaccounts', async (c) => {
   return c.json(await createSubaccount(c.get('auth'), await body(c, createSubaccountSchema)), 201)
 })
 
@@ -55,7 +55,7 @@ subaccountRoutes.get('/subaccounts/:id', async (c) => {
 })
 
 // Only Glok's own fields: the provider data is changed at the provider, where the KYC happened
-subaccountRoutes.patch('/subaccounts/:id', requireRole('admin'), async (c) => {
+subaccountRoutes.patch('/subaccounts/:id', async (c) => {
   const input = await body(c, z.object({
     name: z.string().trim().min(2).max(120).optional(),
     metadata: z.record(z.string().max(40), z.string().max(500)).refine((m) => Object.keys(m).length <= 20, 'Envie no máximo 20 chaves em metadata.').optional(),
@@ -69,7 +69,7 @@ subaccountRoutes.patch('/subaccounts/:id', requireRole('admin'), async (c) => {
 
 subaccountRoutes.post('/subaccounts/:id/sync', async (c) => c.json(serializeSubaccount(await syncSubaccount(c.get('auth').orgId, c.req.param('id')))))
 
-subaccountRoutes.post('/subaccounts/:id/onboarding-link', requireRole('admin'), async (c) => c.json(await onboardingLink(c.get('auth').orgId, c.req.param('id'))))
+subaccountRoutes.post('/subaccounts/:id/onboarding-link', async (c) => c.json(await onboardingLink(c.get('auth').orgId, c.req.param('id'))))
 
 subaccountRoutes.get('/subaccounts/:id/balance', async (c) => c.json(await subaccountBalance(c.get('auth').orgId, c.req.param('id'))))
 
@@ -78,7 +78,7 @@ subaccountRoutes.get('/subaccounts/:id/withdrawals', async (c) => {
   return c.json({ data: rows.map(serializePayout) })
 })
 
-subaccountRoutes.post('/subaccounts/:id/withdrawals', requireRole('admin'), async (c) => {
+subaccountRoutes.post('/subaccounts/:id/withdrawals', async (c) => {
   const input = await body(c, withdrawSchema)
   const key = c.req.header('idempotency-key')
   if (!key) throw badRequest('Envie um cabeçalho Idempotency-Key único para cada saque. Ele impede que uma repetição envie o dinheiro duas vezes.', 'Idempotency-Key')

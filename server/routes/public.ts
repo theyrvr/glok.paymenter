@@ -11,6 +11,7 @@ import { type Mode } from '../services/routing.js'
 import { addressSchema, customerSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
 import { payToken } from '../services/serialize.js'
 import qrcode from 'qrcode-generator'
+import { paymentStream } from '../services/live.js'
 
 /** Test charges whose account confirms payments through its own sandbox endpoint (or the Glok test account) */
 const canSimulate = (p: { mode: string; status: string; provider: string | null }) =>
@@ -56,6 +57,16 @@ publicRoutes.get('/payments/:id', async (c) => {
     test_provider: p.mode === 'test' ? p.provider : null,
     available_methods: methods, method_requirements: requirements, wallets,
   })
+})
+
+// Live updates for the payment page: the same token as the page, and nothing in the messages but "it changed"
+publicRoutes.get('/payments/:id/stream', async (c) => {
+  const pid = c.req.param('id')
+  if (!safeEqual(c.req.query('t') ?? '', payToken(pid))) throw notFound('Cobrança')
+  await rateLimit(`pubstream:${pid}`, 30, 60)
+  const [p] = await sql`select status from payments where id = ${pid}`
+  if (!p) throw notFound('Cobrança')
+  return paymentStream(c, pid)
 })
 
 publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {

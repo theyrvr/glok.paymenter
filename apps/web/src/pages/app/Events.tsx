@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link } from '../../lib/router'
 import { Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'

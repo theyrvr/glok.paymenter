@@ -1,12 +1,12 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useAppNavigate as useNavigate } from '../../lib/router'
 import { I } from '../../components/icons'
 import { requirements, useAccounts } from '../../lib/accounts'
 import { api, ApiError } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { money } from '../../lib/format'
-import { Button, Dialog, Field, Input, MoneyInput, Notice, Segmented, Select, Stepper, useToast } from '../../ui'
+import { Button, Dialog, Field, Input, MoneyInput, Notice, Segmented, Select, Stepper, providerName, useToast } from '../../ui'
 import { CustomerFields, emptyCustomer, toCustomer, type CustomerForm } from './CustomerFields'
 
 type Method = 'pix' | 'boleto' | 'card' | 'choose'
@@ -48,7 +48,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
           metadata: Object.fromEntries(meta.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
           card: method === 'card' ? { token: token || (s.mode === 'test' ? 'tok_teste' : ''), installments } : undefined,
           expires_in_minutes: method === 'pix' || method === 'choose' ? expiry : undefined,
-          splits: splits.some((p) => p.id) ? splits.filter((p) => p.id).map((p) => p.mode === 'pct' ? { subaccount_id: p.id, percentage: p.pct } : { subaccount_id: p.id, amount: p.cents }) : undefined,
+          splits: splits.some((p) => p.id) ? splits.filter((p) => p.id).map((p) => p.mode === 'all' ? { subaccount_id: p.id } : p.mode === 'pct' ? { subaccount_id: p.id, percentage: p.pct } : { subaccount_id: p.id, amount: p.cents }) : undefined,
         },
         headers: { 'Idempotency-Key': crypto.randomUUID() },
       })
@@ -129,7 +129,7 @@ function MetadataEditor({ value, onChange, error }: { value: [string, string][];
   )
 }
 
-type Part = { id: string; mode: 'brl' | 'pct'; cents: number; pct: number }
+type Part = { id: string; mode: 'brl' | 'pct' | 'all'; cents: number; pct: number }
 
 /** Parts of the amount for subaccounts. They must share one connected account: the payment goes through it. */
 function SplitEditor({ value, onChange, subaccounts, amount, accounts, method, error }:
@@ -142,7 +142,26 @@ function SplitEditor({ value, onChange, subaccounts, amount, accounts, method, e
   const cents = (p: Part) => (p.mode === 'pct' ? Math.floor((amount * p.pct) / 100) : p.cents)
   const total = value.filter((p) => p.id).reduce((t, p) => t + cents(p), 0)
   const methodOk = !split || method === 'choose' || split.methods.includes(method)
+  useEffect(() => {
+    if (split?.whole && value.length && (value[0].mode !== 'all' || value.length > 1)) onChange([{ ...value[0], mode: 'all' }])
+  }, [split?.whole, value]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!value.length) return <Button variant="ghost" size="sm" icon={<I.split />} onClick={() => onChange([{ id: '', mode: 'brl', cents: 0, pct: 10 }])} style={{ alignSelf: 'flex-start' }}>Dividir o valor com subcontas</Button>
+  // Pagmaster-style accounts don't divide a sale: the whole charge is created inside one subaccount
+  if (split?.whole) {
+    const p = value[0]
+    return (
+      <Field label="Receber numa subconta" error={error ?? (!methodOk ? `Essa conta só cria cobranças de subconta por ${split.methods.map((m: string) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')}.` : undefined)}
+        hint={`${account ? providerName(account.provider) : 'Essa conta'} não divide uma venda: a cobrança inteira entra no saldo da subconta, que paga a taxa.`}>
+        <div className="meta-edit">
+          <div className="meta-row split-row">
+            <Select block value={p.id || null} onChange={(v) => onChange([{ ...p, id: v, mode: 'all' }])} placeholder="Subconta"
+              options={options.map((x) => ({ value: x.id, label: x.name, hint: x.status === 'pending' ? 'em cadastro' : undefined }))} />
+            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => onChange([])}><I.x /></button>
+          </div>
+        </div>
+      </Field>
+    )
+  }
   return (
     <Field label="Dividir o valor" error={error ?? (total >= amount && amount > 0 ? 'As partes precisam somar menos que o valor: a conta principal fica com o resto e paga as taxas.' : !methodOk ? `Essa conta só divide por ${split.methods.map((m: string) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')}.` : undefined)}
       hint={`Fica com a conta principal: ${money(Math.max(0, amount - total))}, antes das taxas.${account ? ` A cobrança vai pela conta ${account.label}.` : ''}`}>

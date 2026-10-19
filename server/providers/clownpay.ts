@@ -69,7 +69,7 @@ export const clownpay: ProviderAdapter = {
   ],
   defaultFees: { pix: { pct: 0, fixed: 350 } },
   // The API refuses a charge without the buyer's name, CPF/CNPJ, phone and e-mail
-  capabilities: { disputes: true, disputeEvidence: true, partialRefund: false, requires: { pix: ['document', 'email', 'phone'] } },
+  capabilities: { disputes: true, disputeEvidence: { links: 'required', minText: 10, maxText: 3000 }, partialRefund: false, requires: { pix: ['document', 'email', 'phone'] } },
 
   async verify(ctx) { await api(ctx, '/balance') },
 

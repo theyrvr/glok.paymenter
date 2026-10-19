@@ -318,7 +318,7 @@
 .r .plogo, .kv dd .plogo, .dl-card-rows dd .plogo { justify-content: flex-end; }
 .plogo-md { width: 96px; height: 32px; }
 .plogo-lg { width: auto; height: 40px; }
-.plogo-word { font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
+.plogo-word { width: auto; gap: .32em; font-weight: 700; letter-spacing: -.03em; white-space: nowrap; }
 .plogo-sm.plogo-word { font-size: 13px; } .plogo-md.plogo-word { font-size: 16px; } .plogo-lg.plogo-word { font-size: 21px; }
 .plogo-test { justify-content: center; height: 20px; width: auto; padding: 0 7px; border-radius: var(--r-xs); box-shadow: 0 0 0 1px var(--line-2) inset; color: var(--text-3); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 
@@ -341,3 +341,12 @@ details[open] > summary::before { transform: rotate(45deg); }
 details > summary:hover { color: var(--text); }
 details[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-emph); }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* A row that just arrived or changed while the screen was open (useFreshRows): a short tint that fades out */
+@keyframes fresh-row { from { background: var(--brand-soft); } to { background: transparent; } }
+.table tr.is-fresh td, .dl-cards li.is-fresh .dl-card { animation: fresh-row 2.4s var(--ease, ease-out) both; }
+/* the status of a payment that changed on screen settles in with a small lift */
+@keyframes fresh-pop { 0% { transform: scale(.92); opacity: .4; } 60% { transform: scale(1.04); opacity: 1; } 100% { transform: none; } }
+.is-fresh-pop { animation: fresh-pop .5s cubic-bezier(.2, .9, .3, 1.2) both; display: inline-flex; }
+@media (prefers-reduced-motion: reduce) { .table tr.is-fresh td, .dl-cards li.is-fresh .dl-card, .is-fresh-pop { animation: none; } }
+.plogo-word i { flex: none; }

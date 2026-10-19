@@ -3,6 +3,7 @@ import { Amount, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date, maskDocument, maskPhone, money, relative } from '../../lib/format'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast, type Tone } from '../../ui'
@@ -25,8 +26,9 @@ const destinationText = (d: any) => d?.type === 'account' ? 'Conta cadastrada na
 
 export function Payouts() {
   const s = useSession()
-  const owner = s.org?.role === 'owner'
-  const admin = owner || s.org?.role === 'admin'
+  // the owner decides where money may go; finance and admins send it there
+  const owner = can(s.org?.role, 'payouts.settings')
+  const admin = can(s.org?.role, 'payouts.create')
   const [status, setStatus] = useState('')
   const balances = useApi('/v1/balances')
   const payouts = useApi(`/v1/payouts?limit=50${status ? `&status=${status}` : ''}`)

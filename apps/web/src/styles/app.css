@@ -313,3 +313,42 @@
 .setting-row small { color: var(--text-3); line-height: 1.45; }
 .limit-editor { display: flex; align-items: center; gap: var(--s2); }
 .limit-editor .input { width: 160px; }
+
+/* Equipe › O que cada cargo faz */
+.perm-table { display: grid; overflow-x: auto; margin: 0 calc(var(--s4) * -1); padding: 0 var(--s4); }
+.perm-row { display: grid; grid-template-columns: minmax(168px, 1.7fr) repeat(6, minmax(64px, 1fr)); align-items: center; min-width: 600px; border-bottom: 1px solid var(--line); }
+.perm-row > span { padding: 10px 6px; font-size: 13px; }
+.perm-row > span:not(:first-child) { text-align: center; display: grid; place-items: center; }
+.perm-head > span { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.perm-yes { color: var(--ok); }
+.perm-no { color: var(--text-3); }
+
+/* oauth.<domain>/authorize */
+.oauth-card { width: min(460px, 100%); }
+.oauth-scopes { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--r-lg); background: var(--bg-elev); border: 1px solid var(--line); }
+.oauth-scopes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.oauth-scopes li { display: flex; gap: 10px; align-items: flex-start; }
+.oauth-scopes li > svg { color: var(--ok); flex: none; margin-top: 2px; }
+.oauth-scopes li > span { display: flex; flex-direction: column; gap: 2px; }
+.oauth-orgs { display: flex; flex-direction: column; gap: 6px; }
+.oauth-org { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; transition: border-color var(--t-fast), background var(--t-fast); }
+.oauth-org:hover:not(:disabled) { border-color: var(--line-3); }
+.oauth-org.is-on { border-color: var(--brand-line); background: var(--brand-soft); }
+.oauth-org:disabled { opacity: .55; cursor: not-allowed; }
+.oauth-org b { display: block; font-size: 14px; }
+.oauth-org small { display: block; color: var(--text-3); font-size: 12px; }
+.oauth-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Contestações › how each connected account deals with MED */
+.dispute-how { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.dispute-how li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-2); }
+.dispute-how li .badge { flex: none; }
+.is-bad { color: var(--bad); }
+.perm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.perm-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.perm-list li > :first-child { width: 16px; display: inline-grid; place-items: center; flex: none; }
+.perm-list li.is-no { color: var(--text-3); }
+.oauth-logo { display: flex; }
+button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+@media (min-width: 640px) { .dispute-how li { display: grid; grid-template-columns: 150px minmax(0, 1fr); } .dispute-how li .badge { justify-self: start; } }
+@media (max-width: 639px) { .dispute-how li { flex-direction: column; gap: 6px; } }

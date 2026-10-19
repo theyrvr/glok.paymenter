@@ -73,7 +73,11 @@ export const invictuspay: ProviderAdapter = {
     { key: 'api_key', label: 'API key', secret: true, help: 'Na InvictusPay: Configurações › Credenciais de API. Ela aparece uma única vez quando é gerada.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 0 }, boleto: { pct: 0, fixed: 0 } },
-  capabilities: { partialRefund: false, requires: { pix: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone'] } },
+  capabilities: {
+    disputes: true,
+    disputesNote: 'A InvictusPay avisa MED e chargeback, mas a defesa é feita no painel dela.',
+    partialRefund: false, requires: { pix: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone'] },
+  },
 
   async verify(ctx) { await api(ctx, '/account') },
 

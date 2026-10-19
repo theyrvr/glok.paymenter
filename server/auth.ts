@@ -6,7 +6,59 @@ import { sha256 } from './lib/ids.js'
 import { redis } from './lib/redis.js'
 import type { Mode } from './services/routing.js'
 
-export type Role = 'owner' | 'admin' | 'member'
+export type Role = 'owner' | 'admin' | 'developer' | 'finance' | 'member' | 'viewer'
+export const ROLES: Role[] = ['owner', 'admin', 'developer', 'finance', 'member', 'viewer']
+
+/**
+ * What someone can do, by role. Apps and restricted keys get a few of these (see SCOPE_PERMS); the dashboard
+ * shows and hides the same things with a copy of this table (apps/web/src/lib/perms.ts).
+ */
+export type Permission =
+  | 'self'                // see the company itself: name, team, providers list
+  | 'payments.read'       // payments, customers, Pix Automático, disputes, dashboards
+  | 'payments.own'        // only the charges this key or app created (restricted keys, apps)
+  | 'charges.create'      // create, cancel, follow and simulate a one-off charge
+  | 'payments.create'     // the rest of selling: Pix Automático
+  | 'payments.refund'     // give money back: refunds, cancel a Pix Automático
+  | 'disputes.respond'
+  | 'payouts.read'        // balances, payouts, subaccounts
+  | 'payouts.create'      // send money to saved destinations, withdraw from subaccounts
+  | 'payouts.settings'    // which Pix keys may receive money, payouts by API: owner only
+  | 'subaccounts.manage'
+  | 'accounts.manage'     // connected accounts and routing rules
+  | 'reconciliation.run'
+  | 'developers.read'     // keys, webhooks (with their secrets), event log, OAuth apps
+  | 'developers.manage'
+  | 'apps.authorize'      // let a third-party app into the company, or take it out
+  | 'team.manage'
+  | 'org.manage'
+
+const ALL: Permission[] = [
+  'self', 'payments.read', 'payments.own', 'charges.create', 'payments.create', 'payments.refund', 'disputes.respond', 'payouts.read', 'payouts.create',
+  'payouts.settings', 'subaccounts.manage', 'accounts.manage', 'reconciliation.run', 'developers.read', 'developers.manage', 'apps.authorize', 'team.manage', 'org.manage',
+]
+const SELL: Permission[] = ['self', 'payments.read', 'charges.create', 'payments.create']
+
+export const ROLE_PERMS: Record<Role, Permission[]> = {
+  owner: ALL,
+  admin: ALL.filter((p) => p !== 'payouts.settings'),
+  developer: [...SELL, 'developers.read', 'developers.manage'],
+  finance: [...SELL, 'payments.refund', 'disputes.respond', 'payouts.read', 'payouts.create', 'subaccounts.manage', 'reconciliation.run'],
+  member: SELL,
+  viewer: ['self', 'payments.read', 'payouts.read'],
+}
+
+/** A full API key does everything a dashboard admin does, except the things that are about people and the owner's money rules */
+const FULL_KEY: Permission[] = ALL.filter((p) => !['self', 'payouts.settings', 'team.manage', 'org.manage', 'apps.authorize'].includes(p))
+
+/** What an OAuth app may ask for. "charges" alone is the restricted key's power: create charges, see only its own. */
+export const OAUTH_SCOPES = ['charges', 'payments.read', 'refunds'] as const
+export type OAuthScope = typeof OAUTH_SCOPES[number]
+export const SCOPE_PERMS: Record<OAuthScope, Permission[]> = {
+  charges: ['charges.create', 'payments.own'],
+  'payments.read': ['payments.read'],
+  refunds: ['payments.refund'],
+}
 
 export interface AuthCtx {
   orgId: string
@@ -14,10 +66,20 @@ export interface AuthCtx {
   role: Role
   userId?: string
   apiKeyId?: string
-  via: 'session' | 'api_key'
+  /** OAuth: the app acting for the company, and its grant */
+  appId?: string
+  grantId?: string
+  via: 'session' | 'api_key' | 'oauth'
   /** API keys only. "charges": create and read charges, nothing else */
   scope?: 'full' | 'charges'
+  perms: Set<Permission>
 }
+
+export const can = (a: Pick<AuthCtx, 'perms'>, p: Permission) => a.perms.has(p)
+/** Restricted callers only see the charges they made */
+export const ownOnly = (a: AuthCtx) => !a.perms.has('payments.read') && a.perms.has('payments.own')
+/** Who did it, as stored in created_by / requested_by */
+export const actorOf = (a: AuthCtx) => (a.via === 'oauth' ? `app:${a.appId}` : a.via === 'api_key' ? `key:${a.apiKeyId}` : `user:${a.userId}`)
 
 export type AppEnv = { Variables: { auth: AuthCtx } }
 
@@ -39,33 +101,108 @@ export async function resolveApiKey(raw: string): Promise<AuthCtx | null> {
   if (!k) return null
   // touch last_used_at at most once a minute
   if (await redis().set(`keytouch:${k.id}`, '1', 'EX', 60, 'NX')) await sql`update api_keys set last_used_at = now() where id = ${k.id}`
-  return { orgId: k.org_id, mode: k.mode, role: 'admin', apiKeyId: k.id, via: 'api_key', scope: k.scope === 'charges' ? 'charges' : 'full' }
+  const scope = k.scope === 'charges' ? 'charges' : 'full'
+  return { orgId: k.org_id, mode: k.mode, role: 'admin', apiKeyId: k.id, via: 'api_key', scope, perms: new Set(scope === 'charges' ? SCOPE_PERMS.charges : FULL_KEY) }
+}
+
+/** An API key (glk_test_/glk_live_) or an OAuth access token (glk_oat_) */
+export async function resolveBearer(raw: string, wantedMode?: string | null): Promise<AuthCtx | null> {
+  if (raw.startsWith('glk_oat_')) return resolveAccessToken(raw, wantedMode)
+  return resolveApiKey(raw)
 }
 
 /**
- * What a restricted key ("charges") may call: create a charge and follow the ones it knows the id of. No listing
- * (customer data of every sale), no refunds, payouts, accounts or webhooks. Meant for code the merchant doesn't
- * control: a sales bot on Discord, a plugin, a site someone else built.
+ * OAuth access token. The company and the app come from the grant; the mode from Glok-Mode, limited to the modes the
+ * company allowed (live when allowed and not asked otherwise, since a bot in production means real sales).
  */
-const CHARGES_SCOPE: [string, RegExp][] = [
-  ['POST', /^\/payments$/],
-  ['GET', /^\/payments\/[\w-]+$/],
-  ['POST', /^\/payments\/[\w-]+\/(sync|cancel|simulate)$/],
+async function resolveAccessToken(raw: string, wantedMode?: string | null): Promise<AuthCtx | null> {
+  if (!/^glk_oat_[A-Za-z0-9]{40}$/.test(raw)) return null
+  const [t] = await sql`
+    select t.grant_id, g.org_id, g.app_id, g.scopes, g.modes, a.scopes as app_scopes from oauth_tokens t
+    join oauth_grants g on g.id = t.grant_id join oauth_apps a on a.id = g.app_id
+    where t.hash = ${sha256(raw)} and t.kind = 'access' and t.revoked_at is null and t.expires_at > now()
+      and g.revoked_at is null and a.disabled_at is null`
+  if (!t) return null
+  const modes: string[] = t.modes
+  const mode = wantedMode === 'test' || wantedMode === 'live' ? wantedMode : modes.includes('live') ? 'live' : 'test'
+  if (!modes.includes(mode)) throw new ApiError(403, 'permission', `A empresa não liberou este app no modo ${mode === 'live' ? 'real' : 'de teste'}.`, { code: 'mode_not_granted' })
+  if (await redis().set(`granttouch:${t.grant_id}`, '1', 'EX', 60, 'NX')) await sql`update oauth_grants set last_used_at = now() where id = ${t.grant_id}`
+  // a scope the developer later removed from the app stops working at once, even in old authorizations
+  const scopes = (t.scopes as OAuthScope[]).filter((s) => (t.app_scopes as string[]).includes(s))
+  const perms = new Set<Permission>(scopes.flatMap((s) => SCOPE_PERMS[s] ?? []))
+  return { orgId: t.org_id, mode: mode as Mode, role: 'member', appId: t.app_id, grantId: t.grant_id, via: 'oauth', perms }
+}
+
+type Rule = [method: string, path: RegExp, perms: Permission[]]
+const ID = '[\\w-]+'
+const r = (method: string, path: string, ...perms: Permission[]): Rule => [method, new RegExp(`^${path.replace(/:id/g, ID)}$`), perms]
+
+/**
+ * Every route of /api/v1 and what it needs (any one of the listed permissions). A route missing here answers 403 to
+ * everyone: a new endpoint is closed until someone decides who may use it.
+ */
+const RULES: Rule[] = [
+  r('GET', '/stream', 'payments.read'),
+  r('POST', '/orgs', 'self'), r('GET', '/orgs/current', 'self'), r('PATCH', '/orgs/current', 'org.manage'),
+  r('GET', '/orgs/current/members', 'self'), r('PATCH', '/orgs/current/members/:id', 'team.manage'), r('DELETE', '/orgs/current/members/:id', 'team.manage'),
+  r('POST', '/orgs/current/leave', 'self'),
+  r('GET', '/orgs/current/invites', 'team.manage'), r('POST', '/orgs/current/invites', 'team.manage'), r('DELETE', '/orgs/current/invites/:id', 'team.manage'),
+  r('GET', '/providers', 'self', 'payments.read'), r('POST', '/providers/:id/fees/preview', 'accounts.manage'),
+  r('GET', '/provider-accounts', 'payments.read'), r('POST', '/provider-accounts', 'accounts.manage'), r('PUT', '/provider-accounts/order', 'accounts.manage'),
+  r('POST', '/provider-accounts/:id/fees/preview', 'accounts.manage'), r('PATCH', '/provider-accounts/:id', 'accounts.manage'),
+  r('DELETE', '/provider-accounts/:id', 'accounts.manage'), r('POST', '/provider-accounts/:id/verify', 'accounts.manage'),
+  r('GET', '/routing-rules', 'payments.read'), r('POST', '/routing-rules', 'accounts.manage'), r('PATCH', '/routing-rules/:id', 'accounts.manage'),
+  r('DELETE', '/routing-rules/:id', 'accounts.manage'), r('POST', '/routing/simulate', 'payments.read'),
+  r('POST', '/payments', 'charges.create'), r('GET', '/payments', 'payments.read', 'payments.own'), r('GET', '/payments/:id', 'payments.read', 'payments.own'),
+  r('POST', '/payments/:id/refund', 'payments.refund'), r('POST', '/payments/:id/(cancel|sync|simulate)', 'charges.create'),
+  r('POST', '/payments/:id/simulate-dispute', 'payments.create'),
+  r('GET', '/customers', 'payments.read'), r('GET', '/events', 'developers.read'), r('GET', '/events/:id', 'developers.read'),
+  r('GET', '/subscriptions', 'payments.read'), r('POST', '/subscriptions', 'payments.create'), r('GET', '/subscriptions/:id', 'payments.read'),
+  r('POST', '/subscriptions/:id/(charge|simulate)', 'payments.create'), r('POST', '/subscriptions/:id/cancel', 'payments.refund'),
+  r('GET', '/disputes', 'payments.read'), r('POST', '/disputes/sync', 'payments.read'), r('GET', '/disputes/:id', 'payments.read'), r('POST', '/disputes/:id/evidence', 'disputes.respond'),
+  r('GET', '/balances', 'payouts.read'), r('GET', '/payouts', 'payouts.read'), r('GET', '/payouts/:id', 'payouts.read'), r('POST', '/payouts', 'payouts.create'),
+  r('POST', '/payouts/:id/sync', 'payouts.read'), r('GET', '/payout-destinations', 'payouts.read'), r('POST', '/payout-destinations', 'payouts.settings'),
+  r('DELETE', '/payout-destinations/:id', 'payouts.settings'), r('GET', '/payout-settings', 'payouts.read'), r('PATCH', '/payout-settings', 'payouts.settings'),
+  r('GET', '/subaccounts', 'payouts.read'), r('POST', '/subaccounts', 'subaccounts.manage'), r('GET', '/subaccounts/:id', 'payouts.read'),
+  r('PATCH', '/subaccounts/:id', 'subaccounts.manage'), r('POST', '/subaccounts/:id/sync', 'payouts.read'), r('POST', '/subaccounts/:id/onboarding-link', 'subaccounts.manage'),
+  r('GET', '/subaccounts/:id/balance', 'payouts.read'), r('GET', '/subaccounts/:id/withdrawals', 'payouts.read'), r('POST', '/subaccounts/:id/withdrawals', 'payouts.create'),
+  r('GET', '/webhook-endpoints', 'developers.read'), r('POST', '/webhook-endpoints', 'developers.manage'), r('PATCH', '/webhook-endpoints/:id', 'developers.manage'),
+  r('DELETE', '/webhook-endpoints/:id', 'developers.manage'), r('GET', '/webhook-endpoints/:id/deliveries', 'developers.read'),
+  r('POST', '/webhook-endpoints/:id/test', 'developers.manage'), r('POST', '/webhook-deliveries/:id/retry', 'developers.manage'),
+  r('GET', '/api-keys', 'developers.read'), r('POST', '/api-keys', 'developers.manage'), r('DELETE', '/api-keys/:id', 'developers.manage'),
+  r('GET', '/oauth-apps', 'developers.read'), r('POST', '/oauth-apps', 'developers.manage'), r('GET', '/oauth-apps/:id', 'developers.read'),
+  r('PATCH', '/oauth-apps/:id', 'developers.manage'), r('DELETE', '/oauth-apps/:id', 'developers.manage'), r('POST', '/oauth-apps/:id/(secret|webhook-secret)', 'developers.manage'),
+  r('GET', '/oauth-grants', 'developers.read', 'apps.authorize'), r('DELETE', '/oauth-grants/:id', 'apps.authorize'),
+  r('GET', '/analytics/overview', 'payments.read'),
+  r('GET', '/reconciliation-runs', 'payments.read'), r('POST', '/reconciliation-runs', 'reconciliation.run'), r('GET', '/reconciliation-runs/:id', 'payments.read'),
 ]
 
-export const enforceScope: MiddlewareHandler<AppEnv> = async (c, next) => {
+const DENIED: Partial<Record<AuthCtx['via'], string>> = {
+  api_key: 'Esta chave é restrita a cobranças: ela cria cobranças e consulta as que ela mesma criou. Use uma chave completa para o resto.',
+  oauth: 'O app não tem permissão para isso. A empresa precisa autorizar o app de novo com essa permissão.',
+}
+
+export const authorize: MiddlewareHandler<AppEnv> = async (c, next) => {
   const a = c.get('auth')
-  if (a.via === 'api_key' && a.scope === 'charges') {
-    const path = c.req.path.replace(/^\/api\/v1/, '')
-    if (!CHARGES_SCOPE.some(([m, re]) => m === c.req.method && re.test(path))) {
-      throw new ApiError(403, 'permission', 'Esta chave é restrita a cobranças: ela cria e consulta pagamentos pelo id, e nada além disso. Use uma chave completa para o resto.', { code: 'restricted_key' })
-    }
+  const path = c.req.path.replace(/^\/api\/v1/, '').replace(/\/$/, '') || '/'
+  const rule = RULES.find(([m, re]) => m === c.req.method && re.test(path))
+  if (!rule) throw new ApiError(403, 'permission', 'Essa rota não está liberada.')
+  if (!rule[2].some((p) => a.perms.has(p))) {
+    const message = a.via === 'session' ? 'Seu cargo nesta empresa não permite isso. Peça a um admin.' : a.scope === 'charges' || a.via === 'oauth' ? DENIED[a.via]! : 'Esta chave não pode fazer isso.'
+    throw new ApiError(403, 'permission', message, { code: a.via === 'session' ? 'role' : a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
   }
   return next()
 }
 
-/** The same rule for MCP tools */
-export const allowedForScope = (a: AuthCtx, tool: string) => a.scope !== 'charges' || ['create_payment', 'get_payment', 'cancel_payment', 'simulate_test_payment'].includes(tool)
+/** MCP tools, by the permission each needs */
+const TOOL_PERMS: Record<string, Permission[]> = {
+  create_payment: ['charges.create'], get_payment: ['payments.read', 'payments.own'], cancel_payment: ['charges.create'], simulate_test_payment: ['charges.create'],
+  list_payments: ['payments.read', 'payments.own'], refund_payment: ['payments.refund'], list_subaccounts: ['payouts.read'], list_providers: ['payments.read'],
+  simulate_routing: ['payments.read'], create_pix_automatic: ['payments.create'], list_pix_automatic: ['payments.read'], get_pix_automatic: ['payments.read'],
+  charge_pix_automatic: ['payments.create'], cancel_pix_automatic: ['payments.refund'], list_disputes: ['payments.read'], submit_dispute_evidence: ['disputes.respond'],
+  get_overview: ['payments.read'], get_balances: ['payouts.read'], list_payouts: ['payouts.read'], run_reconciliation: ['reconciliation.run'],
+}
+export const allowedForScope = (a: AuthCtx, tool: string) => (TOOL_PERMS[tool] ?? []).some((p) => a.perms.has(p))
 
 /**
  * Dashboard (cookie) or API key. Dashboard picks the org with "Glok-Org" and the mode with "Glok-Mode".
@@ -73,16 +210,16 @@ export const allowedForScope = (a: AuthCtx, tool: string) => a.scope !== 'charge
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const bearer = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
   if (bearer) {
-    const auth = await resolveApiKey(bearer)
-    if (!auth) throw new ApiError(401, 'authentication', 'Chave de API inválida.')
-    await rateLimit(`key:${auth.apiKeyId}`)
+    const auth = await resolveBearer(bearer, c.req.header('glok-mode'))
+    if (!auth) throw new ApiError(401, 'authentication', bearer.startsWith('glk_oat_') ? 'Token de acesso inválido ou vencido. Renove com o refresh_token.' : 'Chave de API inválida.')
+    await rateLimit(auth.via === 'oauth' ? `grant:${auth.grantId}` : `key:${auth.apiKeyId}`)
     c.set('auth', auth)
     return next()
   }
   const userId = await sessionUser(c)
   if (!userId) {
     // no cookie at all = an API call without a key; an expired cookie = someone in the dashboard
-    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Chaves e MCP).')
+    if (!getCookie(c, SESSION_COOKIE)) throw new ApiError(401, 'authentication', 'Envie a sua chave da API no cabeçalho: Authorization: Bearer glk_test_... (crie em Configuração › Chaves e MCP).')
     throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
   }
   // EventSource can't send headers, so the live stream passes org and mode in the query string
@@ -90,15 +227,16 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const [m] = wanted
     ? await sql`select org_id, role from memberships where user_id = ${userId} and org_id = ${wanted}`
     : await sql`select org_id, role from memberships where user_id = ${userId} order by created_at limit 1`
-  if (!m) throw new ApiError(403, 'permission', 'Você não faz parte desta empresa.')
-  c.set('auth', { orgId: m.org_id, role: m.role, userId, mode: (c.req.header('glok-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session' })
-  return next()
-}
-
-const RANK: Record<Role, number> = { member: 0, admin: 1, owner: 2 }
-
-export const requireRole = (role: Role): MiddlewareHandler<AppEnv> => async (c, next) => {
-  if (RANK[c.get('auth').role] < RANK[role]) throw new ApiError(403, 'permission', 'Você não tem permissão para isso. Peça a um admin.')
+  if (!m) {
+    // someone who left every company can still start a new one
+    if (!wanted && c.req.method === 'POST' && /\/v1\/orgs\/?$/.test(c.req.path)) {
+      c.set('auth', { orgId: '', role: 'viewer', userId, mode: 'test', via: 'session', perms: new Set<Permission>(['self']) })
+      return next()
+    }
+    throw new ApiError(403, 'permission', 'Você não faz parte desta empresa.')
+  }
+  const role = m.role as Role
+  c.set('auth', { orgId: m.org_id, role, userId, mode: (c.req.header('glok-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session', perms: new Set(ROLE_PERMS[role] ?? []) })
   return next()
 }
 

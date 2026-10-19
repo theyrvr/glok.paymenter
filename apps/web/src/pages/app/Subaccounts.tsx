@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useAppNavigate as useNavigate } from '../../lib/router'
 import { Amount, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { useAccounts } from '../../lib/accounts'
 import { api, ApiError } from '../../lib/api'
 import { date, maskDocument, maskPhone, maskZip, METHOD_LABEL, money, relative } from '../../lib/format'
+import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, providerName, Segmented, Select, Skeleton, Status, useToast, type Tone } from '../../ui'
@@ -17,7 +18,7 @@ export const SUBACCOUNT_STATUS: Record<string, { label: string; tone: Tone }> = 
 const FILTERS = [{ value: '', label: 'Todas' }, { value: 'active', label: 'Ativas' }, { value: 'pending', label: 'Em cadastro' }, { value: 'blocked', label: 'Bloqueadas' }]
 const RECEIVES: Record<string, string> = {
   bank_account: 'O dinheiro vai para a conta bancária do titular.',
-  pix_key: 'O dinheiro fica num saldo e sai de uma vez para a chave Pix do titular.',
+  pix_key: 'O dinheiro fica num saldo da subconta e é sacado para a chave Pix do titular, salva aqui e que não muda depois.',
   provider_account: 'O titular ganha uma conta própria, com login e saques pelo app.',
 }
 const KEY_TYPES = [{ value: 'cpf', label: 'CPF' }, { value: 'cnpj', label: 'CNPJ' }, { value: 'email', label: 'E-mail' }, { value: 'phone', label: 'Celular' }, { value: 'random', label: 'Aleatória' }]
@@ -29,7 +30,7 @@ const SubStatus = ({ status }: { status: string }) => <Badge tone={SUBACCOUNT_ST
 
 export function Subaccounts() {
   const s = useSession()
-  const admin = s.org?.role === 'owner' || s.org?.role === 'admin'
+  const admin = can(s.org?.role, 'subaccounts.manage')
   const nav = useNavigate()
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
@@ -98,6 +99,9 @@ function NewSubaccount({ accounts, onClose, onCreated }: { accounts: any[]; onCl
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
   const need = (k: string) => (caps?.requires?.[type] ?? []).includes(k)
+  // some providers only take one kind of holder by API (Wyvi Pay: people only)
+  const types: string[] = caps?.types ?? ['individual', 'company']
+  useEffect(() => { if (!types.includes(type)) setType(types[0] as 'individual' | 'company') }, [accountId]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string) => setF((cur) => ({ ...cur, [k]: v }))
   const err = (k: string) => (error?.param && (error.param === k || error.param.startsWith(`${k}.`)) ? error.message : null)
   const companyTypes = COMPANY_TYPES[account?.provider]
@@ -108,7 +112,7 @@ function NewSubaccount({ accounts, onClose, onCreated }: { accounts: any[]; onCl
       provider_account_id: account.id, type, name: f.name.trim(), document: f.document, email: clean(f.email), phone: clean(f.phone),
       birthdate: type === 'individual' ? clean(f.birthdate) : undefined, mother_name: clean(f.mother_name), occupation: clean(f.occupation),
       monthly_income: need('monthly_income') ? income : undefined,
-      address: need('address') ? { zip: f.zip, street: clean(f.street), number: clean(f.number), complement: clean(f.complement), neighborhood: clean(f.neighborhood), city: clean(f.city), state: clean(f.state.toUpperCase()) } : undefined,
+      address: need('zip') && !need('address') ? { zip: f.zip } : need('address') ? { zip: f.zip, street: clean(f.street), number: clean(f.number), complement: clean(f.complement), neighborhood: clean(f.neighborhood), city: clean(f.city), state: clean(f.state.toUpperCase()) } : undefined,
       bank_account: need('bank_account') ? { bank: f.bank, branch: f.branch, branch_digit: clean(f.branch_digit), account: f.account, account_digit: f.account_digit, type: f.account_type } : undefined,
       pix_key: need('pix_key') ? { key_type: f.key_type, key: f.key } : undefined,
       company: type === 'company' ? { trading_name: clean(f.trading_name), company_type: clean(f.company_type), founding_date: clean(f.founding_date), annual_revenue: need('annual_revenue') ? revenue : undefined } : undefined,
@@ -141,7 +145,9 @@ function NewSubaccount({ accounts, onClose, onCreated }: { accounts: any[]; onCl
       {error && !(error.param && INLINE.test(error.param)) && <Notice tone="bad">{error.message}</Notice>}
       <div className="grid grid-2">
         <Field label="Em qual conta"><Select block value={accountId} onChange={(v) => { setAccountId(v); setError(null) }} options={accounts.map((a) => ({ value: a.id, label: a.label, hint: providerName(a.provider) }))} /></Field>
-        <Field label="Titular"><Segmented block value={type} onChange={(v) => { setType(v); set('document', '') }} options={[{ value: 'individual', label: 'Pessoa física' }, { value: 'company', label: 'Empresa' }]} /></Field>
+        <Field label="Titular" hint={types.length === 1 ? `${providerName(account?.provider)} só cria subcontas de ${types[0] === 'individual' ? 'pessoa física' : 'empresa'} pela API.` : undefined}>
+          <Segmented block value={type} onChange={(v) => { setType(v); set('document', '') }} options={[{ value: 'individual', label: 'Pessoa física' }, { value: 'company', label: 'Empresa' }].filter((o) => types.includes(o.value)) as { value: 'individual' | 'company'; label: string }[]} />
+        </Field>
       </div>
 
       <div className="grid grid-2">
@@ -176,6 +182,8 @@ function NewSubaccount({ accounts, onClose, onCreated }: { accounts: any[]; onCl
           {need('monthly_income') && <Field label="Faturamento mensal" error={err('monthly_income')}><MoneyInput value={income} onChange={setIncome} label="Faturamento mensal" /></Field>}
         </div>
       </>}
+
+      {need('zip') && !need('address') && <Field label="CEP" error={err('address')}><Input value={f.zip} onChange={(e) => set('zip', maskZip(e.target.value))} inputMode="numeric" placeholder="00000-000" /></Field>}
 
       {need('address') && <section className="stack" style={{ gap: 12 }}>
         <b className="small">Endereço</b>
