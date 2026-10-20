@@ -35,6 +35,7 @@ import { stream } from './services/live.js'
 import { riskRoutes } from './routes/risk.js'
 import { deviceRoutes } from './routes/devices.js'
 import { addressRoutes } from './routes/address.js'
+import { releases } from './routes/releases.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -107,6 +108,7 @@ app.route('/oauth', oauth)
 app.route('/v1', v1)
 app.route('/webhooks', inbound)
 app.route('/cron', cron)
+app.route('/internal', releases)
 
 app.notFound((c) => c.json({ error: { type: 'not_found', message: `Essa rota não existe: ${c.req.method} ${c.req.path}` } }, 404))
 app.onError((err, c) => {

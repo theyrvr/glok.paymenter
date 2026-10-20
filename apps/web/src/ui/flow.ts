@@ -15,7 +15,12 @@
 const CONTAINERS = [
   '[data-flow]', '.stack', '.card-body', '.card-flush', '.modal-body', '.sheet-body', '.modal-foot', '.sheet-foot', '.field', '.content',
   '.pay-card', '.pay-body', '.pay-payer-fields', '.pay-choose', '.pay-methods', '.conn-form-section', '.auth-card', '.empty',
+  // rows added with a button in dialogs: extra info, split parts, installment fees, minimum and maximum fees
+  '.meta-edit', '.conn-details', '.conn-installment', '.fee-edit', '.fee-method', '.fee-limit',
 ].join(',')
+/* Inside a dialog, any column (a flex column, a one-column grid) is a flow container too, so a field a screen adds
+   without one of the classes above still opens instead of popping in. Rows (inline, buttons) are left alone. */
+const DIALOG = '.modal-body, .sheet-body'
 const ITEMS = '.notice, .field-msg, .pay-error, .pay-note, .callout, [data-flow-item]'
 /* things that already animate themselves, or that must not move */
 const SKIP = '.swap-in, .swap-out, .roll, .toast, .layer, .popover, .is-closing, .glide, [data-flow-skip], script, style, link'
@@ -184,8 +189,14 @@ function onSummaryClick(e: MouseEvent) {
   toggleDetails(d, summary as HTMLElement)
 }
 
+const inDialogColumn = (parent: Element) => {
+  if (!parent.closest(DIALOG) || parent.closest('button, label, .btn, .input, .seg, .select, .popover')) return false
+  const cs = getComputedStyle(parent)
+  return (cs.display === 'flex' && cs.flexDirection.startsWith('column')) || (cs.display === 'grid' && cs.gridTemplateColumns.trim().split(/\s+/).length === 1)
+}
+
 const wants = (parent: Element, el: Element) =>
-  (parent.matches(CONTAINERS) || el.matches(ITEMS)) && !el.matches(SKIP) && !parent.closest('[data-flow="off"], .is-closing')
+  (parent.matches(CONTAINERS) || el.matches(ITEMS) || inDialogColumn(parent)) && !el.matches(SKIP) && !parent.closest('[data-flow="off"], .is-closing')
 
 let started = false
 

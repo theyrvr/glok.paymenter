@@ -1,0 +1,227 @@
+// The SuyPay computer app (Windows and Linux): a window on the panel itself (dash.suypay.com), always current like the
+// phone app (mobile/). What only a desktop app does lives here: the GitHub sign-in through the system browser and back
+// to a local port, system notifications, the tray, self-update from R2 (electron-updater) and the Discord status.
+//
+// The panel gets only the small bridge in preload.cjs; it never reaches Node. Only the panel and its API open in the
+// window: anything else goes to the system browser.
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell } = require('electron')
+const { autoUpdater } = require('electron-updater')
+const fs = require('node:fs')
+const http = require('node:http')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const pkg = require('./package.json')
+
+const DASH = process.env.SUYPAY_DASH_URL || 'https://dash.suypay.com'
+const dashHost = new URL(DASH).hostname
+/** api.<domain> next to dash.<domain>: the panel calls it, and the sign-in starts on it */
+const apiHost = dashHost.startsWith('dash.') ? dashHost.replace(/^dash\./, 'api.') : dashHost
+const OWN = new Set([dashHost, apiHost])
+const SITE = dashHost.startsWith('dash.') ? `https://www.${dashHost.slice(5)}` : DASH
+/** The Discord application whose name shows as "Jogando SuyPay" (desktop/README.md). Empty: no Discord status. */
+const DISCORD_CLIENT_ID = process.env.SUYPAY_DISCORD_CLIENT_ID || pkg.suypay?.discordClientId || ''
+const ICON = path.join(__dirname, 'assets', 'icon.png')
+
+// the panel knows it is inside the app before any script of it runs (index.html): no landing, the system's theme
+app.userAgentFallback = `${app.userAgentFallback} SuyPayApp SuyPayDesktop/${app.getVersion()}`
+if (process.platform === 'win32') app.setAppUserModelId('com.suypay.app')
+
+/* ── settings: a small JSON next to the app's data ── */
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
+const settings = { discord: true, ...(() => { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) } catch { return {} } })() }
+const save = () => { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)) } catch { /* read-only profile */ } }
+
+/** @type {BrowserWindow | null} */
+let win = null
+/** @type {Tray | null} */
+let tray = null
+let quitting = false
+
+/** The panel or its API, over https (http only when SUYPAY_DASH_URL points at a local panel) */
+const isOwn = (url) => { try { const u = new URL(url); return (u.protocol === 'https:' || DASH.startsWith('http:')) && OWN.has(u.hostname) } catch { return false } }
+const OFFLINE = path.join(__dirname, 'offline.html')
+const isOffline = (url) => url.startsWith(pathToFileURL(OFFLINE).href)
+/** Only web addresses leave for the browser: never file:, javascript: or a scheme that starts another program */
+function openExternal(url) {
+  try { const u = new URL(url); if (u.protocol === 'https:' || u.protocol === 'http:') void shell.openExternal(u.href) } catch { /* not an address */ }
+}
+function show() {
+  if (!win) return createWindow()
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 380, minHeight: 560, show: false, title: 'SuyPay', icon: ICON,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+  })
+  win.once('ready-to-show', () => win?.show())
+  const wc = win.webContents
+  // links to other sites, window.open, a redirect out (GitHub): the browser, never this window
+  wc.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' } })
+  const guard = (e, url) => { if (!isOwn(url) && !isOffline(url)) { e.preventDefault(); openExternal(url) } }
+  wc.on('will-navigate', guard)
+  wc.on('will-redirect', guard)
+  // no internet (or the panel down): a page of our own that tries again
+  wc.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+    if (!isMain || code === -3 /* aborted: a navigation replaced it */) return
+    void win?.loadFile(OFFLINE, { query: { to: isOwn(url) ? url : DASH } })
+  })
+  // hidden in the tray: Discord stops showing the screen
+  win.on('show', () => void pushPresence())
+  win.on('hide', () => void pushPresence())
+  win.on('close', (e) => {
+    // Windows keeps it in the tray, so sale notifications keep coming; Linux trays are unreliable, so it quits there
+    if (!quitting && tray && process.platform === 'win32') { e.preventDefault(); win?.hide() }
+  })
+  win.on('closed', () => { win = null })
+  void win.loadURL(DASH)
+}
+
+/* ── sign-in: the browser comes back to a one-time port on 127.0.0.1 (server/routes/auth.ts) ── */
+let authServer = null
+const DONE_PAGE = (ok) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SuyPay</title>
+<style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:#0c0b0d;color:#f4eef1}@media(prefers-color-scheme:light){body{background:#fbf8f9;color:#140f12}}main{text-align:center;padding:24px}h1{font-size:22px;margin:0 0 8px}p{margin:0;opacity:.7}</style>
+<main><h1>${ok ? 'Pronto, pode voltar para o app' : 'Não deu para entrar'}</h1><p>${ok ? 'A SuyPay já está abrindo. Esta aba pode ser fechada.' : 'Volte para o app e tente de novo.'}</p></main></html>`
+
+function authPort() {
+  if (authServer) { authServer.close(); authServer = null }
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+      if (u.pathname !== '/auth') { res.writeHead(404).end(); return }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(DONE_PAGE(u.searchParams.has('code')))
+      // the same shape as the phone app's link, so the panel finishes both the same way (lib/native.ts)
+      win?.webContents.send('auth-return', `com.suypay.app://auth?${u.searchParams}`)
+      show()
+      server.close()
+      if (authServer === server) authServer = null
+    })
+    server.on('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve(server.address().port))
+    // the sign-in has 10 minutes on the server; nobody waits that long here
+    setTimeout(() => { server.close(); if (authServer === server) authServer = null }, 10 * 60_000).unref()
+    authServer = server
+  })
+}
+
+/* ── Discord status: the screen open in the panel, never a company name or an amount ── */
+let rpc = null
+let rpcReady = false
+let presence = null
+const startedAt = new Date()
+let retry = null
+
+async function connectDiscord() {
+  if (!DISCORD_CLIENT_ID || !settings.discord || rpc) return
+  try {
+    const { Client } = await import('@xhayper/discord-rpc')
+    const client = new Client({ clientId: DISCORD_CLIENT_ID, transport: { type: 'ipc' } })
+    rpc = client
+    client.on('ready', () => { rpcReady = true; void pushPresence() })
+    client.on('disconnected', () => { rpcReady = false; rpc = null; scheduleDiscord() })
+    await client.login()
+  } catch {
+    // Discord closed or not installed: try again in a while, quietly
+    rpcReady = false; rpc = null; scheduleDiscord()
+  }
+}
+function scheduleDiscord() {
+  clearTimeout(retry)
+  if (settings.discord && DISCORD_CLIENT_ID) retry = setTimeout(() => void connectDiscord(), 60_000)
+}
+async function pushPresence() {
+  if (!rpc || !rpcReady) return
+  try {
+    if (!presence || !win?.isVisible()) return void (await rpc.user?.clearActivity())
+    await rpc.user?.setActivity({
+      details: 'Cuidando das vendas', state: presence.section, startTimestamp: startedAt,
+      largeImageKey: `${SITE}/app-icon-512.png`, largeImageText: 'SuyPay', instance: false,
+      buttons: [{ label: 'Conhecer a SuyPay', url: SITE }],
+    })
+  } catch { /* Discord went away mid-call: "disconnected" brings it back */ }
+}
+async function setDiscord(on) {
+  settings.discord = on
+  save()
+  if (on) return void connectDiscord()
+  clearTimeout(retry)
+  const client = rpc
+  rpc = null; rpcReady = false
+  try { await client?.user?.clearActivity(); await client?.destroy() } catch { /* already gone */ }
+}
+
+/* ── tray ── */
+function createTray() {
+  try {
+    tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }))
+  } catch { tray = null; return }
+  tray.setToolTip('SuyPay')
+  const menu = () => Menu.buildFromTemplate([
+    { label: 'Abrir a SuyPay', click: show },
+    ...(DISCORD_CLIENT_ID ? [{ label: 'Mostrar no Discord', type: 'checkbox', checked: settings.discord, click: (i) => { void setDiscord(i.checked); tray?.setContextMenu(menu()) } }] : []),
+    { label: 'Procurar atualização', click: () => checkUpdates(true) },
+    { type: 'separator' },
+    { label: 'Sair', click: () => { quitting = true; app.quit() } },
+  ])
+  tray.setContextMenu(menu())
+  tray.on('click', show)
+}
+
+/* ── self-update: the installer CI put in R2 (.github/workflows/desktop.yml) ── */
+let asked = false
+function checkUpdates(byHand = false) {
+  if (!app.isPackaged) return
+  autoUpdater.checkForUpdates().then((r) => {
+    if (byHand && !r?.isUpdateAvailable) void dialog.showMessageBox({ type: 'info', title: 'SuyPay', message: 'Você já está na versão mais nova.', detail: `Versão ${app.getVersion()}` })
+  }).catch(() => {
+    if (byHand) void dialog.showMessageBox({ type: 'warning', title: 'SuyPay', message: 'Não deu para procurar atualização agora.', detail: 'Confira a internet e tente de novo.' })
+  })
+}
+autoUpdater.autoDownload = true
+autoUpdater.autoInstallOnAppQuit = true
+autoUpdater.on('update-downloaded', async (info) => {
+  if (asked) return
+  asked = true
+  const { response } = await dialog.showMessageBox({
+    type: 'info', buttons: ['Reiniciar agora', 'Depois'], defaultId: 0, cancelId: 1, title: 'SuyPay',
+    message: `A versão ${info.version} está pronta`, detail: 'Reinicie para usar. Se preferir, ela entra sozinha da próxima vez que o app fechar.',
+  })
+  if (response === 0) { quitting = true; autoUpdater.quitAndInstall() }
+})
+
+/* ── the bridge (preload.cjs): only the panel may use it ── */
+const fromPanel = (e) => { try { return isOwn(e.senderFrame?.url ?? '') } catch { return false } }
+ipcMain.on('version', (e) => { e.returnValue = app.getVersion() })
+ipcMain.on('open-external', (e, url) => { if (fromPanel(e) && typeof url === 'string') openExternal(url) })
+ipcMain.on('focus', (e) => { if (fromPanel(e)) show() })
+ipcMain.handle('auth-port', (e) => { if (!fromPanel(e)) throw new Error('not allowed'); return authPort() })
+ipcMain.on('presence', (e, p) => {
+  if (!fromPanel(e)) return
+  presence = p && typeof p.section === 'string' ? { section: p.section.slice(0, 60) } : null
+  void pushPresence()
+})
+
+/* ── start ── */
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', show)
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null)
+    // the panel may show notifications and copy to the clipboard; camera, microphone, location and the rest: no
+    const allowed = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen'])
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(allowed.has(perm) && isOwn(wc.getURL())))
+    session.defaultSession.setPermissionCheckHandler((_wc, perm, origin) => allowed.has(perm) && isOwn(origin))
+    createWindow()
+    createTray()
+    void connectDiscord()
+    checkUpdates()
+    setInterval(checkUpdates, 6 * 3600_000).unref()
+  })
+  app.on('before-quit', () => { quitting = true })
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+  app.on('activate', show)
+}

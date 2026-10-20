@@ -12,5 +12,5 @@ export function ThemeToggle() {
     try { localStorage.setItem('suypay-theme', next) } catch { /* private mode */ }
     setTheme(next)
   }
-  return <button className="icon-btn" onClick={flip} aria-label="Alternar tema" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}><span key={theme} className="theme-ic">{theme === 'dark' ? <I.sun /> : <I.moon />}</span></button>
+  return <button className="icon-btn theme-toggle" onClick={flip} aria-label="Alternar tema" title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}><span key={theme} className="theme-ic">{theme === 'dark' ? <I.sun /> : <I.moon />}</span></button>
 }

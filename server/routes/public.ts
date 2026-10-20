@@ -196,19 +196,25 @@ publicRoutes.get('/payments/:id/qr', async (c) => {
 })
 
 /*
- * The newest build of the phone app, for the update prompt inside it (lib/native.ts → checkAppUpdate). CI uploads
- * the signed APK and this file next to it in R2 (.github/workflows/mobile.yml). Kept a few minutes in memory: every
- * app start asks.
+ * The newest build of each app: the update prompt inside the phone app (lib/native.ts → checkAppUpdate) and the
+ * download on the site (components/AppDownload.tsx). CI uploads the build and this file next to it in R2
+ * (.github/workflows/mobile.yml and desktop.yml). Kept a few minutes in memory: every app start asks.
  */
-let appLatest: { at: number; body: unknown } | null = null
-publicRoutes.get('/app/android', async (c) => {
-  const url = publicUrl('app/android/latest.json')
-  if (!url) throw notFound('Nenhuma versão publicada.')
-  if (!appLatest || Date.now() - appLatest.at > 5 * 60_000) {
+const APP_PLATFORMS = new Set(['android', 'windows', 'linux'])
+const appLatest = new Map<string, { at: number; body: unknown }>()
+/** A release just published (routes/releases.ts): the next ask reads R2 again instead of the kept copy */
+export const forgetAppLatest = (platform: string) => appLatest.delete(platform)
+publicRoutes.get('/app/:platform', async (c) => {
+  const platform = c.req.param('platform')
+  const url = APP_PLATFORMS.has(platform) ? publicUrl(`app/${platform}/latest.json`) : null
+  if (!url) throw notFound('Versão publicada')
+  let hit = appLatest.get(platform)
+  if (!hit || Date.now() - hit.at > 60_000) {
     const r = await fetch(url, { headers: { 'Cache-Control': 'no-cache' } }).catch(() => null)
-    if (!r?.ok) throw notFound('Nenhuma versão publicada.')
-    appLatest = { at: Date.now(), body: await r.json() }
+    if (!r?.ok) throw notFound('Versão publicada')
+    hit = { at: Date.now(), body: await r.json() }
+    appLatest.set(platform, hit)
   }
   c.header('Cache-Control', 'public, max-age=300')
-  return c.json(appLatest.body)
+  return c.json(hit.body)
 })

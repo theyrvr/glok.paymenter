@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppNavigate as useNavigate } from '../../lib/router'
 import { I } from '../../components/icons'
 import { requirements, useAccounts } from '../../lib/accounts'
@@ -117,17 +117,30 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   )
 }
 
+/**
+ * Keys for rows kept only by position (the lists below): removing one in the middle takes that row out, and it is
+ * that row that closes (ui/flow.ts), not the last one with the values shifted up.
+ */
+function useRowKeys(count: number) {
+  const ref = useRef({ keys: [] as number[], next: 0 })
+  const r = ref.current
+  while (r.keys.length < count) r.keys.push(r.next++)
+  if (r.keys.length > count) r.keys.length = count
+  return { keys: r.keys, drop: (i: number) => { r.keys.splice(i, 1) } }
+}
+
 /** Key/value pairs saved on the payment, used by rules and copied to the account when it keeps them */
 function MetadataEditor({ value, onChange, error }: { value: [string, string][]; onChange: (v: [string, string][]) => void; error?: string }) {
   const set = (i: number, k: 0 | 1, v: string) => onChange(value.map((row, j) => (j === i ? (k ? [row[0], v] : [v, row[1]]) : row)))
+  const rows = useRowKeys(value.length)
   return (
     <Field label="Informações extras" optional error={error} hint="Ficam na cobrança, valem nas regras e vão junto para a conta quando ela guarda (Stripe, Mercado Pago, Efí e Woovi).">
       <div className="meta-edit">
         {value.map(([k, v], i) => (
-          <div key={i} className="meta-row">
+          <div key={rows.keys[i]} className="meta-row">
             <Input className="mono" value={k} maxLength={40} onChange={(e) => set(i, 0, e.target.value)} placeholder="pedido" aria-label="Nome" />
             <Input value={v} maxLength={500} onChange={(e) => set(i, 1, e.target.value)} placeholder="1042" aria-label="Valor" />
-            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => onChange(value.filter((_, j) => j !== i))}><I.x /></button>
+            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => { rows.drop(i); onChange(value.filter((_, j) => j !== i)) }}><I.x /></button>
           </div>
         ))}
         {value.length < 50 && <Button size="sm" icon={<I.plus />} onClick={() => onChange([...value, ['', '']])} style={{ alignSelf: 'flex-start' }}>Adicionar</Button>}
@@ -149,6 +162,7 @@ function SplitEditor({ value, onChange, subaccounts, amount, accounts, method, e
   const cents = (p: Part) => (p.mode === 'pct' ? Math.floor((amount * p.pct) / 100) : p.cents)
   const total = value.filter((p) => p.id).reduce((t, p) => t + cents(p), 0)
   const methodOk = !split || method === 'choose' || split.methods.includes(method)
+  const rows = useRowKeys(value.length)
   useEffect(() => {
     if (split?.whole && value.length && (value[0].mode !== 'all' || value.length > 1)) onChange([{ ...value[0], mode: 'all' }])
   }, [split?.whole, value]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -174,13 +188,13 @@ function SplitEditor({ value, onChange, subaccounts, amount, accounts, method, e
       hint={`Fica com a conta principal: ${money(Math.max(0, amount - total))}, antes das taxas.${account ? ` A cobrança vai pela conta ${account.label}.` : ''}`}>
       <div className="meta-edit">
         {value.map((p, i) => (
-          <div key={i} className="meta-row split-row">
+          <div key={rows.keys[i]} className="meta-row split-row">
             <Select block value={p.id || null} onChange={(v) => set(i, { id: v })} placeholder="Subconta"
               options={options.filter((x) => x.id === p.id || !value.some((q) => q.id === x.id)).map((x) => ({ value: x.id, label: x.name, hint: x.status === 'pending' ? 'em cadastro' : undefined }))} />
             <Segmented size="sm" value={p.mode} onChange={(m) => set(i, { mode: m })} options={[{ value: 'brl', label: 'R$' }, { value: 'pct', label: '%' }]} />
             {p.mode === 'brl' ? <MoneyInput value={p.cents} onChange={(c) => set(i, { cents: c })} label="Valor da parte" />
               : <Input value={String(p.pct)} inputMode="decimal" onChange={(e) => set(i, { pct: Math.min(99.99, Math.max(0, Number(e.target.value.replace(',', '.')) || 0)) })} suffix="%" aria-label="Porcentagem" />}
-            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => onChange(value.filter((_, j) => j !== i))}><I.x /></button>
+            <button type="button" className="icon-btn" aria-label="Remover" onClick={() => { rows.drop(i); onChange(value.filter((_, j) => j !== i)) }}><I.x /></button>
           </div>
         ))}
         {value.length < Math.min(options.length, split?.max_parts ?? 10) && <Button size="sm" icon={<I.plus />} onClick={() => onChange([...value, { id: '', mode: 'brl', cents: 0, pct: 10 }])} style={{ alignSelf: 'flex-start' }}>Outra subconta</Button>}

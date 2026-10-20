@@ -1,4 +1,5 @@
 import { api } from './api'
+import { panelSection } from './router'
 
 /*
  * The SuyPay phone app (mobile/, Capacitor) opens this same panel. Here is the little the panel does differently
@@ -53,6 +54,7 @@ const CHANNELS = [
   { id: 'sales', name: 'Vendas', description: 'Vendas aprovadas e assinaturas novas', importance: 5 },
   { id: 'alerts', name: 'Avisos importantes', description: 'Contestações, saques com erro, assinaturas atrasadas e cobranças barradas', importance: 5 },
   { id: 'activity', name: 'Movimentações', description: 'Devoluções, saques pagos e assinaturas canceladas', importance: 3 },
+  { id: 'updates', name: 'Atualizações do app', description: 'Quando sai uma versão nova do app', importance: 3 },
 ]
 
 /**
@@ -104,7 +106,27 @@ export async function forgetThisDevice() {
 /* ── the app shell: links out, sign-in through the browser, splash and status bar ── */
 
 /** True inside the app even before the native bridge answers: the app adds this to its user agent */
-export const inAppShell = () => isNativeApp() || (typeof navigator !== 'undefined' && /\bSuyPayApp\b/.test(navigator.userAgent))
+export const inAppShell = () => isNativeApp() || isDesktopApp() || (typeof navigator !== 'undefined' && /\bSuyPayApp\b/.test(navigator.userAgent))
+
+/**
+ * The computer app (desktop/, Electron, Windows and Linux) hands the panel this bridge (desktop/preload.cjs). Only
+ * these calls cross over: the panel never reaches Node or the file system.
+ */
+export type DesktopBridge = {
+  platform: 'windows' | 'linux' | 'mac'
+  version: string
+  openExternal(url: string): void
+  /** Starts the one-time local listener the browser comes back to after GitHub (server/routes/auth.ts) */
+  authPort(): Promise<number>
+  onAuthReturn(fn: (url: string) => void): void
+  /** What the Discord status says: the screen only, never a name or an amount. null clears it. */
+  setPresence(p: { section: string } | null): void
+  focus(): void
+}
+const desktop = () => (typeof window !== 'undefined' ? (window as unknown as { suypayDesktop?: DesktopBridge }).suypayDesktop : undefined)
+export const isDesktopApp = () => !!desktop()
+/** Phone or computer app: the sign-in happens in the browser and comes back */
+export const isAppShell = () => isNativeApp() || isDesktopApp()
 
 type BrowserPlugin = { open(o: { url: string; toolbarColor?: string; presentationStyle?: 'fullscreen' | 'popover' }): Promise<void>; close(): Promise<void> }
 const browser = () => plugin<BrowserPlugin>('Browser')
@@ -115,10 +137,12 @@ const browser = () => plugin<BrowserPlugin>('Browser')
  * to leaving: Capacitor hands addresses outside allowNavigation to the system browser.
  */
 export async function openExternal(url: string) {
+  const d = desktop()
+  if (d) return d.openExternal(url)
   const C = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor
   try {
     if (C?.isPluginAvailable && !C.isPluginAvailable('Browser')) throw new Error('no Browser plugin')
-    await (await browser()).it.open({ url, toolbarColor: '#0c0b0d', presentationStyle: 'popover' })
+    await (await browser()).it.open({ url, toolbarColor: document.documentElement.dataset.theme === 'light' ? '#fbf8f9' : '#0c0b0d', presentationStyle: 'popover' })
   } catch { location.href = url }
 }
 
@@ -134,10 +158,12 @@ export async function signInWithBrowser(apiBase: string, redirect: string) {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
   try { localStorage.setItem(VERIFIER_KEY, verifier) } catch { /* private storage off: the exchange will ask to try again */ }
-  await openExternal(`${apiBase}/auth/github?${new URLSearchParams({ redirect, app: challenge })}`)
+  const d = desktop()
+  const port = d ? String(await d.authPort()) : null
+  await openExternal(`${apiBase}/auth/github?${new URLSearchParams({ redirect, app: challenge, ...(port ? { port } : {}) })}`)
 }
 
-const LOGIN_ERRORS = new Set(['access_denied', 'invalid_state'])
+const LOGIN_ERRORS = new Set(['access_denied', 'invalid_state', 'signup_on_site'])
 
 /** Back from the browser tab: close it, trade the code for the session, open the screen that was asked for */
 async function finishSignIn(url: string, apiBase: string) {
@@ -146,7 +172,7 @@ async function finishSignIn(url: string, apiBase: string) {
   if (!url.startsWith('com.suypay.app://auth')) return
   // Android keeps answering the launch link for the whole life of the app: each link is handled once
   try { if (localStorage.getItem(DONE_KEY) === url) return; localStorage.setItem(DONE_KEY, url) } catch { return }
-  await (await browser()).it.close().catch(() => null)
+  if (isNativeApp()) await (await browser()).it.close().catch(() => null)
   const code = u.searchParams.get('code'), error = u.searchParams.get('error')
   let verifier: string | null = null
   try { verifier = localStorage.getItem(VERIFIER_KEY); localStorage.removeItem(VERIFIER_KEY) } catch { /* ignore */ }
@@ -161,7 +187,31 @@ async function finishSignIn(url: string, apiBase: string) {
   } catch { fail('app_signin') }
 }
 
-const STATUS_BAR = { dark: { color: '#0c0b0d', style: 'DARK' }, light: { color: '#fbf8f9', style: 'LIGHT' } } as const
+/**
+ * Inside the apps the panel wears the phone's (or computer's) theme and follows it when it changes: there is no
+ * theme button there (app.css hides it). The site and the panel in a browser keep the remembered choice.
+ */
+function followSystemTheme(onChange?: () => void) {
+  const mq = matchMedia('(prefers-color-scheme: dark)')
+  const apply = () => { document.documentElement.dataset.theme = mq.matches ? 'dark' : 'light'; onChange?.() }
+  apply()
+  mq.addEventListener('change', apply)
+}
+
+/** Every link out of the panel (docs, site, payment page) or meant for a new tab goes to the browser */
+function sendLinksOut(skip: (a: HTMLAnchorElement) => boolean) {
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!a || a.hasAttribute('download') || skip(a)) return
+    const url = new URL(a.href, location.href)
+    if (!/^https?:$/.test(url.protocol)) return
+    if (url.origin === location.origin && a.target !== '_blank') return
+    e.preventDefault()
+    void openExternal(url.href)
+  }, true)
+  window.open = ((url?: string | URL) => { if (url) void openExternal(new URL(String(url), location.href).href); return null }) as typeof window.open
+}
 
 /**
  * Started once in main.tsx, inside the app only: links leaving the panel go to the browser, the sign-in comes back
@@ -172,20 +222,9 @@ export async function startAppShell(apiBase: string) {
   const { registerPlugin } = await import('@capacitor/core')
   const { App } = await import('@capacitor/app')
 
-  // a tap on any link out of the panel (docs, site, payment page) or meant for a new tab
-  document.addEventListener('click', (e) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
-    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-    // a link with its own app handling (the GitHub sign-in in Login.tsx) is left to it: opening it here too would
-    // race two browser tabs, one of them without the sign-in challenge
-    if (!a || a.hasAttribute('download') || a.hasAttribute('data-app-self')) return
-    const url = new URL(a.href, location.href)
-    if (!/^https?:$/.test(url.protocol)) return
-    if (url.origin === location.origin && a.target !== '_blank') return
-    e.preventDefault()
-    void openExternal(url.href)
-  }, true)
-  window.open = ((url?: string | URL) => { if (url) void openExternal(new URL(String(url), location.href).href); return null }) as typeof window.open
+  // a link with its own app handling (the GitHub sign-in in Login.tsx) is left to it: opening it here too would race
+  // two browser tabs, one of them without the sign-in challenge
+  sendLinksOut((a) => a.hasAttribute('data-app-self'))
 
   App.addListener('appUrlOpen', ({ url }) => void finishSignIn(url, apiBase))
   // the app was closed while the browser tab was open: it starts again from the link
@@ -200,14 +239,10 @@ export async function startAppShell(apiBase: string) {
   if (ready()) hide()
   else if (root) { const mo = new MutationObserver(() => { if (ready()) { mo.disconnect(); hide() } }); mo.observe(root, { childList: true }) }
 
-  const Bar = registerPlugin<{ setStyle(o: { style: 'DARK' | 'LIGHT' }): Promise<void>; setBackgroundColor(o: { color: string }): Promise<void> }>('StatusBar')
-  const paint = () => {
-    const t = STATUS_BAR[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark']
-    void Bar.setStyle({ style: t.style }).catch(() => null)
-    if (nativePlatform() === 'android') void Bar.setBackgroundColor({ color: t.color }).catch(() => null)
-  }
-  paint()
-  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  // the panel is drawn under the status bar (edge to edge, app.css pads it): only the icons change, light on the dark
+  // theme and dark on the light one. SystemBars comes with @capacitor/core.
+  const { SystemBars, SystemBarsStyle } = await import('@capacitor/core')
+  followSystemTheme(() => void SystemBars.setStyle({ style: document.documentElement.dataset.theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark }).catch(() => null))
 
   // a long press on a link or button is a press, not "copy link" or a text selection
   document.addEventListener('contextmenu', (e) => {
@@ -227,9 +262,53 @@ export async function checkAppUpdate(apiBase: string): Promise<AppUpdate | null>
   if (nativePlatform() !== 'android') return null
   try {
     const { App } = await import('@capacitor/app')
-    const [info, r] = await Promise.all([App.getInfo(), fetch(`${apiBase}/public/app/android`)])
+    const [info, r] = await Promise.all([App.getInfo(), fetch(`${apiBase}/public/app/android`, { cache: 'no-store' })])
     if (!r.ok) return null
     const latest = await r.json() as AppUpdate
     return latest?.url && Number(latest.code) > Number(info.build) ? latest : null
   } catch { return null }
+}
+
+/** Screens by the word in their address, for the Discord status of the computer app */
+const SECTION_NAMES: Record<string, string> = {
+  '': 'Início', payments: 'Pagamentos', subscriptions: 'Assinaturas', disputes: 'Contestações', payouts: 'Saques',
+  subaccounts: 'Subcontas', customers: 'Clientes', connections: 'Contas conectadas', rules: 'Regras',
+  reconciliation: 'Conferência', protection: 'Proteção', developers: 'Desenvolvedores', webhooks: 'Webhooks',
+  integrations: 'Integrações', events: 'Eventos', settings: 'Configuração',
+}
+
+/**
+ * Started once in main.tsx, inside the computer app only: links out go to the browser, the sign-in comes back from
+ * it (a local port, see signInWithBrowser), the theme follows the system, and Discord shows which screen is open.
+ */
+export function startDesktopShell(apiBase: string) {
+  const d = desktop()
+  if (!d) return
+  followSystemTheme()
+  sendLinksOut((a) => a.hasAttribute('data-app-self'))
+  d.onAuthReturn((url) => void finishSignIn(url, apiBase))
+  let last = ''
+  const tell = () => {
+    const [section = ''] = panelSection(location.pathname)
+    const inPanel = !/^\/(login|convite)\b/.test(location.pathname)
+    const name = inPanel ? SECTION_NAMES[section] ?? 'Painel' : ''
+    if (name === last) return
+    last = name
+    d.setPresence(name ? { section: name } : null)
+  }
+  for (const k of ['pushState', 'replaceState'] as const) {
+    const orig = history[k].bind(history)
+    history[k] = ((...a: Parameters<History['pushState']>) => { orig(...a); queueMicrotask(tell) }) as History['pushState']
+  }
+  addEventListener('popstate', tell)
+  tell()
+}
+
+/** A notice from the live stream while the computer app is in the background: a system notification */
+export function desktopNotify(title: string, body: string, onClick: () => void) {
+  const d = desktop()
+  if (!d || (document.hasFocus() && document.visibilityState === 'visible') || typeof Notification === 'undefined') return false
+  const n = new Notification(title, { body, icon: '/app-icon-192.png', tag: `${title}:${body}` })
+  n.onclick = () => { d.focus(); onClick() }
+  return true
 }

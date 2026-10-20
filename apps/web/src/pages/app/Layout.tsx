@@ -118,17 +118,22 @@ function useNativeApp() {
   const confirm = useConfirm()
   const latest = useRef(s)
   latest.current = s
-  // a newer app build (Android): the same signature, so it installs over this one and keeps the sign-in
-  useEffect(() => {
-    if (!isNativeApp()) return
+  // a newer app build (Android): the same signature, so it installs over this one and keeps the sign-in. Asked when
+  // the app opens, and again when the "Nova versão do app" notification is tapped (server/routes/releases.ts), even
+  // if "Depois" was chosen before.
+  const asking = useRef(false)
+  const offerUpdate = (insist = false) => {
+    if (asking.current) return
+    asking.current = true
     void checkAppUpdate(API).then(async (u) => {
       if (!u) return
-      try { if (sessionStorage.getItem('suypay:update-skip') === u.version) return } catch { /* ignore */ }
+      try { if (!insist && sessionStorage.getItem('suypay:update-skip') === u.version) return } catch { /* ignore */ }
       const ok = await confirm({ title: `Versão ${u.version} do app`, text: u.notes || 'Baixe e toque em Instalar: o app atualiza por cima deste, sem sair da sua conta.', confirm: 'Atualizar', cancel: 'Depois' })
       if (ok) void openExternal(u.url)
       else try { sessionStorage.setItem('suypay:update-skip', u.version) } catch { /* ignore */ }
-    })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    }).finally(() => { asking.current = false })
+  }
+  useEffect(() => { if (isNativeApp()) offerUpdate() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!isNativeApp()) return
     let stop = () => {}
@@ -136,10 +141,12 @@ function useNativeApp() {
     void startNativeApp({
       ask: !asked,
       onForeground: (title, body, data) => {
+        if (data.kind === 'app.update') return offerUpdate(true)
         if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
         toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
       },
       onTap: (t: PushTap) => {
+        if (t.kind === 'app.update') return offerUpdate(true)
         const cur = latest.current
         const org = cur.orgs.find((o) => o.id === t.org) ?? cur.org
         if (!org) return

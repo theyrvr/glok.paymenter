@@ -1,0 +1,122 @@
+# The SuyPay computer app (desktop/): Windows installer and Linux AppImage + .deb.
+#
+# Runs on every change to desktop/ and by hand (Actions › Desktop › Run workflow). On main, with the R2 secrets, the
+# builds go to R2 under app/desktop/ (where the installed apps look for updates, electron-updater) and
+# app/windows|linux/latest.json is what the site's "Baixar o app" offers (GET /api/public/app/:platform).
+#
+# Secrets: the same R2_* as mobile.yml, and APP_RELEASE_TOKEN (server/routes/releases.ts).
+# Variable (Settings › Secrets and variables › Actions › Variables): DISCORD_CLIENT_ID, the Discord application whose
+# name shows as "Jogando SuyPay" (desktop/README.md). Without it the app works, with no Discord status.
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_VERSION: 1.0.${{ github.run_number }}
+  HAS_R2: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Versão e Discord
+        env:
+          DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
+        run: |
+          npm version --no-git-tag-version --allow-same-version "$APP_VERSION"
+          node -e 'const f="package.json",p=require("./"+f);p.suypay.discordClientId=(process.env.DISCORD_CLIENT_ID||"").replace(/\D/g,"");require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
+      - name: Build
+        env:
+          PUBLIC: ${{ secrets.R2_PUBLIC_URL }}
+          # no signing certificate: Windows SmartScreen asks once ("Executar assim mesmo"), the site says so
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          URL="${PUBLIC%/}/app/desktop"
+          [ -n "$PUBLIC" ] || URL="https://www.suypay.com/app/desktop"
+          npx electron-builder ${{ matrix.target }} --publish never -c.publish.provider=generic -c.publish.url="$URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suypay-desktop-${{ runner.os }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.blockmap
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+            desktop/dist/latest*.yml
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publicar no R2
+        if: env.HAS_R2 == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKET: ${{ secrets.R2_BUCKET_NAME }}
+          PUBLIC: ${{ secrets.R2_PUBLIC_URL }}
+        run: |
+          cd out && ls -la
+          put() { aws s3 cp "$1" "s3://$BUCKET/$2" --endpoint-url "$R2" --content-type "$3" --cache-control "$4"; }
+          # the builds first, the files that point at them last: an app never sees a version it can't download
+          for f in *.exe *.blockmap *.AppImage *.deb; do
+            [ -e "$f" ] || continue
+            put "$f" "app/desktop/$f" application/octet-stream 'public, max-age=31536000, immutable'
+          done
+          for f in latest*.yml; do put "$f" "app/desktop/$f" text/yaml no-cache; done
+          BASE="${PUBLIC%/}/app/desktop"
+          EXE=$(ls *.exe | head -1); IMG=$(ls *.AppImage | head -1); DEB=$(ls *.deb | head -1)
+          jq -n --arg v "$APP_VERSION" --arg u "$BASE/$EXE" '{version: $v, url: $u}' > windows.json
+          jq -n --arg v "$APP_VERSION" --arg u "$BASE/$IMG" --arg d "$BASE/$DEB" '{version: $v, url: $u, deb: $d}' > linux.json
+          put windows.json app/windows/latest.json application/json no-cache
+          put linux.json app/linux/latest.json application/json no-cache
+          echo "Windows: $BASE/$EXE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Linux: $BASE/$IMG · $BASE/$DEB" >> "$GITHUB_STEP_SUMMARY"
+      - name: Avisar a API
+        if: env.HAS_R2 == 'true'
+        env:
+          TOKEN: ${{ secrets.APP_RELEASE_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || exit 0
+          for p in windows linux; do
+            jq -n --arg p "$p" --arg v "$APP_VERSION" '{platform: $p, version: $v}' |
+              curl -fsS --retry 3 -X POST https://api.suypay.com/internal/app-release \
+                -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @-
+          done

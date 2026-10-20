@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { I } from '../components/icons'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { AppDownload, useAppOs } from '../components/AppDownload'
 import { docsUrl, money } from '../lib/format'
 import { panelUrl } from '../lib/router'
 import { useSession } from '../lib/session'
@@ -116,6 +117,8 @@ function SecHead({ kicker, title, children }: { kicker: string; title: string; c
 export function Landing() {
   const { status } = useSession()
   const [menu, setMenu] = useState(false)
+  const os = useAppOs()
+  const [getApp, setGetApp] = useState(false)
   const authed = status === 'authenticated'
   const cta = panelUrl(authed ? '/' : '/login')
   const ctaLabel = authed ? 'Abrir painel' : 'Criar conta'
@@ -135,6 +138,7 @@ export function Landing() {
           <a href="/" className="site-logo"><Logo height={22} /></a>
           <nav className="site-links">{links.map((l) => <a key={l.label} href={l.href}>{l.label}</a>)}</nav>
           <div className="site-cta">
+            {os && <button type="button" className="site-app" onClick={() => setGetApp(true)}><I.download width={16} />Baixar o app</button>}
             {!authed && <a href={panelUrl('/login')} className="site-login">Entrar</a>}
             <a href={cta} className="btn btn-primary btn-sm">{ctaLabel}</a>
             <button className="icon-btn site-menu" onClick={() => setMenu(true)} aria-label="Menu"><I.menu /></button>
@@ -146,9 +150,11 @@ export function Landing() {
           {links.map((l) => <a key={l.label} href={l.href} onClick={() => setMenu(false)}>{l.label}</a>)}
           <div className="row" style={{ justifyContent: 'space-between' }}><span className="muted small">Tema</span><ThemeToggle /></div>
           <a href={cta} className="btn btn-primary btn-lg btn-block">{ctaLabel}</a>
+          {os && <button type="button" className="btn btn-secondary btn-lg btn-block" onClick={() => { setMenu(false); setGetApp(true) }}><I.download width={18} />Baixar o app</button>}
           {!authed && <a href={panelUrl('/login')} className="btn btn-ghost btn-lg btn-block">Entrar</a>}
         </nav>
       </Sheet>
+      {os && <AppDownload os={os} open={getApp} onClose={() => setGetApp(false)} />}
 
       <section className="hero">
         <div className="site-wrap">

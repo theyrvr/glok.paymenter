@@ -36,7 +36,9 @@ const config: CapacitorConfig = {
   plugins: {
     // stays until the panel has drawn its first screen (lib/native.ts → hideSplash), at most 6 s
     SplashScreen: { launchShowDuration: 6000, launchAutoHide: true, launchFadeOutDuration: 200, backgroundColor: '#0c0b0d', showSpinner: false, androidScaleType: 'CENTER_INSIDE', splashFullScreen: false, splashImmersive: false },
-    StatusBar: { overlaysWebView: false, style: 'DARK', backgroundColor: '#0c0b0d' },
+    // Android 15+ always draws the panel under the status and navigation bars (edge to edge): the panel pads itself
+    // with env(safe-area-inset-*) (index.html has viewport-fit=cover) and colors the icons by theme (lib/native.ts)
+    SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DARK' },
     // a sale arriving with the app open also shows as a banner (iOS); the panel shows its own toast too
     FirebaseMessaging: { presentationOptions: ['badge', 'sound', 'alert'] },
   },

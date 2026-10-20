@@ -61,6 +61,8 @@ if (platform === 'android') {
   let g = readFileSync(gradle, 'utf8')
   if (process.env.APP_VERSION_CODE) g = g.replace(/versionCode \d+/, `versionCode ${Number(process.env.APP_VERSION_CODE)}`)
   if (process.env.APP_VERSION_NAME) g = g.replace(/versionName "[^"]*"/, `versionName "${process.env.APP_VERSION_NAME.replace(/[^\w.-]/g, '')}"`)
+  // EdgeToEdge (MainActivity below) comes from androidx.activity, which the app otherwise only gets through other libraries
+  if (!g.includes('androidx.activity:activity:')) g = g.replace(/dependencies \{/, 'dependencies {\n    implementation "androidx.activity:activity:$androidxActivityVersion"')
   writeFileSync(gradle, g)
 
   const values = at('android/app/src/main/res/values')
@@ -99,6 +101,23 @@ if (platform === 'android') {
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_s</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     `, /<\/style>\s*<\/resources>/)
+  // edge to edge on every Android version, not only 15+ (where the system forces it): the panel's own background is
+  // under the status bar and pads itself (SystemBars in capacitor.config.ts), so the bar always matches the theme
+  const activity = at('android/app/src/main/java/com/suypay/app/MainActivity.java')
+  if (!readFileSync(activity, 'utf8').includes('EdgeToEdge')) writeFileSync(activity, `package com.suypay.app;
+
+import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        EdgeToEdge.enable(this);
+        super.onCreate(savedInstanceState);
+    }
+}
+`)
   const manifest = at('android/app/src/main/AndroidManifest.xml')
   ensure(manifest, 'default_notification_icon', `
         <!-- SuyPay: sale notifications (FCM) -->

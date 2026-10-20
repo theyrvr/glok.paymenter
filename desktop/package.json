@@ -1,0 +1,85 @@
+{
+  "name": "suypay-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SuyPay para Windows e Linux: o painel, com avisos de venda, atualização automática e status no Discord.",
+  "author": "SuyPay",
+  "homepage": "https://www.suypay.com",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "suypay": {
+    "discordClientId": ""
+  },
+  "dependencies": {
+    "@xhayper/discord-rpc": "1.5.1",
+    "electron-updater": "6.8.9"
+  },
+  "devDependencies": {
+    "electron": "44.9.2",
+    "electron-builder": "26.15.3"
+  },
+  "build": {
+    "appId": "com.suypay.app",
+    "productName": "SuyPay",
+    "copyright": "© SuyPay",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline.html",
+      "assets/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "artifactName": "SuyPay-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "SuyPay",
+      "uninstallDisplayName": "SuyPay"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "Office",
+      "maintainer": "SuyPay <seguranca@suypay.com>",
+      "synopsis": "Pagamentos por todas as suas contas",
+      "artifactName": "SuyPay-${version}-${arch}.${ext}",
+      "executableName": "suypay"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://www.suypay.com/app/desktop"
+    }
+  }
+}

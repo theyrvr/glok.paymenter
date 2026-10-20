@@ -8,7 +8,7 @@ import { ErrorBoundary } from './pages/NotFound'
 import { ConfirmProvider, ToastProvider } from './ui'
 import { startFlow } from './ui/flow'
 import { API } from './lib/api'
-import { isNativeApp, startAppShell } from './lib/native'
+import { isDesktopApp, isNativeApp, startAppShell, startDesktopShell } from './lib/native'
 import './styles/ui.css'
 import './styles/app.css'
 
@@ -40,3 +40,5 @@ requestAnimationFrame(() => requestAnimationFrame(() => startFlow()))
 
 // Inside the phone app: links out open in the browser, sign-in comes back from it, splash and status bar (lib/native.ts)
 if (isNativeApp()) void startAppShell(API)
+// Inside the computer app: the same, plus the Discord status (lib/native.ts, desktop/)
+if (isDesktopApp()) startDesktopShell(API)

@@ -50,7 +50,7 @@
 }
 @media (min-width: 940px) {
   .shell { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
-  .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 18px 14px 14px; border-right: 1px solid var(--line); background: var(--bg-elev); overflow-y: auto; scrollbar-width: thin; }
+  .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 18px 14px 14px; border-right: 1px solid var(--line); background: var(--bg-elev); overflow-y: auto; }
   .side-top { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 10px 6px; }
   .side-search { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; margin: 6px 0 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); color: var(--text-3); font: 400 var(--fs-md) var(--font); cursor: pointer; text-align: left; }
   .side-search:hover { border-color: var(--line-3); color: var(--text-2); }
@@ -417,3 +417,26 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .is-app body { overscroll-behavior-y: none; }
 .is-app a, .is-app button, .is-app .btn, .is-app .tabbar, .is-app .topbar, .is-app .side, .is-app .sheet-grab, .is-app .more-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .is-app .kbd { display: none; }
+
+/* Safe areas. The Android app (15+ always, older ones too, see mobile/scripts/native.mjs), an iPhone with a notch
+   and the PWA draw the page under the status bar and the gesture bar (viewport-fit=cover in index.html). Whatever
+   touches an edge pads itself by env(safe-area-inset-*), which is 0 everywhere else, so the browser looks the same.
+   Backgrounds still go under the bars, so the status bar always wears the screen's own color. */
+.topbar { height: calc(60px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-right: max(var(--gutter), env(safe-area-inset-right)); }
+.shell.is-test::before { top: env(safe-area-inset-top); }
+.content { padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-right: max(var(--gutter), env(safe-area-inset-right)); }
+.tabbar { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+@media (min-width: 940px) { .side { padding-top: calc(18px + env(safe-area-inset-top)); padding-left: max(14px, env(safe-area-inset-left)); } }
+.auth { padding-top: calc(var(--s6) + env(safe-area-inset-top)); padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom)); }
+.err { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.layer { padding: max(var(--s4), env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) max(var(--s4), env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
+.layer-sheet { padding: env(safe-area-inset-top) 0 0; }
+.modal { max-height: min(800px, calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
+.sheet { max-height: min(92svh, calc(100svh - env(safe-area-inset-top) - 12px)); }
+.cmdk { margin-top: calc(12vh + env(safe-area-inset-top)); }
+@media (min-width: 940px) { .toasts { bottom: calc(24px + env(safe-area-inset-bottom)); right: calc(24px + env(safe-area-inset-right)); } }
+.site-nav { padding-top: env(safe-area-inset-top); }
+.pay-page { padding-top: env(safe-area-inset-top); padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom)); }
+
+/* the apps follow the phone's or computer's theme by themselves (lib/native.ts): no theme button there */
+.is-app .theme-toggle { display: none; }

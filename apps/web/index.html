@@ -50,7 +50,8 @@
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
       }
     </script>
-    <script>try{document.documentElement.dataset.theme=localStorage.getItem("suypay-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+    <!-- the apps (user agent "SuyPayApp") wear the phone's or computer's theme; the site keeps the remembered choice -->
+    <script>(function(h){try{h.dataset.theme=/\bSuyPayApp\b/.test(navigator.userAgent)?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):localStorage.getItem("suypay-theme")||"dark"}catch(e){h.dataset.theme="dark"}})(document.documentElement)</script>
     <!-- Decided before the body arrives: only the site's "/" shows the prerendered landing. The panel, the payment page,
          the OAuth host and the phone app (its user agent has "SuyPayApp") hide it from the first paint, so the landing
          never flashes before the boot mark below replaces it. -->

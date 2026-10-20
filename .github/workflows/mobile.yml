@@ -13,6 +13,8 @@
 #   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
 #   R2_BUCKET_NAME, R2_PUBLIC_URL                            the signed APK + app/android/latest.json in R2 (the
 #                                                            app's update prompt, GET /api/public/app/android)
+#   APP_RELEASE_TOKEN                                        tells the API a build is out: phones get "Nova
+#                                                            versão do app" (server/routes/releases.ts)
 #   PLAY_SERVICE_ACCOUNT_JSON                                AAB to Google Play, internal testing (on a tag)
 #   IOS_CERTIFICATE_P12_BASE64, IOS_CERTIFICATE_PASSWORD,
 #   IOS_PROVISIONING_PROFILE_BASE64, IOS_TEAM_ID             signed .ipa (App Store distribution)
@@ -50,6 +52,7 @@ env:
   HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
   HAS_ASC: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 != '' }}
   HAS_R2: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+  HAS_RELEASE_TOKEN: ${{ secrets.APP_RELEASE_TOKEN != '' }}
 
 jobs:
   android:
@@ -133,6 +136,15 @@ jobs:
           aws s3 cp "$RUNNER_TEMP/latest.json" "s3://$BUCKET/app/android/latest.json" --endpoint-url "$R2" \
             --content-type application/json --cache-control no-cache
           echo "APK: ${PUBLIC%/}/$KEY" >> "$GITHUB_STEP_SUMMARY"
+      # every Android phone with the app gets "Nova versão do app" (server/routes/releases.ts); a re-run rings once
+      - name: Avisar os aparelhos
+        if: steps.sign.outputs.signed == 'true' && env.HAS_R2 == 'true' && env.HAS_RELEASE_TOKEN == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v'))
+        env:
+          TOKEN: ${{ secrets.APP_RELEASE_TOKEN }}
+        run: |
+          jq -n --arg v "$APP_VERSION_NAME" '{platform: "android", version: $v}' |
+            curl -fsS --retry 3 -X POST https://api.suypay.com/internal/app-release \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @- | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Google Play (teste interno)
         if: env.PUBLISH == 'true' && steps.sign.outputs.signed == 'true' && env.HAS_PLAY == 'true'
         uses: r0adkll/upload-google-play@v1

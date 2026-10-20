@@ -20,16 +20,22 @@ export const auth = new Hono()
  * that browser in: it hands the app a one-time code at com.suypay.app://auth, and the app trades it, together with a
  * secret only it holds (PKCE: the browser saw only its SHA-256), for the session cookie inside the app. Another app
  * that registered the same scheme and caught the code can't use it without that secret.
+ *
+ * The computer app (desktop/) does the same, but the browser comes back to a port it listens on at 127.0.0.1 (RFC
+ * 8252 loopback) instead of a scheme: Windows and Linux (AppImage) don't reliably hand a custom scheme to an app.
+ *
+ * The apps only sign in: an account is made on the site (suypay.com, in the browser), with its company. A GitHub
+ * login that has no account yet is sent back to the app with "signup_on_site", and nothing is created.
  */
 const APP_RETURN = 'com.suypay.app://auth'
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const HANDOFF_TTL = 120
-type Pending = { redirect: string; app?: string }
+type Pending = { redirect: string; app?: string; port?: number }
 const readPending = (raw: string | null): Pending | null => {
   if (!raw) return null
   try { return raw.startsWith('{') ? JSON.parse(raw) : { redirect: raw } } catch { return null }
 }
-const toApp = (params: Record<string, string>) => `${APP_RETURN}?${new URLSearchParams(params)}`
+const toApp = (params: Record<string, string>, port?: number) => `${port ? `http://127.0.0.1:${port}/auth` : APP_RETURN}?${new URLSearchParams(params)}`
 
 async function startSession(c: Context, userId: string) {
   const token = randomString(48)
@@ -49,9 +55,11 @@ auth.get('/github', async (c) => {
   // only a path on this site: "//evil.com" and "/\\evil.com" are other sites to a browser
   const wanted = c.req.query('redirect') ?? ''
   const redirect = /^\/(?![\/\\])[^\s]*$/.test(wanted) ? wanted : '/app'
-  // the phone app: the SHA-256 of its secret, so the end of this flow goes back to it (see APP_RETURN)
+  // the phone app: the SHA-256 of its secret, so the end of this flow goes back to it (see APP_RETURN); the computer
+  // app adds the local port it waits on
   const app = c.req.query('app')
-  const pending: Pending = { redirect, ...(app && CHALLENGE.test(app) ? { app } : {}) }
+  const port = Number(c.req.query('port'))
+  const pending: Pending = { redirect, ...(app && CHALLENGE.test(app) ? { app, ...(Number.isInteger(port) && port >= 1024 && port <= 65535 ? { port } : {}) } : {}) }
   await redis().set(`oauth:${state}`, JSON.stringify(pending), 'EX', 600)
   setCookie(c, 'suypay_oauth', state, { ...cookieOpts(), maxAge: 600 })
   const url = new URL('https://github.com/login/oauth/authorize')
@@ -69,7 +77,7 @@ auth.get('/github/callback', async (c) => {
   const pending = readPending(state ? await redis().getdel(`oauth:${state}`) : null)
   deleteCookie(c, 'suypay_oauth', { path: '/', domain: env.COOKIE_DOMAIN })
   // started by the app: every ending, good or bad, goes back to it
-  const fail = (reason: string) => c.redirect(pending?.app && state === cookieState ? toApp({ error: reason }) : env.panelUrl(`/login?error=${encodeURIComponent(reason)}`))
+  const fail = (reason: string) => c.redirect(pending?.app && state === cookieState ? toApp({ error: reason }, pending.port) : env.panelUrl(`/login?error=${encodeURIComponent(reason)}`))
   if (error) return fail(error)
   if (!code || !state || state !== cookieState || !pending) return fail('invalid_state')
   const redirect = pending.redirect
@@ -86,6 +94,13 @@ auth.get('/github/callback', async (c) => {
   }).then((r) => r.json() as Promise<any>)
   const [profile, emails] = await Promise.all([gh('/user'), gh('/user/emails').catch(() => [])])
   const email = profile.email ?? (Array.isArray(emails) ? emails.find((e: any) => e.primary && e.verified)?.email : null) ?? null
+  if (!Number.isSafeInteger(profile?.id)) return fail('token_exchange_failed')
+
+  // the apps never create an account: it has to exist already, made on the site, and be in a company
+  if (pending.app) {
+    const [known] = await sql`select u.id from users u where u.github_id = ${profile.id} and exists (select 1 from memberships m where m.user_id = u.id)`
+    if (!known) return fail('signup_on_site')
+  }
 
   const [user] = await sql`
     insert into users (id, github_id, login, name, email, avatar_url)
@@ -107,7 +122,7 @@ auth.get('/github/callback', async (c) => {
   if (pending.app) {
     const handoff = randomString(43)
     await redis().set(`apphand:${sha256(handoff)}`, JSON.stringify({ user: user.id, challenge: pending.app, redirect }), 'EX', HANDOFF_TTL)
-    return c.redirect(toApp({ code: handoff }))
+    return c.redirect(toApp({ code: handoff }, pending.port))
   }
   await startSession(c, user.id)
   return c.redirect(back(redirect))

@@ -118,13 +118,24 @@ code, kbd, pre { font-family: var(--mono); font-size: .9em; }
 :where(input, textarea, select):focus-visible { box-shadow: none; border-radius: 0; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* One scrollbar everywhere (page, lists, code, text fields), thin and in the theme's line color, instead of each
-   browser's default gray bar. Standard properties first (Firefox, Chrome 121+); the -webkit- ones cover Safari. */
-* { scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; }
+/* One scrollbar everywhere (page, lists, menus, dialogs, code, text fields): a round thumb in the theme's line color
+   on no track, instead of each browser's gray bar. Chromium (Chrome, Edge, the Android app and the computer app) and
+   Safari draw it from the -webkit- rules. The standard properties go only to browsers without those (Firefox): in
+   Chrome 121+ setting them switches the -webkit- rules off, which is why the panel showed Chrome's own bar. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--line-3); border: 3px solid transparent; border-radius: 99px; background-clip: padding-box; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb { background: var(--line-3); border: 3px solid transparent; border-radius: 99px; background-clip: padding-box; min-height: 32px; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--text-4); }
+::-webkit-scrollbar-thumb:active { background-color: var(--text-3); }
+/* fingers don't aim at it: a slim line at the edge, like a phone's own */
+@media (pointer: coarse) {
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { border-width: 1.5px; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; }
+}
 /* the page itself never scrolls sideways: wide things (tables, code) scroll inside their own box */
 html, body { overflow-x: clip; }
 /* number fields have no browser arrows: the panel uses its own stepper */

@@ -2,6 +2,8 @@ import { createElement, useEffect, useRef, useState } from 'react'
 import { API, CHANGED, live, session } from './api'
 import { useSession } from './session'
 import { useToast } from '../ui'
+import { desktopNotify } from './native'
+import { useAppNavigate } from './router'
 
 /** What the server says about an event worth telling: the same words the phone gets (server/services/notify.ts) */
 export type LiveNotice = { kind: string; title: string; body: string; url: string; tone: 'ok' | 'bad' | 'info' }
@@ -19,6 +21,7 @@ export const noticeToast = (title: string, body: string) =>
 export function useLiveUpdates() {
   const s = useSession()
   const toast = useToast()
+  const navigate = useAppNavigate()
   useEffect(() => {
     if (!s.org || typeof EventSource === 'undefined') return
     const es = new EventSource(`${API}/v1/stream?org=${encodeURIComponent(s.org.id)}&mode=${session.mode}`, { withCredentials: true })
@@ -30,7 +33,10 @@ export function useLiveUpdates() {
       t = setTimeout(() => dispatchEvent(new Event(CHANGED)), 250)
       try {
         const m = JSON.parse((e as MessageEvent).data) as { notice?: LiveNotice | null }
-        if (m.notice) toast(noticeToast(m.notice.title, m.notice.body), m.notice.tone)
+        if (!m.notice) return
+        const n = m.notice
+        // the computer app in the background: a system notification that opens the screen; on screen, the toast
+        if (!desktopNotify(n.title, n.body, () => navigate(n.url))) toast(noticeToast(n.title, n.body), n.tone)
       } catch { /* ignore */ }
     })
     es.onerror = () => { live.connected = false }

@@ -510,3 +510,12 @@
 .bk-foot { padding: var(--s8) 0; }
 .bk-foot a { color: var(--text-3); }
 .bk-foot a:hover { color: var(--text); }
+
+/* "Baixar o app" (components/AppDownload.tsx): in the bar only on wide screens, in the menu everywhere */
+.site-app { display: none; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text-3); font: 500 var(--fs-md) var(--font); transition: color var(--t-fast); }
+.site-app:hover { color: var(--text); }
+@media (min-width: 1040px) { .site-app { display: inline-flex; } }
+.app-get { display: grid; gap: var(--s2); }
+.app-get small { text-align: center; }
+.app-steps { margin: 0; padding-left: 20px; display: grid; gap: var(--s2); color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; }
+.app-steps svg { vertical-align: -2px; }

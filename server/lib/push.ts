@@ -34,9 +34,9 @@ async function accessToken() {
 
 /**
  * Android notification channels, created by the app (lib/native.ts): sales ring like a sale, alerts are what needs
- * an answer (contestação, saque com erro), activity is the rest. Someone can silence one in the phone's settings.
+ * an answer (contestação, saque com erro), activity is the rest, updates is a new build of the app. Someone can silence one in the phone's settings.
  */
-export type PushChannel = 'sales' | 'alerts' | 'activity'
+export type PushChannel = 'sales' | 'alerts' | 'activity' | 'updates'
 
 export type PushMessage = {
   title: string
