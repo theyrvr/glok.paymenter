@@ -194,3 +194,21 @@ publicRoutes.get('/payments/:id/qr', async (c) => {
   const gif = q.createDataURL(8, 16).replace(/^data:image\/gif;base64,/, '')
   return c.body(Buffer.from(gif, 'base64'), 200, { 'Content-Type': 'image/gif' })
 })
+
+/*
+ * The newest build of the phone app, for the update prompt inside it (lib/native.ts → checkAppUpdate). CI uploads
+ * the signed APK and this file next to it in R2 (.github/workflows/mobile.yml). Kept a few minutes in memory: every
+ * app start asks.
+ */
+let appLatest: { at: number; body: unknown } | null = null
+publicRoutes.get('/app/android', async (c) => {
+  const url = publicUrl('app/android/latest.json')
+  if (!url) throw notFound('Nenhuma versão publicada.')
+  if (!appLatest || Date.now() - appLatest.at > 5 * 60_000) {
+    const r = await fetch(url, { headers: { 'Cache-Control': 'no-cache' } }).catch(() => null)
+    if (!r?.ok) throw notFound('Nenhuma versão publicada.')
+    appLatest = { at: Date.now(), body: await r.json() }
+  }
+  c.header('Cache-Control', 'public, max-age=300')
+  return c.json(appLatest.body)
+})

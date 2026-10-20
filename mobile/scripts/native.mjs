@@ -39,7 +39,7 @@ function ensure(file, marker, text, before) {
 
 if (!existsSync(at(platform))) run(`npx cap add ${platform}`)
 // app icon and splash from assets/ (icon-only, icon-foreground, icon-background, splash, splash-dark)
-run(`npx capacitor-assets generate --${platform} --iconBackgroundColor '#0c0b0d' --iconBackgroundColorDark '#0c0b0d' --splashBackgroundColor '#0c0b0d' --splashBackgroundColorDark '#0c0b0d'`)
+run(`npx capacitor-assets generate --${platform} --iconBackgroundColor '#ff3d7f' --iconBackgroundColorDark '#ff3d7f' --splashBackgroundColor '#0c0b0d' --splashBackgroundColorDark '#0c0b0d'`)
 
 if (platform === 'android') {
   const json = secret('GOOGLE_SERVICES_JSON', 'google-services.json')
@@ -65,7 +65,40 @@ if (platform === 'android') {
 
   const values = at('android/app/src/main/res/values')
   mkdirSync(values, { recursive: true })
-  writeFileSync(join(values, 'suypay_colors.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="suypay_brand">${BRAND}</color>\n</resources>\n`)
+  writeFileSync(join(values, 'suypay_colors.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="suypay_brand">${BRAND}</color>\n  <color name="suypay_icon">#FFFF3D7F</color>\n  <color name="suypay_bg">#FF0C0B0D</color>\n</resources>\n`)
+
+  // The launcher icon, drawn here instead of capacitor-assets' PNG pair: its adaptive XML insets the background by
+  // 16.7%, so the launcher mask showed a black ring around the pink. Solid pink layer + the S as a vector (same
+  // geometry as the 48-unit logo, scaled to the 108dp canvas), and a monochrome layer for Android 13 themed icons.
+  const S = (color) => `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:translateX="31.68" android:translateY="26.1" android:scaleX="1.395" android:scaleY="1.395">
+    <path android:pathData="M30,5H13.5A7.5,7.5 0,0 0,13.5 20H18.5A7.5,7.5 0,0 1,18.5 35H2" android:strokeColor="${color}" android:strokeWidth="10" android:fillColor="#00000000"/>
+  </group>
+</vector>
+`
+  writeFileSync(join(drawable, 'ic_launcher_s.xml'), S('#FF1A0510'))
+  writeFileSync(join(drawable, 'ic_launcher_s_mono.xml'), S('#FFFFFFFF'))
+  const anydpi = at('android/app/src/main/res/mipmap-anydpi-v26')
+  mkdirSync(anydpi, { recursive: true })
+  const adaptive = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/suypay_icon" />
+    <foreground android:drawable="@drawable/ic_launcher_s" />
+    <monochrome android:drawable="@drawable/ic_launcher_s_mono" />
+</adaptive-icon>
+`
+  writeFileSync(join(anydpi, 'ic_launcher.xml'), adaptive)
+  writeFileSync(join(anydpi, 'ic_launcher_round.xml'), adaptive)
+
+  // Android 12+ draws its own splash before the app's: dark like the app, the icon on its pink circle (it used the
+  // system default background, white or grey, before the dark splash of the app took over)
+  const styles = join(values, 'styles.xml')
+  ensure(styles, 'windowSplashScreenBackground', `
+        <item name="windowSplashScreenBackground">@color/suypay_bg</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/suypay_icon</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_s</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    `, /<\/style>\s*<\/resources>/)
   const manifest = at('android/app/src/main/AndroidManifest.xml')
   ensure(manifest, 'default_notification_icon', `
         <!-- SuyPay: sale notifications (FCM) -->

@@ -7,3 +7,5 @@ native/google-services.json
 native/GoogleService-Info.plist
 *.keystore
 *.jks
+native/suypay-release.*
+*.p12

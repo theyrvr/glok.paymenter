@@ -104,8 +104,11 @@ const browser = async () => (await import('@capacitor/core')).registerPlugin<Bro
  * to leaving: Capacitor hands addresses outside allowNavigation to the system browser.
  */
 export async function openExternal(url: string) {
-  try { await (await browser()).open({ url, toolbarColor: '#0c0b0d', presentationStyle: 'popover' }) }
-  catch { location.href = url }
+  const C = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor
+  try {
+    if (C?.isPluginAvailable && !C.isPluginAvailable('Browser')) throw new Error('no Browser plugin')
+    await (await browser()).open({ url, toolbarColor: '#0c0b0d', presentationStyle: 'popover' })
+  } catch { location.href = url }
 }
 
 const VERIFIER_KEY = 'suypay:auth-verifier'
@@ -162,7 +165,9 @@ export async function startAppShell(apiBase: string) {
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
     const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-    if (!a || a.hasAttribute('download')) return
+    // a link with its own app handling (the GitHub sign-in in Login.tsx) is left to it: opening it here too would
+    // race two browser tabs, one of them without the sign-in challenge
+    if (!a || a.hasAttribute('download') || a.hasAttribute('data-app-self')) return
     const url = new URL(a.href, location.href)
     if (!/^https?:$/.test(url.protocol)) return
     if (url.origin === location.origin && a.target !== '_blank') return
@@ -192,4 +197,28 @@ export async function startAppShell(apiBase: string) {
   }
   paint()
   new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+  // a long press on a link or button is a press, not "copy link" or a text selection
+  document.addEventListener('contextmenu', (e) => {
+    const t = e.target as Element | null
+    if (t?.closest?.('a, button, [role=button], .btn') && !t.closest('input, textarea, [contenteditable]')) e.preventDefault()
+  })
+}
+
+/** A newer build of the app than the one installed (only Android: iPhone updates come from the App Store) */
+export type AppUpdate = { version: string; code: number; url: string; notes?: string }
+
+/**
+ * Asks the API which build is the newest (CI publishes it, .github/workflows/mobile.yml) and compares it with the
+ * installed one. The panel itself is always current; this is only about the app around it.
+ */
+export async function checkAppUpdate(apiBase: string): Promise<AppUpdate | null> {
+  if (nativePlatform() !== 'android') return null
+  try {
+    const { App } = await import('@capacitor/app')
+    const [info, r] = await Promise.all([App.getInfo(), fetch(`${apiBase}/public/app/android`)])
+    if (!r.ok) return null
+    const latest = await r.json() as AppUpdate
+    return latest?.url && Number(latest.code) > Number(info.build) ? latest : null
+  } catch { return null }
 }

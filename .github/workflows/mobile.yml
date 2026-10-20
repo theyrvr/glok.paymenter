@@ -7,7 +7,12 @@
 # Secrets (Settings › Secrets and variables › Actions), all optional:
 #   GOOGLE_SERVICES_JSON, GOOGLE_SERVICE_INFO_PLIST          Firebase config (content or base64): notifications
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD                  signed release APK + AAB
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD                  signed release APK + AAB. The same key on every build:
+#                                                            a new APK only installs over the old one when it is
+#                                                            signed by the same key (never lose or change it)
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+#   R2_BUCKET_NAME, R2_PUBLIC_URL                            the signed APK + app/android/latest.json in R2 (the
+#                                                            app's update prompt, GET /api/public/app/android)
 #   PLAY_SERVICE_ACCOUNT_JSON                                AAB to Google Play, internal testing (on a tag)
 #   IOS_CERTIFICATE_P12_BASE64, IOS_CERTIFICATE_PASSWORD,
 #   IOS_PROVISIONING_PROFILE_BASE64, IOS_TEAM_ID             signed .ipa (App Store distribution)
@@ -44,6 +49,7 @@ env:
   # secrets can't be read in "if:"; these say whether the store uploads are configured
   HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
   HAS_ASC: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 != '' }}
+  HAS_R2: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
 
 jobs:
   android:
@@ -82,7 +88,7 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/suypay.jks"
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/suypay.keystore"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
@@ -92,7 +98,8 @@ jobs:
         working-directory: mobile/android
         run: |
           ./gradlew --no-daemon assembleRelease bundleRelease \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/suypay.jks" \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/suypay.keystore" \
+            -Pandroid.injected.signing.store.type=pkcs12 \
             -Pandroid.injected.signing.store.password="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
             -Pandroid.injected.signing.key.alias="${{ secrets.ANDROID_KEY_ALIAS }}" \
             -Pandroid.injected.signing.key.password="${{ secrets.ANDROID_KEY_PASSWORD }}"
@@ -107,6 +114,25 @@ jobs:
             mobile/android/app/build/outputs/apk/**/*.apk
             mobile/android/app/build/outputs/bundle/**/*.aab
           if-no-files-found: error
+      # what the app's update prompt offers: same key as the installed one, so it updates in place
+      - name: Publicar APK (atualização dentro do app)
+        if: steps.sign.outputs.signed == 'true' && env.HAS_R2 == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v'))
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKET: ${{ secrets.R2_BUCKET_NAME }}
+          PUBLIC: ${{ secrets.R2_PUBLIC_URL }}
+        run: |
+          KEY="app/android/suypay-$APP_VERSION_NAME.apk"
+          aws s3 cp android/app/build/outputs/apk/release/app-release.apk "s3://$BUCKET/$KEY" --endpoint-url "$R2" \
+            --content-type application/vnd.android.package-archive --cache-control 'public, max-age=31536000, immutable'
+          jq -n --arg v "$APP_VERSION_NAME" --argjson c "$APP_VERSION_CODE" --arg u "${PUBLIC%/}/$KEY" \
+            '{version: $v, code: $c, url: $u}' > "$RUNNER_TEMP/latest.json"
+          aws s3 cp "$RUNNER_TEMP/latest.json" "s3://$BUCKET/app/android/latest.json" --endpoint-url "$R2" \
+            --content-type application/json --cache-control no-cache
+          echo "APK: ${PUBLIC%/}/$KEY" >> "$GITHUB_STEP_SUMMARY"
       - name: Google Play (teste interno)
         if: env.PUBLISH == 'true' && steps.sign.outputs.signed == 'true' && env.HAS_PLAY == 'true'
         uses: r0adkll/upload-google-play@v1

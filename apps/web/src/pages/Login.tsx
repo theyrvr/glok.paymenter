@@ -35,7 +35,7 @@ export function Login() {
         </div>
         {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
         {/* in the app, GitHub opens in the phone's browser (its saved login, its password manager) and comes back */}
-        <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`} aria-busy={opening}
+        <a className="btn btn-github" data-app-self href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`} aria-busy={opening}
           onClick={(e) => { if (!isNativeApp()) return; e.preventDefault(); setOpening(true); void signInWithBrowser(API, redirect).finally(() => setTimeout(() => setOpening(false), 1500)) }}>
           <I.github /> Continuar com GitHub
         </a>

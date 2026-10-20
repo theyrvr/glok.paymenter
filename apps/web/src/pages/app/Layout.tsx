@@ -6,12 +6,12 @@ import { ThemeToggle } from '../../components/ThemeToggle'
 import { api } from '../../lib/api'
 import { docsUrl } from '../../lib/format'
 import { noticeToast, useLiveUpdates } from '../../lib/live'
-import { live } from '../../lib/api'
+import { API, live } from '../../lib/api'
 import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
-import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
+import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useConfirm, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
-import { isNativeApp, startNativeApp, type PushTap } from '../../lib/native'
+import { checkAppUpdate, isNativeApp, openExternal, startNativeApp, type PushTap } from '../../lib/native'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
@@ -115,8 +115,20 @@ function useNativeApp() {
   const s = useSession()
   const rnav = useRNavigate()
   const toast = useToast()
+  const confirm = useConfirm()
   const latest = useRef(s)
   latest.current = s
+  // a newer app build (Android): the same signature, so it installs over this one and keeps the sign-in
+  useEffect(() => {
+    if (!isNativeApp()) return
+    void checkAppUpdate(API).then(async (u) => {
+      if (!u) return
+      try { if (sessionStorage.getItem('suypay:update-skip') === u.version) return } catch { /* ignore */ }
+      const ok = await confirm({ title: `Versão ${u.version} do app`, text: u.notes || 'Baixe e toque em Instalar: o app atualiza por cima deste, sem sair da sua conta.', confirm: 'Atualizar', cancel: 'Depois' })
+      if (ok) void openExternal(u.url)
+      else try { sessionStorage.setItem('suypay:update-skip', u.version) } catch { /* ignore */ }
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!isNativeApp()) return
     let stop = () => {}
