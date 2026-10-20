@@ -5,6 +5,7 @@ Uma API para todos os gateways. A SuyPay conecta **Mercado Pago, Asaas, Efí, St
 ```
 apps/web     Landing + painel (Vite + React)               →  www.<domínio>, dash.<domínio>
 apps/docs    Documentação (Vite + React + Markdown)        →  docs.<domínio>
+mobile/      App Android e iOS (Capacitor): abre dash.<domínio>, notificações de venda (FCM). Fora dos workspaces
 server/      Backend (Hono): API REST e MCP, entrada em server/index.ts  →  /api/*, /mcp
 design/      Marca, tokens e regras de design (DESIGN.md, LOGO.md, MOTION.md)
 ```
@@ -48,7 +49,7 @@ Para testar a configuração de services localmente: `vercel dev -L`.
 
 ## Features
 
-- **Roteamento**: menor custo, prioridade, disponibilidade e ordem fixa; regras por método, valor e metadata; simulador
+- **Roteamento**: menor custo, prioridade, disponibilidade, maior aprovação de cartão (últimos 30 dias, por empresa) e ordem fixa; regras por método, valor e metadata; simulador
 - **Failover + circuit breaker**: retry em 5xx, 429 e timeout; 3 falhas seguidas abrem o circuito por 60 s (Redis)
 - **Webhooks unificados**: entrada por gateway (com verificação de assinatura) e saída normalizada com `SuyPay-Signature` HMAC; 8 tentativas com backoff
 - **Conciliação**: compara status e taxas com cada gateway, corrige o que divergiu e mostra o líquido por provedor (cron diária)
@@ -59,6 +60,10 @@ Para testar a configuração de services localmente: `vercel dev -L`.
 - **Link de pagamento**: página pública `checkout.<domínio>/:id` com QR Code, boleto e situação ao vivo (`payment_url`); links antigos em `/pay/:id` continuam abrindo
 - **Regras por conta**: cada conta declara o que exige do cliente; contas sem os dados são puladas. Erros normalizados em `failure_code` com mensagem em português
 - **MCP**: 15 ferramentas (`create_payment`, `create_pix_automatic`, `list_disputes`, `submit_dispute_evidence`, `get_overview`...)
+- **Tentativas no link**: cartão recusado ou conta fora do ar não encerra o link; ele volta a aceitar pagamento com o motivo para o comprador (`last_error`) e o evento `payment.attempt_failed`
+- **Antifraude das contas**: Device ID do Mercado Pago (script na página de pagamento + `X-meli-session-id`), `session_id` no Pagar.me, IP, produto e dados do comprador em cada conta (`device` na API)
+- **checkout.js**: o link de pagamento por cima do site do lojista (`SuyPay.checkout({ url })` ou `data-suypay-checkout`)
+- **App no celular** (`mobile/`, Capacitor): o painel com notificações de venda pelo Firebase Cloud Messaging (Android e iOS). Build no GitHub Actions (`.github/workflows/mobile.yml`): APK/AAB e .ipa, envio ao Play interno e ao TestFlight numa tag `mobile-v*`
 - **SuyPay Sandbox**: gateway simulado para testar sem credenciais (valores `…99` simulam queda e `…13` recusa cartão)
 
 Documentação completa em `docs.<domínio>` (local: http://docs.localhost:5173). Regras de design em [`design/DESIGN.md`](design/DESIGN.md).

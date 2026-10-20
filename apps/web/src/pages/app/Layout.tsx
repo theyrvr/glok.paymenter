@@ -10,6 +10,7 @@ import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
+import { isNativeApp, startNativeApp, type PushTap } from '../../lib/native'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
@@ -104,6 +105,36 @@ function OrgSwitcher() {
   )
 }
 
+/**
+ * Inside the phone app: notifications of sales, and a tapped one opens its screen in its company and mode.
+ * A notification that arrives with the app open shows as a toast (the phone shows it too on iOS).
+ */
+function useNativeApp() {
+  const s = useSession()
+  const rnav = useRNavigate()
+  const toast = useToast()
+  const latest = useRef(s)
+  latest.current = s
+  useEffect(() => {
+    if (!isNativeApp()) return
+    let stop = () => {}
+    const asked = (() => { try { return localStorage.getItem('suypay:asked-push') === '1' } catch { return true } })()
+    void startNativeApp({
+      ask: !asked,
+      onForeground: (title, body) => toast(<span><b>{title}</b><br />{body}</span>, 'ok'),
+      onTap: (t: PushTap) => {
+        const cur = latest.current
+        const org = cur.orgs.find((o) => o.id === t.org) ?? cur.org
+        if (!org) return
+        if (org.id !== cur.org?.id) cur.setOrg(org.id)
+        if ((t.mode === 'test' || t.mode === 'live') && t.mode !== cur.mode) cur.setMode(t.mode)
+        rnav(orgPath(org.slug, (t.url ?? '/app').replace(/^\/app/, '')))
+      },
+    }).then((off) => { stop = off; try { localStorage.setItem('suypay:asked-push', '1') } catch { /* ignore */ } })
+    return () => stop()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function Layout() {
   const s = useSession()
   const nav = useNavigate()
@@ -124,6 +155,7 @@ export function Layout() {
     else if (top < host.scrollTop) host.scrollTo({ top: top - 12, behavior: 'smooth' })
   }, [loc.pathname])
   useLiveUpdates()
+  useNativeApp()
   const can = useCan()
   const allowed = (i: Item) => !i.need || can(i.need)
   // a read-only role sees no "Nova cobrança" anywhere; the server refuses it anyway
@@ -182,7 +214,7 @@ export function Layout() {
       <div className="main">
         <header className="topbar">
           <div className="topbar-mobile"><Logo height={20} /></div>
-          <div className="topbar-mode">
+          <div className="topbar-mode" data-flow>
             <Segmented size="sm" value={s.mode} onChange={s.setMode} options={[{ value: 'test', label: 'Teste' }, { value: 'live', label: 'Real' }]} />
             {s.mode === 'test' && <Badge tone="warn">Você está vendo dados de teste</Badge>}
           </div>
@@ -192,7 +224,7 @@ export function Layout() {
           </div>
         </header>
         {/* keyed by the address too: each screen comes in with page-in, not only the first one */}
-        {s.org?.suspended && <div className="suspended-bar" role="alert"><I.alert width={16} />Esta empresa está suspensa: cobranças e saques estão parados. <NavLink to="/app/protection" className="link">Ver detalhes</NavLink></div>}
+        {s.org?.suspended && <div className="suspended-bar" role="alert" data-flow-item><I.alert width={16} />Esta empresa está suspensa: cobranças e saques estão parados. <NavLink to="/app/protection" className="link">Ver detalhes</NavLink></div>}
         <main className="content" key={`${s.org?.id}:${s.mode}:${loc.pathname}`}>
           <Outlet />
         </main>

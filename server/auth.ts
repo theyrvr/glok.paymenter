@@ -184,6 +184,8 @@ const RULES: Rule[] = [
   r('PATCH', '/oauth-apps/:id', 'developers.manage'), r('DELETE', '/oauth-apps/:id', 'developers.manage'), r('POST', '/oauth-apps/:id/(secret|webhook-secret)', 'developers.manage'),
   r('GET', '/oauth-grants', 'developers.read', 'apps.authorize'), r('DELETE', '/oauth-grants/:id', 'apps.authorize'),
   r('GET', '/analytics/overview', 'payments.read'),
+  // the signed-in person's own phones (sessionOnly in routes/devices.ts)
+  r('GET', '/me/devices', 'self'), r('POST', '/me/devices', 'self'), r('PATCH', '/me/devices/:id', 'self'), r('DELETE', '/me/devices/:id', 'self'), r('POST', '/me/devices/:id/test', 'self'),
   r('GET', '/reconciliation-runs', 'payments.read'), r('POST', '/reconciliation-runs', 'reconciliation.run'), r('GET', '/reconciliation-runs/:id', 'payments.read'),
 ]
 

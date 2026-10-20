@@ -1,0 +1,73 @@
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { sessionOnly, type AppEnv } from '../auth.js'
+import { sql } from '../lib/db.js'
+import { notFound } from '../lib/errors.js'
+import { id } from '../lib/ids.js'
+import { body } from '../lib/validate.js'
+import { PUSH_EVENTS } from '../services/notify.js'
+
+/**
+ * The phones of the person signed in (the SuyPay app): registered by the app itself after the person allows
+ * notifications, and listed in the panel to choose what each one hears about. A person sees only their own.
+ */
+export const deviceRoutes = new Hono<AppEnv>()
+deviceRoutes.use('/me/*', sessionOnly)
+
+const prefsSchema = z.object({
+  events: z.array(z.enum(PUSH_EVENTS)).max(PUSH_EVENTS.length),
+  test: z.boolean(),
+}).strict()
+
+const serialize = (d: any) => ({
+  id: d.id, object: 'device', platform: d.platform, name: d.name, prefs: d.prefs, muted_orgs: d.muted_orgs,
+  last_seen_at: d.last_seen_at, created_at: d.created_at,
+})
+
+deviceRoutes.get('/me/devices', async (c) => {
+  const rows = await sql`select * from devices where user_id = ${c.get('auth').userId!} order by last_seen_at desc`
+  return c.json({ object: 'list', data: rows.map(serialize), events: PUSH_EVENTS })
+})
+
+// The same phone registering again (token refreshed, app reopened) updates its row; a token that belonged to
+// someone else who signed out on that phone moves to whoever is signed in now.
+deviceRoutes.post('/me/devices', async (c) => {
+  const input = await body(c, z.object({
+    token: z.string().trim().min(20).max(4096),
+    platform: z.enum(['android', 'ios', 'web']),
+    name: z.string().trim().max(80).optional(),
+  }).strict())
+  const [d] = await sql`
+    insert into devices ${sql({ id: id('dev'), user_id: c.get('auth').userId!, token: input.token, platform: input.platform, name: input.name ?? null })}
+    on conflict (token) do update set user_id = excluded.user_id, platform = excluded.platform, name = coalesce(excluded.name, devices.name), last_seen_at = now()
+    returning *`
+  return c.json(serialize(d), 201)
+})
+
+deviceRoutes.patch('/me/devices/:id', async (c) => {
+  const input = await body(c, z.object({ prefs: prefsSchema.optional(), muted_orgs: z.array(z.string().max(40)).max(200).optional(), name: z.string().trim().max(80).optional() }).strict())
+  const [d] = await sql`
+    update devices set prefs = coalesce(${input.prefs ? sql.json(input.prefs) : null}, prefs),
+      muted_orgs = coalesce(${input.muted_orgs ?? null}::text[], muted_orgs), name = coalesce(${input.name ?? null}, name)
+    where id = ${c.req.param('id')} and user_id = ${c.get('auth').userId!} returning *`
+  if (!d) throw notFound('Aparelho')
+  return c.json(serialize(d))
+})
+
+deviceRoutes.delete('/me/devices/:id', async (c) => {
+  const r = await sql`delete from devices where id = ${c.req.param('id')} and user_id = ${c.get('auth').userId!}`
+  if (!r.count) throw notFound('Aparelho')
+  return c.json({ deleted: true })
+})
+
+/** A test notification to this one phone, to check it arrives */
+deviceRoutes.post('/me/devices/:id/test', async (c) => {
+  const [d] = await sql`select * from devices where id = ${c.req.param('id')} and user_id = ${c.get('auth').userId!}`
+  if (!d) throw notFound('Aparelho')
+  const { sendPush } = await import('../lib/push.js')
+  const { env } = await import('../env.js')
+  if (!env.FCM) return c.json({ error: { type: 'invalid_request', message: 'As notificações ainda não estão ligadas neste servidor (FCM).' } }, 400)
+  const result = await sendPush(d.token, { title: 'Notificações ligadas', body: 'É assim que as vendas aprovadas vão aparecer.', data: { url: '/app' } })
+  if (result === 'gone') await sql`delete from devices where id = ${d.id}`
+  return c.json({ result })
+})

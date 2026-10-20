@@ -6,7 +6,8 @@ export function Field({ label, hint, error, children, optional }: { label: React
     <div className={`field ${error ? 'has-error' : ''}`}>
       <span className="field-label">{label}{optional && <em>opcional</em>}</span>
       {children}
-      {error ? <span className="field-msg is-error">{error}</span> : hint ? <span className="field-msg">{hint}</span> : null}
+      {/* keyed apart, so a hint turning into an error swaps with an animation (ui/flow.ts) instead of changing in place */}
+      {error ? <span key={`e:${error}`} className="field-msg is-error" role="alert">{error}</span> : hint ? <span key="hint" className="field-msg">{hint}</span> : null}
     </div>
   )
 }

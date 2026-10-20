@@ -13,6 +13,7 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 | `payment.processing` | em análise (cartão), ainda sem resposta do banco |
 | `payment.succeeded` | o cliente pagou |
 | `payment.failed` | foi recusado |
+| `payment.attempt_failed` | uma tentativa no link de pagamento foi recusada (cartão negado, conta fora do ar) e o link voltou a aceitar pagamento; o motivo vem em `failure_code` e `last_error` |
 | `payment.created` | a cobrança foi criada |
 | `payment.canceled` | venceu ou você cancelou |
 | `payment.refunded` | devolvido por completo |

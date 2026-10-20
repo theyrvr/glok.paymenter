@@ -7,7 +7,7 @@ import { date, money, STATUS_LABEL } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range } from '../../ui'
+import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range, SkeletonRows } from '../../ui'
 
 const ISSUE: Record<string, string> = {
   status_mismatch: 'A situação estava diferente', fee_mismatch: 'A taxa real era outra', refund_mismatch: 'Havia devolução que a SuyPay não sabia', unreachable: 'A conta não respondeu', missing_at_provider: 'Não existe na conta',
@@ -73,7 +73,7 @@ export function Reconciliation() {
       )}
 
       <Card title="Conferências anteriores" flush>
-        {!data?.data?.length ? <Empty icon={<I.scale />} title="Nenhuma conferência ainda" text="Faça a primeira agora. Depois disso, ela acontece todo dia de madrugada." /> : (
+        {!data ? <SkeletonRows /> : !data.data?.length ? <Empty icon={<I.scale />} title="Nenhuma conferência ainda" text="Faça a primeira agora. Depois disso, ela acontece todo dia de madrugada." /> : (
           <DataList rows={data.data} rowKey={(x: any) => x.id} onRow={async (x: any) => setRun(await api(`/v1/reconciliation-runs/${x.id}`))} columns={[
             { key: 'p', label: 'Período', render: (x: any) => `${date(x.period_start, false)} → ${date(x.period_end, false)}`, mobile: 'title' },
             { key: 'i', label: 'Diferenças', render: (x: any) => x.summary.issues ? <Badge tone="warn">{x.summary.issues}</Badge> : <Badge tone="ok">0</Badge>, mobile: 'meta' },

@@ -9,7 +9,7 @@ import { id } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
 import { credentialsOf, tokenOf } from '../lib/secrets.js'
 import { vaultConfigured, vaultMerchant } from '../lib/vault.js'
-import { describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus, TRACKING_KEYS, type Tracking } from '../providers/index.js'
+import { CUSTOMER_MESSAGE, describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus, TRACKING_KEYS, type Tracking } from '../providers/index.js'
 import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
@@ -47,6 +47,13 @@ export const cleanTracking = (t?: Tracking | null) => {
   return Object.keys(out).length ? out as Tracking : null
 }
 
+export const deviceSchema = z.object({
+  user_agent: z.string().trim().max(400).optional(),
+  session_id: z.string().trim().max(100).optional(),
+  /** Device ids from the accounts' fingerprint scripts, by account: { "mercadopago": "<MP_DEVICE_SESSION_ID>" } */
+  fingerprints: z.record(z.enum(['mercadopago', 'pagarme', 'pagbank', 'asaas', 'appmax', 'stripe']), z.string().trim().max(200)).optional(),
+}).strict('Em device, use user_agent, session_id e fingerprints.')
+
 export const createPaymentSchema = z.object({
   method: z.enum(['pix', 'card', 'boleto']).optional(),
   amount: z.number().int().positive().max(100_000_000),
@@ -68,6 +75,8 @@ export const createPaymentSchema = z.object({
   splits: splitsSchema.optional(),
   /** Where the sale came from: utm_*, src, sck and ad click ids. Goes to integrations (Utmify, Meta, TikTok) and to accounts that keep it. */
   tracking: trackingSchema.optional(),
+  /** The buyer's device, for the accounts' anti-fraud (card): the payment page fills it by itself */
+  device: deviceSchema.optional(),
 })
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
 /** How a saved card is being used: the buyer paying now, or a recurring cycle charged without the buyer */
@@ -94,6 +103,9 @@ const lacking = (need: Field[], c: Customer) => {
   return need.filter((f) => f === 'document' ? !c.document : f === 'email' ? !c.email : f === 'phone' ? !c.phone : !(a?.zip && a.street && a.number && a.city && a.state))
 }
 
+/** Accounts whose anti-fraud reads a device id made by their own script on the checkout */
+const FINGERPRINTS = ['mercadopago']
+
 /** Public links can ask the buyer for fields missing at creation time. The same routing decision is used at creation and payment. */
 export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null }, customer: Customer) {
   const methods: Method[] = []
@@ -101,6 +113,8 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   let wallets = false
   // card: SuyPay's own card fields (vault) when an account takes vault cards; otherwise the account's hosted page
   let cardFields = false
+  // accounts that may get the card and whose fingerprint script the page should run (their anti-fraud wants it)
+  let fingerprints: string[] = []
   const vaultOn = vaultConfigured(envForMode(payment.mode))
   for (const method of ['pix', 'card', 'boleto'] as Method[]) {
     const candidates = payment.provider_account_id
@@ -115,9 +129,12 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
       const adapter = getProvider(account.provider)
       return [...new Set([...missingFields(adapter, method, customer), ...(vaulted.length ? lacking(adapter.capabilities!.vaultCard!.requires ?? [], customer) : [])])]
     }).sort((a, b) => a.length - b.length)[0]
-    if (method === 'card') { cardFields = vaulted.length > 0; wallets = !cardFields && capable[0].provider === 'stripe' }
+    if (method === 'card') {
+      cardFields = vaulted.length > 0; wallets = !cardFields && capable[0].provider === 'stripe'
+      if (cardFields) fingerprints = [...new Set(vaulted.map((a) => a.provider).filter((p) => FINGERPRINTS.includes(p)))]
+    }
   }
-  return { methods, requirements, wallets, cardFields }
+  return { methods, requirements, wallets, cardFields, fingerprints }
 }
 
 /**
@@ -256,7 +273,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
  * Process a payment already reserved for one method. The public choice route reserves it atomically and has
  * already told the merchant it is processing (`announced`), so that event is not sent twice.
  */
-export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: { announced?: PaymentStatus; cardUse?: CardUse } = {}) {
+export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: ChargeOpts = {}) {
   // Protection first (services/risk.ts): a blocked attempt never reaches an account
   const ip = input.customer.ip || remoteIp || null
   const attempt = { orgId, mode, paymentId: payment.id, method: input.method, amount: input.amount, document: input.customer.document, email: input.customer.email, ip }
@@ -270,14 +287,32 @@ export async function processPayment(orgId: string, mode: Mode, input: SelectedP
   }
   await sql`update payments set risk = ${sql.json(risk as any)} where id = ${payment.id}`
   const out = await chargeAccounts(orgId, mode, input, payment, remoteIp, opts)
-  if (input.method === 'card' && out.status === 'failed' && DECLINES.includes(out.failure_code)) await noteCardDecline(attempt).catch(() => null)
+  // a link that reopened after a declined card still counts the decline: three on one link close it (risk.ts)
+  if (input.method === 'card' && ['failed', 'requires_method'].includes(out.status) && DECLINES.includes(out.failure_code)) await noteCardDecline(attempt).catch(() => null)
   return out
 }
+
+type ChargeOpts = {
+  announced?: PaymentStatus
+  cardUse?: CardUse
+  /**
+   * A payment link: when every account refused this attempt for a reason the buyer can fix (another card, another
+   * method, a typo in the CPF), the link goes back to "choose how to pay" with the reason, instead of failing for good.
+   * Each attempt stays in payment_attempts, and the merchant hears `payment.attempt_failed`.
+   */
+  reopen?: boolean
+}
+
+/** What the buyer can do something about: the link reopens for another try. Not the company's own blocks. */
+const REOPENS: FailureCode[] = [
+  'card_declined', 'insufficient_funds', 'card_expired', 'invalid_card', 'fraud_suspected', 'invalid_document', 'missing_document', 'missing_email',
+  'missing_phone', 'invalid_data', 'provider_unavailable', 'rate_limited', 'timeout', 'account_not_enabled', 'unknown',
+]
 
 /** Card answers that count as a declined card for card-testing protection (not our own or the account's outages) */
 const DECLINES = ['card_declined', 'insufficient_funds', 'card_expired', 'invalid_card', 'fraud_suspected']
 
-async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: { announced?: PaymentStatus; cardUse?: CardUse } = {}) {
+async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: ChargeOpts = {}) {
   // the parts were checked and stored when the payment was created; the public link reaches here with the row only
   const splits = await splitParts(payment.splits)
   const cards = input.card?.id ? await import('./cards.js') : null
@@ -301,7 +336,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
   let lastError = candidates.length ? 'Nenhuma conta conseguiu processar.' : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} aceita ${METHOD}. Conecte uma em Contas conectadas.`
   let lastCode: FailureCode = candidates.length ? 'unknown' : 'account_not_enabled'
   const skip = async (account: AccountRow, reason: string) =>
-    sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'skipped', error: reason, latency_ms: 0 })}`
+    sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'skipped', error: reason, latency_ms: 0 })}`
 
   for (const account of candidates) {
     const adapter = getProvider(account.provider)
@@ -347,28 +382,46 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
     }
     const started = Date.now()
     try {
-      const res = await adapter.create(contextFor(account), {
+      const request = (saved: string | undefined, idem: string) => adapter.create(contextFor(account), {
         reference: payment.id, method: input.method, amount: input.amount, currency: input.currency, description: input.description,
         customer: input.customer, expires_in_minutes: input.expires_in_minutes,
         card: stored
-          ? { vault: stored.vault, saved: stored.saved.get(account.id), installments: input.card?.installments, holder_name: stored.row.holder_name, ...cardUse }
+          ? { vault: stored.vault, saved, installments: input.card?.installments, holder_name: stored.row.holder_name, ...cardUse }
           : input.card,
-        notificationUrl: notificationUrl(account), idempotencyKey: `${payment.id}:${account.id}`,
+        notificationUrl: notificationUrl(account), idempotencyKey: idem,
         returnUrl: paymentUrl(payment.id), remoteIp: input.customer.ip || remoteIp, metadata: input.metadata, splits, tracking: input.tracking,
+        device: input.device ? { userAgent: input.device.user_agent, sessionId: input.device.session_id, fingerprints: input.device.fingerprints } : undefined,
       })
+      let res
+      try {
+        res = await request(stored?.saved.get(account.id), `${payment.id}:${account.id}`)
+      } catch (e) {
+        // The account no longer knows the copy it kept of this card (Asaas "creditCardToken não encontrado": the
+        // token was removed there, belongs to another customer or to the sandbox). Forget that copy and charge the
+        // vault card itself, when the account can take it without a CVC that is already gone.
+        const savedCopy = stored?.saved.get(account.id)
+        if (!savedCopy || !(e instanceof ProviderError) || e.retriable || !['invalid_card', 'not_found'].includes(e.code)) throw e
+        await cards!.forgetSaved(stored!.row.id, account.id)
+        stored!.saved.delete(account.id)
+        if (adapter.capabilities?.vaultCard?.cvcRequired && !stored!.cvc) {
+          throw new ProviderError(account.provider, `${adapter.name} não reconhece mais este cartão salvo. Peça o cartão de novo ao cliente.`, false, 422, undefined, 'invalid_card')
+        }
+        await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'failed', error: `[saved_card] ${e.message}: tentando de novo com o cartão do cofre`, latency_ms: Date.now() - started })}`
+        res = await request(undefined, `${payment.id}:${account.id}:vault`)
+      }
       const latency = Date.now() - started
       await recordSuccess(account.id, latency)
       // what the account kept of the card: the next charges on it no longer need the CVC
       if (stored && res.savedCard && !stored.saved.has(account.id)) await cards!.rememberSaved(orgId, stored.row.id, account.id, res.savedCard).catch((e) => console.error(`[card ${stored.row.id}]`, (e as Error).message))
       // approved with the CVC: it can't be kept any longer. A pending charge keeps it until it settles or the hour ends.
       if (stored?.cvc && res.status === 'succeeded') await cards!.dropCvc(orgId, mode, stored.row.id, stored.row.vault_token).catch((e) => console.error(`[card ${stored.row.id}] cvc`, (e as Error).message))
-      await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'succeeded', latency_ms: latency })}`
+      await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'succeeded', latency_ms: latency })}`
       const fee = res.fee ?? estimateFee(account, input.method, input.amount, input.card?.installments ?? 1)
       const [updated] = await sql`
         update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
           fee = ${fee}, net = ${input.amount - fee}, rule_id = ${ruleId}, paid_at = ${res.paidAt ? new Date(res.paidAt) : null},
-          end_to_end_id = ${res.endToEndId ?? null}, updated_at = now(),
+          end_to_end_id = ${res.endToEndId ?? null}, updated_at = now(), failure_reason = null, failure_code = null,
           checkout_url = ${account.checkout === 'provider' && input.method !== 'card' ? res.checkoutUrl ?? null : null}
         where id = ${payment.id} returning *`
       const out = await paymentWithCustomer(updated)
@@ -379,7 +432,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       const err = e instanceof ProviderError ? e : new ProviderError(account.provider, (e as Error).message, false)
       lastError = describeError(err, adapter.name)
       lastCode = err.code
-      await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'failed', error: `[${err.code}] ${err.message}`, latency_ms: Date.now() - started })}`
+      await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'failed', error: `[${err.code}] ${err.message}`, latency_ms: Date.now() - started })}`
       if (err.retriable) {
         await recordFailure(account.id)
         continue
@@ -388,6 +441,16 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
     }
   }
 
+  if (opts.reopen && REOPENS.includes(lastCode)) {
+    // the link stays payable: the buyer sees why and picks again (another card, Pix...)
+    const lastErr = { method: input.method, code: lastCode, message: CUSTOMER_MESSAGE[lastCode], at: new Date().toISOString() }
+    const [reopened] = await sql`update payments set status = 'requires_method', method = null, card_id = null, provider = null, provider_payment_id = null,
+      failure_reason = ${lastError}, failure_code = ${lastCode}, last_error = ${sql.json(lastErr)}, rule_id = ${ruleId}, updated_at = now()
+      where id = ${payment.id} returning *`
+    const out = await paymentWithCustomer(reopened)
+    await emit(orgId, 'payment.attempt_failed', out, { paymentId: payment.id })
+    return out
+  }
   const [failed] = await sql`update payments set status = 'failed', failure_reason = ${lastError}, failure_code = ${lastCode}, rule_id = ${ruleId}, updated_at = now() where id = ${payment.id} returning *`
   const out = await paymentWithCustomer(failed)
   await emit(orgId, 'payment.failed', out, { paymentId: payment.id })

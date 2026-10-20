@@ -34,6 +34,8 @@ export function serializePayment(p: any, customer?: any) {
     metadata: p.metadata,
     failure_reason: p.failure_reason,
     failure_code: p.failure_code ?? null,
+    /** the last refused attempt on a payment link that reopened: { method, code, message (for the buyer), at } */
+    last_error: p.last_error ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
     subscription_id: p.subscription_id ?? null,
     card: p.card_id ?? null,

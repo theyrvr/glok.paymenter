@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { PhonesCard } from './Phones'
 import { useNavigate } from 'react-router-dom'
 import { IS_DASH, orgPath } from '../../lib/router'
 import { api } from '../../lib/api'
@@ -111,7 +112,7 @@ export function Settings() {
 
   return (
     <>
-      <PageHeader title="Configuração" subtitle="Nome, logo e endereço da empresa no painel." />
+      <PageHeader title="Configuração" subtitle="Nome, logo e endereço da empresa, e as notificações no seu celular." />
       <Card title="Empresa">
         <div className="stack">
           <Field label="Nome" hint={sameName ? 'Você já participa de outra empresa com esse nome. O endereço abaixo é o que diferencia as duas.' : undefined} error={error?.param === 'name' ? error.message : undefined}>
@@ -126,6 +127,8 @@ export function Settings() {
       </Card>
 
       <LogoCard manage={manage} />
+
+      <PhonesCard />
 
       <Card title="Seu acesso" subtitle={ROLES.find((r) => r.value === s.org?.role)?.detail}>
         <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12 }}>

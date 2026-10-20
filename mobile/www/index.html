@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>SuyPay</title>
+  <style>
+    :root { --bg: #0c0b0d; --text: #f7f3f5; --text-2: #bfb6bb; --brand: #ff3d7f; --line: rgba(255,255,255,.12); }
+    @media (prefers-color-scheme: light) { :root { --bg: #fbf8f9; --text: #140f12; --text-2: #463c41; --line: rgba(20,15,18,.14); } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text-2); font: 400 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
+    main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); text-align: center; animation: in .42s cubic-bezier(.05,.7,.1,1) both; }
+    svg { width: 56px; height: 56px; animation: pulse 1.8s cubic-bezier(.4,0,.2,1) infinite; }
+    h1 { margin: 8px 0 0; color: var(--text); font-size: 22px; letter-spacing: -.02em; }
+    p { margin: 0; max-width: 30ch; }
+    button { margin-top: 8px; height: 44px; padding: 0 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--brand); color: #1a0510; font: 600 15px system-ui, sans-serif; }
+    button:active { transform: scale(.97); }
+    @keyframes in { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes pulse { 50% { opacity: .55; transform: scale(.94); } }
+  </style>
+</head>
+<body>
+  <main>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11.52" fill="#ff3d7f"/><path transform="translate(14.08 11.6) scale(0.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10"/></svg>
+    <h1>Sem conexão</h1>
+    <p>O painel da SuyPay abre assim que o celular voltar à internet.</p>
+    <button type="button" id="retry">Tentar de novo</button>
+  </main>
+  <script>
+    // back to the panel by itself when the connection returns, or on the button
+    var go = function () { location.href = (window.SUYPAY_URL || 'https://dash.suypay.com') }
+    document.getElementById('retry').onclick = go
+    addEventListener('online', go)
+  </script>
+</body>
+</html>

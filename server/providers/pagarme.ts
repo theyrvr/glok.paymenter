@@ -192,6 +192,8 @@ export const pagarme: ProviderAdapter = {
       idem: input.idempotencyKey, vault: input.method === 'card' && !input.card?.token && !!input.card?.vault,
       body: {
         code: input.reference.slice(0, 52), closed: true, customer: customer(input.customer), ip: input.remoteIp,
+        // the anti-fraud links attempts of the same visit (Pagar.me "SessionId")
+        ...(input.device?.sessionId ? { session_id: input.device.sessionId } : {}),
         items: [{ amount: input.amount, description: (input.description || 'Pagamento').slice(0, 256), quantity: 1, code: 'suypay' }],
         payments: [payment],
         metadata: { ...input.metadata, suypay_payment_id: input.reference },

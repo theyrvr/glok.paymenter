@@ -1,9 +1,9 @@
 import { sql } from '../lib/db.js'
 import { getProvider, type Method } from '../providers/index.js'
-import { getHealth, type Health } from './health.js'
+import { approvalRates, getHealth, type Health } from './health.js'
 
 export type Mode = 'test' | 'live'
-export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'fixed'
+export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'approval' | 'fixed'
 
 export interface AccountRow {
   id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
@@ -21,6 +21,8 @@ export interface Candidate {
   account: AccountRow
   estimatedFee: number
   health: Health
+  /** Card approval of this account for the company, last 30 days, smoothed (only with the "approval" strategy) */
+  approval?: number
 }
 
 export interface RouteDecision {
@@ -79,7 +81,15 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
   if (strategy === 'lowest_cost') candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))
   else if (strategy === 'priority') candidates.sort(byPriority)
   else if (strategy === 'availability') candidates.sort((x, y) => y.health.successRate - x.health.successRate || (x.health.avgLatencyMs ?? 1e9) - (y.health.avgLatencyMs ?? 1e9) || byPriority(x, y))
-  else if (strategy === 'fixed' && rule) candidates.sort((x, y) => rule.accounts.indexOf(x.account.id) - rule.accounts.indexOf(y.account.id))
+  else if (strategy === 'approval') {
+    // Card: the account whose banks approve most of this company's cards. Pix and boleto are never declined by a
+    // bank, so there it is the cheapest one.
+    if (method === 'card') {
+      const rates = await approvalRates(orgId, mode, pool.map((a) => a.id))
+      candidates = candidates.map((c) => ({ ...c, approval: rates[c.account.id] }))
+      candidates.sort((x, y) => (y.approval ?? 0) - (x.approval ?? 0) || x.estimatedFee - y.estimatedFee || byPriority(x, y))
+    } else candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))
+  } else if (strategy === 'fixed' && rule) candidates.sort((x, y) => rule.accounts.indexOf(x.account.id) - rule.accounts.indexOf(y.account.id))
 
   // Circuit breaker: keep open accounts only as a last resort
   candidates = [...candidates.filter((c) => !c.health.circuitOpen), ...candidates.filter((c) => c.health.circuitOpen)]

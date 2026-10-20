@@ -24,6 +24,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   { tab: 'guides', section: 'Receber', items: [
     { slug: 'payments', title: 'Criar cobranças', desc: 'Pix, boleto e cartão' },
     { slug: 'payment-links', title: 'Link de pagamento', desc: 'Uma página pronta para o cliente pagar' },
+    { slug: 'checkout-embed', title: 'Checkout no seu site', desc: 'O pagamento por cima da sua página, sem sair dela' },
     { slug: 'cards', title: 'Cartão salvo', desc: 'Um cartão que serve em qualquer conta' },
     { slug: 'pix-automatico', title: 'Pix Automático', desc: 'Mensalidades que o cliente aprova uma vez' },
     { slug: 'card-subscriptions', title: 'Assinatura por cartão', desc: 'Mensalidades no cartão, com troca de conta e novas tentativas' },
@@ -33,7 +34,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'subaccounts', title: 'Subcontas e split', desc: 'Divida cada venda com vendedores e parceiros' },
   ] },
   { tab: 'guides', section: 'Contas e roteamento', items: [
-    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Pagar.me, PagBank, Appmax, Woovi, Inter e outras' },
+    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Pagar.me, PagBank, Appmax, Woovi, Inter, AbacatePay e outras' },
     { slug: 'rules', title: 'Regras', desc: 'Escolha por qual conta cada venda passa' },
     { slug: 'reconciliation', title: 'Conferência', desc: 'Tudo conferido com as contas, todo dia' },
     { slug: 'protection', title: 'Proteção contra fraude', desc: 'Teste de cartões, limites, lista de bloqueio e sinais de risco' },
@@ -47,6 +48,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   ] },
   { tab: 'guides', section: 'Sua empresa', items: [
     { slug: 'team', title: 'Empresas e equipe', desc: 'Convites, cargos e o endereço de cada empresa' },
+    { slug: 'app', title: 'App no celular', desc: 'Cada venda avisada na hora, no Android e no iPhone' },
     { slug: 'security', title: 'Segurança e privacidade', desc: 'Cofre de cartões, criptografia, LGPD e o que fica com você' },
   ] },
   { tab: 'api', section: 'Primeiros passos', items: [

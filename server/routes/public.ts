@@ -10,8 +10,9 @@ import { providers, type Method } from '../providers/index.js'
 import { envForMode, type Mode } from '../services/routing.js'
 import { createCard } from '../services/cards.js'
 import { vaultMerchant, vaultPublicConfig } from '../lib/vault.js'
-import { addressSchema, cleanTracking, customerSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
+import { addressSchema, cleanTracking, customerSchema, deviceSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
 import { payToken } from '../services/serialize.js'
+import { CUSTOMER_MESSAGE, type FailureCode } from '../providers/index.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
 import { publicUrl } from '../lib/storage.js'
@@ -49,10 +50,11 @@ publicRoutes.get('/payments/:id', async (c) => {
   let requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
   let cardFields: Awaited<ReturnType<typeof vaultPublicConfig>> = null
+  let fingerprints: string[] = []
   if (p.status === 'requires_method' && (!p.expires_at || new Date(p.expires_at).getTime() > Date.now())) {
     const [customer] = await sql<any[]>`select * from customers where id = ${p.customer_id}`
     const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id }, customer)
-    methods = options.methods; requirements = options.requirements; wallets = options.wallets
+    methods = options.methods; requirements = options.requirements; wallets = options.wallets; fingerprints = options.fingerprints
     // the buyer types the card into SuyPay's vault frame on this page; the number never comes here
     if (options.cardFields) cardFields = await vaultPublicConfig(envForMode(p.mode as Mode), vaultMerchant(p.org_id, p.mode as Mode)).catch(() => null)
     if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
@@ -62,7 +64,10 @@ publicRoutes.get('/payments/:id', async (c) => {
     next_action: p.status === 'pending' ? p.next_action : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
     can_simulate: canSimulate(p as any),
     test_provider: p.mode === 'test' ? p.provider : null,
-    available_methods: methods, method_requirements: requirements, wallets, card_fields: cardFields,
+    available_methods: methods, method_requirements: requirements, wallets, card_fields: cardFields && { ...cardFields, fingerprints },
+    // the buyer's side of what went wrong: never the account's own text
+    last_error: p.status === 'requires_method' && p.last_error ? { method: p.last_error.method, message: p.last_error.message, at: p.last_error.at } : null,
+    failure_message: p.status === 'failed' && p.failure_code ? CUSTOMER_MESSAGE[p.failure_code as FailureCode] ?? null : null,
   })
 })
 
@@ -123,6 +128,9 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
     where id = ${pid} and status = 'requires_method' returning *`
   if (!reserved.length) return c.json({ error: { message: 'Esta cobrança já está sendo preparada. Atualize a página.' } }, 409)
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+  // what the page knows about the buyer's device, for the accounts' anti-fraud
+  const sent = deviceSchema.pick({ session_id: true, fingerprints: true }).safeParse(input?.device ?? {})
+  const device = { ...(sent.success ? sent.data : {}), user_agent: c.req.header('user-agent')?.slice(0, 400) }
   let result
   try {
     // the card typed on this page becomes a saved card of this customer, charged right away with its CVC
@@ -135,9 +143,9 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
     await emit(row.org_id, 'payment.processing', await paymentWithCustomer(reserved[0]), { paymentId: pid })
     result = await processPayment(row.org_id, row.mode, {
       method, amount: Number(row.amount), currency: 'BRL', description: row.description ?? undefined, customer: checked.data, card,
-      metadata: row.metadata ?? {}, provider_account_id: row.provider_account_id ?? undefined, tracking: tracking ?? undefined,
+      metadata: row.metadata ?? {}, provider_account_id: row.provider_account_id ?? undefined, tracking: tracking ?? undefined, device,
       expires_in_minutes: row.expires_at ? Math.max(5, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 60000)) : undefined,
-    }, row, ip, { announced: 'processing' })
+    }, row, ip, { announced: 'processing', reopen: true })
   } catch (e) {
     // Our own failure (database, event log) before any account created the charge: give the link back to the payer.
     // Once an account accepted it, the charge exists there, so the payment stays as is for the sync to settle.

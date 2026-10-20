@@ -400,3 +400,11 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .prot-always li > svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--brand-hi); }
 .prot-always b { display: block; color: var(--text); font-weight: 600; }
 .suspended-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px var(--gutter); background: var(--bad-soft); color: var(--bad); font-size: var(--fs-sm); font-weight: 550; border-bottom: 1px solid var(--line); }
+
+/* Configuração › notificações no celular */
+.phone { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-elev); }
+.phone .badge { margin-left: 8px; vertical-align: 1px; }
+.phone-ic { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--surface-2); color: var(--text-2); flex: none; }
+.phone-ic svg { width: 18px; height: 18px; }
+.phone-events { display: grid; gap: 8px; }
+@media (min-width: 640px) { .phone-events { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

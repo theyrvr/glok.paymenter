@@ -37,3 +37,15 @@ A página da SuyPay é igual para todo mundo: não dá para mudar cores, logo ou
 Para usar, abra a conta em **Contas conectadas › Editar** e, em **Página de pagamento**, escolha **Da própria conta**. A partir daí, o `payment_url` das cobranças de Pix e boleto que passarem por essa conta aponta para a página dela. A SuyPay continua acompanhando o pagamento do mesmo jeito. Cartão continua na página da SuyPay para mostrar a situação e eventual confirmação bancária.
 
 Pela API, mande `"checkout": "provider"` ao conectar ou editar a conta (`"suypay"` volta para a página da SuyPay). Cobranças já criadas não mudam. Se a conta não devolver uma página para alguma cobrança (o Pix da Efí, por exemplo), o link continua sendo o da SuyPay.
+
+## Cartão recusado
+
+Uma tentativa recusada não estraga o link. Se o banco recusar o cartão, ou se nenhuma conta conseguir gerar o Pix naquele momento, a página volta para **Escolha como pagar** com o motivo em linguagem simples (por exemplo, "O banco não aprovou o cartão. Tente outro cartão ou pague com Pix.") e o cliente tenta de novo ali mesmo.
+
+- A cobrança fica em `requires_method`, com `failure_code` e `last_error` da última tentativa. Cada tentativa fica registrada na cobrança.
+- Você recebe `payment.attempt_failed`, não `payment.failed`: o link continua valendo.
+- Depois de 3 cartões recusados no mesmo link, cartão deixa de ser aceito nele (proteção contra teste de cartões). Veja [Proteção](/protection).
+
+## No seu site
+
+Para o cliente pagar sem sair do seu site, carregue o `checkout.js` e abra o `payment_url` por cima da página. Veja [Checkout no seu site](/checkout-embed).

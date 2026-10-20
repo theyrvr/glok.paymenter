@@ -59,6 +59,11 @@ export const Status = ({ status }: { status: string }) => <Badge tone={STATUS_TO
 
 export const Skeleton = ({ h = 14, w = '100%', r }: { h?: number; w?: number | string; r?: number }) => <span className="skel" style={{ height: h, width: w, borderRadius: r }} />
 
+/** A list while it loads: rows with the height the real ones will have, so nothing jumps when they arrive */
+export const SkeletonRows = ({ n = 3, h = 36 }: { n?: number; h?: number }) => (
+  <div className="card-body stack" aria-busy="true" aria-label="Carregando">{Array.from({ length: n }, (_, i) => <Skeleton key={i} h={h} />)}</div>
+)
+
 export const Spinner = () => <span className="spin" aria-label="Carregando" />
 
 export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: string; text?: string; action?: ReactNode }) {

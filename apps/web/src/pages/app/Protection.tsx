@@ -7,7 +7,7 @@ import { date, money } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Switch, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Switch, useConfirm, useToast, Skeleton, SkeletonRows } from '../../ui'
 
 /*
  * Proteção: the company's own limits and blocklist, and the sales SuyPay flagged (server/services/risk.ts).
@@ -101,7 +101,7 @@ function Blocklist() {
   return (
     <Card title="Lista de bloqueio" subtitle="Quem está aqui não paga nenhuma cobrança desta empresa. A SuyPay guarda só uma impressão cifrada do valor, nunca o CPF ou o e-mail em si."
       actions={<Button size="sm" icon={<I.plus />} onClick={() => setOpen(true)}>Bloquear</Button>} flush>
-      {!data?.data?.length ? <Empty icon={<I.shield />} title="Ninguém bloqueado" text="Bloqueie um CPF/CNPJ, e-mail ou IP depois de uma fraude ou contestação." /> : (
+      {!data ? <SkeletonRows n={2} /> : !data.data?.length ? <Empty icon={<I.shield />} title="Ninguém bloqueado" text="Bloqueie um CPF/CNPJ, e-mail ou IP depois de uma fraude ou contestação." /> : (
         <DataList rows={data.data} rowKey={(b: any) => b.id} columns={[
           { key: 'v', label: 'Bloqueado', render: (b: any) => <span><span className="muted small">{KIND[b.kind as Kind]}</span> <span className="mono">{b.hint}</span></span>, mobile: 'title' },
           { key: 'n', label: 'Motivo', render: (b: any) => b.note ?? <span className="muted">—</span>, mobile: 'sub' },
@@ -135,15 +135,15 @@ export function Protection() {
       {data?.suspended && <Notice tone="bad" icon={<I.alert />}>Esta empresa está suspensa na SuyPay{data.suspended.reason ? `: ${data.suspended.reason}` : ''}. Ela não cria cobranças nem saques até a suspensão ser revista. Devoluções e contestações continuam. Fale com o suporte.</Notice>}
 
       <div className="stats">
-        <div className="stat"><span className="stat-label">Vendas marcadas</span><span className="stat-value">{data ? data.flagged.length : '—'}</span><span className="stat-sub">últimos 30 dias</span></div>
-        <div className="stat"><span className="stat-label">Vendas barradas</span><span className="stat-value">{data ? data.blocked_30d : '—'}</span><span className="stat-sub">pelas regras desta página</span></div>
+        <div className="stat"><span className="stat-label">Vendas marcadas</span><span className="stat-value">{data ? data.flagged.length : <Skeleton h={30} w={48} />}</span><span className="stat-sub">últimos 30 dias</span></div>
+        <div className="stat"><span className="stat-label">Vendas barradas</span><span className="stat-value">{data ? data.blocked_30d : <Skeleton h={30} w={48} />}</span><span className="stat-sub">pelas regras desta página</span></div>
       </div>
 
-      {data && <Limits initial={data.settings} manage={manage} />}
+      {data ? <Limits initial={data.settings} manage={manage} /> : <Skeleton h={180} r={16} />}
       {manage && <Blocklist />}
 
       <Card title="Vendas marcadas" subtitle="A venda seguiu, mas algo chamou atenção. Confira antes de enviar o produto." flush>
-        {!data?.flagged?.length ? <Empty icon={<I.checkCircle />} title="Nada fora do comum" text="Nos últimos 30 dias nenhuma venda mostrou sinal de fraude." /> : (
+        {!data ? <SkeletonRows /> : !data.flagged?.length ? <Empty icon={<I.checkCircle />} title="Nada fora do comum" text="Nos últimos 30 dias nenhuma venda mostrou sinal de fraude." /> : (
           <DataList rows={data.flagged} rowKey={(p: any) => p.id} columns={[
             { key: 'who', label: 'Venda', render: (p: any) => <Link className="link" to={`/app/payments/${p.id}`}>{p.customer?.name ?? p.id}</Link>, mobile: 'title' },
             { key: 'lvl', label: 'Risco', render: (p: any) => <Badge tone={RISK_LEVEL[p.risk.level]?.tone ?? 'warn'} dot>{RISK_LEVEL[p.risk.level]?.label ?? p.risk.level}</Badge>, mobile: 'meta' },

@@ -6,7 +6,7 @@ import { EVENT_GROUPS, EVENT_LABEL } from '../../lib/events'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Select, Switch, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Select, Switch, useConfirm, useToast, SkeletonRows } from '../../ui'
 
 export function Webhooks() {
   const s = useSession()
@@ -21,7 +21,7 @@ export function Webhooks() {
       <PageHeader title="Webhooks" subtitle="Avise o seu sistema na hora em que algo acontece, sempre no mesmo formato, seja qual for a conta que recebeu."
         actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setCreate(true)}>Adicionar endereço</Button>} />
       <Card flush>
-        {!data?.data?.length ? <Empty icon={<I.zap />} title="Nenhum endereço" text="Adicione a URL do seu sistema para receber “pagamento recebido”, “devolvido” e outros avisos." action={admin && <Button variant="primary" onClick={() => setCreate(true)}>Adicionar endereço</Button>} /> : (
+        {!data ? <SkeletonRows /> : !data.data?.length ? <Empty icon={<I.zap />} title="Nenhum endereço" text="Adicione a URL do seu sistema para receber “pagamento recebido”, “devolvido” e outros avisos." action={admin && <Button variant="primary" onClick={() => setCreate(true)}>Adicionar endereço</Button>} /> : (
           <DataList rows={data.data} rowKey={(e: any) => e.id} onRow={setOpen} columns={[
             { key: 'u', label: 'Endereço', render: (e: any) => <span className="mono small ellipsis" style={{ maxWidth: 360, display: 'block' }}>{e.url}</span>, mobile: 'title' },
             { key: 's', label: 'Situação', render: (e: any) => e.enabled ? <Badge tone="ok" dot>Ativo</Badge> : <Badge>Pausado</Badge>, mobile: 'meta' },
@@ -88,7 +88,7 @@ function EndpointDialog({ endpoint, admin, onClose, onChange }: { endpoint: any;
         <div className="secret"><span>{reveal ? endpoint.secret : 'whsec_' + '•'.repeat(20)}</span><button className="copy" onClick={() => setReveal(!reveal)}>{reveal ? 'Esconder' : 'Mostrar'}</button><Copy text={endpoint.secret} /></div>
       </Field>
       <div className="field-label">Últimos envios</div>
-      {!data?.data?.length ? <p className="muted small" style={{ margin: 0 }}>Nada enviado ainda.</p> : (
+      {!data ? <SkeletonRows n={2} h={32} /> : !data.data?.length ? <p className="muted small" style={{ margin: 0 }}>Nada enviado ainda.</p> : (
         <div className="stack" style={{ gap: 8 }}>
           {data.data.map((d: any) => (
             <div key={d.id} className="attempt">

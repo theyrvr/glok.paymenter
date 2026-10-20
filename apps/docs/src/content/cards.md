@@ -111,6 +111,10 @@ Por isso, cobre a primeira vez **logo depois** de salvar, enquanto o cliente est
 | Stripe, Efí | não: use o token do formulário delas (`card.token`) | | | |
 | Wyvi Pay, Pagmaster | não: o cartão é pago na página delas | | | |
 
+### Quando a conta esquece o cartão
+
+Depois da primeira cobrança, cada conta guarda a própria cópia do cartão (o `creditCardToken` do Asaas, o cartão do cliente no Mercado Pago e no PagBank). Se a conta não reconhecer mais essa cópia (foi apagada no painel dela, é de outro ambiente ou de outro cliente), a SuyPay apaga a cópia e cobra de novo com o cartão do cofre, na mesma hora. Quando a conta pede CVV para isso e ele já não existe, a cobrança volta com `invalid_card` e a mensagem para pedir o cartão de novo ao cliente.
+
 ## Apagar
 
 `DELETE /v1/cards/{id}` apaga o cartão também do cofre. Nenhuma conta consegue mais cobrar esse cartão pela SuyPay. Um cartão que paga uma assinatura ativa só pode ser apagado depois que a assinatura for cancelada.

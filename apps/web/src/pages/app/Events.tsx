@@ -6,7 +6,7 @@ import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { EVENT_LABEL, EVENTS } from '../../lib/events'
 import { useApi } from '../../lib/useApi'
-import { Card, DataList, Dialog, Empty, PageHeader, Select } from '../../ui'
+import { Card, DataList, Dialog, Empty, PageHeader, Select, SkeletonRows } from '../../ui'
 
 const TYPES = [{ value: '', label: 'Todos os eventos' }, ...EVENTS]
 
@@ -18,7 +18,7 @@ export function Events() {
     <>
       <PageHeader title="Eventos" subtitle="Tudo que aconteceu, na ordem, já no formato da SuyPay." actions={<Select value={type} onChange={setType} options={TYPES} label="Filtrar" />} />
       <Card flush>
-        {!data?.data?.length ? <Empty icon={<I.layers />} title="Nada por aqui" text="Os eventos aparecem quando suas cobranças mudam de situação." /> : (
+        {!data ? <SkeletonRows n={6} /> : !data.data?.length ? <Empty icon={<I.layers />} title="Nada por aqui" text="Os eventos aparecem quando suas cobranças mudam de situação." /> : (
           <DataList rows={data.data} rowKey={(e: any) => e.id} onRow={async (e: any) => setOpen(await api(`/v1/events/${e.id}`))} columns={[
             { key: 't', label: 'Evento', render: (e: any) => <span><span className="small strong">{EVENT_LABEL[e.type] ?? e.type}</span><span className="mono xs muted" style={{ display: 'block' }}>{e.type}</span></span>, mobile: 'title' },
             { key: 'w', label: 'Quando', render: (e: any) => <span className="muted small">{date(e.created_at)}</span>, align: 'right', mobile: 'meta' },

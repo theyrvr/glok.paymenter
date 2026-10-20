@@ -55,6 +55,8 @@ export function Privacy() {
           <li><b>Comprador:</b> nome, CPF ou CNPJ, e-mail, celular e endereço, quando o lojista ou a conta de pagamento pedem; valor, forma de pagamento e situação de cada cobrança.</li>
           <li><b>Origem da venda:</b> UTMs e ids de clique de anúncio (<code>utm_*</code>, <code>src</code>, <code>sck</code>, <code>fbclid</code>, <code>gclid</code>, <code>ttclid</code>) e os identificadores dos pixels da Meta e do TikTok (<code>_fbp</code>, <code>_fbc</code>, <code>_ttp</code>), mais o IP e o navegador de quem pagou pela página da SuyPay.</li>
           <li><b>Cartão:</b> o número, a validade e o código de segurança (CVV) entram direto no cofre de cartões da SuyPay, num campo separado da página. O painel, a API e o lojista veem só a bandeira, os 6 primeiros e os 4 últimos dígitos e a validade.</li>
+          <li><b>Antifraude das contas de pagamento:</b> quando o cartão pode ir para o Mercado Pago, a página de pagamento carrega o script de segurança dele, que cria um identificador do aparelho (Device ID) enviado junto com a cobrança. A página também cria um identificador da visita, enviado à conta que processa o cartão. Servem só para a análise de risco da conta e do banco.</li>
+          <li><b>App no celular:</b> para avisar vendas, o app guarda no nosso banco o identificador de notificação do aparelho (Firebase Cloud Messaging, do Google), ligado à pessoa que entrou. A notificação leva o valor, a forma de pagamento e o primeiro nome do comprador. Ao sair da conta no app, o identificador é apagado.</li>
         </ul>
       </S>
 

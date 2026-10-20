@@ -584,3 +584,28 @@ CREATE TABLE IF NOT EXISTS integration_deliveries (
 );
 CREATE INDEX IF NOT EXISTS integration_deliveries_retry ON integration_deliveries(status, next_retry_at);
 CREATE INDEX IF NOT EXISTS integration_deliveries_integration ON integration_deliveries(integration_id, created_at DESC);
+
+-- 2026-10-20: a payment link reopens after a refused attempt (another card, another method), keeping why it failed
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS last_error jsonb;
+ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS method text;
+
+-- 2026-10-20: "approval" strategy (the account whose banks approve most of the company's cards)
+ALTER TABLE routing_rules DROP CONSTRAINT IF EXISTS routing_rules_strategy_check;
+ALTER TABLE routing_rules ADD CONSTRAINT routing_rules_strategy_check CHECK (strategy IN ('lowest_cost','priority','availability','approval','fixed'));
+CREATE INDEX IF NOT EXISTS payment_attempts_created ON payment_attempts(created_at);
+
+-- 2026-10-20: phones with the SuyPay app, for sale notifications (FCM). One row per app install, per person.
+CREATE TABLE IF NOT EXISTS devices (
+  id            text PRIMARY KEY,
+  user_id       text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token         text NOT NULL UNIQUE,
+  platform      text NOT NULL CHECK (platform IN ('android','ios','web')),
+  name          text,
+  -- what this phone hears about: event types, and whether test-mode sales count
+  prefs         jsonb NOT NULL DEFAULT '{"events":["payment.succeeded","dispute.created","payout.failed"],"test":false}'::jsonb,
+  -- companies muted on this phone
+  muted_orgs    text[] NOT NULL DEFAULT '{}',
+  last_seen_at  timestamptz NOT NULL DEFAULT now(),
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS devices_user ON devices(user_id);

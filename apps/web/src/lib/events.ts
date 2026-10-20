@@ -5,6 +5,7 @@ export const EVENT_GROUPS: { group: string; events: { value: string; label: stri
     { value: 'payment.processing', label: 'Em análise' },
     { value: 'payment.succeeded', label: 'Pagamento recebido' },
     { value: 'payment.failed', label: 'Pagamento recusado' },
+    { value: 'payment.attempt_failed', label: 'Tentativa recusada (o link continua aberto)' },
     { value: 'payment.canceled', label: 'Cobrança cancelada ou vencida' },
   ] },
   { group: 'Devoluções', events: [

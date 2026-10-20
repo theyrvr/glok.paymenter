@@ -116,3 +116,8 @@ export async function dropCvc(orgId: string, mode: Mode, cardId: string, vaultTo
   await releaseCvc(envForMode(mode), vaultMerchant(orgId, mode), vaultToken)
   await sql`update cards set cvc_until = null, updated_at = now() where id = ${cardId}`
 }
+
+/** The account no longer knows its copy of the card (removed there, or from another environment): the vault card is charged instead */
+export async function forgetSaved(cardId: string, accountId: string) {
+  await sql`delete from card_accounts where card_id = ${cardId} and provider_account_id = ${accountId}`
+}

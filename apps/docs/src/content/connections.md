@@ -129,6 +129,14 @@ O PagBank recebe o endereço de avisos em cada pedido, então não há nada para
 
 A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 
+## AbacatePay
+
+1. Na AbacatePay, crie uma chave em **Integrações › Chaves de API** com as permissões `TRANSPARENT:CREATE` e `TRANSPARENT:READ`. A chave do modo dev vai no ambiente de teste; a de produção, no real.
+2. Cole na SuyPay, no modo certo.
+3. Em **Webhooks**, crie um webhook versão 2 com o endereço de avisos e os eventos `transparent.completed`, `transparent.refunded`, `transparent.disputed` e `transparent.lost`. Escolha um secret e cole também na SuyPay (**Editar › Chaves**).
+
+A AbacatePay recebe Pix a partir de R$ 1. No teste, o botão **Simular pagamento** confirma pela API dela. A devolução é sempre do valor inteiro.
+
 ## O que cada conta faz
 
 | Conta | Pix | Boleto | Cartão | Cartão salvo | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split |
@@ -149,6 +157,7 @@ A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 | PagBank | sim | sim | cartão salvo | sim | | no painel do PagBank | até 12x | | |
 | TriboPay | sim | sim | cartão salvo | sim (1ª cobrança) | | no painel da TriboPay | | conta cadastrada | |
 | RivooPay | sim | | | | | no painel da RivooPay | | | |
+| AbacatePay | sim | | | | | no painel da AbacatePay | | | |
 
 [Cartão salvo](/cards): o cliente digita o cartão uma vez nos campos da SuyPay e qualquer conta marcada aqui cobra, inclusive em [assinaturas](/card-subscriptions).
 

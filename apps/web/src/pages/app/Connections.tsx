@@ -24,6 +24,7 @@ const BLURB: Record<string, string> = {
   tribopay: 'Pix e boleto, com saque para a conta cadastrada.',
   pagbank: 'Pix, boleto e cartão salvo no cofre, com teste no sandbox.',
   rivoopay: 'Pix com página própria e modo de teste.',
+  abacatepay: 'Pix com cadastro rápido, taxa fixa baixa e modo de teste.',
   sandbox: 'Para testar tudo sem cadastro e sem dinheiro de verdade.',
 }
 
@@ -38,6 +39,7 @@ const WEBHOOK_HELP: Record<string, string> = {
   clownpay: 'Na ClownPay: Integrações › Webhooks › Criar webhook. Cole o segredo em Editar › Chaves.',
   invictuspay: 'A SuyPay manda o endereço em cada cobrança. Para saques, cadastre-o também em Webhooks com o evento de saque.',
   rivoopay: 'Na RivooPay: Webhooks › Novo webhook, com os eventos de cobrança.',
+  abacatepay: 'Na AbacatePay: Integrações › Webhooks › Criar, versão 2, com os eventos transparent.*. Cole o secret em Editar › Chaves.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
   inter: 'No Inter: configure o webhook Pix da chave recebedora com o endereço desta conta.',
 }

@@ -16,6 +16,7 @@ const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I 
   'payment.processing': { label: 'Em análise', tone: '', icon: 'refresh' },
   'payment.succeeded': { label: 'Pagamento recebido', tone: 'ok', icon: 'check' },
   'payment.failed': { label: 'Não foi aprovado', tone: 'bad', icon: 'x' },
+  'payment.attempt_failed': { label: 'Tentativa recusada, link reaberto', tone: 'warn', icon: 'x' },
   'payment.canceled': { label: 'Cancelada', tone: '', icon: 'x' },
   'payment.refunded': { label: 'Devolvido ao cliente', tone: '', icon: 'back' },
   'payment.partially_refunded': { label: 'Devolução parcial', tone: '', icon: 'back' },
@@ -95,7 +96,7 @@ export function PaymentDetail() {
         </div>
       </div>
 
-      {p.failure_reason && <Notice tone="bad" action={p.failure_code === 'risk_blocked' ? <Link className="link small" to="/app/protection">Proteção <I.arrow /></Link> : undefined}><b>Por que não passou:</b> {p.failure_reason}</Notice>}
+      {p.failure_reason && <Notice tone={p.status === 'requires_method' ? 'warn' : 'bad'} action={p.failure_code === 'risk_blocked' ? <Link className="link small" to="/app/protection">Proteção <I.arrow /></Link> : undefined}><b>{p.status === 'requires_method' ? 'Última tentativa recusada (o link continua aberto):' : 'Por que não passou:'}</b> {p.failure_reason}</Notice>}
       {p.risk && p.risk.level !== 'normal' && p.failure_code !== 'risk_blocked' && (
         <Notice tone={RISK_LEVEL[p.risk.level]?.tone ?? 'warn'} action={<Link className="link small" to="/app/protection">Proteção <I.arrow /></Link>}>
           <b>{RISK_LEVEL[p.risk.level]?.label ?? 'Atenção'}:</b> {p.risk.flags.map((f: string) => RISK_FLAG[f] ?? f).join(' ')} Confira antes de enviar o produto.

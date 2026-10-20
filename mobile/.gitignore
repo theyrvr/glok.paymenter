@@ -1,0 +1,9 @@
+node_modules/
+# generated on every build by scripts/native.mjs (CI): never edited by hand
+android/
+ios/
+# Firebase config for a local build (CI uses secrets)
+native/google-services.json
+native/GoogleService-Info.plist
+*.keystore
+*.jks

@@ -237,7 +237,7 @@ const ruleSchema = z.object({
   name: z.string().min(1).max(80),
   position: z.number().int().min(0).default(0),
   enabled: z.boolean().default(true),
-  strategy: z.enum(['lowest_cost', 'priority', 'availability', 'fixed']),
+  strategy: z.enum(['lowest_cost', 'priority', 'availability', 'approval', 'fixed']),
   conditions: z.object({
     methods: z.array(method).optional(), min_amount: z.number().int().min(0).optional(), max_amount: z.number().int().min(0).optional(),
     metadata: z.record(z.string()).optional(),
@@ -283,7 +283,7 @@ providerRoutes.post('/routing/simulate', async (c) => {
     rule: d.rule, strategy: d.strategy, failover: d.failover, excluded: d.excluded,
     candidates: d.candidates.map((x, i) => ({
       rank: i + 1, account_id: x.account.id, provider: x.account.provider, label: x.account.label,
-      estimated_fee: x.estimatedFee, net: input.amount - x.estimatedFee, priority: x.account.priority, health: x.health,
+      estimated_fee: x.estimatedFee, net: input.amount - x.estimatedFee, priority: x.account.priority, health: x.health, approval_rate: x.approval ?? null,
     })),
   })
 })

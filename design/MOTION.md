@@ -140,8 +140,24 @@ Fora da landing não há cena que roda sozinha (quem está trabalhando precisa d
 | Teste / Real e todo `Segmented` | **Marcador** | O fundo do item escolhido desliza (`.seg-thumb`) |
 | Sumário "Nesta página" das docs | **Marcador** | Desce junto com a leitura |
 | Cards de números (Início), valor do pagamento, valor no checkout | **Rolo** (`RollNumber`) | Rola de zeros até o valor; rola de novo se o valor muda ao vivo |
-| Situação do pagamento (lista, detalhe), "Aguardando → Processando" no checkout | **Troca** (`Swap` dentro do `Status`) | A palavra velha sobe e sai, a nova entra |
+| Situação do pagamento (lista, detalhe) | **Troca** (`Swap` dentro do `Status`) | A palavra velha sobe e sai, a nova entra |
+| Prazo do Pix no checkout ("Vale por 28:04") | **Rolo** (`Roll`) | Os dígitos rolam a cada segundo; nos 2 últimos minutos ficam na cor de aviso |
 | Título de cada tela do painel | **Em foco** (`focus-in`, 600 ms) | O mesmo desfoque → nítido do título da landing, mais curto |
+
+### Tudo que aparece ou some (`ui/flow.ts`)
+
+Nenhuma informação entra ou sai da tela de uma vez. Um único `MutationObserver` (ligado em `main.tsx`) cuida disso para o app inteiro, sem cada tela pedir:
+
+- **Entrar**: o elemento abre da altura zero e aparece (320 ms, `--ease`); o que está embaixo desce junto, sem pulo. O espaçamento (`gap`) entra junto, não antes.
+- **Sair**: uma cópia parada do elemento volta para o lugar dele e fecha do mesmo jeito (220 ms), depois some. Blocos grandes demais para fechar (mais de 240px sem eixo de altura) saem na hora: um bloco enorme ficando na tela parece travado.
+- **Trocar** (o esqueleto vira a lista, um passo do checkout vira o próximo): o recipiente muda da altura antiga para a nova enquanto o conteúdo novo sobe com fade.
+- **Onde vale**: filhos de `.stack`, `.card-body`, `.card-flush`, `.modal-body`, `.sheet-body`, `.field`, `.content`, do cartão do checkout e de qualquer `[data-flow]`; e, em qualquer lugar, avisos (`.notice`), mensagens de campo (`.field-msg`), erros do checkout e `[data-flow-item]`.
+- **Fora**: o que já tem movimento próprio (`Swap`, `Roll`, toasts, popovers, camadas, `Glide`) e qualquer recipiente com `data-flow="off"`. A landing não usa essas classes: as cenas têm coreografia própria.
+- Um erro de campo trocando pelo texto de ajuda é uma troca (cada um tem a sua `key` em `Field`), não um texto que muda no lugar.
+
+Esqueletos: toda lista começa com `SkeletonRows` (linhas na altura das reais), nunca com o estado vazio. O checkout começa com o próprio formato (quem cobra, valor, as três formas) e os campos do cartão mostram esqueleto até o cofre avisar que estão prontos.
+
+O "Pagamento confirmado" de tela inteira entra (marca cresce, check se desenha) e sai (some com a marca encolhendo) revelando o recibo, que entra com o ícone crescendo. Nada de textos que dizem o óbvio ("atualização automática", "aguardando pagamento"): a página muda sozinha, e é isso que mostra que ela está ouvindo.
 
 Tutoriais das docs continuam texto, passos numerados e exemplos `curl`; imagens do painel, quando houver, são capturas paradas nos dois temas.
 

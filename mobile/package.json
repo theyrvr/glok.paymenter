@@ -1,0 +1,26 @@
+{
+  "name": "suypay-mobile",
+  "private": true,
+  "description": "App da SuyPay para Android e iOS: o painel com notificações de venda. Fora dos workspaces de propósito: a Vercel não instala isto.",
+  "type": "module",
+  "scripts": {
+    "native": "node scripts/native.mjs",
+    "android": "npm run native -- android && npx cap sync android",
+    "ios": "npm run native -- ios && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor-firebase/messaging": "8.5.2",
+    "@capacitor/android": "8.5.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/ios": "8.5.3",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "3.0.5",
+    "@capacitor/cli": "8.5.3",
+    "typescript": "^5.6.2",
+    "xcode": "3.0.1"
+  }
+}

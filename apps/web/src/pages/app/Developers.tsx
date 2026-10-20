@@ -5,7 +5,7 @@ import { date, docsUrl, relative, apiUrl } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast, SkeletonRows } from '../../ui'
 
 export function Developers() {
   const s = useSession()
@@ -41,7 +41,7 @@ export function Developers() {
       )}
 
       <Card title={`Chaves ${s.mode === 'test' ? 'de teste' : 'reais'}`} flush>
-        {!keys.length ? <Empty icon={<I.code />} title="Nenhuma chave" text="Crie uma para o seu sistema (ou um assistente de IA) criar cobranças." action={admin && <Button variant="primary" onClick={() => setCreate(true)}>Criar chave</Button>} /> : (
+        {!data ? <SkeletonRows /> : !keys.length ? <Empty icon={<I.code />} title="Nenhuma chave" text="Crie uma para o seu sistema (ou um assistente de IA) criar cobranças." action={admin && <Button variant="primary" onClick={() => setCreate(true)}>Criar chave</Button>} /> : (
           <DataList rows={keys} rowKey={(k: any) => k.id} columns={[
             { key: 'n', label: 'Nome', render: (k: any) => <span className="strong">{k.name}</span>, mobile: 'title' },
             { key: 's', label: 'Acesso', render: (k: any) => k.scope === 'charges' ? <Badge tone="info">Só cobranças</Badge> : <Badge>Completa</Badge>, mobile: 'sub' },

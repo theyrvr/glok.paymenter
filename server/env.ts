@@ -23,6 +23,16 @@ export const env = {
     if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !url) return null
     return { accountId, accessKeyId, secretAccessKey, bucket, publicUrl: url.replace(/\/$/, '') }
   },
+  /**
+   * Firebase Cloud Messaging (HTTP v1), for the phone app's sale notifications on Android and iOS (iOS through
+   * the APNs key uploaded to Firebase). A service account with the "Firebase Cloud Messaging API Admin" role:
+   * FCM_PROJECT_ID, FCM_CLIENT_EMAIL and FCM_PRIVATE_KEY (the PEM, with \n). Unset: no push, the rest works.
+   */
+  get FCM() {
+    const { FCM_PROJECT_ID: projectId, FCM_CLIENT_EMAIL: clientEmail, FCM_PRIVATE_KEY: key } = process.env
+    if (!projectId || !clientEmail || !key) return null
+    return { projectId, clientEmail, privateKey: key.replace(/\\n/g, '\n') }
+  },
   get APP_URL() {
     if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
     if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`

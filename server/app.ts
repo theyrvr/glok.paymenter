@@ -33,6 +33,7 @@ import { openapi } from './openapi.js'
 import { logLine } from './providers/index.js'
 import { stream } from './services/live.js'
 import { riskRoutes } from './routes/risk.js'
+import { deviceRoutes } from './routes/devices.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -50,6 +51,7 @@ v1.route('/', subaccountRoutes)
 v1.route('/', webhookEndpoints)
 v1.route('/', misc)
 v1.route('/', oauthDashboard)
+v1.route('/', deviceRoutes)
 
 const cron = new Hono()
 cron.use('*', async (c, next) => {

@@ -22,10 +22,9 @@
 .pay-line { align-self: stretch; padding: var(--s4); border-radius: var(--r-md); background: var(--bg-elev); border: 1px solid var(--line); color: var(--text); font-size: 15px; line-height: 1.5; word-break: break-all; text-align: center; }
 .pay-pix-code { max-height: 4.6em; overflow: auto; font-size: var(--fs-xs); text-align: left; user-select: text; }
 .pay-note { color: var(--text-3); font-size: var(--fs-xs); text-align: center; }
-.pay-wait { display: flex; align-items: center; justify-content: center; gap: 8px; padding: var(--s4); border-top: 1px solid var(--line); color: var(--text-3); font-size: var(--fs-sm); }
-/* the one moving thing: says the page is listening for the payment */
-.pay-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: pay-pulse 1.6s var(--ease) infinite; }
-@keyframes pay-pulse { 50% { opacity: .3; } }
+/* the Pix countdown: digits roll each second; the last two minutes turn to the warning color */
+.pay-expires { display: inline-flex; gap: 4px; font-variant-numeric: tabular-nums; transition: color var(--t-slow) var(--ease); }
+.pay-expires.is-ending { color: var(--warn); }
 .pay-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); padding: var(--s10) var(--s6); }
 .pay-state h1, .pay-state h2 { font-size: var(--fs-xl); margin: var(--s2) 0 0; letter-spacing: -.03em; }
 .pay-state p { margin: 0; color: var(--text-2); max-width: 32ch; }
@@ -57,11 +56,19 @@
 .pay-method:first-child .pay-method-icon { color: #32bcad; }
 .pay-method > svg:last-child { flex: none; color: var(--text-3); }
 .pay-success-screen { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s4); padding: var(--gutter); background: var(--bg); color: var(--text); text-align: center; animation: pay-success-in 420ms var(--ease-emph) both; }
-.pay-success-screen strong { font-size: clamp(1.7rem, 1.3rem + 2vw, 2.5rem); font-weight: 650; letter-spacing: -.04em; }
-.pay-success-screen > span { color: var(--text-2); font-size: var(--fs-lg); }
+.pay-success-screen strong { animation: rise 520ms var(--ease-emph) 160ms both; font-size: clamp(1.7rem, 1.3rem + 2vw, 2.5rem); font-weight: 650; letter-spacing: -.04em; }
+.pay-success-screen > span { animation: rise 520ms var(--ease-emph) 240ms both; color: var(--text-2); font-size: var(--fs-lg); }
 .pay-success-mark { width: 108px; height: 108px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ok); color: var(--ok); animation: pay-success-mark 420ms var(--ease-emph) both; }
 .pay-success-mark svg { width: 58px; height: 58px; stroke-width: 1.8; stroke-dasharray: 28; stroke-dashoffset: 28; animation: pay-success-check 420ms var(--ease) 220ms forwards; }
 @keyframes pay-success-in { from { opacity: 0; } to { opacity: 1; } }
+/* leaving: the mark shrinks back and the screen fades, uncovering the receipt underneath */
+.pay-success-screen.is-leaving { animation: pay-success-out 460ms var(--ease-io) both; pointer-events: none; }
+.pay-success-screen.is-leaving .pay-success-mark { animation: pay-success-mark-out 460ms var(--ease-io) both; }
+@keyframes pay-success-out { to { opacity: 0; } }
+@keyframes pay-success-mark-out { to { transform: scale(.85); opacity: 0; } }
+/* the receipt that follows the celebration rises in */
+.pay-state .pay-ic.is-ok { animation: pay-ok-pop 520ms var(--ease-emph) both; }
+@keyframes pay-ok-pop { from { transform: scale(.6); opacity: 0; } }
 @keyframes pay-success-mark { from { transform: scale(.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes pay-success-check { to { stroke-dashoffset: 0; } }
 .pay-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 40px; color: var(--text-4); font-size: var(--fs-xs); }
@@ -71,4 +78,17 @@
 .pay-foot > .pay-legal { gap: 12px; }
 .pay-foot .logo { color: var(--text-3); }
 @media (max-width: 420px) { .pay-sandbox > .btn { width: 100%; } .pay-body .qr-img { max-width: 100%; height: auto; } .pay-payer-row { grid-template-columns: 1fr; } .pay-payer-actions .btn { flex: 1; } }
-.pay-card-frame { min-height: 150px; }
+.pay-card-frame { position: relative; min-height: 150px; }
+/* the vault's frame loads behind its skeleton and fades in once it said it is ready */
+.pay-card-frame iframe { transition: opacity var(--t-slow) var(--ease); }
+.pay-card-frame.is-loading iframe { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.pay-card-skel { display: grid; gap: var(--s3); min-height: 150px; align-content: start; padding-top: 4px; }
+/* a declined card or failed attempt: the reason, above the choices, in the card's own band */
+.pay-attempt { background: var(--bad-soft); color: var(--text-2); }
+.pay-attempt b { color: var(--bad); font-weight: 600; }
+.pay-error-inline { padding: 0; border-top: 0; }
+/* checkout.js: the page inside the merchant's site, without SuyPay's header and footer */
+.pay-page.is-embed { min-height: 100dvh; padding: 0; background: var(--surface); }
+.pay-page.is-embed .pay-head { padding-right: 64px; } /* room for checkout.js's close button */
+.pay-page.is-embed .pay-main { padding: 0; align-items: flex-start; }
+.pay-page.is-embed .pay-card { max-width: none; border-radius: 0; border: 0; box-shadow: none; }

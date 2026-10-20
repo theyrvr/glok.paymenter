@@ -33,12 +33,13 @@ export const STATUS_LABEL: Record<string, string> = {
   refunded: 'Reembolsado', partially_refunded: 'Reemb. parcial',
 }
 export const STRATEGY_LABEL: Record<string, string> = {
-  lowest_cost: 'A mais barata', priority: 'Minha preferência', availability: 'A mais estável agora', fixed: 'Sempre nesta ordem',
+  lowest_cost: 'A mais barata', priority: 'Minha preferência', availability: 'A mais estável agora', approval: 'A que mais aprova cartão', fixed: 'Sempre nesta ordem',
 }
 export const STRATEGY_HELP: Record<string, string> = {
   lowest_cost: 'Calcula a taxa de cada conta para o valor da venda e usa a que cobra menos.',
   priority: 'Usa as contas na ordem de preferência que você definiu.',
   availability: 'Usa a conta que está aprovando mais e respondendo mais rápido nos últimos minutos.',
+  approval: 'No cartão, usa a conta em que os bancos mais aprovaram os seus clientes nos últimos 30 dias. Pix e boleto vão para a mais barata.',
   fixed: 'Usa exatamente as contas escolhidas, na ordem escolhida.',
 }
 
@@ -85,3 +86,20 @@ export const maskZip = (v: string) => v.replace(/\D/g, '').slice(0, 8).replace(/
 export const FREQUENCY_LABEL: Record<string, string> = { weekly: 'Toda semana', monthly: 'Todo mês', quarterly: 'A cada 3 meses', semiannually: 'A cada 6 meses', annually: 'Todo ano' }
 export const SUB_STATUS_LABEL: Record<string, string> = { pending: 'Esperando o cliente', active: 'Ativo', canceled: 'Cancelado', refused: 'Recusado', expired: 'Encerrado', past_due: 'Cobrança atrasada' }
 export const DISPUTE_STATUS_LABEL: Record<string, string> = { open: 'Aguardando resposta', under_review: 'Em análise', won: 'Ganha', lost: 'Perdida', canceled: 'Cancelada' }
+
+/** CPF or CNPJ with valid check digits (same rule as the server's lib/br.ts), so a typo shows up while typing */
+export function isValidDocument(raw: string) {
+  const d = raw.replace(/\D/g, '')
+  if (d.length !== 11 && d.length !== 14) return false
+  if (/^(\d)\1+$/.test(d)) return false
+  if (d.length === 11) {
+    const check = (len: number) => { let sum = 0; for (let i = 0; i < len; i++) sum += Number(d[i]) * (len + 1 - i); const r = (sum * 10) % 11; return (r === 10 ? 0 : r) === Number(d[len]) }
+    return check(9) && check(10)
+  }
+  const check = (len: number) => {
+    const w = len === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+    const r = w.reduce((s, x, i) => s + x * Number(d[i]), 0) % 11
+    return (r < 2 ? 0 : 11 - r) === Number(d[len])
+  }
+  return check(12) && check(13)
+}

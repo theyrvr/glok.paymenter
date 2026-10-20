@@ -16,6 +16,7 @@ As regras são lidas de cima para baixo, e a primeira que combinar com a venda �
 | **A mais barata** | Calcula a taxa de cada conta para aquele valor e usa a menor |
 | **Minha preferência** | Segue a ordem de preferência das contas |
 | **A mais estável agora** | Usa a que está aprovando mais e respondendo mais rápido |
+| **A que mais aprova cartão** | No cartão, usa a conta em que os bancos mais aprovaram os cartões dos seus clientes nos últimos 30 dias (contas novas começam em 80% até terem histórico). Pix e boleto vão para a mais barata |
 | **Sempre nesta ordem** | Usa exatamente as contas que você escolheu, na ordem escolhida |
 
 ## Exemplos

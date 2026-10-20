@@ -4,13 +4,13 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { date, maskDocument, maskPhone, maskZip, money } from '../lib/format'
-import { Button, Field, Input, Logo, RollNumber, Spinner, Swap } from '../ui'
+import { date, isValidDocument, maskDocument, maskPhone, maskZip, money } from '../lib/format'
+import { Button, Field, Input, Logo, Roll, RollNumber, Skeleton, Spinner } from '../ui'
 import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
 
-declare global { interface Window { SuyPay?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard } } }
-type SuyCard = { mount(el: HTMLElement): SuyCard; on(e: 'change', fn: (s: { complete: boolean; brand: string | null; empty: boolean }) => void): SuyCard; tokenize(): Promise<{ id: string; card: { brand: string; last4: string } }>; destroy(): void }
+declare global { interface Window { MP_DEVICE_SESSION_ID?: string; SuyPay?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard } } }
+type SuyCard = { mount(el: HTMLElement): SuyCard; on(e: 'change', fn: (s: { complete: boolean; brand: string | null; empty: boolean }) => void): SuyCard; on(e: 'ready', fn: () => void): SuyCard; tokenize(): Promise<{ id: string; card: { brand: string; last4: string } }>; destroy(): void }
 
 /** fetch that never shows the browser's "Failed to fetch": a dropped connection reads as plain Portuguese */
 async function call(url: string, init?: RequestInit) {
@@ -34,24 +34,58 @@ const loadScript = (() => {
   }
 })()
 
+/**
+ * The accounts' own anti-fraud scripts, only on a card payment that may go to them: Mercado Pago's security.js
+ * makes a device id (MP_DEVICE_SESSION_ID) its anti-fraud reads with the charge. Failing to load never blocks paying.
+ */
+function useFingerprints(list: string[] | undefined) {
+  useEffect(() => {
+    if (!list?.includes('mercadopago') || document.querySelector('script[data-fp="mercadopago"]')) return
+    const el = document.createElement('script')
+    el.src = 'https://www.mercadopago.com/v2/security.js'
+    el.setAttribute('view', 'checkout')
+    el.dataset.fp = 'mercadopago'
+    el.async = true
+    document.head.appendChild(el)
+  }, [list?.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** One id per visit to this checkout, so the accounts' anti-fraud can tie a buyer's attempts together */
+const visitId = (() => {
+  let v: string | null = null
+  return () => {
+    if (v) return v
+    try { v = sessionStorage.getItem('suypay:visit') } catch { /* private mode */ }
+    if (!v) { v = crypto.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; try { sessionStorage.setItem('suypay:visit', v) } catch { /* ignore */ } }
+    return v
+  }
+})()
+
+const deviceInfo = () => ({ session_id: visitId(), fingerprints: window.MP_DEVICE_SESSION_ID ? { mercadopago: window.MP_DEVICE_SESSION_ID } : undefined })
+
 /** Card fields from SuyPay's vault. This page only ever holds the token; the card data stays in the frame. */
-function CardFields({ config, busy, onBack, onPay }: { config: { script: string; publishable_key: string }; busy: boolean; onBack: () => void; onPay: (card: { vault_token: string; holder_name: string }) => Promise<void> }) {
+function CardFields({ config, busy, onBack, onPay }: { config: { script: string; publishable_key: string; fingerprints?: string[] }; busy: boolean; onBack: () => void; onPay: (card: { vault_token: string; holder_name: string }) => Promise<void> }) {
   const box = useRef<HTMLDivElement>(null)
   const card = useRef<SuyCard | null>(null)
   const [holder, setHolder] = useState('')
   const [complete, setComplete] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [tokenizing, setTokenizing] = useState(false)
+  const [ready, setReady] = useState(false)
+  useFingerprints(config.fingerprints)
   useEffect(() => {
     let alive = true
     loadScript(config.script).then(() => {
       if (!alive || !box.current || !window.SuyPay) return
       const css = getComputedStyle(document.body)
       card.current = window.SuyPay.card({ publishableKey: config.publishable_key, style: { text: css.color, size: '16px', radius: '10px' } })
-        .mount(box.current).on('change', (st) => setComplete(st.complete))
+        .on('ready', () => alive && setReady(true)).mount(box.current).on('change', (st) => setComplete(st.complete))
     }).catch((e) => alive && setLoadError(e.message))
-    return () => { alive = false; card.current?.destroy(); card.current = null }
+    // a frame that never answers (blocked by an extension, the vault out) must not leave a skeleton forever
+    const slow = setTimeout(() => { if (alive) setLoadError((e) => e ?? 'Os campos de cartão não carregaram.') }, 15000)
+    return () => { alive = false; clearTimeout(slow); card.current?.destroy(); card.current = null }
   }, [config.script, config.publishable_key])
+  useEffect(() => { if (ready) setLoadError(null) }, [ready])
   const pay = async () => {
     if (!card.current || tokenizing) return
     setTokenizing(true)
@@ -64,7 +98,7 @@ function CardFields({ config, busy, onBack, onPay }: { config: { script: string;
   return <div className="pay-payer-fields">
     <p className="pay-instruction">Os dados do cartão vão direto para o cofre da SuyPay. A loja não vê o número.</p>
     <Field label="Nome impresso no cartão"><Input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())} autoComplete="cc-name" /></Field>
-    {loadError ? <p className="pay-error" role="alert">{loadError}</p> : <div ref={box} className="pay-card-frame" />}
+    {loadError ? <p className="pay-error pay-error-inline" role="alert">{loadError} Escolha outra forma ou recarregue a página.</p> : <div ref={box} className={`pay-card-frame ${ready ? '' : 'is-loading'}`}>{!ready && <div className="pay-card-skel" aria-label="Carregando os campos do cartão"><Skeleton h={44} r={10} /><div className="pay-payer-row"><Skeleton h={44} r={10} /><Skeleton h={44} r={10} /></div></div>}</div>}
     <div className="pay-payer-actions"><Button variant="ghost" onClick={onBack}>Voltar</Button><Button variant="primary" loading={busy || tokenizing} disabled={!complete || holder.trim().length < 2} onClick={pay}>Pagar</Button></div>
   </div>
 }
@@ -86,13 +120,56 @@ const trackingFrom = (params: URLSearchParams) => {
   return Object.keys(out).length ? out : undefined
 }
 
+
 const TEST_PROVIDER: Record<string, string> = {
   woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter', wyvipay: 'Wyvi Pay', rivoopay: 'RivooPay', asaas: 'Asaas',
+  pagarme: 'Pagar.me', pagbank: 'PagBank', tribopay: 'TriboPay', abacatepay: 'AbacatePay',
+}
+
+const METHOD_NAME: Record<string, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
+
+/** While the link loads: the card's own shape (who, how much, the choices), so nothing jumps when it arrives */
+function PaySkeleton() {
+  return <div aria-busy="true" aria-label="Carregando a cobrança">
+    <div className="pay-head"><Skeleton h={16} w={180} /><Skeleton h={52} w={210} r={10} /><Skeleton h={16} w={150} /></div>
+    <div className="pay-body pay-choose"><Skeleton h={22} w={160} /><div className="pay-methods">{[1, 2, 3].map((i) => <Skeleton key={i} h={62} r={12} />)}</div></div>
+  </div>
 }
 
 /**
- * The page a merchant sends to the customer: amount, Pix QR code or boleto, and the status updating by itself.
- * Public (no login); the link carries an unguessable token.
+ * How long the Pix code still works, counting down in place (the digits roll). Far deadlines read as a date.
+ * When it runs out the page asks for the payment again, which then shows the link as expired.
+ */
+function ExpiresIn({ at, onEnd }: { at: string; onEnd: () => void }) {
+  const end = new Date(at).getTime()
+  const [now, setNow] = useState(() => Date.now())
+  const left = Math.max(0, end - now)
+  useEffect(() => {
+    if (!Number.isFinite(end) || left > 86400_000) return
+    if (left <= 0) { onEnd(); return }
+    const t = setTimeout(() => setNow(Date.now()), 1000 - (Date.now() % 1000))
+    return () => clearTimeout(t)
+  }, [now, end]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!Number.isFinite(end)) return null
+  if (left > 86400_000) return <small className="pay-note">Vale até {date(at)}</small>
+  const s = Math.floor(left / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
+  const text = h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+  return <small className={`pay-note pay-expires ${left < 120_000 ? 'is-ending' : ''}`}>
+    <span className="sr-only">O código vale por mais {h ? `${h} h ` : ''}{m} min</span>
+    <span aria-hidden>Vale por <Roll value={text} /></span>
+  </small>
+}
+
+/** Tells the page that opened this one in a frame (checkout.js) how the payment is going. Status only, nothing about the buyer. */
+function notifyParent(id: string, status: string) {
+  if (window.parent === window) return
+  window.parent.postMessage({ source: 'suypay-checkout', type: 'status', id, status }, '*')
+}
+
+/**
+ * The page a merchant sends to the customer: amount, the ways to pay, then the Pix QR code or boleto, and the result
+ * arriving by itself. Public (no login); the link carries an unguessable token. With `embed=1` it is drawn for
+ * checkout.js, inside the merchant's own site.
  */
 export function Pay() {
   const { id } = useParams()
@@ -106,8 +183,10 @@ export function Pay() {
   const [collecting, setCollecting] = useState<string | null>(null)
   const [cardStep, setCardStep] = useState(false)
   const [payer, setPayer] = useState({ document: '', email: '', phone: '', zip: '', street: '', number: '', city: '', state: '' })
-  const [successScene, setSuccessScene] = useState(false)
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [scene, setScene] = useState<'in' | 'out' | null>(null)
   const token = params.get('t') ?? ''
+  const embed = params.get('embed') === '1'
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const r = await call(`${API}/public/payments/${encodeURIComponent(id ?? '')}?t=${encodeURIComponent(token)}`, { signal, cache: 'no-store' })
@@ -156,20 +235,26 @@ export function Pay() {
 
   // The celebration is for the moment it happens: only when this page saw the payment go from open to paid.
   // Opening (or coming back to) a link that was already paid shows the receipt, without the animation.
+  // It leaves the way it came (fading, the mark shrinking), uncovering the receipt underneath.
   const lastStatus = useRef<string | null>(null)
   useEffect(() => {
     if (!p) return
     const before = lastStatus.current
     lastStatus.current = p.status
+    if (before !== p.status && id) notifyParent(id, p.status)
     if (!before || !['requires_method', 'pending', 'processing'].includes(before) || !['succeeded', 'partially_refunded'].includes(p.status)) return
-    setSuccessScene(true)
-    const timer = setTimeout(() => setSuccessScene(false), 1800)
-    return () => clearTimeout(timer)
+    setScene('in')
+    const out = setTimeout(() => setScene('out'), 1900)
+    const gone = setTimeout(() => setScene(null), 1900 + 460)
+    return () => { clearTimeout(out); clearTimeout(gone) }
   }, [p?.id, p?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a declined card or a failed attempt comes back as a link to pay again, with what went wrong
+  useEffect(() => { if (p?.last_error && p.status === 'requires_method') { setCollecting(null); setCardStep(false) } }, [p?.last_error?.at]) // eslint-disable-line
 
   const choose = async (method: string, withDetails = false, card?: { vault_token: string; holder_name: string }) => {
     if (selecting) return
-    if (!withDetails && p?.method_requirements?.[method]?.length) { setCollecting(method); setActionError(null); return }
+    if (!withDetails && p?.method_requirements?.[method]?.length) { setCollecting(method); setTouched({}); setActionError(null); return }
     // card with SuyPay's fields: the buyer types the card before anything is reserved
     if (method === 'card' && p?.card_fields && !card) { setCardStep(true); setActionError(null); return }
     setSelecting(method); setActionError(null)
@@ -182,9 +267,12 @@ export function Pay() {
       } : undefined
       const r = await call(`${API}/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-payment-token': token },
-        body: JSON.stringify({ method, customer, card, tracking: trackingFrom(params) }), cache: 'no-store',
+        body: JSON.stringify({ method, customer, card, tracking: trackingFrom(params), device: deviceInfo() }), cache: 'no-store',
       })
-      if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não conseguimos preparar essa forma. Tente novamente.') }
+      if (!r.ok) {
+        const result = await r.json().catch(() => null)
+        throw new Error(result?.error?.message ?? (r.status === 429 ? 'Muitas tentativas seguidas. Espere um minuto e tente de novo.' : 'Não conseguimos preparar essa forma. Tente novamente.'))
+      }
       await load(); setCollecting(null); setCardStep(false)
     } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
     finally { setSelecting(null) }
@@ -218,17 +306,32 @@ export function Pay() {
     try {
       const url = new URL(value)
       if (url.protocol !== 'https:') throw new Error('invalid url')
-      window.location.assign(url.href)
+      // inside checkout.js the confirmation opens on top, where the bank's page can run
+      if (embed) window.open(url.href, '_blank', 'noopener'); else window.location.assign(url.href)
     } catch { setActionError('O endereço de confirmação é inválido. Peça um novo link a quem enviou a cobrança.') }
   }
 
   const na = p?.next_action
   const needed: string[] = collecting ? p?.method_requirements?.[collecting] ?? [] : []
-  const payerReady = needed.every((field) => field === 'address'
-    ? payer.zip.replace(/\D/g, '').length === 8 && !!payer.street.trim() && !!payer.number.trim() && !!payer.city.trim() && payer.state.trim().length === 2
-    : field === 'document' ? payer.document.replace(/\D/g, '').length >= 11
-      : field === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer.email.trim())
-        : field === 'phone' ? payer.phone.replace(/\D/g, '').length >= 10 : true)
+  // each field says what is wrong with it once the buyer left it (or tried to continue), never while typing the first digits
+  const fieldError: Record<string, string | null> = {
+    document: !payer.document.trim() ? 'Escreva o CPF ou CNPJ.' : !isValidDocument(payer.document) ? 'Esse CPF ou CNPJ não é válido. Confira os números.' : null,
+    email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payer.email.trim()) ? 'Escreva um e-mail válido, como nome@email.com.' : null,
+    phone: payer.phone.replace(/\D/g, '').length < 10 ? 'Escreva o celular com DDD.' : null,
+    zip: payer.zip.replace(/\D/g, '').length !== 8 ? 'O CEP tem 8 números.' : null,
+    street: !payer.street.trim() ? 'Escreva a rua.' : null,
+    number: !payer.number.trim() ? 'Escreva o número (ou S/N).' : null,
+    city: !payer.city.trim() ? 'Escreva a cidade.' : null,
+    state: payer.state.trim().length !== 2 ? 'Use a sigla, como SP.' : null,
+  }
+  const fieldsOf = (f: string) => (f === 'address' ? ['zip', 'street', 'number', 'city', 'state'] : [f])
+  const payerReady = needed.flatMap(fieldsOf).every((f) => !fieldError[f])
+  const err = (f: string) => (touched[f] ? fieldError[f] : null)
+  const blur = (f: string) => () => setTouched((t) => ({ ...t, [f]: true }))
+  const submitPayer = () => {
+    if (!payerReady) { setTouched(Object.fromEntries(needed.flatMap(fieldsOf).map((f) => [f, true]))); return }
+    if (collecting === 'card' && p.card_fields) setCardStep(true); else void choose(collecting!, true)
+  }
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
   const summary = p && <div className="pay-head">
@@ -238,21 +341,21 @@ export function Pay() {
   </div>
 
   return (
-    <div className="pay-page">
-      {successScene && <div className="pay-success-screen" role="status" aria-live="polite"><div className="pay-success-mark"><I.check /></div><strong>Pagamento confirmado</strong><span className="num">{p ? money(p.amount) : ''}</span></div>}
-      <header className="pay-top"><div className="pay-brand"><Logo height={23} /><span className="pay-brand-divider" /><span>Pagamento</span></div><ThemeToggle /></header>
+    <div className={`pay-page ${embed ? 'is-embed' : ''}`}>
+      {scene && <div className={`pay-success-screen ${scene === 'out' ? 'is-leaving' : ''}`} role="status" aria-live="polite"><div className="pay-success-mark"><I.check /></div><strong>Pagamento confirmado</strong><span className="num">{p ? money(p.amount) : ''}</span></div>}
+      {!embed && <header className="pay-top"><div className="pay-brand"><Logo height={23} /><span className="pay-brand-divider" /><span>Pagamento</span></div><ThemeToggle /></header>}
       <div className="pay-main"><main className="pay-card">
         {error && !p ? <div className="pay-state" role="alert"><span className="pay-ic is-bad"><I.x /></span><h1>Não conseguimos abrir o link</h1><p>{error}</p><Button variant="secondary" onClick={() => { setError(null); void load().catch((e) => setError(e.message)) }}>Tentar novamente</Button></div>
-          : !p ? <div className="pay-state"><Spinner /></div>
+          : !p ? <PaySkeleton />
           : paid ? (
             <>{summary}<div className="pay-state" role="status">
               <span className="pay-ic is-ok"><I.check /></span>
               <h2>Pagamento confirmado</h2>
-              <p>{p.paid_at ? `Confirmado em ${date(p.paid_at)}.` : 'O pagamento foi confirmado.'} Guarde este link para consultar o status.</p>
+              <p>{p.paid_at ? `Confirmado em ${date(p.paid_at)}.` : 'O pagamento foi confirmado.'} {p.merchant} já foi avisado.</p>
               {p.status === 'partially_refunded' && <span className="pay-note">Parte do valor foi devolvida.</span>}
             </div></>
           ) : closed ? (
-            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? 'O valor foi devolvido pela conta que recebeu o pagamento.' : `Peça um novo link para ${p.merchant}.`}</p></div></>
+            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? 'O valor foi devolvido pela conta que recebeu o pagamento.' : p.failure_message ? `${p.failure_message} Peça um novo link para ${p.merchant}.` : `Peça um novo link para ${p.merchant}.`}</p></div></>
           ) : (
             <>
               {summary}
@@ -266,63 +369,63 @@ export function Pay() {
                 </div>
                 {p.can_simulate && <Button variant="primary" loading={simulating} onClick={simulate}>Simular pagamento</Button>}
               </section>}
-              {error && <p className="pay-error" role="status">Não foi possível atualizar agora. Tentando novamente.</p>}
+              {error && <p className="pay-error" role="status">Sem conexão agora. Tentando de novo.</p>}
+              {p.status === 'requires_method' && p.last_error && !collecting && !cardStep && <p key={p.last_error.at} className="pay-error pay-attempt" role="alert"><b>{p.last_error.method === 'card' ? 'Cartão não aprovado.' : `Não deu para gerar o ${METHOD_NAME[p.last_error.method] ?? 'pagamento'}.`}</b> {p.last_error.message}</p>}
               {p.status === 'requires_method' && <div className="pay-body pay-choose">
-                <h2>Escolha como pagar</h2>
+                <h2>{cardStep ? 'Dados do cartão' : collecting ? 'Seus dados' : 'Escolha como pagar'}</h2>
                 {cardStep && p.card_fields ? <CardFields config={p.card_fields} busy={selecting === 'card'} onBack={() => { setCardStep(false); setActionError(null) }}
                   onPay={(card) => choose('card', !!collecting, card)} />
                 : collecting ? <div className="pay-payer-fields">
-                  <p className="pay-instruction">Para pagar com {collecting === 'pix' ? 'Pix' : collecting === 'card' ? 'cartão' : 'boleto'}, complete os dados que a conta precisa.</p>
-                  {needed.includes('document') && <Field label="CPF ou CNPJ"><Input value={payer.document} onChange={(e) => setPayer({ ...payer, document: maskDocument(e.target.value) })} inputMode="numeric" autoComplete="off" /></Field>}
-                  {needed.includes('email') && <Field label="E-mail"><Input type="email" value={payer.email} onChange={(e) => setPayer({ ...payer, email: e.target.value })} autoComplete="email" /></Field>}
-                  {needed.includes('phone') && <Field label="Celular"><Input value={payer.phone} onChange={(e) => setPayer({ ...payer, phone: maskPhone(e.target.value) })} inputMode="tel" autoComplete="tel" /></Field>}
+                  <p className="pay-instruction">Para pagar com {METHOD_NAME[collecting]}, {p.merchant} precisa destes dados.</p>
+                  {needed.includes('document') && <Field label="CPF ou CNPJ" error={err('document')}><Input value={payer.document} onChange={(e) => setPayer({ ...payer, document: maskDocument(e.target.value) })} onBlur={blur('document')} inputMode="numeric" autoComplete="off" aria-invalid={!!err('document')} /></Field>}
+                  {needed.includes('email') && <Field label="E-mail" error={err('email')}><Input type="email" value={payer.email} onChange={(e) => setPayer({ ...payer, email: e.target.value })} onBlur={blur('email')} autoComplete="email" aria-invalid={!!err('email')} /></Field>}
+                  {needed.includes('phone') && <Field label="Celular" error={err('phone')}><Input value={payer.phone} onChange={(e) => setPayer({ ...payer, phone: maskPhone(e.target.value) })} onBlur={blur('phone')} inputMode="tel" autoComplete="tel" aria-invalid={!!err('phone')} /></Field>}
                   {needed.includes('address') && <>
-                    <Field label="CEP"><Input value={payer.zip} onChange={(e) => setPayer({ ...payer, zip: maskZip(e.target.value) })} inputMode="numeric" autoComplete="postal-code" /></Field>
-                    <Field label="Rua"><Input value={payer.street} onChange={(e) => setPayer({ ...payer, street: e.target.value })} autoComplete="address-line1" /></Field>
-                    <div className="pay-payer-row"><Field label="Número"><Input value={payer.number} onChange={(e) => setPayer({ ...payer, number: e.target.value })} autoComplete="address-line2" /></Field><Field label="Cidade"><Input value={payer.city} onChange={(e) => setPayer({ ...payer, city: e.target.value })} autoComplete="address-level2" /></Field></div>
-                    <Field label="UF"><Input value={payer.state} onChange={(e) => setPayer({ ...payer, state: e.target.value.toUpperCase().slice(0, 2) })} autoComplete="address-level1" maxLength={2} /></Field>
+                    <Field label="CEP" error={err('zip')}><Input value={payer.zip} onChange={(e) => setPayer({ ...payer, zip: maskZip(e.target.value) })} onBlur={blur('zip')} inputMode="numeric" autoComplete="postal-code" /></Field>
+                    <Field label="Rua" error={err('street')}><Input value={payer.street} onChange={(e) => setPayer({ ...payer, street: e.target.value })} onBlur={blur('street')} autoComplete="address-line1" /></Field>
+                    <div className="pay-payer-row"><Field label="Número" error={err('number')}><Input value={payer.number} onChange={(e) => setPayer({ ...payer, number: e.target.value })} onBlur={blur('number')} autoComplete="address-line2" /></Field><Field label="Cidade" error={err('city')}><Input value={payer.city} onChange={(e) => setPayer({ ...payer, city: e.target.value })} onBlur={blur('city')} autoComplete="address-level2" /></Field></div>
+                    <Field label="UF" error={err('state')}><Input value={payer.state} onChange={(e) => setPayer({ ...payer, state: e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) })} onBlur={blur('state')} autoComplete="address-level1" maxLength={2} /></Field>
                   </>}
-                  <div className="pay-payer-actions"><Button variant="ghost" onClick={() => { setCollecting(null); setActionError(null) }}>Voltar</Button><Button variant="primary" loading={!!selecting} disabled={!payerReady} onClick={() => (collecting === 'card' && p.card_fields ? setCardStep(true) : choose(collecting, true))}>Continuar</Button></div>
+                  <div className="pay-payer-actions"><Button variant="ghost" onClick={() => { setCollecting(null); setActionError(null) }}>Voltar</Button><Button variant="primary" loading={!!selecting} onClick={submitPayer}>Continuar</Button></div>
                 </div> : (p.available_methods ?? []).length ? <div className="pay-methods">
                   {(['pix', 'card', 'boleto'] as const).filter((m) => p.available_methods.includes(m)).map((m) => <button key={m} type="button" className="pay-method" disabled={!!selecting} onClick={() => choose(m)}>
                     <span className="pay-method-icon">{m === 'pix' ? <I.pix /> : m === 'card' ? <I.card /> : <I.barcode />}</span>
-                    <span><b>{m === 'pix' ? 'Pix' : m === 'card' ? 'Cartão' : 'Boleto'}</b>{m === 'card' && p.wallets && <small>Apple Pay ou Google Pay podem aparecer se disponíveis</small>}</span>
+                    <span><b>{m === 'pix' ? 'Pix' : m === 'card' ? 'Cartão' : 'Boleto'}</b><small>{m === 'pix' ? 'Aprovação na hora' : m === 'card' ? (p.wallets ? 'Crédito, Apple Pay ou Google Pay' : 'Crédito') : 'Compensa em até 2 dias úteis'}</small></span>
                     {selecting === m ? <Spinner /> : <I.arrow />}
                   </button>)}
-                </div> : <p className="pay-instruction">Não foi possível carregar as formas de pagamento deste link. Peça à loja para verificar as contas conectadas.</p>}
+                </div> : <p className="pay-instruction">Este link não tem formas de pagamento disponíveis agora. Avise {p.merchant}.</p>}
               </div>}
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
-              {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando pagamento</h2><p>A conta está processando. Esta página atualiza automaticamente.</p></div>}
+              {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando o pagamento</h2><p>{p.method === 'card' ? 'O banco está analisando o cartão. Leva poucos segundos.' : 'Leva poucos segundos.'}</p></div>}
               {p.status === 'pending' && na?.type === 'pix_qr' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">
-                  <h2>Como pagar com Pix</h2>
+                  <h2>Pague com Pix</h2>
                   <Qr value={na.qr_code} image={na.qr_code_base64} size={220} />
                   <div className="pay-line pay-pix-code mono" aria-label="Código Pix copia e cola">{na.qr_code}</div>
                   <ol className="pay-steps">
                     <li>Abra o app do seu banco e escolha <b>Pix</b>.</li>
                     <li>Escaneie o QR Code ou use o <b>Pix copia e cola</b>.</li>
-                    <li>Acompanhe a confirmação por aqui.</li>
+                    <li>Confirme no app. Esta tela muda assim que o banco aprovar.</li>
                   </ol>
                   <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy(na.qr_code)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
-                  {na.expires_at && <small className="pay-note">Vale até {date(na.expires_at)}</small>}
+                  {na.expires_at && <ExpiresIn at={na.expires_at} onEnd={() => void load().catch(() => null)} />}
                 </div>
               )}
               {p.status === 'pending' && na?.type === 'boleto' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">
-                  <h2>Como pagar o boleto</h2>
+                  <h2>Pague o boleto</h2>
                   {(na.digitable_line || na.barcode) && <><div className="pay-line mono">{na.digitable_line ?? na.barcode}</div>
                   <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy(na.digitable_line ?? na.barcode)}>{copied ? 'Código copiado' : 'Copiar código do boleto'}</Button></>}
                   {(na.pdf || na.url) && <Button variant="secondary" size="lg" block iconRight={<I.external />} onClick={() => openBoleto(na.pdf ?? na.url)}>Abrir boleto</Button>}
-                  {na.due_date && <small className="pay-note">Vence em {date(na.due_date, false)}. A confirmação pode levar até 2 dias úteis.</small>}
+                  {na.due_date && <small className="pay-note">Vence em {date(na.due_date, false)}. O banco confirma em até 2 dias úteis depois do pagamento.</small>}
                 </div>
               )}
               {p.status === 'pending' && na?.type === 'redirect' && <div className="pay-body"><h2>{p.method === 'card' ? 'Pagar com cartão' : 'Confirme o pagamento'}</h2><p className="pay-instruction">{p.method === 'card' ? 'Os dados do cartão são preenchidos na página segura de pagamento.' : 'Seu banco pediu uma confirmação para concluir o pagamento.'}</p><Button variant="primary" size="lg" block iconRight={<I.external />} onClick={() => openRedirect(na.url)}>{p.method === 'card' ? 'Abrir pagamento seguro' : 'Confirmar no banco'}</Button></div>}
-              {p.status === 'pending' && !p.can_simulate && !['pix_qr', 'boleto', 'redirect'].includes(na?.type) && <div className="pay-state"><Spinner /><h2>Aguardando a conta</h2><p>O status aparecerá aqui quando a conta confirmar o pagamento.</p></div>}
-              {p.status !== 'requires_method' && <div className="pay-wait"><span className="pay-dot" aria-hidden /><Swap k={p.status}>{p.status === 'processing' ? 'Processando' : 'Aguardando confirmação'}</Swap> · atualização automática</div>}
+              {p.status === 'pending' && !p.can_simulate && !['pix_qr', 'boleto', 'redirect'].includes(na?.type) && <div className="pay-state"><Spinner /><h2>Confirmando o pagamento</h2><p>A conta de {p.merchant} ainda está processando.</p></div>}
             </>
           )}
       </main></div>
-      <footer className="pay-foot"><span>Página de pagamento da <Logo height={12} symbol={false} /></span><span className="pay-legal"><a href="/privacidade" target="_blank" rel="noreferrer">Privacidade</a><a href="/termos" target="_blank" rel="noreferrer">Termos</a></span></footer>
+      {!embed && <footer className="pay-foot"><span>Página de pagamento da <Logo height={12} symbol={false} /></span><span className="pay-legal"><a href="/privacidade" target="_blank" rel="noreferrer">Privacidade</a><a href="/termos" target="_blank" rel="noreferrer">Termos</a></span></footer>}
     </div>
   )
 }

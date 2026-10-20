@@ -5,7 +5,7 @@ import { date, docsUrl, relative } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast, Skeleton, SkeletonRows } from '../../ui'
 
 const SCOPES: { value: string; label: string; detail: string }[] = [
   { value: 'charges', label: 'Criar cobranças', detail: 'Cria e acompanha as cobranças que ele mesmo criar.' },
@@ -50,7 +50,7 @@ export function OAuthApps() {
       )}
 
       <Card title="Apps com acesso a esta empresa" subtitle="Cada app vê e faz só o que foi aprovado. Tire o acesso a qualquer momento." flush>
-        {!grants.data ? null : !grants.data.data.length ? (
+        {!grants.data ? <SkeletonRows n={2} /> : !grants.data.data.length ? (
           <Empty icon={<I.shield />} title="Nenhum app autorizado" text="Quando alguém da empresa autorizar um app (um bot de vendas, um plugin), ele aparece aqui." />
         ) : (
           <DataList rows={grants.data.data} rowKey={(g: any) => g.id} columns={[
@@ -65,7 +65,7 @@ export function OAuthApps() {
       </Card>
 
       <Card title="Seus apps" subtitle="Para quem desenvolve: outras empresas autorizam o seu app em vez de te passar uma chave." flush>
-        {!apps.data ? null : !apps.data.data.length ? (
+        {!apps.data ? <SkeletonRows n={2} /> : !apps.data.data.length ? (
           <Empty icon={<I.code />} title="Nenhum app criado" text="Crie um app para o seu bot ou plugin ser usado por várias empresas, cada uma autorizando com um clique."
             action={manage && <Button variant="primary" onClick={() => setEditing('new')}>Criar app</Button>} />
         ) : (

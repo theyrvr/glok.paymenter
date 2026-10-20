@@ -56,6 +56,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
   ],
   pagbank: [{ feature: 'Cobranças Pix, cartão e boleto', events: [], setup: 'O PagBank recebe o endereço de avisos (notification_urls) em cada pedido. Não é preciso cadastrar nada no painel.' }],
   tribopay: [{ feature: 'Cobranças Pix e boleto', events: [], setup: 'A TriboPay recebe o endereço de avisos (postback_url) em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
+  abacatepay: [{ feature: 'Cobranças Pix', events: ['transparent.completed', 'transparent.refunded', 'transparent.disputed', 'transparent.lost'], setup: 'Em Integrações › Webhooks da AbacatePay, crie um webhook com o endereço de avisos, a versão 2 e esses eventos. Escolha um secret e cole também em Contas conectadas.' }],
   rivoopay: [{ feature: 'Cobranças Pix', events: ['charge.paid', 'charge.received', 'charge.expired'], setup: 'Cadastre o endereço de avisos em Webhooks no painel da RivooPay (ou por POST /webhook) com esses eventos.' }],
   efi: [
     { feature: 'Boleto e cartão', events: [], setup: 'A Efí recebe a URL em cada cobrança; não é preciso selecionar eventos no painel.' },

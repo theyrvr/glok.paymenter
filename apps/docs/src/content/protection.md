@@ -19,6 +19,20 @@ Um sinal deixa a venda em **Atenção** (`elevated`); dois ou mais, em **Risco a
 
 No modo de teste, a proteção contra teste de cartões fica desligada (é lá que você testa cartões recusados de propósito). Os seus limites e a lista de bloqueio valem nos dois modos, para você testar as regras.
 
+## Antifraude das contas
+
+Cada conta tem a própria análise de risco, e o banco do comprador também. Elas aprovam mais quando sabem mais sobre quem compra. A SuyPay manda o que cada uma usa, sem você configurar nada:
+
+| Conta | O que vai junto do cartão |
+|---|---|
+| Mercado Pago | o **Device ID** (o script de segurança do Mercado Pago roda na página de pagamento e o valor vai no cabeçalho `X-meli-session-id`), o IP, o produto (`additional_info.items`) e os dados do comprador |
+| Pagar.me | o IP, o `session_id` da visita, o endereço de cobrança e o produto |
+| Asaas, Appmax | o IP do comprador e os dados do titular |
+| PagBank, TriboPay | os dados do titular, o endereço e o produto |
+| Stripe | o Radar da Stripe roda no Checkout dela |
+
+Pela API, mande `device` na cobrança (`user_agent`, `session_id` e `fingerprints`) e `customer.ip`. Uma venda que a análise da conta barra volta com `failure_code: "fraud_suspected"`.
+
 ## As suas regras
 
 Em **Recebimento › Proteção**, quem é dona ou admin define:

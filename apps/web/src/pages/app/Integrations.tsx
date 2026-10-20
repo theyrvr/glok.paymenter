@@ -6,7 +6,7 @@ import { EVENT_LABEL } from '../../lib/events'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Switch, TOOLS, ToolLogo, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Switch, TOOLS, ToolLogo, useConfirm, useToast, Skeleton, SkeletonRows } from '../../ui'
 import { docsUrl, siteUrl } from '../../lib/format'
 
 type Kind = { id: string; name: string; description: string; help: string; credential_fields: { key: string; label: string; help?: string; secret?: boolean; optional?: boolean }[] }
@@ -24,6 +24,7 @@ export function Integrations() {
     <>
       <PageHeader title="Integrações" subtitle="Cada venda vai para as suas ferramentas de anúncio com as UTMs de onde veio, seja qual for a conta que recebeu." />
       <div className="grid-2" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+        {!kinds.data && [1, 2, 3].map((i) => <Skeleton key={i} h={132} r={16} />)}
         {(kinds.data?.data ?? []).map((k: Kind) => (
           <Card key={k.id}>
             <div className="stack" style={{ gap: 8 }}>
@@ -35,7 +36,7 @@ export function Integrations() {
         ))}
       </div>
       <Card flush>
-        {!data?.data?.length ? <Empty icon={<I.link />} title="Nenhuma integração" text="Conecte a Utmify ou o seu pixel da Meta ou do TikTok para saber qual anúncio trouxe cada venda." /> : (
+        {!data ? <SkeletonRows /> : !data.data?.length ? <Empty icon={<I.link />} title="Nenhuma integração" text="Conecte a Utmify ou o seu pixel da Meta ou do TikTok para saber qual anúncio trouxe cada venda." /> : (
           <DataList rows={data.data} rowKey={(i: any) => i.id} onRow={setOpen} columns={[
             { key: 'n', label: 'Integração', render: (i: any) => <span className="strong">{i.name}</span>, mobile: 'title' },
             { key: 'k', label: 'Ferramenta', render: (i: any) => TOOLS[i.kind] ? <ToolLogo tool={i.kind} size="sm" /> : <span className="muted small">{kindOf(i.kind)?.name ?? i.kind}</span>, mobile: 'sub' },
@@ -101,7 +102,7 @@ function IntegrationDialog({ integration, kind, admin, onClose, onChange }: { in
     <Dialog open onClose={onClose} size="lg" title={integration.name} description={kind.description}
       footer={admin && <><Button variant="danger" onClick={remove} style={{ marginRight: 'auto' }}>Desconectar</Button><Button onClick={() => setEdit(true)}>Editar</Button><Button onClick={pause}>{integration.enabled ? 'Pausar' : 'Ativar'}</Button><Button variant="primary" loading={busy} onClick={test}>Enviar teste</Button></>}>
       <div className="field-label">Últimos envios</div>
-      {!data?.data?.length ? <p className="muted small" style={{ margin: 0 }}>Nada enviado ainda.</p> : (
+      {!data ? <SkeletonRows n={2} h={32} /> : !data.data?.length ? <p className="muted small" style={{ margin: 0 }}>Nada enviado ainda.</p> : (
         <div className="stack" style={{ gap: 8 }}>
           {data.data.map((d: any) => (
             <div key={d.id} className="attempt">

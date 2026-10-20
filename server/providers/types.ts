@@ -70,6 +70,12 @@ export interface CreateInput {
   remoteIp?: string
   /** The merchant's own key/values, copied to the account when it has a place for them */
   metadata?: Record<string, string>
+  /**
+   * The buyer's device, for the accounts' own anti-fraud: the browser, a session id of this checkout and the device
+   * ids collected by each account's fingerprint script (Mercado Pago's MP_DEVICE_SESSION_ID). Banks and gateways
+   * weigh these when they approve a card; sending them raises approval and lowers chargebacks.
+   */
+  device?: DeviceInfo
   /** Where the sale came from (utm_*, src, sck, click ids), for accounts that keep it (TriboPay) */
   tracking?: Tracking
   /**
@@ -77,6 +83,14 @@ export interface CreateInput {
    * the main account, which is also the one answering for refunds and chargebacks.
    */
   splits?: SplitPart[]
+}
+
+export interface DeviceInfo {
+  userAgent?: string | null
+  /** One id per checkout visit (SuyPay's own), for accounts that take a session id (Pagar.me session_id) */
+  sessionId?: string | null
+  /** Device ids from the accounts' scripts, by provider id */
+  fingerprints?: Partial<Record<string, string>>
 }
 
 export const TRACKING_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'src', 'sck', 'fbclid', 'gclid', 'ttclid', 'fbp', 'fbc', 'ttp'] as const
@@ -492,7 +506,8 @@ const PATTERNS: [RegExp, FailureCode][] = [
   [/expired card|cart[aã]o (vencido|expirado)|expiration/i, 'card_expired'],
   [/fraud|risco|risk|high_risk/i, 'fraud_suspected'],
   [/declin|recusad|not authorized|n[aã]o autorizad|rejected|cc_rejected/i, 'card_declined'],
-  [/invalid (card|number)|card number|cart[aã]o inv[aá]lido|token.*(cart|card)/i, 'invalid_card'],
+  // a card copy the account no longer knows (Asaas "CreditCardToken não encontrado") is about the card, not the charge
+  [/invalid (card|number)|card number|cart[aã]o inv[aá]lido|token.*(cart|card)|(card|cart[aã]o).?token|credit.?card.{0,20}(not found|n[aã]o encontrad)/i, 'invalid_card'],
   [/cpf|cnpj|document|taxid|tax_id|identification/i, 'invalid_document'],
   [/already paid|j[aá] (foi )?pag|j[aá] recebid|CONCLUIDA|succeeded/i, 'already_paid'],
   [/not found|n[aã]o encontrad/i, 'not_found'],
@@ -538,6 +553,34 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   missing_scope: 'A chave dessa conta não tem permissão para isso. Crie uma chave com a permissão de saque/transferência e atualize em Contas conectadas.',
   risk_blocked: 'A SuyPay barrou a venda pelas regras de Proteção da empresa. O motivo está na cobrança; ajuste em Proteção se foi engano.',
   unknown: 'A conta recusou o pedido.',
+}
+
+/**
+ * What the buyer reads on the payment page after a failed attempt: what to do, without the account's name, the
+ * internal reason or anything that helps someone testing stolen cards (a decline never says which check failed).
+ */
+export const CUSTOMER_MESSAGE: Record<FailureCode, string> = {
+  card_declined: 'O banco não aprovou o cartão. Tente outro cartão ou pague com Pix.',
+  insufficient_funds: 'O cartão não tem limite para esse valor. Tente outro cartão ou pague com Pix.',
+  card_expired: 'O cartão está vencido. Use outro cartão.',
+  invalid_card: 'Os dados do cartão não conferem. Digite o cartão de novo, com atenção ao número, à validade e ao CVV.',
+  fraud_suspected: 'O banco não aprovou o cartão por segurança. Tente outro cartão ou pague com Pix.',
+  invalid_document: 'O CPF ou CNPJ não foi aceito. Confira os números e tente de novo.',
+  missing_document: 'Falta o CPF ou CNPJ para esta forma de pagamento.',
+  missing_email: 'Falta o e-mail para esta forma de pagamento.',
+  missing_phone: 'Falta o celular com DDD para esta forma de pagamento.',
+  invalid_data: 'Algum dado não foi aceito. Confira e tente de novo, ou escolha outra forma.',
+  invalid_credentials: 'Esta forma de pagamento está indisponível agora. Escolha outra.',
+  account_not_enabled: 'Esta forma de pagamento está indisponível agora. Escolha outra.',
+  provider_unavailable: 'O sistema de pagamento está instável agora. Tente de novo em instantes ou escolha outra forma.',
+  rate_limited: 'Muitas tentativas seguidas. Espere um minuto e tente de novo.',
+  timeout: 'O pagamento demorou para responder. Tente de novo em instantes.',
+  already_paid: 'Esta cobrança já foi paga.',
+  not_refundable: 'Não foi possível concluir.', not_cancelable: 'Não foi possível concluir.', not_found: 'Não foi possível concluir. Tente de novo.',
+  insufficient_balance: 'Não foi possível concluir.', invalid_pix_key: 'Não foi possível concluir.', payout_blocked: 'Não foi possível concluir.',
+  limit_exceeded: 'Não foi possível concluir.', missing_scope: 'Esta forma de pagamento está indisponível agora. Escolha outra.',
+  risk_blocked: 'Não foi possível concluir este pagamento. Fale com quem enviou o link.',
+  unknown: 'Não foi possível concluir. Tente de novo ou escolha outra forma.',
 }
 
 /** Message for people: our explanation, plus the provider's text when it adds something. */

@@ -6,6 +6,7 @@ import { App } from './App'
 import { SessionProvider } from './lib/session'
 import { ErrorBoundary } from './pages/NotFound'
 import { ConfirmProvider, ToastProvider } from './ui'
+import { startFlow } from './ui/flow'
 import './styles/ui.css'
 import './styles/app.css'
 
@@ -30,3 +31,7 @@ const tree = (
 // so nothing blinks or replays when the script arrives. Every other screen starts empty and renders here.
 if (root.dataset.prerendered === '/' && location.pathname === '/') hydrateRoot(root, tree)
 else createRoot(root).render(tree)
+
+// From the first frame on, whatever appears or leaves the screen animates (ui/flow.ts). Started after the first
+// render, so the screen that opens is the still frame.
+requestAnimationFrame(() => requestAnimationFrame(() => startFlow()))

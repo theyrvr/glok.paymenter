@@ -1,0 +1,199 @@
+# The SuyPay app (mobile/): Android and iOS builds.
+#
+# Runs on every change to mobile/, by hand (Actions › Mobile › Run workflow) and on a tag "mobile-v1.2.3", which
+# also sends the builds to the stores' test tracks when their secrets exist. Without secrets it still builds:
+# an unsigned debug APK and an iOS simulator build, so a broken change shows up anyway.
+#
+# Secrets (Settings › Secrets and variables › Actions), all optional:
+#   GOOGLE_SERVICES_JSON, GOOGLE_SERVICE_INFO_PLIST          Firebase config (content or base64): notifications
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD                  signed release APK + AAB
+#   PLAY_SERVICE_ACCOUNT_JSON                                AAB to Google Play, internal testing (on a tag)
+#   IOS_CERTIFICATE_P12_BASE64, IOS_CERTIFICATE_PASSWORD,
+#   IOS_PROVISIONING_PROFILE_BASE64, IOS_TEAM_ID             signed .ipa (App Store distribution)
+#   APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
+#   APP_STORE_CONNECT_KEY_BASE64                             .ipa to TestFlight (on a tag)
+name: Mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/mobile.yml']
+    tags: ['mobile-v*']
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plataforma
+        type: choice
+        options: [both, android, ios]
+        default: both
+      publish:
+        description: Enviar para os testes das lojas (Play interno e TestFlight)
+        type: boolean
+        default: false
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 1.2.3 from a tag mobile-v1.2.3, otherwise 1.0.<run>
+  APP_VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/mobile-v') && github.ref_name || format('1.0.{0}', github.run_number) }}
+  APP_VERSION_CODE: ${{ github.run_number }}
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/mobile-v') || inputs.publish == true }}
+  # secrets can't be read in "if:"; these say whether the store uploads are configured
+  HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+  HAS_ASC: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 != '' }}
+
+jobs:
+  android:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform != 'ios' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Versão
+        run: echo "APP_VERSION_NAME=${APP_VERSION_NAME#mobile-v}" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Projeto Android
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          node scripts/native.mjs android
+          npx cap sync android
+      - name: Assinatura
+        id: sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/suypay.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build assinado (APK + AAB)
+        if: steps.sign.outputs.signed == 'true'
+        working-directory: mobile/android
+        run: |
+          ./gradlew --no-daemon assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/suypay.jks" \
+            -Pandroid.injected.signing.store.password="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
+            -Pandroid.injected.signing.key.alias="${{ secrets.ANDROID_KEY_ALIAS }}" \
+            -Pandroid.injected.signing.key.password="${{ secrets.ANDROID_KEY_PASSWORD }}"
+      - name: Build de teste (APK sem assinatura de loja)
+        if: steps.sign.outputs.signed != 'true'
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suypay-android-${{ env.APP_VERSION_NAME }}
+          path: |
+            mobile/android/app/build/outputs/apk/**/*.apk
+            mobile/android/app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+      - name: Google Play (teste interno)
+        if: env.PUBLISH == 'true' && steps.sign.outputs.signed == 'true' && env.HAS_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.suypay.app
+          releaseFiles: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: completed
+
+  ios:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platform != 'android' }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Versão
+        run: echo "APP_VERSION_NAME=${APP_VERSION_NAME#mobile-v}" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Projeto iOS
+        env:
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          node scripts/native.mjs ios
+          npx cap sync ios
+      - name: Certificado e perfil
+        id: sign
+        env:
+          P12: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$PROFILE" ]; then echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          KC="$RUNNER_TEMP/suypay.keychain-db"; KC_PASS="$(openssl rand -hex 16)"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          echo "$P12" | base64 -d > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KC_PASS" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$PROFILE" | base64 -d > "$RUNNER_TEMP/profile.mobileprovision"
+          UUID=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -)
+          NAME=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract Name raw -)
+          cp "$RUNNER_TEMP/profile.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+          echo "profile=$NAME" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Build assinado (.ipa)
+        if: steps.sign.outputs.signed == 'true'
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SuyPay.xcarchive" archive \
+            MARKETING_VERSION="$APP_VERSION_NAME" CURRENT_PROJECT_VERSION="$APP_VERSION_CODE" \
+            DEVELOPMENT_TEAM="${{ secrets.IOS_TEAM_ID }}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="${{ steps.sign.outputs.profile }}"
+          EXPORT="$RUNNER_TEMP/export.plist"
+          /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" -c "Add :teamID string ${{ secrets.IOS_TEAM_ID }}" \
+            -c "Add :signingStyle string manual" -c "Add :provisioningProfiles dict" \
+            -c "Add :provisioningProfiles:com.suypay.app string ${{ steps.sign.outputs.profile }}" "$EXPORT"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/SuyPay.xcarchive" -exportOptionsPlist "$EXPORT" -exportPath "$RUNNER_TEMP/ipa"
+          mkdir -p ../../build && cp "$RUNNER_TEMP"/ipa/*.ipa ../../build/
+      - name: Build de verificação (simulador, sem assinatura)
+        if: steps.sign.outputs.signed != 'true'
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" build CODE_SIGNING_ALLOWED=NO
+          mkdir -p ../../build && cd "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" && zip -qr "$GITHUB_WORKSPACE/mobile/build/SuyPay-simulator.app.zip" App.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: suypay-ios-${{ env.APP_VERSION_NAME }}
+          path: mobile/build/*
+          if-no-files-found: error
+      - name: TestFlight
+        if: env.PUBLISH == 'true' && steps.sign.outputs.signed == 'true' && env.HAS_ASC == 'true'
+        env:
+          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$ASC_KEY" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_KEY_ID }}.p8
+          xcrun altool --upload-app -t ios -f build/*.ipa \
+            --apiKey "${{ secrets.APP_STORE_CONNECT_KEY_ID }}" --apiIssuer "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}"

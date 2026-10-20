@@ -159,7 +159,7 @@ export async function deleteApp(orgId: string, appId: string) {
 
 // ── The app's webhook, kept as one hidden endpoint in each company that authorized it ──
 
-const APP_EVENTS = ['payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.canceled', 'payment.refunded',
+const APP_EVENTS = ['payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.attempt_failed', 'payment.canceled', 'payment.refunded',
   'payment.partially_refunded', 'refund.created', 'refund.updated', 'dispute.created', 'dispute.updated', 'dispute.closed']
 
 async function syncGrantEndpoint(app: any, grant: { id: string; org_id: string; scopes: string[]; revoked_at?: Date | null }, tx: any = sql) {

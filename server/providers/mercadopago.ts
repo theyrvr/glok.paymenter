@@ -93,7 +93,16 @@ export const mercadopago: ProviderAdapter = {
       external_reference: input.reference,
       notification_url: input.notificationUrl,
       metadata: input.metadata,
-      additional_info: input.remoteIp ? { ip_address: input.remoteIp } : undefined,
+      // the more the anti-fraud knows about who buys what, the more it approves (Mercado Pago, "melhorar a aprovação")
+      additional_info: {
+        ip_address: input.remoteIp || undefined,
+        items: [{ id: 'suypay', title: (input.description || 'Pagamento').slice(0, 256), quantity: 1, unit_price: input.amount / 100, category_id: 'others' }],
+        payer: {
+          first_name: first, last_name: rest.join(' ') || first,
+          phone: digits(input.customer.phone) ? { area_code: digits(input.customer.phone).replace(/^55(?=\d{10,11}$)/, '').slice(0, 2), number: digits(input.customer.phone).replace(/^55(?=\d{10,11}$)/, '').slice(2) } : undefined,
+          address: a?.zip ? { zip_code: digits(a.zip), street_name: a.street, street_number: a.number } : undefined,
+        },
+      },
       payer: {
         email: input.customer.email,
         first_name: first,
@@ -145,7 +154,11 @@ export const mercadopago: ProviderAdapter = {
     }
     const p = await http('mercadopago', `${BASE}/v1/payments`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${credentials.access_token}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': input.idempotencyKey },
+      headers: {
+        Authorization: `Bearer ${credentials.access_token}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': input.idempotencyKey,
+        // the device id Mercado Pago's security.js made on the checkout (MP_DEVICE_SESSION_ID)
+        ...(input.device?.fingerprints?.mercadopago ? { 'X-meli-session-id': input.device.fingerprints.mercadopago } : {}),
+      },
       body: JSON.stringify(body),
     })
     const n = normalize(p)

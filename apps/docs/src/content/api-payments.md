@@ -33,6 +33,10 @@ Para dividir a venda com [subcontas](/subaccounts), envie `splits`: `[{ "subacco
 
 Contas que exigem dados que você não mandou (e-mail, celular, CPF) são puladas, e a venda vai pela próxima. Se nenhuma servir, a cobrança volta com `status: "failed"`, `failure_reason` e `failure_code` (veja [Erros](/errors)).
 
+Num link de pagamento, uma tentativa recusada (cartão negado, conta fora do ar) não encerra a cobrança: ela volta para `requires_method`, com o motivo em `failure_code`, `failure_reason` e `last_error`, e você recebe `payment.attempt_failed`. O cliente tenta outro cartão ou outra forma no mesmo link. Cada tentativa fica em `attempts`.
+
+No cartão, mande também `device` quando tiver: `{ "user_agent": "...", "session_id": "id-da-visita", "fingerprints": { "mercadopago": "<MP_DEVICE_SESSION_ID>" } }`. A antifraude das contas usa esses dados para aprovar mais. A página de pagamento da SuyPay já manda sozinha. Veja [Proteção](/protection#antifraude-das-contas).
+
 Antes de chamar qualquer conta, a venda passa pela [Proteção](/protection). A cobrança traz o resultado em `risk` (`level`: `normal`, `elevated` ou `high`, e os sinais em `flags`); uma venda barrada volta com `failure_code: "risk_blocked"`.
 
 ## Devolver

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, session } from './api'
+import { forgetThisDevice } from './native'
 
 export interface User { id: string; login: string; name: string | null; email: string | null; avatar_url: string | null }
 export interface Org { id: string; name: string; slug: string; logo_url?: string | null; suspended?: boolean; role: 'owner' | 'admin' | 'developer' | 'finance' | 'member' | 'viewer'; created_at?: string }
@@ -51,7 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setOrg: (id) => { session.org = id; setOrgId(id); setEpoch((e) => e + 1) },
     setMode: (m) => { session.mode = m; setModeState(m); setEpoch((e) => e + 1) },
     refresh,
-    logout: async () => { await api('/auth/logout', { method: 'POST' }); session.org = null; setStatus('anonymous'); location.href = '/' },
+    logout: async () => { await forgetThisDevice(); await api('/auth/logout', { method: 'POST' }); session.org = null; setStatus('anonymous'); location.href = '/' },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

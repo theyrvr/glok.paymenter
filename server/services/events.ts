@@ -5,7 +5,7 @@ import { secretOf } from '../lib/secrets.js'
 import { publish } from './live.js'
 
 export type EventType =
-  | 'payment.created' | 'payment.processing' | 'payment.succeeded' | 'payment.failed' | 'payment.canceled'
+  | 'payment.created' | 'payment.processing' | 'payment.succeeded' | 'payment.failed' | 'payment.attempt_failed' | 'payment.canceled'
   | 'payment.refunded' | 'payment.partially_refunded' | 'refund.created' | 'refund.updated' | 'reconciliation.completed'
   | 'dispute.created' | 'dispute.updated' | 'dispute.closed'
   | 'subscription.created' | 'subscription.activated' | 'subscription.canceled' | 'subscription.refused' | 'subscription.expired' | 'subscription.past_due'
@@ -14,7 +14,7 @@ export type EventType =
   | 'ping'
 
 export const EVENT_TYPES: EventType[] = [
-  'payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.canceled',
+  'payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.attempt_failed', 'payment.canceled',
   'payment.refunded', 'payment.partially_refunded', 'refund.created', 'refund.updated', 'reconciliation.completed',
   'dispute.created', 'dispute.updated', 'dispute.closed',
   'subscription.created', 'subscription.activated', 'subscription.canceled', 'subscription.refused', 'subscription.expired', 'subscription.past_due',
@@ -40,6 +40,8 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
   // "ping" is SuyPay's own note (a webhook for a payment we don't know): kept in the log, never sent out
   if (type === 'ping') return evt
   await publish(orgId, type, data, opts.paymentId)
+  // the phone app (sale, dispute, payout): a few seconds at most, never failing the event
+  await (await import('./notify.js')).notifyDevices(orgId, type, data).catch((e) => console.error('[push]', (e as Error).message))
   if (PAID_TYPES.has(type)) await countPaid(data)
   // integrations never hold the event up: a slow tool is retried later
   await (await import('./integrations.js')).fanOut(orgId, type, evt.id, opts.paymentId).catch((e) => console.error('[integrations]', (e as Error).message))

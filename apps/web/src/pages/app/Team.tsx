@@ -5,7 +5,7 @@ import { date, relative } from '../../lib/format'
 import { can, roleLabel, ROLES, ROLE_PERMS, type Permission, type Role } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Avatar, Badge, Button, Card, Copy, DataList, Dialog, Field, PageHeader, Segmented, Select, useConfirm, useIsMobile, useToast } from '../../ui'
+import { Avatar, Badge, Button, Card, Copy, DataList, Dialog, Field, PageHeader, Segmented, Select, useConfirm, useIsMobile, useToast, SkeletonRows } from '../../ui'
 
 /** What each role can do, as the people deciding read it */
 const ABILITIES: { label: string; perm: Permission }[] = [
@@ -60,7 +60,7 @@ export function Team() {
       <PageHeader title="Equipe" subtitle="Quem entra nesta empresa e o que cada pessoa pode fazer." actions={manage && <Button variant="primary" icon={<I.link />} onClick={() => setInviting(true)}>Convidar</Button>} />
 
       <Card title="Pessoas" subtitle={`${members?.data?.length ?? 0} com acesso`} actions={<Button size="sm" variant="ghost" onClick={() => setMatrix(true)}>O que cada cargo faz</Button>} flush>
-        <DataList rows={members?.data ?? []} rowKey={(m: any) => m.id} columns={[
+        {!members ? <SkeletonRows n={3} h={40} /> : <DataList rows={members.data ?? []} rowKey={(m: any) => m.id} columns={[
           { key: 'p', label: 'Pessoa', render: (m: any) => <span className="row" style={{ gap: 10 }}><Avatar src={m.avatar_url} name={m.login} size={32} /><span style={{ minWidth: 0 }}><span className="strong ellipsis" style={{ display: 'block' }}>{m.name ?? m.login}{m.id === s.user?.id && <span className="muted"> (você)</span>}</span><span className="xs muted">@{m.login}</span></span></span>, mobile: 'title' },
           {
             key: 'r', label: 'Cargo', mobile: 'meta',
@@ -76,7 +76,7 @@ export function Team() {
               {touchable(m) && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); remove(m) }}>Remover</Button>}
             </span>,
           },
-        ]} />
+        ]} />}
       </Card>
 
       {manage && !!invites?.data?.length && (
