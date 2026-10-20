@@ -8,6 +8,12 @@ function required(name: string): string {
 // the SuyPay app. Mark every one of these as Sensitive on Vercel, and let different people own the two custodian keys.
 export const env = {
   get DATABASE_URL() { return required('VAULT_DATABASE_URL') },
+  /** Postgres schema of this vault: lets the test and live vaults share one database server without sharing tables */
+  get SCHEMA() {
+    const s = process.env.VAULT_SCHEMA || 'vault'
+    if (!/^[a-z_][a-z0-9_]{0,40}$/.test(s)) throw new Error('VAULT_SCHEMA must be a plain lowercase name')
+    return s
+  },
   /** The master key, encrypted with the custodian key (custodian 1 XOR custodian 2). See scripts/keys.ts */
   get MASTER_KEY_ENC() { return required('VAULT_MASTER_KEY_ENC') },
   /** During a rotation only: the old master key, opened by the same custodians, until `npm run rewrap -w vault` ran */

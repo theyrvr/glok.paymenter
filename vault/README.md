@@ -78,6 +78,7 @@ Sem lista, qualquer site pode mostrar os campos. O cofre de teste aceita também
 | Projeto | Variável | |
 |---|---|---|
 | cofre | `VAULT_DATABASE_URL` | banco só do cofre |
+| cofre | `VAULT_SCHEMA` | `vault` (padrão) no real, `vault_test` no de teste: os dois cabem no mesmo servidor sem dividir tabela |
 | cofre | `VAULT_MASTER_KEY_ENC` | chave mestra cifrada |
 | cofre | `VAULT_CUSTODIAN_KEY_1`, `VAULT_CUSTODIAN_KEY_2` | uma pessoa para cada |
 | cofre | `VAULT_APP_PUBLIC_KEY` | confere a assinatura da API |
@@ -91,6 +92,16 @@ Sem lista, qualquer site pode mostrar os campos. O cofre de teste aceita também
 
 Marque todas como **Sensitive** na Vercel.
 
+### Arquivos prontos
+
+| Arquivo | Para quê |
+|---|---|
+| `vault/.env` | cofre de **teste**: sobe junto no `npm run dev` (porta 8788) e é o mesmo conteúdo do projeto Vercel de teste |
+| `vault/.env.production` | cofre **real**: cole no projeto Vercel do cofre real |
+| `.env.production` (raiz) | as variáveis `VAULT_*` do projeto principal da Vercel |
+
+Os três ficam fora do git (`.env.*`). Para trocar todas as chaves, gere de novo com `npm run keys -w vault`.
+
 Depois de configurar, rode a migração:
 
 ```
@@ -103,7 +114,8 @@ Pelo PCI DSS 3.3.1, o CVV não pode existir depois da autorização. No cofre el
 
 1. Logo que a primeira cobrança é aprovada: a API chama `DELETE /v1/cards/:id/cvc`.
 2. Uma hora depois de digitado, mesmo que nenhuma cobrança tenha sido feita. O cofre não lê CVV vencido.
-3. A cada 15 minutos, quando o cron `/cron/purge` zera o que tiver passado da hora.
+3. Em até 1 minuto depois de vencer, enquanto o cofre recebe pedidos: cada instância zera os vencidos uma vez por minuto.
+4. Uma vez por dia, no cron `/cron/purge` (cabe no plano Hobby da Vercel), que também limpa nonces, contadores e a trilha com mais de 400 dias.
 
 ## O que o código cobre e o que é com vocês
 

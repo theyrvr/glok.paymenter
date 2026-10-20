@@ -4,10 +4,12 @@
 //   http://docs.localhost:5173   → documentation (apps/docs)
 //   http://api.localhost:5173    → public API without the /api prefix + /mcp (same as api.<domain>)
 //   http://checkout.localhost:5173 → customer payment pages (pay.localhost still works)
+//   http://localhost:8788        → the test card vault (vault/), when vault/.env exists: its own origin, like in production
 // Browsers resolve *.localhost to 127.0.0.1, so no /etc/hosts edits.
 // Single process on purpose: several node/npm/esbuild processes trip Android's
 // phantom-process killer under Termux/proot (signal 9).
 import { getRequestListener } from '@hono/node-server'
+import { existsSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import { createServer as createVite } from 'vite'
 import backend from '../server/index.js'
@@ -42,6 +44,14 @@ createHttp((req, res) => {
   console.log(`▲ checkout http://checkout.localhost:${PORT}/<payment-id>`)
   console.log('  backend sem hot-reload: reinicie após editar server/*')
 })
+
+// The vault keeps its own variables (vault/.env) and its own port. Same process, so Termux doesn't kill it.
+const VAULT_PORT = Number(process.env.VAULT_PORT ?? 8788)
+if (existsSync('vault/.env')) {
+  process.loadEnvFile('vault/.env')
+  const vault = (await import('../vault/src/index.js')).default
+  createHttp(getRequestListener(vault.fetch)).listen(VAULT_PORT, () => console.log(`▲ vault http://localhost:${VAULT_PORT} (cofre de teste)`))
+} else console.log('  sem vault/.env: cofre de cartões desligado (veja vault/README.md)')
 
 const stop = async () => { await Promise.allSettled([web.close(), docs.close()]); process.exit(0) }
 process.on('SIGINT', stop)

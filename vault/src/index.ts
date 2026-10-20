@@ -18,7 +18,16 @@ const app = new Hono()
 
 const ipOf = (c: { req: { header(n: string): string | undefined } }) => c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? null
 
+// PCI DSS 3.3.1: an expired CVC must stop existing, not only stop being read. Every instance erases them at most once a
+// minute while it serves requests, so this holds on a plan that only runs the cron once a day.
+let lastPurge = 0
+const purgeCvcs = () => sql`update cards set cvc_enc = null, cvc_expires_at = null where cvc_enc is not null and cvc_expires_at <= now() returning id`
+
 app.use('*', async (c, next) => {
+  if (Date.now() - lastPurge > 60_000) {
+    lastPurge = Date.now()
+    await purgeCvcs().catch((e) => console.error('[vault] purge', (e as Error).name))
+  }
   await next()
   c.header('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload')
   c.header('X-Content-Type-Options', 'nosniff')
@@ -106,7 +115,7 @@ app.route('/v1', priv)
 // ── Cron ─────────────────────────────────────────────────────
 app.get('/cron/purge', async (c) => {
   if (!env.CRON_SECRET || !safeEqual(c.req.header('authorization') ?? '', `Bearer ${env.CRON_SECRET}`)) return c.json({ error: 'unauthorized' }, 401)
-  const cvcs = await sql`update cards set cvc_enc = null, cvc_expires_at = null where cvc_enc is not null and cvc_expires_at <= now() returning id`
+  const cvcs = await purgeCvcs()
   await sql`delete from nonces where expires_at < now()`
   await sql`delete from rate_limits where window_start < now() - interval '1 hour'`
   // PCI DSS 10.5.1: a year of audit trail; kept a bit longer
