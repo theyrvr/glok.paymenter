@@ -2,9 +2,10 @@ import { ROLE_PERMS, type Role } from '../auth.js'
 import { env } from '../env.js'
 import { sql } from '../lib/db.js'
 import { sendPush, type PushChannel, type PushMessage } from '../lib/push.js'
+import { deliverToDevice } from './live.js'
 
 /*
- * Notifications: the same words on the phone (FCM) and in the open panel (a toast from the live stream). Each kind is
+ * Notifications: the same words on the phone (FCM), on the computer app (its own stream, services/live.ts) and in the open panel (a toast from the live stream). Each kind is
  * a choice the person makes per phone; the panel shows every kind of the company and mode on screen.
  * Never blocks the event: a slow FCM only delays the push.
  */
@@ -92,11 +93,11 @@ const rolesWith = (perm: string) => (CAN_SEE[perm] ??= (Object.entries(ROLE_PERM
  */
 export async function notifyDevices(orgId: string, type: string, data: any, mode: 'test' | 'live' | null) {
   const kind = kindOf(type, data)
-  if (!env.FCM || !kind || (mode !== 'test' && mode !== 'live')) return
+  if (!kind || (mode !== 'test' && mode !== 'live')) return
   const perm = kind.startsWith('payout') ? 'payouts.read' : 'payments.read'
   const m = mode
   const devices = await sql`
-    select d.id, d.token, o.name as org_name from devices d
+    select d.id, d.token, d.platform, o.name as org_name from devices d
     join memberships m on m.user_id = d.user_id and m.org_id = ${orgId} and m.role in ${sql(rolesWith(perm))}
     join organizations o on o.id = m.org_id
     where d.prefs->'events' ? ${kind} and not (${orgId} = any(d.muted_orgs)) and (${m} = 'live' or (d.prefs->>'test')::boolean)`
@@ -104,7 +105,10 @@ export async function notifyDevices(orgId: string, type: string, data: any, mode
   const n = notice(type, { ...data, mode: m }, devices[0].org_name)
   if (!n) return
   const msg: PushMessage = { title: n.title, body: n.body, channel: n.channel, tag: typeof data?.id === 'string' ? `${m}:${data.id}` : undefined, data: { url: n.url, org: orgId, mode: m, type, kind, ...(typeof data?.id === 'string' ? { id: data.id } : {}) } }
-  const results = await Promise.all(devices.map(async (d) => [d.id, await sendPush(d.token, msg)] as const))
+  // phones through FCM; computers (desktop/) through their own stream, with the same words and the same target
+  const results = await Promise.all(devices.map(async (d) => [d.id, d.platform === 'desktop'
+    ? (await deliverToDevice(d.id, { title: n.title, body: n.body, url: n.url, tone: n.tone, org: orgId, mode: m, kind, tag: msg.tag }), 'sent' as const)
+    : env.FCM ? await sendPush(d.token, msg) : 'failed' as const] as const))
   const gone = results.filter(([, r]) => r === 'gone').map(([id]) => id)
   if (gone.length) await sql`delete from devices where id in ${sql(gone)}`
 }

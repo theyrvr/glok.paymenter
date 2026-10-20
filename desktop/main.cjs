@@ -4,9 +4,11 @@
 //
 // The panel gets only the small bridge in preload.cjs; it never reaches Node. Only the panel and its API open in the
 // window: anything else goes to the system browser.
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell } = require('electron')
 const { autoUpdater } = require('electron-updater')
+const crypto = require('node:crypto')
 const fs = require('node:fs')
+const os = require('node:os')
 const http = require('node:http')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -28,7 +30,9 @@ if (process.platform === 'win32') app.setAppUserModelId('com.suypay.app')
 
 /* ── settings: a small JSON next to the app's data ── */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
-const settings = { discord: true, ...(() => { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) } catch { return {} } })() }
+// background: closing the window keeps the app in the tray, so sale notifications keep coming (both systems; opening
+// the app again shows the window, even where the tray icon is hidden). login: opens hidden when the computer starts.
+const settings = { discord: true, background: true, login: false, ...(() => { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) } catch { return {} } })() }
 const save = () => { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)) } catch { /* read-only profile */ } }
 
 /** @type {BrowserWindow | null} */
@@ -58,7 +62,8 @@ function createWindow() {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
   })
-  win.once('ready-to-show', () => win?.show())
+  // started with the computer: straight to the tray, notifications on, no window in the way
+  win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win?.show() })
   const wc = win.webContents
   // links to other sites, window.open, a redirect out (GitHub): the browser, never this window
   wc.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' } })
@@ -74,8 +79,13 @@ function createWindow() {
   win.on('show', () => void pushPresence())
   win.on('hide', () => void pushPresence())
   win.on('close', (e) => {
-    // Windows keeps it in the tray, so sale notifications keep coming; Linux trays are unreliable, so it quits there
-    if (!quitting && tray && process.platform === 'win32') { e.preventDefault(); win?.hide() }
+    // stays in the tray, so sale notifications keep coming (turned off in the tray menu, it quits)
+    if (!quitting && settings.background) {
+      e.preventDefault()
+      win?.hide()
+      // said once, so closing the window never looks like the avisos stopped
+      if (!settings.toldBackground) { settings.toldBackground = true; save(); notify({ title: 'A SuyPay continua aberta', body: tray ? 'Os avisos de venda seguem chegando. Para sair de vez, use o ícone da SuyPay perto do relógio.' : 'Os avisos de venda seguem chegando. Abra a SuyPay de novo para ver a janela.' }) }
+    }
   })
   win.on('closed', () => { win = null })
   void win.loadURL(DASH)
@@ -163,6 +173,8 @@ function createTray() {
   const menu = () => Menu.buildFromTemplate([
     { label: 'Abrir a SuyPay', click: show },
     ...(DISCORD_CLIENT_ID ? [{ label: 'Mostrar no Discord', type: 'checkbox', checked: settings.discord, click: (i) => { void setDiscord(i.checked); tray?.setContextMenu(menu()) } }] : []),
+    { label: 'Continuar recebendo avisos com a janela fechada', type: 'checkbox', checked: settings.background, click: (i) => { settings.background = i.checked; save(); tray?.setContextMenu(menu()) } },
+    { label: 'Abrir ao ligar o computador', type: 'checkbox', checked: settings.login, click: (i) => { setLogin(i.checked); tray?.setContextMenu(menu()) } },
     { label: 'Procurar atualização', click: () => checkUpdates(true) },
     { type: 'separator' },
     { label: 'Sair', click: () => { quitting = true; app.quit() } },
@@ -193,12 +205,52 @@ autoUpdater.on('update-downloaded', async (info) => {
   if (response === 0) { quitting = true; autoUpdater.quitAndInstall() }
 })
 
+/* ── open with the computer: Windows through its login items, Linux through ~/.config/autostart (XDG) ── */
+const autostartFile = () => path.join(app.getPath('appData'), 'autostart', 'suypay.desktop')
+function setLogin(on) {
+  settings.login = on
+  save()
+  if (process.platform === 'linux') {
+    // an AppImage moves with its file: the path it runs from now is the one to start
+    const exe = process.env.APPIMAGE || process.execPath
+    try {
+      if (on) { fs.mkdirSync(path.dirname(autostartFile()), { recursive: true }); fs.writeFileSync(autostartFile(), `[Desktop Entry]\nType=Application\nName=SuyPay\nExec="${exe.replace(/"/g, '\\"')}" --hidden\nIcon=suypay\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`) }
+      else fs.rmSync(autostartFile(), { force: true })
+    } catch { /* read-only home: the box stays as asked, nothing starts */ }
+  } else app.setLoginItemSettings({ openAtLogin: on, args: on ? ['--hidden'] : [] })
+}
+
+/*
+ * ── notifications ──
+ * The panel listens to this computer's own stream (server/services/live.ts) and hands each notification here: the
+ * system shows it (Windows notification center, the Ubuntu/GNOME banner via libnotify) even with the window hidden.
+ * A click opens the window on the screen it is about. Each computer is one device with a random secret of its own,
+ * kept in settings.json; the server knows it only by its row in Configuração.
+ */
+function device() {
+  if (!settings.deviceToken) { settings.deviceToken = crypto.randomBytes(32).toString('base64url'); save() }
+  const system = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'Mac' : 'Linux'
+  return { token: settings.deviceToken, name: `${system} · ${os.hostname()}`.slice(0, 80) }
+}
+/** Notifications on screen now, so a newer one about the same payment replaces the older one instead of piling up */
+const shown = new Map()
+function notify(n) {
+  if (!Notification.isSupported() || !n?.title) return
+  if (n.tag) shown.get(n.tag)?.close()
+  const note = new Notification({ title: n.title.slice(0, 120), body: (n.body ?? '').slice(0, 300), icon: ICON, silent: false, timeoutType: 'default' })
+  if (n.tag) { shown.set(n.tag, note); note.on('close', () => { if (shown.get(n.tag) === note) shown.delete(n.tag) }) }
+  note.on('click', () => { show(); win?.webContents.send('notification-click', n.data ?? {}) })
+  note.show()
+}
+
 /* ── the bridge (preload.cjs): only the panel may use it ── */
 const fromPanel = (e) => { try { return isOwn(e.senderFrame?.url ?? '') } catch { return false } }
 ipcMain.on('version', (e) => { e.returnValue = app.getVersion() })
 ipcMain.on('open-external', (e, url) => { if (fromPanel(e) && typeof url === 'string') openExternal(url) })
 ipcMain.on('focus', (e) => { if (fromPanel(e)) show() })
 ipcMain.handle('auth-port', (e) => { if (!fromPanel(e)) throw new Error('not allowed'); return authPort() })
+ipcMain.handle('device', (e) => { if (!fromPanel(e)) throw new Error('not allowed'); return device() })
+ipcMain.on('notify', (e, n) => { if (fromPanel(e) && n && typeof n.title === 'string') notify(n) })
 ipcMain.on('presence', (e, p) => {
   if (!fromPanel(e)) return
   presence = p && typeof p.section === 'string' ? { section: p.section.slice(0, 60) } : null
@@ -217,6 +269,8 @@ else {
     session.defaultSession.setPermissionCheckHandler((_wc, perm, origin) => allowed.has(perm) && isOwn(origin))
     createWindow()
     createTray()
+    // the setting can be stale (the AppImage moved, the user removed the entry): written again on each start
+    if (settings.login) setLogin(true)
     void connectDiscord()
     checkUpdates()
     setInterval(checkUpdates, 6 * 3600_000).unref()

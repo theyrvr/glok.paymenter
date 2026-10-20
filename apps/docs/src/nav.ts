@@ -48,7 +48,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   ] },
   { tab: 'guides', section: 'Sua empresa', items: [
     { slug: 'team', title: 'Empresas e equipe', desc: 'Convites, cargos e o endereço de cada empresa' },
-    { slug: 'app', title: 'App no celular', desc: 'Cada venda avisada na hora, no Android e no iPhone' },
+    { slug: 'app', title: 'Apps da SuyPay', desc: 'Cada venda avisada na hora, no celular e no computador' },
     { slug: 'security', title: 'Segurança e privacidade', desc: 'Cofre de cartões, criptografia, LGPD e o que fica com você' },
   ] },
   { tab: 'api', section: 'Primeiros passos', items: [

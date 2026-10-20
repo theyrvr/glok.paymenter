@@ -53,7 +53,7 @@ publicRoutes.get('/payments/:id', async (c) => {
   let fingerprints: string[] = []
   if (p.status === 'requires_method' && (!p.expires_at || new Date(p.expires_at).getTime() > Date.now())) {
     const [customer] = await sql<any[]>`select * from customers where id = ${p.customer_id}`
-    const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id, splits: p.splits, payment_methods: p.payment_methods }, customer)
+    const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id, splits: p.splits, payment_methods: p.payment_methods, application_fee: p.application_fee }, customer)
     methods = options.methods; requirements = options.requirements; wallets = options.wallets; fingerprints = options.fingerprints
     // the buyer types the card into SuyPay's vault frame on this page; the number never comes here
     // a vault that refuses SuyPay (keys of the two projects out of step) hides card from every link: say so in the logs

@@ -661,3 +661,24 @@ CREATE INDEX IF NOT EXISTS events_org_mode_created ON events(org_id, mode, creat
 -- 2026-10-20: more kinds of phone notification (devolução, contestação encerrada, nova assinatura, Proteção...).
 -- New phones start with the ones that need someone; each person turns on the rest in Configuração.
 ALTER TABLE devices ALTER COLUMN prefs SET DEFAULT '{"events":["payment.succeeded","dispute.created","dispute.closed","payout.failed","subscription.past_due","risk.blocked"],"test":false}'::jsonb;
+
+-- 2026-10-21: the computer app (desktop/, Windows and Linux) is a device too: no FCM token, a random secret of its own,
+-- and its notifications through its own stream. New devices also tell about the test mode: someone trying SuyPay out
+-- in test expects to see the notification of the sale they just simulated (each one turns it off in Configuração).
+ALTER TABLE devices DROP CONSTRAINT IF EXISTS devices_platform_check;
+DO $$ BEGIN
+  ALTER TABLE devices ADD CONSTRAINT devices_platform_check CHECK (platform IN ('android','ios','web','desktop'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+ALTER TABLE devices ALTER COLUMN prefs SET DEFAULT '{"events":["payment.succeeded","dispute.created","dispute.closed","payout.failed","subscription.past_due","risk.blocked"],"test":true}'::jsonb;
+
+-- 2026-10-21: the app's fee (application fee). Whoever builds on SuyPay with OAuth (a Discord bot, a store plugin)
+-- may take a part of each sale their app creates: fixed cents + a percentage, split by the merchant's own account to
+-- the developer's (Asaas walletId; sandbox in test). The company sees and accepts it when authorizing; the grant keeps
+-- what was accepted, so raising the fee later only reaches companies that authorize again.
+--   oauth_apps.fee:   {"fixed":50,"percent":1.5,"required":true,"receivers":{"asaas":"<walletId>"}}
+--   oauth_grants.fee: {"fixed":50,"percent":1.5}   (what the company said yes to)
+--   payments.application_fee: {"app_id","grant_id","app_name","amount","status":"pending|collected|skipped|refunded","provider","reason"}
+ALTER TABLE oauth_apps ADD COLUMN IF NOT EXISTS fee jsonb;
+ALTER TABLE oauth_grants ADD COLUMN IF NOT EXISTS fee jsonb;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS application_fee jsonb;
+CREATE INDEX IF NOT EXISTS payments_application_fee_app ON payments((application_fee->>'app_id'), created_at DESC) WHERE application_fee IS NOT NULL;

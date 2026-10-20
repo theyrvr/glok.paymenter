@@ -90,3 +90,55 @@ export function stream(c: Context<AppEnv>) {
     sub.disconnect()
   })
 }
+
+/*
+ * The computer app (desktop/, Windows and Linux) has no push service like FCM: each one registered in Configuração
+ * keeps this stream open, and services/notify.ts hands it the same notification a phone would get. The last ones
+ * stay in Redis for an hour, so an app that was reconnecting (the stream closes every few minutes) or asleep gets
+ * what it missed: EventSource sends back the last id it saw.
+ */
+const devChannel = (deviceId: string) => `live:dev:${deviceId}`
+const devBuffer = (deviceId: string) => `notify:buf:${deviceId}`
+const KEEP = 20
+
+export type DeviceNotice = { title: string; body: string; url: string; tone: string; org: string; mode: string; kind: string; tag?: string }
+
+/** Queues one notification for a computer and wakes its stream. 'sent' = an app was listening right now. */
+export async function deliverToDevice(deviceId: string, n: DeviceNotice): Promise<'sent' | 'queued'> {
+  const r = redis()
+  const id = await r.incr(`notify:seq:${deviceId}`)
+  const raw = JSON.stringify({ id, ...n, at: Date.now() })
+  await r.multi().lpush(devBuffer(deviceId), raw).ltrim(devBuffer(deviceId), 0, KEEP - 1).expire(devBuffer(deviceId), 3600).expire(`notify:seq:${deviceId}`, 30 * 86400).exec()
+  const listening = await r.publish(devChannel(deviceId), raw)
+  return listening > 0 ? 'sent' : 'queued'
+}
+
+export function deviceStream(c: Context<AppEnv>, deviceId: string, lastSeen: number) {
+  c.header('Cache-Control', 'no-cache, no-transform')
+  c.header('X-Accel-Buffering', 'no')
+  return streamSSE(c, async (s) => {
+    const sub = redis().duplicate()
+    let done: () => void = () => {}
+    const finished = new Promise<void>((r) => (done = r))
+    let sentUpTo = lastSeen
+    const send = (raw: string) => {
+      let id = 0
+      try { id = Number(JSON.parse(raw).id) || 0 } catch { return }
+      if (id <= sentUpTo) return
+      sentUpTo = id
+      s.writeSSE({ event: 'notice', id: String(id), data: raw }).catch(done)
+    }
+    sub.on('message', (_ch, raw) => send(raw))
+    await sub.subscribe(devChannel(deviceId))
+    await s.writeSSE({ event: 'ready', data: '{}', retry: 2000 })
+    // what arrived while the app wasn't listening, oldest first (only after a first connection: a fresh app starts now)
+    if (lastSeen > 0) for (const raw of (await redis().lrange(devBuffer(deviceId), 0, KEEP - 1)).reverse()) send(raw)
+    else sentUpTo = Number(await redis().get(`notify:seq:${deviceId}`)) || 0
+    const beat = setInterval(() => s.write(': ping\n\n').catch(done), HEARTBEAT_MS)
+    const end = setTimeout(done, LIFETIME_MS)
+    s.onAbort(done)
+    await finished
+    clearInterval(beat); clearTimeout(end)
+    sub.disconnect()
+  })
+}

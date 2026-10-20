@@ -76,7 +76,7 @@ export async function startNativeApp({ onTap, onForeground, ask }: { onTap: (t: 
   if (nativePlatform() === 'android') await Promise.all(CHANNELS.map((c) => FM.createChannel({ ...c, visibility: 1, sound: 'default', vibration: c.importance >= 4, lights: true, lightColor: '#D8135C' }).catch(() => null)))
   let perm = await FM.checkPermissions()
   if (perm.receive.startsWith('prompt') && ask) perm = await FM.requestPermissions()
-  if (perm.receive === 'granted') await FM.getToken().then((t) => saveToken(t.token), () => null)
+  if (perm.receive === 'granted') await fcmToken(FM).then(saveToken, () => null)
   return () => subs.forEach((s) => void s.remove())
 }
 
@@ -86,41 +86,67 @@ export const DEVICE_CHANGED = 'suypay:device'
 async function saveToken(token: string) {
   if (!token) return false
   try {
-    const d = await api<{ id: string }>('/v1/me/devices', { method: 'POST', body: { token, platform: nativePlatform(), name: navigator.userAgent.match(/\(([^;)]+);?/)?.[1]?.slice(0, 80) } })
+    const d = await api<{ id: string }>('/v1/me/devices', { method: 'POST', body: { token, platform: nativePlatform(), name: deviceName() } })
     localStorage.setItem(DEVICE_KEY, d.id)
     dispatchEvent(new Event(DEVICE_CHANGED))
     return true
   } catch { return false /* tries again next time the app opens */ }
 }
 
+/** "Samsung SM-S918B" rather than "Linux": the model is what tells two phones apart in Configuração */
+function deviceName() {
+  const ua = navigator.userAgent
+  const android = ua.match(/Android [\d.]+; (?:[a-z]{2}[-_][A-Z]{2}; )?([^;)]+?)(?: Build\/|\))/)?.[1]?.trim()
+  if (android && android !== 'K') return android.slice(0, 80)
+  if (/iPhone/.test(ua)) return 'iPhone'
+  if (/iPad/.test(ua)) return 'iPad'
+  return nativePlatform() === 'ios' ? 'iPhone' : 'Android'
+}
+
+/**
+ * The phone's FCM token. Throws `unavailable` when the installed app has no Firebase inside (a build made without
+ * google-services.json): asking again changes nothing there, only a newer app does.
+ */
+async function fcmToken(FM: FirebaseMessagingPlugin) {
+  try { return (await FM.getToken()).token }
+  catch (e) { throw Object.assign(new Error(String((e as Error)?.message ?? e)), { unavailable: true }) }
+}
+
+/** Where this phone stands: on, never asked, refused, the app can't receive at all, or the server didn't answer */
+export type DeviceState = 'on' | 'prompt' | 'denied' | 'unavailable' | 'offline'
+
 /**
  * Configuração opening: if the phone already allows notifications, this phone is (re)registered with the person
  * signed in now. Signing out removes the phone; signing back in on a phone that already allowed asks nothing, so
  * without this the screen said "not on" although the phone had it on. 'prompt' = never asked, 'denied' = refused.
  */
-export async function syncThisDevice(): Promise<'on' | 'prompt' | 'denied'> {
+export async function syncThisDevice(): Promise<DeviceState> {
   if (!isNativeApp()) return 'denied'
   try {
     const { it: FM } = await messaging()
     const perm = await FM.checkPermissions()
     if (perm.receive !== 'granted') return perm.receive === 'denied' ? 'denied' : 'prompt'
-    return (await saveToken((await FM.getToken()).token)) ? 'on' : 'prompt'
-  } catch { return 'prompt' }
+    return (await saveToken(await fcmToken(FM))) ? 'on' : 'offline'
+  } catch (e) { return (e as { unavailable?: boolean }).unavailable ? 'unavailable' : 'prompt' }
 }
 
-/** From Settings: ask again (the system settings when it was denied for good) */
-export async function enableNotifications(): Promise<'granted' | 'denied'> {
-  const { it: FM } = await messaging()
-  const perm = await FM.requestPermissions()
-  if (perm.receive === 'granted') { await saveToken((await FM.getToken()).token); return 'granted' }
-  return 'denied'
+/** From Settings: asks again, then registers. Every way it can go wrong comes back as a state the screen explains. */
+export async function enableNotifications(): Promise<DeviceState> {
+  try {
+    const { it: FM } = await messaging()
+    let perm = await FM.checkPermissions()
+    if (perm.receive !== 'granted') perm = await FM.requestPermissions()
+    if (perm.receive !== 'granted') return 'denied'
+    return (await saveToken(await fcmToken(FM))) ? 'on' : 'offline'
+  } catch (e) { return (e as { unavailable?: boolean }).unavailable ? 'unavailable' : 'offline' }
 }
 
 /** On sign-out the phone stops receiving this person's sales */
 export async function forgetThisDevice() {
-  if (!isNativeApp()) return
+  if (!isNativeApp() && !isDesktopApp()) return
   const id = currentDeviceId()
   if (id) await api(`/v1/me/devices/${id}`, { method: 'DELETE' }).catch(() => null)
+  if (!isNativeApp()) { try { localStorage.removeItem(DEVICE_KEY) } catch { /* ignore */ } return }
   // the token goes too, even without the row's id here: a token that no longer exists is never sent to again
   // (never holding the sign-out for long if the phone doesn't answer)
   const { it: FM } = await messaging()
@@ -154,6 +180,10 @@ export type DesktopBridge = {
   /** What the Discord status says: the screen only, never a name or an amount. null clears it. */
   setPresence(p: { section: string } | null): void
   focus(): void
+  /** Builds from 2026-10-21 on (older ones lack them): this computer's secret and name for the server, a system notification, and the click on one */
+  device?(): Promise<{ token: string; name: string }>
+  notify?(n: { title: string; body: string; tag?: string; data?: PushTap }): void
+  onNotificationClick?(fn: (data: PushTap) => void): void
 }
 const desktop = () => (typeof window !== 'undefined' ? (window as unknown as { suypayDesktop?: DesktopBridge }).suypayDesktop : undefined)
 export const isDesktopApp = () => !!desktop()
@@ -336,11 +366,86 @@ export function startDesktopShell(apiBase: string) {
   tell()
 }
 
-/** A notice from the live stream while the computer app is in the background: a system notification */
-export function desktopNotify(title: string, body: string, onClick: () => void) {
+/*
+ * ── notifications on the computer (Windows, Linux) ──
+ * No FCM there: the computer registers as a device like a phone (same choices in Configuração) and keeps its own
+ * stream open (server/routes/devices.ts). What arrives with the window in front is a toast; otherwise the system
+ * shows it, and a click opens its screen. "Parar" on this computer is remembered here, so it doesn't come back alone.
+ */
+const DESKTOP_OFF = 'suypay:desktop-notify-off'
+const LAST_KEY = 'suypay:desktop-notice'
+export const desktopNotificationsOff = () => { try { return localStorage.getItem(DESKTOP_OFF) === '1' } catch { return false } }
+
+/** Registers this computer (again). `force` = the person asked for it in Configuração. */
+export async function registerThisComputer(force = false): Promise<DeviceState> {
   const d = desktop()
-  if (!d || (document.hasFocus() && document.visibilityState === 'visible') || typeof Notification === 'undefined') return false
-  const n = new Notification(title, { body, icon: '/app-icon-192.png', tag: `${title}:${body}` })
-  n.onclick = () => { d.focus(); onClick() }
-  return true
+  if (!d) return 'denied'
+  if (!force && desktopNotificationsOff()) return 'prompt'
+  try { if (force) localStorage.removeItem(DESKTOP_OFF) } catch { /* ignore */ }
+  // an older build has no identity of its own: one kept here does the same job
+  let me = await d.device?.().catch(() => null)
+  if (!me) {
+    let token: string | null = null
+    try { token = localStorage.getItem('suypay:desktop-token'); if (!token) { token = b64url(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem('suypay:desktop-token', token) } } catch { return 'unavailable' }
+    me = { token, name: d.platform === 'windows' ? 'Windows' : d.platform === 'mac' ? 'Mac' : 'Linux' }
+  }
+  try {
+    const r = await api<{ id: string }>('/v1/me/devices', { method: 'POST', body: { token: me.token, platform: 'desktop', name: me.name } })
+    localStorage.setItem(DEVICE_KEY, r.id)
+    dispatchEvent(new Event(DEVICE_CHANGED))
+    return 'on'
+  } catch { return 'offline' }
+}
+
+/** "Parar" on this very computer */
+export function stopThisComputer() {
+  try { localStorage.setItem(DESKTOP_OFF, '1'); localStorage.removeItem(DEVICE_KEY) } catch { /* ignore */ }
+  dispatchEvent(new Event(DEVICE_CHANGED))
+}
+
+type DeviceNotice = { id: number; title: string; body: string; url: string; tone: string; org: string; mode: string; kind: string; tag?: string }
+
+export function startDesktopNotifications(apiBase: string, { onTap, onForeground }: { onTap: (t: PushTap) => void; onForeground: (title: string, body: string, data: PushTap) => void }) {
+  const d = desktop()
+  if (!d || typeof EventSource === 'undefined') return () => {}
+  d.onNotificationClick?.((t) => onTap(t))
+  let es: EventSource | null = null
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+  const show = (n: DeviceNotice) => {
+    const data: PushTap = { url: n.url, org: n.org || undefined, mode: n.mode || undefined, kind: n.kind }
+    if (document.hasFocus() && document.visibilityState === 'visible') return onForeground(n.title, n.body, data)
+    if (d.notify) return d.notify({ title: n.title, body: n.body, tag: n.tag, data })
+    // an older build: the browser's notification, which Electron shows the same way
+    if (typeof Notification === 'undefined') return
+    const x = new Notification(n.title, { body: n.body, icon: '/app-icon-192.png', tag: n.tag })
+    x.onclick = () => { d.focus(); onTap(data) }
+  }
+  const open = () => {
+    es?.close(); es = null
+    clearTimeout(retry)
+    const id = currentDeviceId()
+    if (stopped || !id) return
+    let last = '0'
+    try { last = localStorage.getItem(`${LAST_KEY}:${id}`) ?? '0' } catch { /* ignore */ }
+    const src = new EventSource(`${apiBase}/v1/me/devices/${encodeURIComponent(id)}/stream?last=${encodeURIComponent(last)}`, { withCredentials: true })
+    es = src
+    src.addEventListener('notice', (e) => {
+      try {
+        const n = JSON.parse((e as MessageEvent).data) as DeviceNotice
+        try { localStorage.setItem(`${LAST_KEY}:${id}`, String(n.id)) } catch { /* ignore */ }
+        show(n)
+      } catch { /* ignore malformed */ }
+    })
+    // EventSource retries a dropped connection by itself; a refused one (removed in Configuração, signed out) closes
+    // for good: one more try in a minute, registering again unless this computer was stopped
+    src.onerror = () => {
+      if (src.readyState !== EventSource.CLOSED || stopped) return
+      retry = setTimeout(() => void registerThisComputer().then((st) => { if (st === 'on') open() }), 60_000)
+    }
+  }
+  const changed = () => open()
+  addEventListener(DEVICE_CHANGED, changed)
+  void registerThisComputer().then(open)
+  return () => { stopped = true; es?.close(); clearTimeout(retry); removeEventListener(DEVICE_CHANGED, changed) }
 }

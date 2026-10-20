@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
-import { date, docsUrl, relative } from '../../lib/format'
+import { date, docsUrl, FEE_STATUS, money, relative } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast, Skeleton, SkeletonRows } from '../../ui'
+import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Switch, Textarea, useConfirm, useToast, Skeleton, SkeletonRows } from '../../ui'
 
 const SCOPES: { value: string; label: string; detail: string }[] = [
   { value: 'charges', label: 'Criar cobranças', detail: 'Cria e acompanha as cobranças que ele mesmo criar.' },
@@ -56,6 +56,7 @@ export function OAuthApps() {
           <DataList rows={grants.data.data} rowKey={(g: any) => g.id} columns={[
             { key: 'a', label: 'App', render: (g: any) => <span style={{ minWidth: 0 }}><span className="strong" style={{ display: 'block' }}>{g.app.name}</span><span className="xs muted">de {g.app.developer}{g.app.disabled ? ' · desativado' : ''}</span></span>, mobile: 'title' },
             { key: 's', label: 'Pode', render: (g: any) => <span className="row wrap" style={{ gap: 4 }}>{g.scopes.map((x: string) => <Badge key={x}>{scopeLabel(x)}</Badge>)}</span>, mobile: 'sub' },
+            { key: 'f', label: 'Taxa do app', render: (g: any) => <span className="small">{g.fee ? `${g.fee} por venda que ele criar` : 'Sem taxa'}</span>, mobile: 'sub' },
             { key: 'm', label: 'Modo', render: (g: any) => <span className="small">{g.modes.includes('live') ? (g.modes.includes('test') ? 'Real e teste' : 'Real') : 'Teste'}</span>, mobile: 'sub' },
             { key: 'u', label: 'Último uso', render: (g: any) => <span className="muted small">{g.last_used_at ? relative(g.last_used_at) : 'ainda não usou'}</span>, mobile: 'sub' },
             { key: 'b', label: 'Autorizado', render: (g: any) => <span className="muted small">{date(g.created_at, false)}{g.approved_by ? ` por @${g.approved_by}` : ''}</span> },
@@ -71,6 +72,7 @@ export function OAuthApps() {
         ) : (
           <DataList rows={apps.data.data} rowKey={(a: any) => a.id} onRow={manage ? (a: any) => setEditing(a) : undefined} columns={[
             { key: 'n', label: 'App', render: (a: any) => <span className="strong">{a.name}</span>, mobile: 'title' },
+            { key: 'f', label: 'Taxa', render: (a: any) => <span className="small">{a.fee_label ?? 'Sem taxa'}</span>, mobile: 'sub' },
             { key: 'g', label: 'Empresas', render: (a: any) => <span className="small">{a.grants === 1 ? '1 empresa' : `${a.grants} empresas`}</span>, mobile: 'meta' },
             { key: 'c', label: 'client_id', render: (a: any) => <span className="mono small">{a.client_id}</span>, mobile: 'sub' },
             { key: 's', label: 'Situação', render: (a: any) => a.disabled ? <Badge tone="warn">Desativado</Badge> : <Badge tone="ok" dot>Ativo</Badge>, mobile: 'sub' },
@@ -86,18 +88,22 @@ export function OAuthApps() {
         </div>
       </Card>
 
-      {editing && <AppDialog app={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(r) => { apps.reload(); setEditing(null); if (r?.client_secret !== undefined) setSecret({ client_id: r.client_id, client_secret: r.client_secret }) }} />}
+      {editing && <AppDialog feeProviders={apps.data?.fee_providers ?? []} app={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(r) => { apps.reload(); setEditing(null); if (r?.client_secret !== undefined) setSecret({ client_id: r.client_id, client_secret: r.client_secret }) }} />}
     </>
   )
 }
 
-function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => void; onSaved: (r?: any) => void }) {
+type FeeProvider = { id: string; name: string; label: string; hint: string }
+
+function AppDialog({ app, feeProviders, onClose, onSaved }: { app: any | null; feeProviders: FeeProvider[]; onClose: () => void; onSaved: (r?: any) => void }) {
   const toast = useToast()
   const confirm = useConfirm()
   const [f, setF] = useState({
     name: app?.name ?? '', description: app?.description ?? '', website: app?.website ?? '',
     redirects: (app?.redirect_uris ?? []).join('\n'), scopes: (app?.scopes ?? ['charges']) as string[],
     type: (app?.client_type ?? 'confidential') as 'confidential' | 'public', webhook: app?.webhook_url ?? '',
+    charges: !!app?.fee, fixed: (app?.fee?.fixed ?? 0) as number, percent: app?.fee ? String(app.fee.percent).replace('.', ',') : '',
+    required: app?.fee?.required ?? true, receivers: (app?.fee?.receivers ?? {}) as Record<string, string>,
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -109,6 +115,10 @@ function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => 
     const body = {
       name: f.name.trim(), description: f.description.trim() || null, website: f.website.trim() || null,
       redirect_uris: f.redirects.split(/\s+/).filter(Boolean), scopes: f.scopes, webhook_url: f.webhook.trim() || null,
+      fee: f.charges ? {
+        fixed: f.fixed, percent: Number(f.percent.replace(',', '.')) || 0, required: f.required,
+        receivers: Object.fromEntries(Object.entries(f.receivers).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)),
+      } : null,
       ...(app ? {} : { client_type: f.type }),
     }
     try {
@@ -152,6 +162,8 @@ function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => 
       <Field label="Webhook do app" optional hint="Avisos de todas as empresas que autorizaram o app, num endereço só. Cada aviso diz de qual empresa é.">
         <Input value={f.webhook} onChange={(e) => set('webhook', e.target.value)} placeholder="https://meubot.com/suypay/webhook" />
       </Field>
+      <FeeSection f={f} set={set} providers={feeProviders} changing={!!app?.grants} />
+      {app && <FeeReport appId={app.id} />}
       {cur?.webhook_secret && <Field label="Segredo do webhook" hint="Confira a assinatura SuyPay-Signature de cada aviso com ele."><div className="secret"><span>{cur.webhook_secret}</span><Copy text={cur.webhook_secret} /></div></Field>}
       {app && (
         <div className="row wrap" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 16 }}>
@@ -162,5 +174,71 @@ function AppDialog({ app, onClose, onSaved }: { app: any | null; onClose: () => 
         </div>
       )}
     </Dialog>
+  )
+}
+
+/** A sale of R$ 100,00 as the example: the developer sees what their terms mean before saving */
+const EXAMPLE = 10_000
+
+/**
+ * The app's fee (server/services/appfees.ts): fixed + percent of each sale the app creates, sent by the company's own
+ * account to the developer's account at the provider. Shown to the company on the consent page.
+ */
+function FeeSection({ f, set, providers, changing }: { f: any; set: (k: any, v: any) => void; providers: FeeProvider[]; changing: boolean }) {
+  const pct = Number(String(f.percent).replace(',', '.')) || 0
+  const example = f.fixed + Math.round((EXAMPLE * pct) / 100)
+  const none = f.charges && !Object.values(f.receivers as Record<string, string>).some((v) => v.trim())
+  return (
+    <section className="fee-edit stack" style={{ gap: 12, borderTop: '1px solid var(--line)', paddingTop: 16 }}>
+      <div className="row" style={{ gap: 12, justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <span className="small" style={{ minWidth: 0 }}><b className="strong">Cobrar uma taxa por venda</b><small className="xs muted" style={{ display: 'block' }}>Uma parte de cada venda que o app criar vai direto para a sua conta, dividida pela conta da empresa.</small></span>
+        <Switch checked={f.charges} label="Cobrar uma taxa por venda" onChange={(v) => set('charges', v)} />
+      </div>
+      {f.charges && <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, alignItems: 'start' }}>
+          <Field label="Fixo por venda"><MoneyInput value={f.fixed} onChange={(v) => set('fixed', Math.min(v, 100_000))} label="Fixo por venda" /></Field>
+          <Field label="Percentual" hint="Até 20%."><Input inputMode="decimal" value={f.percent} onChange={(e) => set('percent', e.target.value.replace(/[^\d,]/g, '').slice(0, 5))} placeholder="0" suffix="%" /></Field>
+        </div>
+        <span className="small muted">Numa venda de {money(EXAMPLE)}, o app recebe <b className="strong">{money(example)}</b>.</span>
+        {providers.map((p) => (
+          <Field key={p.id} label={`Onde você recebe · ${p.name}`} optional hint={`${p.label}. ${p.hint}`}>
+            <Input value={f.receivers[p.id] ?? ''} onChange={(e) => set('receivers', { ...f.receivers, [p.id]: e.target.value })} placeholder={p.label} className="mono" />
+          </Field>
+        ))}
+        {none && <Notice tone="warn">Informe onde você recebe. Sem isso, a taxa só funciona no modo de teste.</Notice>}
+        <Checkbox checked={f.required} onChange={(v) => set('required', v)}>
+          <span><b>Só vender por contas que repassam a taxa</b><span className="xs muted" style={{ display: 'block' }}>{f.required ? 'Uma venda do app passa só pelas contas da empresa que dividem com você. Se nenhuma dividir, a cobrança não é criada.' : 'Contas que não dividem cobram a venda normalmente, sem a sua taxa (ela aparece como “não cobrada”).'}</span></span>
+        </Checkbox>
+        <span className="xs muted">A empresa vê a taxa na hora de autorizar.{changing ? ' Quem já autorizou continua com a taxa que aceitou: um aumento só vale para quem autorizar de novo, uma redução vale na hora.' : ''} Numa venda, o app pode pedir menos com application_fee_amount, nunca mais.</span>
+      </>}
+    </section>
+  )
+}
+
+/** What the fee brought in, last 30 days, in the mode on screen */
+function FeeReport({ appId }: { appId: string }) {
+  const s = useSession()
+  const { data } = useApi<any>(`/v1/oauth-apps/${appId}/fees`, [s.mode])
+  if (data && !data.sales && !data.pending && !data.skipped) return null
+  return (
+    <section className="stack" style={{ gap: 10, borderTop: '1px solid var(--line)', paddingTop: 16 }}>
+      <b className="strong small">Taxa nos últimos 30 dias{s.mode === 'test' ? ' · teste' : ''}</b>
+      {!data ? <Skeleton h={56} /> : <>
+        <dl className="kv">
+          <div><dt>Recebido</dt><dd className="num">{money(data.collected)}</dd></div>
+          <div><dt>A receber</dt><dd className="num">{money(data.pending)}</dd></div>
+          <div><dt>Vendas</dt><dd>{data.sales} em {data.companies === 1 ? '1 empresa' : `${data.companies} empresas`}</dd></div>
+          {data.skipped > 0 && <div><dt>Sem taxa</dt><dd>{data.skipped === 1 ? '1 venda por uma conta que não divide' : `${data.skipped} vendas por contas que não dividem`}</dd></div>}
+        </dl>
+        <div className="stack" style={{ gap: 4 }}>
+          {data.data.slice(0, 8).map((r: any) => (
+            <div key={r.payment + r.created_at} className="row small" style={{ gap: 8, justifyContent: 'space-between' }}>
+              <span className="ellipsis">{r.company} <span className="muted xs">{relative(r.created_at)}</span></span>
+              <span className="row" style={{ gap: 8 }}><span className="num">{money(r.fee?.amount)}</span><Badge tone={r.fee?.status === 'collected' ? 'ok' : r.fee?.status === 'pending' ? 'warn' : 'neutral'} dot>{FEE_STATUS[r.fee?.status] ?? r.fee?.status}</Badge></span>
+            </div>
+          ))}
+        </div>
+      </>}
+    </section>
   )
 }

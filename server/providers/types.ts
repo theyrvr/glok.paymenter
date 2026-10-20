@@ -344,6 +344,11 @@ export interface SplitCapability {
    * Then a payment names one subaccount and all of it goes there, fees paid by that subaccount.
    */
   whole?: boolean
+  /**
+   * A part may go to someone outside this account (another account at the same provider): what an OAuth app's fee
+   * uses (services/appfees.ts). `label`/`hint` tell the developer what to paste; `pattern` checks it.
+   */
+  external?: { label: string; hint: string; pattern: RegExp }
 }
 
 export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'semiannually' | 'annually'

@@ -8,6 +8,7 @@ import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
 import { appSecretOf, appWebhookSecret, endpointSecret } from '../lib/secrets.js'
+import { appFeeSchema, describeFee } from './appfees.js'
 
 /**
  * OAuth 2.1 for apps other people build on SuyPay (a Discord sales bot, a store plugin, an AI agent). A company
@@ -67,6 +68,8 @@ export const appSchema = z.object({
   scopes: z.array(z.enum(OAUTH_SCOPES)).min(1, 'Escolha pelo menos uma permissão.'),
   client_type: z.enum(['confidential', 'public']).default('confidential'),
   webhook_url: webhookUrl.nullable().optional(),
+  /** The app's fee on each sale it creates (services/appfees.ts); null = free */
+  fee: appFeeSchema.nullable().optional(),
 })
 
 const clientSecret = () => `suy_cs_${randomString(40)}`
@@ -76,6 +79,7 @@ export function serializeApp(a: any, extra: { grants?: number } = {}) {
     id: a.id, object: 'oauth_app', client_id: a.id, name: a.name, description: a.description, website: a.website,
     redirect_uris: a.redirect_uris, scopes: a.scopes, client_type: a.client_type, secret_prefix: a.secret_prefix,
     webhook_url: a.webhook_url, webhook_secret: a.webhook_secret ? appSecretOf(a) : null,
+    fee: a.fee ?? null, fee_label: describeFee(a.fee),
     disabled: !!a.disabled_at, created_at: a.created_at, updated_at: a.updated_at, ...extra,
     authorize_url: `${env.OAUTH_URL}/authorize`, token_url: `${env.API_URL}/oauth/token`,
   }
@@ -96,7 +100,7 @@ export async function createApp(orgId: string, userId: string | undefined, input
     redirect_uris: [...new Set(input.redirect_uris)], scopes: [...new Set(input.scopes)], client_type: input.client_type,
     secret_hash: secret ? sha256(secret) : null, secret_prefix: secret ? `${secret.slice(0, 11)}…${secret.slice(-4)}` : null,
     webhook_url: input.webhook_url ?? null, webhook_secret: input.webhook_url ? appWebhookSecret.seal(ref, `whsec_${randomString(32)}`) : null,
-    created_by: userId ?? null,
+    created_by: userId ?? null, fee: input.fee ? sql.json(input.fee as any) : null,
   }
   const [a] = await sql`insert into oauth_apps ${sql(row)} returning *`
   // the only time the client secret is returned
@@ -123,6 +127,9 @@ export async function updateApp(orgId: string, appId: string, input: Partial<z.i
   if (input.redirect_uris) patch.redirect_uris = sql.array([...new Set(input.redirect_uris)])
   if (input.scopes) patch.scopes = sql.array([...new Set(input.scopes)])
   if (input.disabled !== undefined) patch.disabled_at = input.disabled ? new Date() : null
+  // companies that already authorized keep the fee they accepted (or a lower new one): raising it reaches only new
+  // authorizations, and the consent page shows the new terms to anyone who authorizes again
+  if (input.fee !== undefined) patch.fee = input.fee ? sql.json(input.fee as any) : null
   if (input.webhook_url !== undefined) {
     patch.webhook_url = input.webhook_url
     if (input.webhook_url && !a.webhook_secret) patch.webhook_secret = appWebhookSecret.seal(a, `whsec_${randomString(32)}`)
@@ -183,14 +190,22 @@ async function syncAppEndpoints(app: any) {
 
 export async function listGrants(orgId: string) {
   const rows = await sql`
-    select g.*, a.name as app_name, a.website as app_website, a.description as app_description, a.disabled_at as app_disabled,
+    select g.*, a.name as app_name, a.website as app_website, a.description as app_description, a.disabled_at as app_disabled, a.fee as app_fee,
       o.name as developer_name, u.login as approved_by
     from oauth_grants g join oauth_apps a on a.id = g.app_id join organizations o on o.id = a.org_id left join users u on u.id = g.user_id
     where g.org_id = ${orgId} and g.revoked_at is null order by g.created_at desc`
   return rows.map((g) => ({
     id: g.id, object: 'oauth_grant', app: { id: g.app_id, name: g.app_name, website: g.app_website, description: g.app_description, developer: g.developer_name, disabled: !!g.app_disabled },
     scopes: g.scopes, modes: g.modes, approved_by: g.approved_by, last_used_at: g.last_used_at, created_at: g.created_at,
+    // what the company pays the app per sale: the lower of what it accepted and the app's current terms
+    fee: feeLabel(g.fee, g.app_fee),
   }))
+}
+
+/** "R$ 0,50 + 1%" the company pays, or null: only when both the grant and the app have terms (min of each part) */
+function feeLabel(agreed: any, current: any) {
+  if (!agreed || !current) return null
+  return describeFee({ fixed: Math.min(agreed.fixed, current.fixed), percent: Math.min(agreed.percent, current.percent) })
 }
 
 export async function revokeGrant(orgId: string, grantId: string) {
@@ -255,12 +270,14 @@ export async function consentInfo(q: AuthorizeQuery, userId: string | null) {
   const { app, scopes } = await checkAuthorizeRequest(q)
   const base = {
     app: { id: app.id, name: app.name, description: app.description, website: app.website, developer: app.developer_name },
+    // shown before the company says yes: what the app takes of each sale it creates
+    fee: app.fee ? { label: describeFee(app.fee), fixed: app.fee.fixed, percent: app.fee.percent } : null,
     scopes: scopes.map((s) => ({ id: s, ...SCOPE_LABEL[s] })),
   }
   if (!userId) return { ...base, user: null, organizations: [] }
   const [user] = await sql`select id, login, name, avatar_url from users where id = ${userId}`
   const orgs = await sql`
-    select o.id, o.name, o.slug, m.role, g.id as grant_id, g.scopes as granted_scopes, g.modes as granted_modes
+    select o.id, o.name, o.slug, m.role, g.id as grant_id, g.scopes as granted_scopes, g.modes as granted_modes, g.fee as granted_fee
     from memberships m join organizations o on o.id = m.org_id
     left join oauth_grants g on g.org_id = o.id and g.app_id = ${app.id} and g.revoked_at is null
     where m.user_id = ${userId} order by m.created_at`
@@ -269,7 +286,7 @@ export async function consentInfo(q: AuthorizeQuery, userId: string | null) {
     organizations: orgs.map((o) => ({
       id: o.id, name: o.name, slug: o.slug, role: o.role,
       can_authorize: (ROLE_PERMS[o.role as Role] ?? []).includes('apps.authorize'),
-      granted: o.grant_id ? { scopes: o.granted_scopes, modes: o.granted_modes } : null,
+      granted: o.grant_id ? { scopes: o.granted_scopes, modes: o.granted_modes, fee: describeFee(o.granted_fee) } : null,
     })),
   }
 }
@@ -290,11 +307,13 @@ export async function decide(userId: string, input: z.infer<typeof decisionSchem
   if (!(ROLE_PERMS[m.role as Role] ?? []).includes('apps.authorize')) throw new ApiError(403, 'permission', 'Só a dona ou um admin da empresa autoriza apps.')
 
   const modes = [...new Set(input.modes)]
+  // the terms on the page the person just read are what they accept
+  const fee = app.fee ? sql.json({ fixed: app.fee.fixed, percent: app.fee.percent }) : null
   const grant = await sql.begin(async (tx) => {
     const [cur] = await tx`select * from oauth_grants where app_id = ${app.id} and org_id = ${input.organization_id!} and revoked_at is null for update`
     const g = cur
-      ? (await tx`update oauth_grants set scopes = ${tx.array(scopes)}, modes = ${tx.array(modes)}, user_id = ${userId}, updated_at = now() where id = ${cur.id} returning *`)[0]
-      : (await tx`insert into oauth_grants ${tx({ id: id('grt'), app_id: app.id, org_id: input.organization_id!, user_id: userId, scopes, modes })} returning *`)[0]
+      ? (await tx`update oauth_grants set scopes = ${tx.array(scopes)}, modes = ${tx.array(modes)}, user_id = ${userId}, fee = ${fee}, updated_at = now() where id = ${cur.id} returning *`)[0]
+      : (await tx`insert into oauth_grants ${tx({ id: id('grt'), app_id: app.id, org_id: input.organization_id!, user_id: userId, scopes, modes, fee })} returning *`)[0]
     await syncGrantEndpoint(app, g as any, tx)
     return g
   })

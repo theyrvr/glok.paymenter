@@ -133,7 +133,7 @@ export const sandbox: ProviderAdapter = {
     return { available: 1_000_000, pending: 0, blocked: 0 }
   },
 
-  split: { methods: ['pix', 'card', 'boleto'], maxParts: 10 },
+  split: { methods: ['pix', 'card', 'boleto'], maxParts: 10, external: { label: 'Recebedor de teste', hint: 'Qualquer nome: no modo de teste a parte do app só é registrada.', pattern: /^[\w.:-]{3,60}$/ } },
 
   // Subaccounts that behave like Pagar.me's recipients: pending until the owner opens the onboarding link, then active.
   // A CPF/CNPJ ending in 00 is refused.

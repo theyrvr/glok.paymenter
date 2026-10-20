@@ -112,6 +112,37 @@ A resposta traz um `access_token` **e um `refresh_token` novos**; o anterior dei
 
 O `refresh_token` vale 90 dias sem uso.
 
+## Taxa do app
+
+O seu app pode ficar com uma parte de cada venda que ele criar, como numa plataforma: **um valor fixo, um percentual ou os dois** (até 20%). Configure em **Desenvolvedores › OAuth › Seus apps**, em *Cobrar uma taxa por venda*.
+
+- A empresa vê a taxa na página de autorização, antes de aprovar, e em cada pagamento, na parte de valores.
+- A taxa sai da venda pela própria conta da empresa, num **split** direto para a sua conta no mesmo provedor. A SuyPay não segura o dinheiro.
+- Hoje a parte vai para uma **carteira Asaas** (`walletId` da sua conta). No modo de teste, qualquer venda pelo sandbox já registra a taxa, para você testar sem configurar nada.
+- **Só vender por contas que repassam a taxa** (ligado por padrão): a venda do app passa só pelas contas da empresa que conseguem dividir com você; se nenhuma conseguir, a cobrança não é criada. Desligado, ela segue sem a taxa e o pagamento mostra `application_fee.status = "skipped"`.
+- Vendas que a empresa cria no painel ou com a chave dela não pagam a taxa do app.
+
+Quem já autorizou continua com a taxa que aceitou. Se você **aumentar** a taxa, ela só vale para quem autorizar de novo; uma **redução** vale na hora.
+
+Numa venda, o app pode cobrar menos (nunca mais) com `application_fee_amount`, em centavos:
+
+```http
+POST /v1/payments
+Authorization: Bearer suy_oat_...
+
+{ "method": "pix", "amount": 10000, "customer": { ... }, "application_fee_amount": 150 }
+```
+
+Cada pagamento traz a taxa:
+
+```json
+"application_fee": { "app": "app_...", "app_name": "Bot de Vendas", "amount": 250, "status": "collected", "provider": "asaas", "skipped_reason": null }
+```
+
+`status`: `pending` (a venda ainda não foi paga), `collected` (paga, a sua parte foi dividida), `refunded` (venda devolvida inteira), `canceled` (venda não concluída) e `skipped` (a conta não dividia). O resumo dos últimos 30 dias, por empresa, fica no próprio app em **Seus apps**.
+
+> Para quem gerencia os próprios vendedores pela API (marketplace com subcontas), a mesma ideia já existe com `splits`: cada vendedor recebe a parte dele e a sua conta fica com o resto. Veja [Subcontas e split](/subaccounts).
+
 ## Revogar
 
 Quando a loja desinstala o seu app, revogue:

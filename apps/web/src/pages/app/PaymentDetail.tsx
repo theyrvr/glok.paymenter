@@ -5,7 +5,7 @@ import { Method, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
 import { api } from '../../lib/api'
-import { date, DISPUTE_STATUS_LABEL, METHOD_LABEL, money } from '../../lib/format'
+import { date, DISPUTE_STATUS_LABEL, FEE_STATUS, METHOD_LABEL, money } from '../../lib/format'
 import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, RollNumber, Skeleton, Status, useConfirm, useToast } from '../../ui'
@@ -41,7 +41,8 @@ export function PaymentDetail() {
   const { data: catalog } = useApi('/v1/providers')
   const { data: subs } = useApi(p?.splits?.length ? '/v1/subaccounts?limit=100' : null, [p?.splits?.length])
   const subName = (sid: string) => subs?.data?.find((x: any) => x.id === sid)?.name ?? sid
-  const splitTotal = (p?.splits ?? []).reduce((t: number, x: any) => t + x.amount, 0)
+  // subaccounts' parts and the fee of the app that created it (when it was charged): both leave the company's net
+  const splitTotal = (p?.splits ?? []).reduce((t: number, x: any) => t + x.amount, 0) + (p?.application_fee && p.application_fee.status !== 'skipped' ? p.application_fee.amount : 0)
   const canSimulate = !!catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities?.simulate_payment
   useEffect(() => { if (p) setWatch(['requires_method', 'pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
   const can = useCan()
@@ -152,6 +153,7 @@ export function PaymentDetail() {
               <div><dt>Taxa</dt><dd className="num">− {money(p.fee)}</dd></div>
               {p.amount_refunded > 0 && <div><dt>Devolvido</dt><dd className="num">− {money(p.amount_refunded)}</dd></div>}
               {p.splits?.map((x: any) => <div key={x.subaccount_id}><dt><Link to="/app/subaccounts" className="link">Para {subName(x.subaccount_id)}</Link></dt><dd className="num">− {money(x.amount)}</dd></div>)}
+              {p.application_fee && <div><dt>Taxa de {p.application_fee.app_name}<div className="xs muted">{p.application_fee.status === 'skipped' ? 'Não cobrada: a conta desta venda não divide com o app' : 'App que criou a cobrança, pelo que a empresa aceitou'}</div></dt><dd className="num">{p.application_fee.status === 'skipped' ? <Badge dot>{FEE_STATUS.skipped}</Badge> : `− ${money(p.application_fee.amount)}`}</dd></div>}
               <div><dt className="strong">Você recebe</dt><dd className="num strong" style={{ fontSize: 'var(--fs-lg)' }}>{money(p.net != null ? p.net - p.amount_refunded - splitTotal : null)}</dd></div>
             </dl>
           </Card>

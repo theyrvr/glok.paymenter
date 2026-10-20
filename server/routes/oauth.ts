@@ -15,7 +15,8 @@ import {
 // ── Dashboard: apps this company built, and apps it let in (/api/v1) ──
 export const oauthDashboard = new Hono<AppEnv>()
 
-oauthDashboard.get('/oauth-apps', async (c) => c.json({ data: await listApps(c.get('auth').orgId) }))
+// fee_providers: where a developer can receive the app's fee (the form needs it before any app exists)
+oauthDashboard.get('/oauth-apps', async (c) => c.json({ data: await listApps(c.get('auth').orgId), fee_providers: (await import('../services/appfees.js')).feeProviders() }))
 oauthDashboard.post('/oauth-apps', async (c) => {
   const a = c.get('auth')
   if (a.via !== 'session') throw new ApiError(403, 'permission', 'Apps são criados pelo painel.')
@@ -24,7 +25,16 @@ oauthDashboard.post('/oauth-apps', async (c) => {
 oauthDashboard.get('/oauth-apps/:id', async (c) => c.json(await getApp(c.get('auth').orgId, c.req.param('id'))))
 oauthDashboard.patch('/oauth-apps/:id', async (c) => {
   const input = await body(c, appSchema.partial().extend({ disabled: z.boolean().optional() }))
+  // the fee and where it lands are money settings: only someone in the panel changes them
+  if (input.fee !== undefined && c.get('auth').via !== 'session') throw new ApiError(403, 'permission', 'A taxa do app só muda pelo painel.')
   return c.json(await updateApp(c.get('auth').orgId, c.req.param('id'), input))
+})
+/** What the app's fee brought in, last 30 days, in the mode on screen */
+oauthDashboard.get('/oauth-apps/:id/fees', async (c) => {
+  const a = c.get('auth')
+  const app = await getApp(a.orgId, c.req.param('id'))
+  const { appFeeReport, feeProviders } = await import('../services/appfees.js')
+  return c.json({ ...(await appFeeReport(app.id, a.mode)), providers: feeProviders() })
 })
 oauthDashboard.delete('/oauth-apps/:id', async (c) => c.json(await deleteApp(c.get('auth').orgId, c.req.param('id'))))
 oauthDashboard.post('/oauth-apps/:id/secret', async (c) => {

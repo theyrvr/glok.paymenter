@@ -27,6 +27,8 @@ export function parseMoney(input: string): number {
 }
 
 export const METHOD_LABEL: Record<string, string> = { pix: 'Pix', card: 'Cartão', boleto: 'Boleto' }
+/** An OAuth app's fee on a sale (server/services/appfees.ts) */
+export const FEE_STATUS: Record<string, string> = { collected: 'Recebida', pending: 'A receber', refunded: 'Devolvida', canceled: 'Cancelada', skipped: 'Não cobrada' }
 export const STATUS_LABEL: Record<string, string> = {
   requires_method: 'Aguardando escolha',
   pending: 'Pendente', processing: 'Processando', succeeded: 'Pago', failed: 'Falhou', canceled: 'Cancelado',

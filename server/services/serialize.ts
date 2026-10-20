@@ -12,6 +12,18 @@ export const qrImageUrl = (paymentId: string) => `${env.API_URL}/public/payments
 /** next_action as stored, plus the image URL of an open Pix QR code */
 const nextAction = (p: any) => (p.next_action?.type === 'pix_qr' && p.status === 'pending' ? { ...p.next_action, qr_code_url: qrImageUrl(p.id) } : p.next_action)
 
+/** What the API shows of an app's fee: its status follows the payment's */
+/** The app's fee (services/appfees.ts) */
+export function serializeFee(p: any) {
+  const f = p.application_fee as { app_id: string; app_name: string; amount: number; provider?: string | null; skipped?: string | null } | null
+  if (!f) return null
+  const status = f.skipped ? 'skipped'
+    : ['succeeded', 'partially_refunded'].includes(p.status) ? 'collected'
+      : p.status === 'refunded' ? 'refunded'
+        : ['failed', 'canceled'].includes(p.status) ? 'canceled' : 'pending'
+  return { app: f.app_id, app_name: f.app_name, amount: f.amount, status, provider: f.provider ?? null, skipped_reason: f.skipped ?? null }
+}
+
 export function serializePayment(p: any, customer?: any) {
   return {
     id: p.id,
@@ -47,6 +59,8 @@ export function serializePayment(p: any, customer?: any) {
     risk: p.risk ? { level: p.risk.level, flags: p.risk.flags ?? [] } : null,
     /** Parts of the amount sent to subaccounts; the main account keeps the rest and pays the fees */
     splits: p.splits ?? [],
+    /** The fee of the OAuth app that created it (paid by split to the developer's account); null when there is none */
+    application_fee: serializeFee(p),
     /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise SuyPay's live payment status and next action. */
     payment_url: p.checkout_url ?? paymentUrl(p.id),
     paid_at: p.paid_at,

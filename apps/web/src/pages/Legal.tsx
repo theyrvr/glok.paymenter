@@ -57,6 +57,7 @@ export function Privacy() {
           <li><b>Cartão:</b> o número, a validade e o código de segurança (CVV) entram direto no cofre de cartões da SuyPay, num campo separado da página. O painel, a API e o lojista veem só a bandeira, os 6 primeiros e os 4 últimos dígitos e a validade.</li>
           <li><b>Antifraude das contas de pagamento:</b> quando o cartão pode ir para o Mercado Pago, a página de pagamento carrega o script de segurança dele, que cria um identificador do aparelho (Device ID) enviado junto com a cobrança. A página também cria um identificador da visita, enviado à conta que processa o cartão. Servem só para a análise de risco da conta e do banco.</li>
           <li><b>App no celular:</b> para avisar vendas, o app guarda no nosso banco o identificador de notificação do aparelho (Firebase Cloud Messaging, do Google), ligado à pessoa que entrou. A notificação leva o valor, a forma de pagamento e o primeiro nome do comprador. Ao sair da conta no app, o identificador é apagado.</li>
+          <li><b>App no computador:</b> o app do Windows e do Linux guarda um identificador aleatório próprio, sem dados do computador além do nome que ele mesmo informa (sistema e nome da máquina). As notificações ficam no nosso Redis por até uma hora, para chegarem se o computador estava desligado.</li>
         </ul>
       </S>
 

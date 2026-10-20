@@ -5,9 +5,11 @@ import { Avatar, Button, Checkbox, Logo, Notice, Spinner } from '../ui'
 
 type Info = {
   app: { id: string; name: string; description: string | null; website: string | null; developer: string }
+  /** the app's fee on each sale it creates (server/services/appfees.ts) */
+  fee: { label: string; fixed: number; percent: number } | null
   scopes: { id: string; title: string; detail: string }[]
   user: { login: string; name: string | null; avatar_url: string | null } | null
-  organizations: { id: string; name: string; slug: string; role: string; can_authorize: boolean; granted: { scopes: string[]; modes: string[] } | null }[]
+  organizations: { id: string; name: string; slug: string; role: string; can_authorize: boolean; granted: { scopes: string[]; modes: string[]; fee: string | null } | null }[]
 }
 
 /** Only https addresses the server already checked against the app's registered list are followed */
@@ -88,6 +90,14 @@ export function OAuthConsent() {
               <ul>{info.scopes.map((s) => <li key={s.id}><I.check width={16} /><span><b>{s.title}</b><span className="xs muted">{s.detail}</span></span></li>)}</ul>
               <span className="xs muted">Ele não vê suas chaves, não mexe nas contas conectadas e não faz saques.</span>
             </section>
+
+            {info.fee && (
+              <section className="oauth-scopes oauth-fee" aria-label="Taxa do app">
+                <b className="small">Taxa de {info.app.name}</b>
+                <p className="small" style={{ margin: 0 }}><b className="strong num">{info.fee.label}</b> de cada venda que o app criar, enviada pela sua conta direto para {info.app.developer}.</p>
+                <span className="xs muted">Aparece em cada pagamento, na parte de valores. Vendas que você cria no painel ou pela sua chave não pagam essa taxa.{info.organizations.some((o) => o.granted && o.granted.fee !== info.fee!.label) ? ' Aprovar de novo aceita a taxa acima.' : ''}</span>
+              </section>
+            )}
 
             {!info.user ? (
               <a className="btn btn-github" href={login}><I.github /> Entrar com GitHub para continuar</a>

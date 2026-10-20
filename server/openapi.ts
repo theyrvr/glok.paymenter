@@ -26,6 +26,7 @@ export const openapi = {
           payment_methods: { type: ['array', 'null'], items: { enum: ['pix', 'card', 'boleto'] }, description: 'Payment link: the only methods offered; null = every method an account takes' },
           last_error: { type: ['object', 'null'], description: 'Payment link: the last refused attempt (the link reopened). message is what the buyer sees', properties: { method: { type: 'string' }, code: { type: 'string' }, message: { type: 'string' }, at: { type: 'string', format: 'date-time' } } },
           splits: { type: 'array', items: { type: 'object', properties: { subaccount_id: { type: 'string' }, amount: { type: 'integer', description: 'cents' } } }, description: 'Parts sent to subaccounts; the main account keeps the rest and pays the fees' },
+          application_fee: { type: 'object', nullable: true, description: 'Fee of the OAuth app that created the payment, split to the developer', properties: { app: { type: 'string' }, app_name: { type: 'string' }, amount: { type: 'integer', description: 'cents' }, status: { type: 'string', enum: ['pending', 'collected', 'refunded', 'canceled', 'skipped'] }, provider: { type: 'string', nullable: true }, skipped_reason: { type: 'string', nullable: true } } },
           payment_url: { type: 'string', description: 'Customer page at checkout.<domain>/<id>. When method is omitted, the customer selects an available method there. Stripe collects card and eligible wallet details in its hosted Checkout.' }, created_at: { type: 'string', format: 'date-time' },
         },
       },
@@ -71,6 +72,7 @@ export const openapi = {
           payment_methods: { type: 'array', items: { enum: ['pix', 'card', 'boleto'] }, description: 'Payment link only (no method): offer just these methods on the page, e.g. ["card"]' },
           expires_in_minutes: { type: 'integer' }, metadata: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 50, description: 'Up to 50 keys (40 chars) with string values (500 chars); copied to the account when it keeps metadata' }, provider_account_id: { type: 'string' },
           splits: { type: 'array', maxItems: 20, items: { type: 'object', required: ['subaccount_id'], properties: { subaccount_id: { type: 'string' }, amount: { type: 'integer', description: 'cents of the gross amount' }, percentage: { type: 'number', description: 'of the gross amount, instead of amount' } } }, description: 'Send part of the payment to subaccounts of one connected account. Not allowed for restricted keys.' },
+          application_fee_amount: { type: 'integer', minimum: 0, description: 'OAuth apps only: your fee on this sale in cents, at most what the company accepted (default: all of it)' },
         },
       },
       Subscription: {

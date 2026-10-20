@@ -17,6 +17,7 @@ import { assertCanCharge, noteCardDecline, screen } from './risk.js'
 import { decideRoute, envForMode, estimateFee, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 import { resolveSplits, splitParts, splitsSchema, type StoredSplit } from './splits.js'
+import { feeAccountOk, feePart, feeReceivers, type StoredAppFee } from './appfees.js'
 
 // Every text field has a ceiling: these values reach the accounts and the customer record, also from the public page
 export const addressSchema = z.object({
@@ -79,6 +80,8 @@ export const createPaymentSchema = z.object({
   tracking: trackingSchema.optional(),
   /** The buyer's device, for the accounts' anti-fraud (card): the payment page fills it by itself */
   device: deviceSchema.optional(),
+  /** OAuth apps only: the app's fee on this sale, in cents, up to what the company accepted (default: all of it) */
+  application_fee_amount: z.number().int().min(0).optional(),
 })
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
 /** How a saved card is being used: the buyer paying now, or a recurring cycle charged without the buyer */
@@ -109,7 +112,7 @@ const lacking = (need: Field[], c: Customer) => {
 const FINGERPRINTS = ['mercadopago']
 
 /** Public links can ask the buyer for fields missing at creation time. The same routing decision is used at creation and payment. */
-export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null }, customer: Customer) {
+export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null; application_fee?: StoredAppFee | null }, customer: Customer) {
   const methods: Method[] = []
   const requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
@@ -118,11 +121,12 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   // accounts that may get the card and whose fingerprint script the page should run (their anti-fraud wants it)
   let fingerprints: string[] = []
   const vaultOn = vaultConfigured(envForMode(payment.mode))
+  const receivers = await feeReceivers(payment.application_fee)
   for (const method of (['pix', 'card', 'boleto'] as Method[]).filter((m) => !payment.payment_methods?.length || payment.payment_methods.includes(m))) {
     const candidates = payment.provider_account_id
       ? await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
       : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {})).candidates.map((c) => c.account)
-    const splitOk = (account: AccountRow) => !payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)
+    const splitOk = (account: AccountRow) => (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)) && feeAccountOk(payment.application_fee, receivers, account, method)
     const vaulted = method === 'card' && vaultOn ? candidates.filter((a) => getProvider(a.provider).capabilities?.vaultCard && splitOk(a)) : []
     const capable = vaulted.length ? vaulted : candidates.filter((account) => (method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout) && splitOk(account))
     if (!capable.length) continue
@@ -210,7 +214,8 @@ export async function paymentWithCustomer(p: any) {
  * Create a payment: idempotency → customer → route → try each candidate (failover on retriable errors).
  * Always returns the payment object; when every provider fails, status = "failed" with failure_reason.
  */
-export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string, opts: { createdBy?: string; ownOnly?: boolean; subscriptionId?: string; cardUse?: CardUse } = {}) {
+export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string, opts: { createdBy?: string; ownOnly?: boolean; subscriptionId?: string; cardUse?: CardUse; applicationFee?: StoredAppFee | null } = {}) {
+  const appFee = opts.applicationFee ?? null
   if (idempotencyKey) {
     const [existing] = await sql`select * from payments where org_id = ${orgId} and idempotency_key = ${idempotencyKey}`
     // a bot reusing another one's key gets a conflict, never the other bot's charge
@@ -231,7 +236,9 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     if (input.method && !resolved.adapter.split!.methods.includes(input.method)) throw badRequest(`${resolved.adapter.name} só divide pagamentos por ${resolved.adapter.split!.methods.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')}.`, 'method')
     // the main account pays the fee out of what is left: the parts can't eat into it
     const fee = input.method ? estimateFee(resolved.account, input.method, input.amount, input.card?.installments ?? 1) : 0
-    const total = resolved.splits.reduce((t, p) => t + p.amount, 0)
+    const total = resolved.splits.reduce((t, p) => t + p.amount, 0) + (appFee?.amount ?? 0)
+    if (appFee && resolved.whole) throw badRequest(`${resolved.adapter.name} cria a venda inteira dentro da subconta: não sobra parte para a taxa do app.`, 'splits')
+    if (appFee?.required && !feeAccountOk(appFee, await feeReceivers(appFee), resolved.account, input.method ?? 'pix')) throw badRequest(`A conta dessas subcontas (${resolved.adapter.name}) não repassa a taxa de ${appFee.app_name}.`, 'splits')
     if (!resolved.whole && total + fee > input.amount) throw badRequest(`As partes somam ${(total / 100).toFixed(2).replace('.', ',')} e a taxa estimada é ${(fee / 100).toFixed(2).replace('.', ',')}: não sobra para a conta principal pagar a taxa.`, 'splits')
     splits = resolved.splits
     input = { ...input, provider_account_id: resolved.account.id }
@@ -242,8 +249,13 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
   }
+  if (appFee && input.provider_account_id && appFee.required) {
+    const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
+    const receivers = await feeReceivers(appFee)
+    if (account && !(input.method ? [input.method] : ['pix', 'card', 'boleto']).some((m) => feeAccountOk(appFee, receivers, account, m))) throw badRequest(`Essa conta (${getProvider(account.provider).name}) não repassa a taxa de ${appFee.app_name}.`, 'provider_account_id')
+  }
   if (input.method && input.payment_methods) throw badRequest('payment_methods é para links (sem method). Com method, a cobrança já vai por essa forma.', 'payment_methods')
-  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.payment_methods }, input.customer)).methods.length) {
+  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.payment_methods, application_fee: appFee }, input.customer)).methods.length) {
     const only = input.payment_methods?.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')
     throw badRequest(only
       ? `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} recebe ${only} pelo link. Conecte uma conta que aceite ${only} ou confira as regras de roteamento.`
@@ -261,6 +273,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
       provider_account_id: !input.method ? input.provider_account_id ?? null : null, splits: splits ? sql.json(splits as any) : null,
       payment_methods: !input.method && input.payment_methods ? sql.array([...new Set(input.payment_methods)]) : null,
       card_id: input.card?.id ?? null, subscription_id: opts.subscriptionId ?? null, tracking: cleanTracking(input.tracking) as any,
+      application_fee: appFee ? sql.json(appFee as any) : null,
       client: input.customer.ip ? sql.json({ ip: input.customer.ip }) : null,
       expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
     };
@@ -284,7 +297,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
  * Process a payment already reserved for one method. The public choice route reserves it atomically and has
  * already told the merchant it is processing (`announced`), so that event is not sent twice.
  */
-export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: ChargeOpts = {}) {
+export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null; application_fee?: StoredAppFee | null }, remoteIp?: string, opts: ChargeOpts = {}) {
   // Protection first (services/risk.ts): a blocked attempt never reaches an account
   const ip = input.customer.ip || remoteIp || null
   const attempt = { orgId, mode, paymentId: payment.id, method: input.method, amount: input.amount, document: input.customer.document, email: input.customer.email, ip }
@@ -323,9 +336,12 @@ const REOPENS: FailureCode[] = [
 /** Card answers that count as a declined card for card-testing protection (not our own or the account's outages) */
 const DECLINES = ['card_declined', 'insufficient_funds', 'card_expired', 'invalid_card', 'fraud_suspected']
 
-async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: ChargeOpts = {}) {
+async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null; application_fee?: StoredAppFee | null }, remoteIp?: string, opts: ChargeOpts = {}) {
   // the parts were checked and stored when the payment was created; the public link reaches here with the row only
   const splits = await splitParts(payment.splits)
+  // the OAuth app's fee: one more part, to the developer's own account at the provider (services/appfees.ts)
+  const appFee = payment.application_fee ?? null
+  const receivers = await feeReceivers(appFee)
   const cards = input.card?.id ? await import('./cards.js') : null
   const stored = cards ? await cards.chargeableCard(orgId, mode, input.card!.id!) : null
   const cardUse = opts.cardUse ?? { initiator: 'customer', recurring: false }
@@ -384,6 +400,27 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       await skip(account, lastError)
       continue
     }
+    const appPart = feePart(appFee, receivers, account, input.method)
+    if (appFee?.required && !appPart) {
+      lastError = `${adapter.name} não repassa a taxa de ${appFee.app_name} (o app cobra só por contas que dividem a venda com ele).`
+      lastCode = 'account_not_enabled'
+      await skip(account, lastError)
+      continue
+    }
+    // the account pays its own fee out of what is left: the app's part can't eat into it
+    if (appPart && appPart.amount + (splits ?? []).reduce((t, x) => t + x.amount, 0) + estimateFee(account, input.method, input.amount, input.card?.installments ?? 1) >= input.amount) {
+      lastError = `A taxa de ${appFee!.app_name} e a taxa da ${adapter.name} somadas passam do valor da venda.`
+      lastCode = 'invalid_data'
+      await skip(account, lastError)
+      continue
+    }
+    const parts = appPart ? [...(splits ?? []), appPart] : splits
+    if (parts && adapter.split && parts.length > adapter.split.maxParts) {
+      lastError = `${adapter.name} divide um pagamento em até ${adapter.split.maxParts} partes, contando a taxa do app.`
+      lastCode = 'invalid_data'
+      await skip(account, lastError)
+      continue
+    }
     const max = adapter.capabilities?.maxInstallments ?? 1
     if (input.method === 'card' && (input.card?.installments ?? 1) > max) {
       lastError = `${adapter.name} parcela em até ${max}x.`
@@ -400,7 +437,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
           ? { vault: stored.vault, saved, installments: input.card?.installments, holder_name: stored.row.holder_name, ...cardUse }
           : input.card,
         notificationUrl: notificationUrl(account), idempotencyKey: idem,
-        returnUrl: paymentUrl(payment.id), remoteIp: input.customer.ip || remoteIp, metadata: input.metadata, splits, tracking: input.tracking,
+        returnUrl: paymentUrl(payment.id), remoteIp: input.customer.ip || remoteIp, metadata: input.metadata, splits: parts, tracking: input.tracking,
         device: input.device ? { userAgent: input.device.user_agent, sessionId: input.device.session_id, fingerprints: input.device.fingerprints } : undefined,
       })
       let res
@@ -433,7 +470,8 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
           fee = ${fee}, net = ${input.amount - fee}, rule_id = ${ruleId}, paid_at = ${res.paidAt ? new Date(res.paidAt) : null},
           end_to_end_id = ${res.endToEndId ?? null}, updated_at = now(), failure_reason = null, failure_code = null,
-          checkout_url = ${account.checkout === 'provider' && input.method !== 'card' ? res.checkoutUrl ?? null : null}
+          checkout_url = ${account.checkout === 'provider' && input.method !== 'card' ? res.checkoutUrl ?? null : null},
+          application_fee = ${appFee ? sql.json({ ...appFee, provider: appPart ? account.provider : null, skipped: appPart ? null : `${adapter.name} não divide a venda com o app` } as any) : null}
         where id = ${payment.id} returning *`
       const out = await paymentWithCustomer(updated)
       if (payment.method) await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })

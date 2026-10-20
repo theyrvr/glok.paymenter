@@ -67,8 +67,23 @@ export function Swap({ k, children, className = '', delay }: { k: string | numbe
   if (last.current.k !== k) last.current = { k, node: children, prev: { k: last.current.k, node: last.current.node } }
   else last.current.node = children
   const prev = last.current.prev
+  const ref = useRef<HTMLSpanElement>(null)
+  // an inline swap (a status badge) resizes with the word instead of snapping, so the old word never spills out
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!prev || !el || !el.animate) return
+    // inline, or an item of a flex row (a badge blockifies it): its width is the word's. A block one is its container's.
+    const inRow = /flex|grid/.test(getComputedStyle(el.parentElement!).display)
+    if (getComputedStyle(el).display !== 'inline-block' && !inRow) return
+    const out = el.querySelector<HTMLElement>(':scope > .swap-out'), now = el.querySelector<HTMLElement>(':scope > .swap-in')
+    if (!out || !now) return
+    const from = out.offsetWidth, to = now.offsetWidth
+    if (Math.abs(from - to) < 1) return
+    const anim = el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 420, delay: delay ?? 0, easing: 'cubic-bezier(.25, 1, .5, 1)', fill: 'backwards' })
+    return () => anim.cancel()
+  }, [k]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <span className={`swap ${className}`} style={delay ? vars({ '--d': `${delay}ms` }) : undefined}>
+    <span ref={ref} className={`swap ${className}`} style={delay ? vars({ '--d': `${delay}ms` }) : undefined}>
       {prev && <span key={`o${prev.k}`} className="swap-out" aria-hidden>{prev.node}</span>}
       <span key={`i${k}`} className={prev ? 'swap-in' : undefined}>{children}</span>
     </span>

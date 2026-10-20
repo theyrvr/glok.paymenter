@@ -11,7 +11,7 @@ import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useConfirm, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
-import { checkAppUpdate, isNativeApp, openExternal, scrollPageTop, startNativeApp, type PushTap } from '../../lib/native'
+import { checkAppUpdate, isDesktopApp, isNativeApp, openExternal, scrollPageTop, startDesktopNotifications, startNativeApp, type PushTap } from '../../lib/native'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
@@ -107,7 +107,7 @@ function OrgSwitcher() {
 }
 
 /**
- * Inside the phone app: notifications of sales, and a tapped one opens its screen in its company and mode.
+ * Inside the phone and computer apps: notifications of sales, and a tapped one opens its screen in its company and mode.
  * A notification that arrives with the app open shows as a toast, unless it is about the company and mode on screen
  * while the live stream is open: that stream already toasts the same event with the same words (lib/live.ts).
  */
@@ -135,27 +135,28 @@ function useNativeApp() {
   }
   useEffect(() => { if (isNativeApp()) offerUpdate() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!isNativeApp()) return
+    if (!isNativeApp() && !isDesktopApp()) return
+    const onForeground = (title: string, body: string, data: PushTap) => {
+      if (data.kind === 'app.update') return offerUpdate(true)
+      if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
+      toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
+    }
+    const onTap = (t: PushTap) => {
+      if (t.kind === 'app.update') return offerUpdate(true)
+      const cur = latest.current
+      // a notification of a company this person is no longer in opens nothing: never its screen in another company
+      const org = t.org ? cur.orgs.find((o) => o.id === t.org) : cur.org
+      if (!org) return
+      if (org.id !== cur.org?.id) cur.setOrg(org.id)
+      if ((t.mode === 'test' || t.mode === 'live') && t.mode !== cur.mode) cur.setMode(t.mode)
+      rnav(orgPath(org.slug, (t.url ?? '/app').replace(/^\/app/, '')))
+    }
+    // the computer app: its own stream of notifications (lib/native.ts), shown by Windows or Linux
+    if (isDesktopApp()) return startDesktopNotifications(API, { onTap, onForeground })
     let stop = () => {}
     const asked = (() => { try { return localStorage.getItem('suypay:asked-push') === '1' } catch { return true } })()
-    void startNativeApp({
-      ask: !asked,
-      onForeground: (title, body, data) => {
-        if (data.kind === 'app.update') return offerUpdate(true)
-        if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
-        toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
-      },
-      onTap: (t: PushTap) => {
-        if (t.kind === 'app.update') return offerUpdate(true)
-        const cur = latest.current
-        // a notification of a company this person is no longer in opens nothing: never its screen in another company
-        const org = t.org ? cur.orgs.find((o) => o.id === t.org) : cur.org
-        if (!org) return
-        if (org.id !== cur.org?.id) cur.setOrg(org.id)
-        if ((t.mode === 'test' || t.mode === 'live') && t.mode !== cur.mode) cur.setMode(t.mode)
-        rnav(orgPath(org.slug, (t.url ?? '/app').replace(/^\/app/, '')))
-      },
-    }).then((off) => { stop = off; try { localStorage.setItem('suypay:asked-push', '1') } catch { /* ignore */ } })
+    void startNativeApp({ ask: !asked, onForeground, onTap })
+      .then((off) => { stop = off; try { localStorage.setItem('suypay:asked-push', '1') } catch { /* ignore */ } })
     return () => stop()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -55,13 +55,15 @@ const tools: Tool[] = [
         items: obj({ subaccount_id: { type: 'string' }, amount: { type: 'integer', minimum: 1 }, percentage: { type: 'number', exclusiveMinimum: 0, maximum: 99.99 } }, ['subaccount_id']),
       },
       idempotency_key: { type: 'string' },
+      application_fee_amount: { type: 'integer', minimum: 0, description: 'OAuth apps only: your fee on this sale in cents, up to what the company accepted (default: all of it).' },
     }, ['method', 'amount', 'customer']),
     run: async (a, args) => {
       if (args.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos.')
       if (args.card_id && !a.perms.has('payments.create')) throw new ApiError(403, 'permission', 'Esta credencial não cobra cartão salvo.')
       const { card_token, card_id, installments, idempotency_key, ...rest } = args
       const input = createPaymentSchema.parse({ ...rest, card: card_token || card_id ? { token: card_token, id: card_id, installments } : undefined })
-      return createPayment(a.orgId, a.mode, input, args.idempotency_key, undefined, { createdBy: actorOf(a), ownOnly: ownOnly(a) })
+      const { feeForPayment } = await import('../services/appfees.js')
+      return createPayment(a.orgId, a.mode, input, args.idempotency_key, undefined, { createdBy: actorOf(a), ownOnly: ownOnly(a), applicationFee: await feeForPayment(a, input.amount, input.application_fee_amount) })
     },
   },
   {

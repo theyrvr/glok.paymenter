@@ -8,6 +8,7 @@ import { eventPayload } from '../services/events.js'
 import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer, reachablePayment, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
 import { serializeDispute, serializeRefund } from '../services/serialize.js'
 import { serializePayment } from '../services/serialize.js'
+import { feeForPayment } from '../services/appfees.js'
 
 export const paymentRoutes = new Hono<AppEnv>()
 
@@ -17,7 +18,9 @@ paymentRoutes.post('/payments', async (c) => {
   if (input.card?.id && !a.perms.has('payments.create')) throw new ApiError(403, 'permission', 'Esta credencial não cobra cartão salvo: isso cobra o cliente sem ele estar presente. Use uma chave completa.', { code: a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
   if (input.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos: splits mandam dinheiro para subcontas. Use uma chave completa.', { code: a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
-  const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip, { createdBy: actorOf(a), ownOnly: ownOnly(a) })
+  // an OAuth app's sale carries the app's fee, as the company accepted it (services/appfees.ts)
+  const applicationFee = await feeForPayment(a, input.amount, input.application_fee_amount)
+  const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip, { createdBy: actorOf(a), ownOnly: ownOnly(a), applicationFee })
   return c.json(p, 201)
 })
 

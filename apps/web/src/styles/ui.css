@@ -68,7 +68,7 @@
 @media (min-width: 640px) { .card-head { padding: var(--s5) var(--s6) 0; } .card-body { padding: var(--s5) var(--s6) var(--s6); } }
 
 /* badge */
-.badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 550; white-space: nowrap; letter-spacing: .01em; }
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 550; white-space: nowrap; letter-spacing: .01em; transition: background-color 420ms var(--ease), color 420ms var(--ease); }
 .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); }
 .badge-ok { background: var(--ok-soft); color: var(--ok); }
 .badge-warn { background: var(--warn-soft); color: var(--warn); }
@@ -224,7 +224,7 @@
 .modal-body { min-height: 0; padding: var(--s4) var(--s6) var(--s6); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: var(--s5); }
 .modal-foot, .sheet-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s4) var(--s6); border-top: 1px solid var(--line); }
 .layer-sheet { place-items: end stretch; grid-template-columns: minmax(0, 1fr); padding: 0; }
-.sheet { width: 100%; min-width: 0; max-height: 92dvh; max-height: 92svh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-2xl) var(--r-2xl) 0 0; box-shadow: var(--sh-3); animation: sheet-in var(--t-slow) var(--ease-emph); transition: transform var(--t) var(--ease); padding-bottom: env(safe-area-inset-bottom); }
+.sheet { width: 100%; min-width: 0; max-height: 92dvh; max-height: 92svh; display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-2xl) var(--r-2xl) 0 0; box-shadow: var(--sh-3); animation: sheet-in var(--t-slow) var(--ease-emph); transition: transform var(--t) var(--ease); padding-bottom: var(--inset-bottom); }
 .layer-sheet.is-closing .sheet { animation: sheet-out 260ms var(--ease-io) forwards; }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
@@ -237,7 +237,7 @@
 .sheet-foot .btn, .sheet-foot > * { flex: 1 1 96px; min-width: 0; }
 
 /* toasts */
-.toasts { position: fixed; z-index: 300; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+.toasts { position: fixed; z-index: 300; left: 50%; bottom: calc(84px + var(--inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
 @media (min-width: 940px) { .toasts { bottom: 24px; left: auto; right: 24px; transform: none; } }
 .toast { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface-3); color: var(--text); box-shadow: var(--sh-3); font-size: var(--fs-md); animation: toast-in var(--t-slow) var(--ease-emph); pointer-events: auto; }
 .toast.is-out { animation: toast-out 300ms var(--ease) forwards; }
@@ -361,7 +361,7 @@ details[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-emph); 
 .roll-d i { display: block; height: 1.15em; font-style: normal; text-align: center; }
 
 /* Swap: the old words leave upward, the new ones come up from below, after --d */
-.swap { position: relative; display: inline-block; vertical-align: top; white-space: nowrap; }
+.swap { position: relative; display: inline-block; vertical-align: top; white-space: nowrap; overflow-x: clip; overflow-clip-margin: 6px; }
 .swap > span { display: inline-block; }
 .swap-in { animation: swap-in 520ms var(--ease) var(--d, 0ms) both; }
 .swap-out { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; animation: swap-out 360ms var(--ease) var(--d, 0ms) both; }

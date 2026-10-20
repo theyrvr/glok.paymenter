@@ -283,7 +283,8 @@ export const asaas: ProviderAdapter = {
     return out
   },
 
-  split: { methods: ['pix', 'card', 'boleto'], maxParts: 10 },
+  // a walletId of any Asaas account receives a part, not only subaccounts: the developer's own, for an app's fee
+  split: { methods: ['pix', 'card', 'boleto'], maxParts: 10, external: { label: 'walletId da sua conta Asaas', hint: 'No Asaas: Integrações › Chave da API, campo “Wallet ID” (ou GET /v3/wallets).', pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i } },
 
   // Subcontas: each one is a full Asaas account (own login, own balance, own withdrawals in the Asaas app).
   // Only CNPJ parent accounts can create them.
