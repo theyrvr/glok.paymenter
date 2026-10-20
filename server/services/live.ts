@@ -19,7 +19,8 @@ const HEARTBEAT_MS = 20_000 // keeps proxies from dropping an idle connection
  * `mode` is the event's (emit resolves a dispute's from its payment); null reaches both modes.
  */
 export async function publish(orgId: string, type: string, data: any, paymentId?: string | null, mode: string | null = data?.mode ?? null) {
-  const n = notice(type, { ...data, mode })
+  // a toast only says what it knows: an event without a mode refreshes the screens but tells nothing
+  const n = mode === 'test' || mode === 'live' ? notice(type, { ...data, mode }) : null
   const msg = {
     type, id: typeof data?.id === 'string' ? data.id : null, payment_id: paymentId ?? null, mode,
     amount: typeof data?.amount === 'number' ? data.amount : null,

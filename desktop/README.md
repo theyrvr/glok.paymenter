@@ -22,8 +22,8 @@ um ID. Usar o ID da aplicação de outra pessoa mostraria o nome dela.
 
 1. https://discord.com/developers/applications › **New Application** › nome **SuyPay**.
 2. Copie o **Application ID** (General Information).
-3. GitHub › Settings › Secrets and variables › Actions › **Variables** › `DISCORD_CLIENT_ID` = esse ID
-   (ou `gh variable set DISCORD_CLIENT_ID --body <id>`).
+3. Já está em `package.json` › `suypay.discordClientId` (1562201470718443551). Para trocar sem mexer no código:
+   GitHub › Settings › Secrets and variables › Actions › **Variables** › `DISCORD_CLIENT_ID`.
 
 A imagem vem de `https://www.suypay.com/app-icon-512.png`. Não precisa subir nada no portal do Discord.
 

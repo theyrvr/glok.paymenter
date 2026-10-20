@@ -11,7 +11,7 @@ import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useConfirm, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
-import { checkAppUpdate, isNativeApp, openExternal, startNativeApp, type PushTap } from '../../lib/native'
+import { checkAppUpdate, isNativeApp, openExternal, scrollPageTop, startNativeApp, type PushTap } from '../../lib/native'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
@@ -148,7 +148,8 @@ function useNativeApp() {
       onTap: (t: PushTap) => {
         if (t.kind === 'app.update') return offerUpdate(true)
         const cur = latest.current
-        const org = cur.orgs.find((o) => o.id === t.org) ?? cur.org
+        // a notification of a company this person is no longer in opens nothing: never its screen in another company
+        const org = t.org ? cur.orgs.find((o) => o.id === t.org) : cur.org
         if (!org) return
         if (org.id !== cur.org?.id) cur.setOrg(org.id)
         if ((t.mode === 'test' || t.mode === 'live') && t.mode !== cur.mode) cur.setMode(t.mode)
@@ -170,7 +171,7 @@ export function Layout() {
   // sticky footer (a short window used to hide Integrações and Eventos under it)
   const side = useRef<HTMLElement>(null)
   useEffect(() => {
-    scrollTo({ top: 0 })
+    scrollPageTop()
     const host = side.current, link = host?.querySelector<HTMLElement>('.nav .nav-link.active')
     if (!host || !link) return
     const foot = host.querySelector<HTMLElement>('.side-foot')?.offsetHeight ?? 0
@@ -187,7 +188,7 @@ export function Layout() {
   const sellsNow = useRef(sells)
   sellsNow.current = sells
 
-  useEffect(() => { setMore(false); window.scrollTo({ top: 0 }) }, [loc.pathname])
+  useEffect(() => setMore(false), [loc.pathname])
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmdk((v) => !v) }

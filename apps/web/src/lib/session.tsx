@@ -52,7 +52,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setOrg: (id) => { session.org = id; setOrgId(id); setEpoch((e) => e + 1) },
     setMode: (m) => { session.mode = m; setModeState(m); setEpoch((e) => e + 1) },
     refresh,
-    logout: async () => { await forgetThisDevice(); await api('/auth/logout', { method: 'POST' }); session.org = null; setStatus('anonymous'); location.href = '/' },
+    // straight to the next page: marking the session anonymous first drew the sign-in screen for a moment (the panel
+    // sends anonymous people there) before the page reload drew it again
+    logout: async () => { await forgetThisDevice(); await api('/auth/logout', { method: 'POST' }).catch(() => null); session.org = null; location.replace('/') },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

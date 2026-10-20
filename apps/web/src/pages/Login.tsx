@@ -6,6 +6,7 @@ import { isAppShell, signInWithBrowser } from '../lib/native'
 import { siteUrl } from '../lib/format'
 import { useSession } from '../lib/session'
 import { Logo, Notice } from '../ui'
+import { Boot } from '../App'
 
 const ERRORS: Record<string, string> = {
   invalid_state: 'O login demorou demais. Tente de novo.',
@@ -23,6 +24,8 @@ export function Login() {
   const error = params.get('error')
   const [opening, setOpening] = useState(false)
   const inApp = isAppShell()
+  // someone already signed in only passes through here: the loading mark, not the sign-in card for a moment
+  if (status === 'loading') return <Boot />
   if (status === 'authenticated') {
     // server routes (the OAuth hand-off) are full page loads, not screens of this app
     if (redirect.startsWith('/api/')) { location.replace(redirect); return null }

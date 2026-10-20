@@ -48,48 +48,53 @@ export type Notice = {
 export function notice(type: string, d: any, org?: string): Notice | null {
   const kind = kindOf(type, d)
   if (!kind) return null
-  const test = d?.mode === 'test' ? ' (teste)' : ''
+  // the test mode says so first thing (a lock screen may cut the end of the title) and rings in its own channel
+  const isTest = d?.mode === 'test'
   const tail = org ? ` · ${org}` : ''
   const who = nameOf(d)
-  const n = (title: string, body: string, url: string, tone: Notice['tone'], channel: PushChannel): Notice => ({ kind, title, body: `${body}${tail}`, url, tone, channel })
+  const n = (title: string, body: string, url: string, tone: Notice['tone'], channel: PushChannel): Notice =>
+    ({ kind, title: isTest ? `Teste · ${title}` : title, body: `${body}${tail}`, url, tone, channel: isTest ? 'tests' : channel })
   switch (kind) {
     case 'payment.succeeded':
-      return n(`Venda aprovada${test}: ${brl(d.amount)}`, `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/payments/${d.id}`, 'ok', 'sales')
+      return n(`Venda aprovada: ${brl(d.amount)}`, `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/payments/${d.id}`, 'ok', 'sales')
     case 'payment.refunded': {
       const partial = type === 'payment.partially_refunded'
-      return n(`${partial ? 'Devolução parcial' : 'Devolução feita'}${test}: ${brl(d.amount_refunded || d.amount)}`, `${partial ? `De uma venda de ${brl(d.amount)}` : 'O valor voltou para o cliente'}${who ? ` · ${who}` : ''}`, `/app/payments/${d.id}`, 'info', 'activity')
+      return n(`${partial ? 'Devolução parcial' : 'Devolução feita'}: ${brl(d.amount_refunded || d.amount)}`, `${partial ? `De uma venda de ${brl(d.amount)}` : 'O valor voltou para o cliente'}${who ? ` · ${who}` : ''}`, `/app/payments/${d.id}`, 'info', 'activity')
     }
     case 'risk.blocked':
-      return n(`Cobrança barrada pela Proteção${test}: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', `/app/payments/${d.id}`, 'bad', 'alerts')
+      return n(`Cobrança barrada pela Proteção: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', `/app/payments/${d.id}`, 'bad', 'alerts')
     case 'dispute.created':
-      return n(`Nova contestação${test}: ${brl(d.amount)}`, `${d.kind === 'med' ? 'MED do Pix' : 'Chargeback'}: responda até o prazo para não perder o valor`, d.payment_id ? `/app/payments/${d.payment_id}` : '/app/disputes', 'bad', 'alerts')
+      return n(`Nova contestação: ${brl(d.amount)}`, `${d.kind === 'med' ? 'MED do Pix' : 'Chargeback'}: responda até o prazo para não perder o valor`, d.payment_id ? `/app/payments/${d.payment_id}` : '/app/disputes', 'bad', 'alerts')
     case 'dispute.closed': {
       const won = d.status === 'won'
-      return n(won ? `Contestação ganha${test}: ${brl(d.amount)}` : d.status === 'lost' ? `Contestação perdida${test}: ${brl(d.amount)}` : `Contestação encerrada${test}`,
+      return n(won ? `Contestação ganha: ${brl(d.amount)}` : d.status === 'lost' ? `Contestação perdida: ${brl(d.amount)}` : `Contestação encerrada`,
         won ? 'O valor fica com você' : d.status === 'lost' ? 'O valor foi devolvido ao cliente' : 'O cliente desistiu ou a conta encerrou o caso', d.payment_id ? `/app/payments/${d.payment_id}` : '/app/disputes', won ? 'ok' : 'info', 'alerts')
     }
     case 'payout.paid':
-      return n(`Saque pago${test}: ${brl(d.amount)}`, 'O dinheiro caiu no destino', '/app/payouts', 'ok', 'activity')
+      return n(`Saque pago: ${brl(d.amount)}`, 'O dinheiro caiu no destino', '/app/payouts', 'ok', 'activity')
     case 'payout.failed':
-      return n(`Saque não concluído${test}: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', '/app/payouts', 'bad', 'alerts')
+      return n(`Saque não concluído: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', '/app/payouts', 'bad', 'alerts')
     case 'subscription.activated':
-      return n(`Nova assinatura${test}${d.amount ? `: ${brl(d.amount)}` : ''}`, `${who ?? 'Um cliente'} ${d.method === 'card' ? 'assinou no cartão' : 'autorizou o Pix Automático'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/subscriptions/${d.id}`, 'ok', 'sales')
+      return n(`Nova assinatura${d.amount ? `: ${brl(d.amount)}` : ''}`, `${who ?? 'Um cliente'} ${d.method === 'card' ? 'assinou no cartão' : 'autorizou o Pix Automático'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/subscriptions/${d.id}`, 'ok', 'sales')
     case 'subscription.past_due':
-      return n(`Assinatura atrasada${test}`, `Os ciclos no cartão falharam${who ? ` · ${who}` : ''}`, `/app/subscriptions/${d.id}`, 'bad', 'alerts')
+      return n(`Assinatura atrasada`, `Os ciclos no cartão falharam${who ? ` · ${who}` : ''}`, `/app/subscriptions/${d.id}`, 'bad', 'alerts')
     case 'subscription.canceled':
-      return n(`Assinatura cancelada${test}`, `${who ?? 'Um cliente'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/subscriptions/${d.id}`, 'info', 'activity')
+      return n(`Assinatura cancelada`, `${who ?? 'Um cliente'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/subscriptions/${d.id}`, 'info', 'activity')
   }
 }
 
 const CAN_SEE: Record<string, Role[]> = {}
 const rolesWith = (perm: string) => (CAN_SEE[perm] ??= (Object.entries(ROLE_PERMS) as [Role, string[]][]).filter(([, p]) => p.includes(perm)).map(([r]) => r))
 
-/** `mode` comes from emit (the payment's, for a dispute); an event of the company in both modes goes as live */
+/**
+ * `mode` comes from emit (the payment's, for a dispute). An event whose mode isn't known is never sent: told as a
+ * real sale it could be a test one, and every kind that notifies belongs to a payment, payout or subscription.
+ */
 export async function notifyDevices(orgId: string, type: string, data: any, mode: 'test' | 'live' | null) {
   const kind = kindOf(type, data)
-  if (!env.FCM || !kind) return
+  if (!env.FCM || !kind || (mode !== 'test' && mode !== 'live')) return
   const perm = kind.startsWith('payout') ? 'payouts.read' : 'payments.read'
-  const m = mode ?? 'live'
+  const m = mode
   const devices = await sql`
     select d.id, d.token, o.name as org_name from devices d
     join memberships m on m.user_id = d.user_id and m.org_id = ${orgId} and m.role in ${sql(rolesWith(perm))}
@@ -98,7 +103,7 @@ export async function notifyDevices(orgId: string, type: string, data: any, mode
   if (!devices.length) return
   const n = notice(type, { ...data, mode: m }, devices[0].org_name)
   if (!n) return
-  const msg: PushMessage = { title: n.title, body: n.body, channel: n.channel, tag: data?.id, data: { url: n.url, org: orgId, mode: m, type, kind, ...(typeof data?.id === 'string' ? { id: data.id } : {}) } }
+  const msg: PushMessage = { title: n.title, body: n.body, channel: n.channel, tag: typeof data?.id === 'string' ? `${m}:${data.id}` : undefined, data: { url: n.url, org: orgId, mode: m, type, kind, ...(typeof data?.id === 'string' ? { id: data.id } : {}) } }
   const results = await Promise.all(devices.map(async (d) => [d.id, await sendPush(d.token, msg)] as const))
   const gone = results.filter(([, r]) => r === 'gone').map(([id]) => id)
   if (gone.length) await sql`delete from devices where id in ${sql(gone)}`

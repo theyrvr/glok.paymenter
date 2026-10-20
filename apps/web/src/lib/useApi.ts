@@ -3,6 +3,19 @@ import { api, CHANGED, live as stream, session } from "./api"
 import { useSession } from "./session"
 
 /**
+ * The last answer of each address (per company and mode), kept while the panel is open: going back to a screen
+ * draws what it showed a moment ago and refreshes it quietly, instead of skeletons and a wait every time. On a
+ * phone, where each request takes longer, that wait was most of what felt slow. Cleared by the page reload of
+ * signing out.
+ */
+const cache = new Map<string, unknown>()
+const remember = (key: string, v: unknown) => {
+  cache.delete(key)
+  cache.set(key, v)
+  if (cache.size > 150) cache.delete(cache.keys().next().value!)
+}
+
+/**
  * Tiny fetch hook; refetches when org/mode change (key includes them).
  * Data stays fresh without F5: it reloads quietly after any change made in the panel (CHANGED),
  * when the tab comes back into view, when the live stream reports an event (lib/live.ts), and every `every` ms
@@ -10,19 +23,32 @@ import { useSession } from "./session"
  */
 export function useApi<T = any>(path: string | null, deps: unknown[] = [], { every = 30_000, live = true }: { every?: number; live?: boolean } = {}) {
   const { epoch } = useSession()
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<Error | null>(null)
-  const [loading, setLoading] = useState(!!path)
   const key = `${session.org}:${session.mode}:${path}`
+  const [data, setState] = useState<T | null>(() => (path && cache.has(key) ? cache.get(key) as T : null))
+  const [error, setError] = useState<Error | null>(null)
+  const [loading, setLoading] = useState(!!path && !cache.has(key))
   const seq = useRef(0)
+  const keyNow = useRef(key)
+  keyNow.current = key
+  /** a screen changing its rows by itself (after an action) changes what the next visit shows too */
+  const setData = useCallback((v: T | null | ((prev: T | null) => T | null)) => setState((prev) => {
+    const next = typeof v === 'function' ? (v as (p: T | null) => T | null)(prev) : v
+    if (next != null) remember(keyNow.current, next)
+    return next
+  }), [])
 
   const load = useCallback(async (quiet = false) => {
     if (!path) return
     const n = ++seq.current
-    if (!quiet) setLoading(true)
+    if (!quiet) {
+      // seen before: show it now and refresh behind it
+      if (cache.has(key)) { setState(cache.get(key) as T); setLoading(false); quiet = true }
+      else setLoading(true)
+    }
     try {
       const d = await api<T>(path)
-      if (n === seq.current) { setData(d); setError(null) } // a slower, older request never overwrites a newer one
+      remember(key, d)
+      if (n === seq.current) { setState(d); setError(null) } // a slower, older request never overwrites a newer one
     } catch (e) {
       if (n === seq.current && !quiet) setError(e as Error)
     } finally {

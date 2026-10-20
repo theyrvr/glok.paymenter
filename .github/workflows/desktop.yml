@@ -5,8 +5,8 @@
 # app/windows|linux/latest.json is what the site's "Baixar o app" offers (GET /api/public/app/:platform).
 #
 # Secrets: the same R2_* as mobile.yml, and APP_RELEASE_TOKEN (server/routes/releases.ts).
-# Variable (Settings › Secrets and variables › Actions › Variables): DISCORD_CLIENT_ID, the Discord application whose
-# name shows as "Jogando SuyPay" (desktop/README.md). Without it the app works, with no Discord status.
+# Variable (optional): DISCORD_CLIENT_ID overrides the Discord application in desktop/package.json (suypay.discordClientId),
+# whose name shows as "Jogando SuyPay" (desktop/README.md).
 name: Desktop
 
 on:
@@ -52,7 +52,7 @@ jobs:
           DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
         run: |
           npm version --no-git-tag-version --allow-same-version "$APP_VERSION"
-          node -e 'const f="package.json",p=require("./"+f);p.suypay.discordClientId=(process.env.DISCORD_CLIENT_ID||"").replace(/\D/g,"");require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
+          node -e 'const f="package.json",p=require("./"+f);p.suypay.discordClientId=(process.env.DISCORD_CLIENT_ID||p.suypay.discordClientId||"").replace(/\D/g,"");require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
       - name: Build
         env:
           PUBLIC: ${{ secrets.R2_PUBLIC_URL }}

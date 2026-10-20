@@ -55,6 +55,8 @@ const CHANNELS = [
   { id: 'alerts', name: 'Avisos importantes', description: 'Contestações, saques com erro, assinaturas atrasadas e cobranças barradas', importance: 5 },
   { id: 'activity', name: 'Movimentações', description: 'Devoluções, saques pagos e assinaturas canceladas', importance: 3 },
   { id: 'updates', name: 'Atualizações do app', description: 'Quando sai uma versão nova do app', importance: 3 },
+  // the test mode never shares a channel with real money: its own sound setting, its own switch in the phone
+  { id: 'tests', name: 'Modo de teste', description: 'Vendas e avisos do modo de teste, quando ligados na Configuração', importance: 3 },
 ]
 
 /**
@@ -74,16 +76,36 @@ export async function startNativeApp({ onTap, onForeground, ask }: { onTap: (t: 
   if (nativePlatform() === 'android') await Promise.all(CHANNELS.map((c) => FM.createChannel({ ...c, visibility: 1, sound: 'default', vibration: c.importance >= 4, lights: true, lightColor: '#D8135C' }).catch(() => null)))
   let perm = await FM.checkPermissions()
   if (perm.receive.startsWith('prompt') && ask) perm = await FM.requestPermissions()
-  if (perm.receive === 'granted') await saveToken((await FM.getToken()).token)
+  if (perm.receive === 'granted') await FM.getToken().then((t) => saveToken(t.token), () => null)
   return () => subs.forEach((s) => void s.remove())
 }
 
+/** Fired when this phone's registration changes, so Configuração redraws "Este" and the button */
+export const DEVICE_CHANGED = 'suypay:device'
+
 async function saveToken(token: string) {
-  if (!token) return
+  if (!token) return false
   try {
     const d = await api<{ id: string }>('/v1/me/devices', { method: 'POST', body: { token, platform: nativePlatform(), name: navigator.userAgent.match(/\(([^;)]+);?/)?.[1]?.slice(0, 80) } })
     localStorage.setItem(DEVICE_KEY, d.id)
-  } catch { /* tries again next time the app opens */ }
+    dispatchEvent(new Event(DEVICE_CHANGED))
+    return true
+  } catch { return false /* tries again next time the app opens */ }
+}
+
+/**
+ * Configuração opening: if the phone already allows notifications, this phone is (re)registered with the person
+ * signed in now. Signing out removes the phone; signing back in on a phone that already allowed asks nothing, so
+ * without this the screen said "not on" although the phone had it on. 'prompt' = never asked, 'denied' = refused.
+ */
+export async function syncThisDevice(): Promise<'on' | 'prompt' | 'denied'> {
+  if (!isNativeApp()) return 'denied'
+  try {
+    const { it: FM } = await messaging()
+    const perm = await FM.checkPermissions()
+    if (perm.receive !== 'granted') return perm.receive === 'denied' ? 'denied' : 'prompt'
+    return (await saveToken((await FM.getToken()).token)) ? 'on' : 'prompt'
+  } catch { return 'prompt' }
 }
 
 /** From Settings: ask again (the system settings when it was denied for good) */
@@ -96,11 +118,21 @@ export async function enableNotifications(): Promise<'granted' | 'denied'> {
 
 /** On sign-out the phone stops receiving this person's sales */
 export async function forgetThisDevice() {
+  if (!isNativeApp()) return
   const id = currentDeviceId()
-  if (!id) return
-  await api(`/v1/me/devices/${id}`, { method: 'DELETE' }).catch(() => null)
-  await (await messaging()).it.deleteToken().catch(() => null)
+  if (id) await api(`/v1/me/devices/${id}`, { method: 'DELETE' }).catch(() => null)
+  // the token goes too, even without the row's id here: a token that no longer exists is never sent to again
+  // (never holding the sign-out for long if the phone doesn't answer)
+  const { it: FM } = await messaging()
+  await Promise.race([FM.deleteToken().catch(() => null), new Promise((r) => setTimeout(r, 3000))])
   try { localStorage.removeItem(DEVICE_KEY) } catch { /* ignore */ }
+  dispatchEvent(new Event(DEVICE_CHANGED))
+}
+
+/** The top of the page: in the apps the page scrolls inside <body> (app.css), in a browser the window does */
+export function scrollPageTop() {
+  window.scrollTo({ top: 0 })
+  if (document.body.scrollTop) document.body.scrollTo({ top: 0 })
 }
 
 /* ── the app shell: links out, sign-in through the browser, splash and status bar ── */

@@ -360,8 +360,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 
 /* ── Boot: what shows while the session loads (and before JS, see index.html). One calm breath, no spinner. ── */
 .boot { min-height: 100dvh; display: grid; place-items: center; }
+/* it breathes by size only: fading made the symbol read dark on the dark screen. Every mark is pinned to the page's
+   clock (alignBoot in App.tsx), so the one React draws continues the one index.html drew instead of restarting. */
 .boot .logo-symbol { animation: boot 1.6s var(--ease-io) infinite; }
-@keyframes boot { 50% { opacity: .45; transform: scale(.94); } }
+@keyframes boot { 50% { transform: scale(.9); } }
 
 /* ── Error screens (pages/NotFound.tsx): 404, crash, new version ── */
 .err { min-height: 100dvh; display: flex; flex-direction: column; }
@@ -415,6 +417,16 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
    on taps, no rubber band past the ends, no text selection or link previews on the bars, no keyboard hints. */
 .is-app { -webkit-tap-highlight-color: transparent; }
 .is-app body { overscroll-behavior-y: none; }
+/* Android paints the page's own scrollbar itself (a gray line that ignores ::-webkit-scrollbar); only boxes inside
+   the page wear ours. In the app the page scrolls inside <body>, a box like any other, so its bar is ours too.
+   Scroll to the top with scrollPageTop (lib/native.ts), not window.scrollTo. */
+.is-app { height: 100%; overflow: hidden; }
+.is-app body { height: 100%; overflow-y: auto; }
+/* A phone's WebView redraws a blur behind the bars on every scrolled frame, which is what made the app stutter:
+   in the app the bars and the dialog backdrop are solid. Same colors, nothing that moves changes. */
+.is-app .topbar { backdrop-filter: none; background: var(--bg); }
+.is-app .tabbar { backdrop-filter: none; background: var(--bg-elev); }
+.is-app .layer { backdrop-filter: none; }
 .is-app a, .is-app button, .is-app .btn, .is-app .tabbar, .is-app .topbar, .is-app .side, .is-app .sheet-grab, .is-app .more-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .is-app .kbd { display: none; }
 

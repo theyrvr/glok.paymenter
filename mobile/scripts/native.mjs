@@ -79,6 +79,9 @@ if (platform === 'android') {
 </vector>
 `
   writeFileSync(join(drawable, 'ic_launcher_s.xml'), S('#FF1A0510'))
+  // the splash icon carries its own pink: some phones skip windowSplashScreenIconBackgroundColor, and the dark S
+  // alone vanished into the dark splash ("logo escura")
+  writeFileSync(join(drawable, 'ic_splash_s.xml'), S('#FF1A0510').replace('>\n  <group', '>\n  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FFFF3D7F"/>\n  <group'))
   writeFileSync(join(drawable, 'ic_launcher_s_mono.xml'), S('#FFFFFFFF'))
   const anydpi = at('android/app/src/main/res/mipmap-anydpi-v26')
   mkdirSync(anydpi, { recursive: true })
@@ -98,7 +101,7 @@ if (platform === 'android') {
   ensure(styles, 'windowSplashScreenBackground', `
         <item name="windowSplashScreenBackground">@color/suypay_bg</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/suypay_icon</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_s</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_s</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     `, /<\/style>\s*<\/resources>/)
   // edge to edge on every Android version, not only 15+ (where the system forces it): the panel's own background is

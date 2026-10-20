@@ -12,7 +12,7 @@
     "dist:linux": "electron-builder --linux --publish never"
   },
   "suypay": {
-    "discordClientId": ""
+    "discordClientId": "1562201470718443551"
   },
   "dependencies": {
     "@xhayper/discord-rpc": "1.5.1",

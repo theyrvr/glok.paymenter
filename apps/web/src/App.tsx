@@ -35,9 +35,18 @@ import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
 import { Subaccounts } from './pages/app/Subaccounts'
 
+/**
+ * The breathing of every loading mark starts at the page's own start, not when each one is drawn: when one mark
+ * replaces another (index.html's, then this one, then the panel's own) the symbol keeps its rhythm instead of
+ * jumping back to full size, which read as a flash.
+ */
+export function alignBoot(el: Element | null) {
+  el?.querySelectorAll('.logo-symbol').forEach((s) => s.getAnimations?.().forEach((a) => { a.startTime = 0 }))
+}
+
 /** While the session loads: the symbol, breathing once a second. Same look as the pre-JS screen in index.html. */
 export function Boot() {
-  return <div className="boot" role="status" aria-label="Carregando"><LogoSymbol size={40} /></div>
+  return <div className="boot" role="status" aria-label="Carregando" ref={alignBoot}><LogoSymbol size={40} /></div>
 }
 
 function Protected({ children }: { children: React.ReactNode }) {
