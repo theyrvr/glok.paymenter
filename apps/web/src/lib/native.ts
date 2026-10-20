@@ -29,7 +29,18 @@ interface FirebaseMessagingPlugin {
   addListener(e: 'notificationReceived', fn: (x: { notification: FcmNotification }) => void): Promise<Listener>
   addListener(e: 'notificationActionPerformed', fn: (x: { notification: FcmNotification }) => void): Promise<Listener>
 }
-const messaging = async () => (await import('@capacitor/core')).registerPlugin<FirebaseMessagingPlugin>('FirebaseMessaging')
+/**
+ * A native plugin by name, handed over inside an object. The plugin itself answers any property as a native method,
+ * "then" too: given to `await` (or returned from an async function) it asks the phone for a "then" that doesn't
+ * exist and waits forever, so the sign-in button and the push token silently did nothing.
+ */
+const plugins = new Map<string, unknown>()
+const plugin = async <T>(name: string): Promise<{ it: T }> => {
+  const { registerPlugin } = await import('@capacitor/core')
+  if (!plugins.has(name)) plugins.set(name, registerPlugin<T>(name))
+  return { it: plugins.get(name) as T }
+}
+const messaging = () => plugin<FirebaseMessagingPlugin>('FirebaseMessaging')
 
 const DEVICE_KEY = 'suypay:device'
 export const currentDeviceId = () => { try { return localStorage.getItem(DEVICE_KEY) } catch { return null } }
@@ -50,7 +61,7 @@ const CHANNELS = [
  */
 export async function startNativeApp({ onTap, onForeground, ask }: { onTap: (t: PushTap) => void; onForeground: (title: string, body: string, data: PushTap) => void; ask: boolean }) {
   if (!isNativeApp()) return () => {}
-  const [FM, { App }] = await Promise.all([messaging(), import('@capacitor/app')])
+  const [{ it: FM }, { App }] = await Promise.all([messaging(), import('@capacitor/app')])
   const subs = await Promise.all([
     FM.addListener('tokenReceived', ({ token }) => void saveToken(token)),
     FM.addListener('notificationActionPerformed', ({ notification }) => onTap((notification.data ?? {}) as PushTap)),
@@ -75,7 +86,7 @@ async function saveToken(token: string) {
 
 /** From Settings: ask again (the system settings when it was denied for good) */
 export async function enableNotifications(): Promise<'granted' | 'denied'> {
-  const FM = await messaging()
+  const { it: FM } = await messaging()
   const perm = await FM.requestPermissions()
   if (perm.receive === 'granted') { await saveToken((await FM.getToken()).token); return 'granted' }
   return 'denied'
@@ -86,7 +97,7 @@ export async function forgetThisDevice() {
   const id = currentDeviceId()
   if (!id) return
   await api(`/v1/me/devices/${id}`, { method: 'DELETE' }).catch(() => null)
-  await (await messaging()).deleteToken().catch(() => null)
+  await (await messaging()).it.deleteToken().catch(() => null)
   try { localStorage.removeItem(DEVICE_KEY) } catch { /* ignore */ }
 }
 
@@ -96,7 +107,7 @@ export async function forgetThisDevice() {
 export const inAppShell = () => isNativeApp() || (typeof navigator !== 'undefined' && /\bSuyPayApp\b/.test(navigator.userAgent))
 
 type BrowserPlugin = { open(o: { url: string; toolbarColor?: string; presentationStyle?: 'fullscreen' | 'popover' }): Promise<void>; close(): Promise<void> }
-const browser = async () => (await import('@capacitor/core')).registerPlugin<BrowserPlugin>('Browser')
+const browser = () => plugin<BrowserPlugin>('Browser')
 
 /**
  * Anything that isn't the panel (docs, the site, a payment page, GitHub) opens in a browser tab over the app
@@ -107,7 +118,7 @@ export async function openExternal(url: string) {
   const C = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor
   try {
     if (C?.isPluginAvailable && !C.isPluginAvailable('Browser')) throw new Error('no Browser plugin')
-    await (await browser()).open({ url, toolbarColor: '#0c0b0d', presentationStyle: 'popover' })
+    await (await browser()).it.open({ url, toolbarColor: '#0c0b0d', presentationStyle: 'popover' })
   } catch { location.href = url }
 }
 
@@ -135,7 +146,7 @@ async function finishSignIn(url: string, apiBase: string) {
   if (!url.startsWith('com.suypay.app://auth')) return
   // Android keeps answering the launch link for the whole life of the app: each link is handled once
   try { if (localStorage.getItem(DONE_KEY) === url) return; localStorage.setItem(DONE_KEY, url) } catch { return }
-  await (await browser()).close().catch(() => null)
+  await (await browser()).it.close().catch(() => null)
   const code = u.searchParams.get('code'), error = u.searchParams.get('error')
   let verifier: string | null = null
   try { verifier = localStorage.getItem(VERIFIER_KEY); localStorage.removeItem(VERIFIER_KEY) } catch { /* ignore */ }
