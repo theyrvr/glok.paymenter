@@ -7,6 +7,7 @@ import { Login } from './pages/Login'
 import { Invite } from './pages/Invite'
 import { Pay } from './pages/Pay'
 import { Privacy, Terms } from './pages/Legal'
+import { Brand } from './pages/Brand'
 import { Subscriptions, SubscriptionDetail } from './pages/app/Subscriptions'
 import { Disputes } from './pages/app/Disputes'
 import { Layout } from './pages/app/Layout'
@@ -28,6 +29,7 @@ import { Avatar, Button, Card, Field, Input, Logo, LogoSymbol, Notice } from './
 import { Webhooks } from './pages/app/Webhooks'
 import { Integrations } from './pages/app/Integrations'
 import { Events } from './pages/app/Events'
+import { Protection } from './pages/app/Protection'
 import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
 import { Subaccounts } from './pages/app/Subaccounts'
@@ -123,6 +125,7 @@ function useRouteMeta() {
     const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
     if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
     if (pathname === '/privacidade') return setMeta({ title: 'Política de privacidade · SuyPay', description: 'Como a SuyPay trata dados pessoais de lojistas e compradores, segundo a LGPD.', path: '/privacidade' })
+    if (pathname === '/marca') return setMeta({ title: 'Marca · SuyPay', description: 'A logo, as cores, a tipografia e o jeito de falar da SuyPay: como usar e o que não fazer. Arquivos em SVG para baixar.', path: '/marca' })
     if (pathname === '/termos') return setMeta({ title: 'Termos de uso · SuyPay', description: 'As regras para usar a SuyPay: painel, API, página de pagamento e cofre de cartões.', path: '/termos' })
     setMeta({
       title: pay ? 'Pagamento · SuyPay' : oauth ? 'Autorizar app · SuyPay' : pathname.startsWith('/login') ? 'Entrar · SuyPay' : pathname.startsWith('/convite') ? 'Convite · SuyPay' : 'Painel · SuyPay',
@@ -156,6 +159,7 @@ export function App() {
       <Route path="connections" element={<Connections />} />
       <Route path="rules" element={<Rules />} />
       <Route path="reconciliation" element={<Reconciliation />} />
+      <Route path="protection" element={<Protection />} />
       <Route path="webhooks" element={<Webhooks />} />
       <Route path="integrations" element={<Integrations />} />
       <Route path="events" element={<Events />} />
@@ -185,6 +189,7 @@ export function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/privacidade" element={<Privacy />} />
       <Route path="/termos" element={<Terms />} />
+      <Route path="/marca" element={<Brand />} />
       <Route path="/login" element={<Login />} />
       <Route path="/convite/:token" element={<Invite />} />
       <Route path="/pay/:id" element={<Pay />} />

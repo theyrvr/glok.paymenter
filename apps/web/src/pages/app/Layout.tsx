@@ -25,6 +25,7 @@ const RECEIVING: Item[] = [
   { to: '/app/connections', label: 'Contas conectadas', icon: I.plug },
   { to: '/app/rules', label: 'Regras', icon: I.route },
   { to: '/app/reconciliation', label: 'Conferência', icon: I.scale },
+  { to: '/app/protection', label: 'Proteção', icon: I.shield, need: 'payments.read' },
 ]
 const DEV: Item[] = [
   { to: '/app/developers', label: 'Chaves e MCP', icon: I.code, need: 'developers.read' },
@@ -75,7 +76,7 @@ function OrgSwitcher() {
     <div className="menu-list">
       {s.orgs.map((o) => (
         <button key={o.id} type="button" className="menu-item" aria-selected={o.id === s.org?.id} onClick={() => go(o)}>
-          <Avatar name={o.name} size={26} />
+          <Avatar src={o.logo_url} name={o.name} size={26} square />
           <span className="menu-text">{o.name}<small>{roleLabel(o.role)}{twin(s.orgs, o) && <> · <span className="mono">/{o.slug}</span></>}</small></span>
           {o.id === s.org?.id && <I.check width={16} className="menu-check" />}
         </button>
@@ -87,7 +88,7 @@ function OrgSwitcher() {
   return (
     <>
       <button ref={ref} className={`org-btn ${open ? 'is-open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Avatar name={s.org?.name} size={30} />
+        <Avatar src={s.org?.logo_url} name={s.org?.name} size={30} square />
         <span className="grow"><b className="ellipsis">{s.org?.name}</b><small className="ellipsis">{s.org && twin(s.orgs, s.org) ? `/${s.org.slug}` : s.orgs.length > 1 ? `${s.orgs.length} empresas` : 'Sua empresa'}</small></span>
         <I.chevron width={16} className="org-chev" />
       </button>
@@ -110,6 +111,18 @@ export function Layout() {
   const [more, setMore] = useState(false)
   const [cmdk, setCmdk] = useState(false)
   const [newPay, setNewPay] = useState(false)
+  // a new screen starts at its top, like any other page; the menu keeps the page you are on in view, clear of the
+  // sticky footer (a short window used to hide Integrações and Eventos under it)
+  const side = useRef<HTMLElement>(null)
+  useEffect(() => {
+    scrollTo({ top: 0 })
+    const host = side.current, link = host?.querySelector<HTMLElement>('.nav .nav-link.active')
+    if (!host || !link) return
+    const foot = host.querySelector<HTMLElement>('.side-foot')?.offsetHeight ?? 0
+    const top = link.offsetTop, bottom = top + link.offsetHeight
+    if (bottom > host.scrollTop + host.clientHeight - foot) host.scrollTo({ top: bottom - host.clientHeight + foot + 12, behavior: 'smooth' })
+    else if (top < host.scrollTop) host.scrollTo({ top: top - 12, behavior: 'smooth' })
+  }, [loc.pathname])
   useLiveUpdates()
   const can = useCan()
   const allowed = (i: Item) => !i.need || can(i.need)
@@ -146,7 +159,7 @@ export function Layout() {
 
   return (
     <div className={`shell ${s.mode === 'test' ? 'is-test' : ''}`}>
-      <aside className="side">
+      <aside className="side" ref={side}>
         {/* one pink marker for the whole menu, gliding to the page you are on (design/MOTION.md) */}
         <Glide selector=".nav .nav-link.active" dep={loc.pathname} />
         <div className="side-top"><Logo /><ThemeToggle /></div>
@@ -178,7 +191,9 @@ export function Layout() {
             {sells && <Button variant="primary" size="sm" icon={<I.plus />} onClick={() => setNewPay(true)} className="topbar-new">Nova cobrança</Button>}
           </div>
         </header>
-        <main className="content" key={`${s.org?.id}:${s.mode}`}>
+        {/* keyed by the address too: each screen comes in with page-in, not only the first one */}
+        {s.org?.suspended && <div className="suspended-bar" role="alert"><I.alert width={16} />Esta empresa está suspensa: cobranças e saques estão parados. <NavLink to="/app/protection" className="link">Ver detalhes</NavLink></div>}
+        <main className="content" key={`${s.org?.id}:${s.mode}:${loc.pathname}`}>
           <Outlet />
         </main>
       </div>

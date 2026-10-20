@@ -7,6 +7,7 @@ import { ApiError } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
 import { withUniqueSlug } from '../lib/slug.js'
+import { publicUrl } from '../lib/storage.js'
 
 export const auth = new Hono()
 
@@ -83,9 +84,9 @@ auth.get('/me', async (c) => {
   const [user] = await sql`select id, login, name, email, avatar_url, created_at from users where id = ${userId}`
   if (!user) throw new ApiError(401, 'authentication', 'Not signed in')
   const orgs = await sql`
-    select o.id, o.name, o.slug, m.role, o.created_at from memberships m join organizations o on o.id = m.org_id
+    select o.id, o.name, o.slug, o.logo_key, o.suspended_at is not null as suspended, m.role, o.created_at from memberships m join organizations o on o.id = m.org_id
     where m.user_id = ${userId} order by m.created_at`
-  return c.json({ user, organizations: orgs })
+  return c.json({ user, organizations: orgs.map(({ logo_key, ...o }) => ({ ...o, logo_url: publicUrl(logo_key) })) })
 })
 
 auth.post('/logout', async (c) => {

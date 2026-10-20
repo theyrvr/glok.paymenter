@@ -26,10 +26,47 @@ function useLockScroll(on: boolean) {
   }, [on])
 }
 
+/**
+ * Every overlay leaves with an animation, however it is closed: `open` turning false, or the parent simply unmounting
+ * it (`{editing && <EditDialog />}`), which React does at once. On the way out a static copy of the layer is left on
+ * the page with `is-closing` and removed when its exit animation ends. The copy is taken from the real nodes, so it
+ * shows exactly what was on screen, never a half-emptied dialog. StrictMode's test unmount leaves the node in place,
+ * and that is skipped.
+ */
+export function useExitGhost(ref: React.RefObject<HTMLElement>, ms: number, shown = true) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!shown) return
+    return () => {
+      if (!el) return
+      const scrolls = [...el.querySelectorAll<HTMLElement>('*')].filter((n) => n.scrollTop).map((n) => [n, n.scrollTop] as const)
+      queueMicrotask(() => {
+        if (el.isConnected) return
+        const ghost = el.cloneNode(true) as HTMLElement
+        ghost.classList.add('is-closing')
+        ghost.setAttribute('aria-hidden', 'true')
+        ghost.style.pointerEvents = 'none'
+        ghost.removeAttribute('id')
+        document.body.appendChild(ghost)
+        // the copy keeps the scroll position the person left the list at
+        const nodes = [...ghost.querySelectorAll<HTMLElement>('*')], originals = [...el.querySelectorAll<HTMLElement>('*')]
+        for (const [n, top] of scrolls) { const i = originals.indexOf(n); if (i >= 0) nodes[i].scrollTop = top }
+        setTimeout(() => ghost.remove(), ms)
+      })
+    }
+  }, [shown]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /* ── popover (anchored, flips when out of room) ─────────────── */
-export function Popover({ anchor, open, onClose, children, align = 'start', width, className = '' }:
-  { anchor: HTMLElement | null; open: boolean; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; width?: number | 'anchor'; className?: string }) {
+type PopoverProps = { anchor: HTMLElement | null; open: boolean; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; width?: number | 'anchor'; className?: string }
+
+export function Popover(props: PopoverProps) {
+  return props.open ? <PopoverLayer {...props} /> : null
+}
+
+function PopoverLayer({ anchor, open, onClose, children, align = 'start', width, className = '' }: PopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
+  useExitGhost(ref, 160)
   const [pos, setPos] = useState<{ top: number; left: number; w?: number; up: boolean } | null>(null)
 
   useLayoutEffect(() => {
@@ -58,7 +95,6 @@ export function Popover({ anchor, open, onClose, children, align = 'start', widt
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key) }
   }, [open, onClose, anchor])
 
-  if (!open) return null
   return createPortal(
     <div ref={ref} className={`popover ${pos?.up ? 'is-up' : ''} ${className}`} style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.w ?? (typeof width === 'number' ? width : undefined) }}>
       {children}
@@ -146,19 +182,6 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   return <Modal open={open} onClose={onClose} title={title} description={description} footer={footer} size={size}>{children}</Modal>
 }
 
-function useClosing(open: boolean, ms = 220) {
-  const [render, setRender] = useState(open)
-  const [closing, setClosing] = useState(false)
-  useEffect(() => {
-    if (open) { setRender(true); setClosing(false); return }
-    if (!render) return
-    setClosing(true)
-    const t = setTimeout(() => { setRender(false); setClosing(false) }, ms)
-    return () => clearTimeout(t)
-  }, [open]) // eslint-disable-line
-  return { render, closing }
-}
-
 function useEscape(open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return
@@ -168,13 +191,19 @@ function useEscape(open: boolean, onClose: () => void) {
   }, [open, onClose])
 }
 
-function Modal({ open, onClose, title, description, children, footer, size }: { open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; size: string }) {
-  const { render, closing } = useClosing(open)
-  useLockScroll(render)
+type LayerProps = { open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode }
+
+function Modal(props: LayerProps & { size: string }) {
+  return props.open ? <ModalLayer {...props} /> : null
+}
+
+function ModalLayer({ open, onClose, title, description, children, footer, size }: LayerProps & { size: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLockScroll(true)
   useEscape(open, onClose)
-  if (!render) return null
+  useExitGhost(ref, 220)
   return createPortal(
-    <div className={`layer ${closing ? 'is-closing' : ''}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="layer" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal modal-${size}`} role="dialog" aria-modal>
         {title && (
           <header className="modal-head">
@@ -190,16 +219,20 @@ function Modal({ open, onClose, title, description, children, footer, size }: { 
   )
 }
 
-export function Sheet({ open, onClose, title, description, children, footer }: { open: boolean; onClose: () => void; title?: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode }) {
-  const { render, closing } = useClosing(open, 260)
+export function Sheet(props: LayerProps) {
+  return props.open ? <SheetLayer {...props} /> : null
+}
+
+function SheetLayer({ open, onClose, title, description, children, footer }: LayerProps) {
+  const ref = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState(0)
   const start = useRef<number | null>(null)
-  useLockScroll(render)
+  useLockScroll(true)
   useEscape(open, onClose)
-  if (!render) return null
+  useExitGhost(ref, 260)
   const end = () => { if (drag > 90) onClose(); setDrag(0); start.current = null }
   return createPortal(
-    <div className={`layer layer-sheet ${closing ? 'is-closing' : ''}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="layer layer-sheet" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet" role="dialog" aria-modal style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
         <div className="sheet-grab" onPointerDown={(e) => { start.current = e.clientY; (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
           onPointerMove={(e) => start.current != null && setDrag(Math.max(0, e.clientY - start.current))} onPointerUp={end} onPointerCancel={end}>

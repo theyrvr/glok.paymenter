@@ -72,9 +72,10 @@ export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: 
   )
 }
 
-export const Avatar = ({ src, name, size = 28 }: { src?: string | null; name?: string | null; size?: number }) =>
-  src ? <img className="avatar" src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
-    : <span className="avatar avatar-fallback" style={{ width: size, height: size, fontSize: size * .42 }}>{(name ?? '?').slice(0, 1).toUpperCase()}</span>
+/** A person (round) or a company (`square`, the same tile as the SuyPay symbol): the picture, or the first letter */
+export const Avatar = ({ src, name, size = 28, square }: { src?: string | null; name?: string | null; size?: number; square?: boolean }) =>
+  src ? <img className={`avatar ${square ? 'avatar-sq' : ''}`} src={src} alt="" width={size} height={size} style={{ width: size, height: size }} />
+    : <span className={`avatar avatar-fallback ${square ? 'avatar-sq' : ''}`} style={{ width: size, height: size, fontSize: size * .42 }}>{(name ?? '?').slice(0, 1).toUpperCase()}</span>
 
 export const Kbd = ({ children }: { children: ReactNode }) => <kbd className="kbd">{children}</kbd>
 

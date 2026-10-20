@@ -1,3 +1,5 @@
+import { rootHost, singleHost } from './format'
+
 export class ApiError extends Error {
   constructor(public status: number, public type: string, message: string, public param?: string) {
     super(message)
@@ -12,9 +14,8 @@ export class ApiError extends Error {
 export const API = (() => {
   const env = import.meta.env.VITE_API_URL as string | undefined
   if (env) return env.replace(/\/$/, '')
-  const { hostname, host, protocol } = location
-  if (hostname.startsWith('oauth.') || !hostname.includes('.') || hostname.endsWith('localhost') || hostname.endsWith('.vercel.app') || /^(127\.|\[)/.test(hostname)) return '/api'
-  return `${protocol}//api.${host.replace(/^(www|dash|pay)\./, '')}`
+  if (location.hostname.startsWith('oauth.') || singleHost()) return '/api'
+  return `${location.protocol}//api.${rootHost()}`
 })()
 
 let org: string | null = localStorage.getItem('suypay-org')
@@ -33,17 +34,19 @@ export const CHANGED = 'suypay:changed'
 /** True while the live stream (lib/live.ts) is open: useApi then polls much less, since changes arrive by themselves. */
 export const live = { connected: false }
 
+/** `body` is sent as JSON, except a Blob (a file), which goes as it is with its own type */
 export async function api<T = any>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+  const raw = init.body instanceof Blob ? init.body : null
   const res = await fetch(`${API}${path}`, {
     method: init.method ?? (init.body ? 'POST' : 'GET'),
     credentials: 'include',
     headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.body ? { 'Content-Type': raw ? raw.type : 'application/json' } : {}),
       ...(org ? { 'SuyPay-Org': org } : {}),
       'SuyPay-Mode': mode,
       ...init.headers,
     },
-    body: init.body ? JSON.stringify(init.body) : undefined,
+    body: raw ?? (init.body ? JSON.stringify(init.body) : undefined),
   })
   const json = await res.json().catch(() => null)
   if (!res.ok) throw new ApiError(res.status, json?.error?.type ?? 'api_error', json?.error?.message ?? `HTTP ${res.status}`, json?.error?.param)

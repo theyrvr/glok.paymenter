@@ -12,6 +12,8 @@ A logo é desenhada, não digitada. Qualquer pessoa do time consegue redesenhar 
 
 No código: `Logo` (assinatura), `Logo symbol={false}` (nome) e `LogoSymbol` em `ui/brand.tsx`.
 
+A página pública **/marca** (`pages/Brand.tsx`) mostra estas regras, as cores, a tipografia, o movimento, a escrita e os usos errados desenhados de verdade. Os SVGs para baixar ficam em `apps/web/public/brand/` e saem do mesmo `build.mjs` que escreve `design/logo/`.
+
 ### Grade
 
 Tudo cabe numa grade de 10 unidades:

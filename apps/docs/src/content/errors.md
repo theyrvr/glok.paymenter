@@ -31,7 +31,9 @@ São os mesmos para todas as contas. A SuyPay traduz o erro de cada uma para est
 | `insufficient_funds` | sem limite | pedir outro cartão ou Pix |
 | `card_expired` | cartão vencido | pedir outro cartão |
 | `invalid_card` | dados ou token do cartão não conferem | gerar o token de novo |
-| `fraud_suspected` | barrado pela análise de risco | confirmar os dados ou pedir Pix |
+| `fraud_suspected` | barrado pela análise de risco da conta | confirmar os dados ou pedir Pix |
+| `risk_blocked` | barrado pela [Proteção](/protection) da SuyPay (lista de bloqueio, limites ou teste de cartões) | ver o motivo em `failure_reason`; ajustar em Proteção se foi engano |
+| `org_suspended` | a empresa está suspensa na SuyPay | falar com o suporte |
 | `invalid_document` | CPF ou CNPJ inválido | corrigir o documento |
 | `missing_document` / `missing_email` / `missing_phone` | a conta exige esse dado | enviar o dado do cliente |
 | `invalid_data` | a conta recusou algum campo | conferir os dados do cliente |

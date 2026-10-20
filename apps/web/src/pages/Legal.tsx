@@ -14,6 +14,7 @@ export const LEGAL = {
   cnpj: '',
   privacyEmail: 'privacidade@suypay.com',
   securityEmail: 'seguranca@suypay.com',
+  brandEmail: 'marca@suypay.com',
   updated: '20 de outubro de 2026',
 }
 
@@ -64,7 +65,7 @@ export function Privacy() {
           <li><b>Cumprir a lei:</b> guardar registros de acesso e de operações pelo prazo legal (art. 7º, II).</li>
           <li><b>Medir anúncios, só quando o lojista liga:</b> enviar a venda à Utmify, à Meta ou ao TikTok. A base legal é do lojista, que deve informar os compradores no próprio site.</li>
         </ul>
-        <p>Não vendemos dados, não fazemos publicidade com eles e não juntamos compradores de lojistas diferentes.</p>
+        <p>Não vendemos dados, não fazemos publicidade com eles e não juntamos compradores de lojistas diferentes. A única exceção é contra teste de cartões roubados: a SuyPay conta, por uma hora, quantos cartões foram recusados a partir de cada IP em todas as empresas, guardando só um resumo cifrado do IP e nenhum dado do comprador.</p>
       </S>
 
       <S id="cartao" t="4. Cartões de pagamento">
@@ -148,11 +149,13 @@ export function Terms() {
         <ul>
           <li>vender produtos ou serviços ilegais, ou proibidos pelas contas de pagamento conectadas;</li>
           <li>testar cartões roubados, lavar dinheiro, financiar crimes ou esconder quem de fato recebe;</li>
+          <li>fracionar valores para fugir de limites, receber em nome de terceiros ou passar vendas de outra empresa pelas suas contas;</li>
+          <li>apostas, sorteios, pirâmides financeiras ou investimentos sem a autorização exigida por lei;</li>
           <li>enganar compradores, cobrar sem autorização ou se passar por outra empresa;</li>
           <li>atacar, sobrecarregar ou contornar os limites e a segurança da SuyPay ou do cofre de cartões;</li>
           <li>revender o acesso à API sem acordo com a SuyPay.</li>
         </ul>
-        <p>Diante de indícios desses usos, a SuyPay pode pausar chaves, cobranças ou a empresa e avisar as contas de pagamento e as autoridades.</p>
+        <p>A SuyPay analisa as vendas para achar esses usos (veja <a className="link" href={docsUrl('/protection')}>Proteção</a>). Diante de indícios, pode pedir documentos que mostrem a atividade da empresa e a origem das vendas, pausar chaves e cobranças ou suspender a empresa. Suspensa, a empresa não cria cobranças, saques nem subcontas, mas continua vendo os dados, devolvendo dinheiro aos compradores e respondendo contestações. A SuyPay avisa as contas de pagamento e informa as autoridades quando a lei exige.</p>
       </S>
 
       <S id="seguranca" t="5. Segurança e falhas">

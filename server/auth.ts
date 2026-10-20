@@ -5,6 +5,7 @@ import { ApiError } from './lib/errors.js'
 import { sha256 } from './lib/ids.js'
 import { redis } from './lib/redis.js'
 import type { Mode } from './services/routing.js'
+import { SUSPENDED } from './services/risk.js'
 
 export type Role = 'owner' | 'admin' | 'developer' | 'finance' | 'member' | 'viewer'
 export const ROLES: Role[] = ['owner', 'admin', 'developer', 'finance', 'member', 'viewer']
@@ -144,6 +145,9 @@ const r = (method: string, path: string, ...perms: Permission[]): Rule => [metho
 const RULES: Rule[] = [
   r('GET', '/stream', 'payments.read'),
   r('POST', '/orgs', 'self'), r('GET', '/orgs/current', 'self'), r('PATCH', '/orgs/current', 'org.manage'),
+  r('PUT', '/orgs/current/logo', 'org.manage'), r('DELETE', '/orgs/current/logo', 'org.manage'),
+  r('GET', '/risk', 'payments.read'), r('PATCH', '/risk/settings', 'org.manage'),
+  r('GET', '/risk/blocks', 'org.manage'), r('POST', '/risk/blocks', 'org.manage'), r('DELETE', '/risk/blocks/:id', 'org.manage'),
   r('GET', '/orgs/current/members', 'self'), r('PATCH', '/orgs/current/members/:id', 'team.manage'), r('DELETE', '/orgs/current/members/:id', 'team.manage'),
   r('POST', '/orgs/current/leave', 'self'),
   r('GET', '/orgs/current/invites', 'team.manage'), r('POST', '/orgs/current/invites', 'team.manage'), r('DELETE', '/orgs/current/invites/:id', 'team.manage'),
@@ -183,6 +187,13 @@ const RULES: Rule[] = [
   r('GET', '/reconciliation-runs', 'payments.read'), r('POST', '/reconciliation-runs', 'reconciliation.run'), r('GET', '/reconciliation-runs/:id', 'payments.read'),
 ]
 
+/** What a suspended company can't do (services/risk.ts) */
+const MOVES_MONEY: Rule[] = [
+  r('POST', '/payments'), r('POST', '/payouts'), r('POST', '/subscriptions'), r('POST', '/subscriptions/:id/charge'), r('POST', '/subaccounts'),
+  r('POST', '/subaccounts/:id/withdrawals'), r('POST', '/provider-accounts'), r('POST', '/cards'), r('POST', '/payout-destinations'),
+  r('PATCH', '/payout-settings'), r('POST', '/api-keys'), r('POST', '/oauth-apps'),
+]
+
 const DENIED: Partial<Record<AuthCtx['via'], string>> = {
   api_key: 'Esta chave é restrita a cobranças: ela cria cobranças e consulta as que ela mesma criou. Use uma chave completa para o resto.',
   oauth: 'O app não tem permissão para isso. A empresa precisa autorizar o app de novo com essa permissão.',
@@ -196,6 +207,11 @@ export const authorize: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!rule[2].some((p) => a.perms.has(p))) {
     const message = a.via === 'session' ? 'Seu cargo nesta empresa não permite isso. Peça a um admin.' : a.scope === 'charges' || a.via === 'oauth' ? DENIED[a.via]! : 'Esta chave não pode fazer isso.'
     throw new ApiError(403, 'permission', message, { code: a.via === 'session' ? 'role' : a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
+  }
+  // A suspended company keeps reading, refunding and answering disputes, but moves no new money
+  if (a.orgId && MOVES_MONEY.some(([m, re]) => m === c.req.method && re.test(path))) {
+    const [o] = await sql`select suspended_at from organizations where id = ${a.orgId}`
+    if (o?.suspended_at) throw new ApiError(403, 'permission', SUSPENDED, { code: 'org_suspended' })
   }
   return next()
 }

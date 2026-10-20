@@ -340,6 +340,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS payouts_idem ON payouts(org_id, idempotency_ke
 
 -- { api_enabled: false, daily_limit: <cents> } — off by default: payouts by API key must be turned on by the owner
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payout_settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+-- company logo: key of the file in R2 (public at R2_PUBLIC_URL/<key>); a new logo gets a new key
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_key text;
+
+-- Protection against fraud and money laundering (server/services/risk.ts). The company's own limits, a platform
+-- suspension (scripts/org-suspend.ts), the risk seen on each payment, and a blocklist kept only as keyed hashes.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS risk_settings jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS suspended_at timestamptz;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS suspended_reason text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS risk jsonb;
+CREATE INDEX IF NOT EXISTS payments_risky_idx ON payments (org_id, mode, created_at DESC) WHERE risk->>'level' IN ('elevated', 'high');
+CREATE TABLE IF NOT EXISTS risk_blocks (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  kind          text NOT NULL CHECK (kind IN ('document','email','ip')),
+  value_hash    text NOT NULL,
+  hint          text NOT NULL,
+  note          text,
+  created_by    text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (org_id, kind, value_hash)
+);
 
 -- 'full': everything a key can do · 'charges': create and read charges only, for code you don't control (sales bots,
 -- plugins, a freelancer's site). A leaked restricted key can't refund, move money or change accounts.

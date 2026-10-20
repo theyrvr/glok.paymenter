@@ -1,12 +1,15 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { sessionOnly, type AppEnv, type Role } from '../auth.js'
+import { rateLimit, sessionOnly, type AppEnv, type Role } from '../auth.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { env } from '../env.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { slugProblem, withUniqueSlug } from '../lib/slug.js'
 import { body } from '../lib/validate.js'
+import { cleanImage, ImageProblem } from '../lib/image.js'
+import { deletePublic, publicUrl, putPublic, storageReady } from '../lib/storage.js'
 
 export const orgs = new Hono<AppEnv>()
 
@@ -27,8 +30,39 @@ orgs.post('/', async (c) => {
 })
 
 orgs.get('/current', async (c) => {
-  const [o] = await sql`select id, name, slug, created_at from organizations where id = ${c.get('auth').orgId}`
-  return c.json({ ...o, role: c.get('auth').role })
+  const [o] = await sql`select id, name, slug, logo_key, created_at from organizations where id = ${c.get('auth').orgId}`
+  const { logo_key, ...rest } = o
+  return c.json({ ...rest, logo_url: publicUrl(logo_key), role: c.get('auth').role })
+})
+
+/**
+ * The company logo, shown in the panel and on its payment pages. The body is the image itself (PNG, JPEG or WebP,
+ * up to 2 MB); lib/image.ts checks it by its bytes and strips its metadata. Each upload gets a new random key, so
+ * the public file never changes under a cached URL, and the previous one is deleted.
+ */
+const LOGO_MAX = 2 * 1024 * 1024
+orgs.put('/current/logo', bodyLimit({ maxSize: LOGO_MAX, onError: () => { throw badRequest('A imagem passa de 2 MB. Use uma menor.') } }), async (c) => {
+  const orgId = c.get('auth').orgId!
+  if (!storageReady()) throw new ApiError(503, 'api_error', 'O envio de imagens não está configurado agora. Tente mais tarde.')
+  await rateLimit(`logo:${orgId}`, 10, 600)
+  let image
+  try { image = cleanImage(Buffer.from(await c.req.arrayBuffer())) }
+  catch (e) { if (e instanceof ImageProblem) throw badRequest(e.message); throw e }
+  // random only: the public URL says nothing about which company it belongs to
+  const key = `logos/${randomString(32)}.${image.ext}`
+  await putPublic(key, image.body, image.type)
+  const [old] = await sql`select logo_key from organizations where id = ${orgId}`
+  await sql`update organizations set logo_key = ${key} where id = ${orgId}`
+  if (old?.logo_key) await deletePublic(old.logo_key).catch((e) => console.error('logo delete', e))
+  return c.json({ logo_url: publicUrl(key) })
+})
+
+orgs.delete('/current/logo', async (c) => {
+  const orgId = c.get('auth').orgId!
+  const [old] = await sql`update organizations o set logo_key = null from (select logo_key from organizations where id = ${orgId}) prev
+    where o.id = ${orgId} returning prev.logo_key`
+  if (old?.logo_key) await deletePublic(old.logo_key).catch((e) => console.error('logo delete', e))
+  return c.json({ logo_url: null })
 })
 
 orgs.patch('/current', async (c) => {
@@ -39,8 +73,9 @@ orgs.patch('/current', async (c) => {
   }
   try {
     const [o] = await sql`update organizations set name = coalesce(${input.name ?? null}, name), slug = coalesce(${input.slug ?? null}, slug)
-      where id = ${c.get('auth').orgId} returning id, name, slug, created_at`
-    return c.json(o)
+      where id = ${c.get('auth').orgId} returning id, name, slug, logo_key, created_at`
+    const { logo_key, ...rest } = o
+    return c.json({ ...rest, logo_url: publicUrl(logo_key) })
   } catch (e) {
     if ((e as { code?: string }).code === '23505') throw new ApiError(409, 'conflict', 'Outra empresa já usa esse endereço. Escolha outro.', { param: 'slug' })
     throw e

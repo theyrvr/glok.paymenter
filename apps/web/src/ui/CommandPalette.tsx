@@ -5,6 +5,7 @@ import { I } from '../components/icons'
 import { api } from '../lib/api'
 import { money } from '../lib/format'
 import { Kbd } from './primitives'
+import { useExitGhost } from './overlay'
 
 export interface Command { id: string; label: string; group: string; icon?: ReactNode; hint?: ReactNode; run: () => void; keywords?: string }
 
@@ -39,11 +40,13 @@ export function CommandPalette({ open, onClose, commands }: { open: boolean; onC
   }, [q, commands, found])
 
   useEffect(() => setActive(0), [q])
+  const layer = useRef<HTMLDivElement>(null)
+  useExitGhost(layer, 220, open)
   if (!open) return null
   const run = (c: Command) => { onClose(); c.run() }
 
   return createPortal(
-    <div className="layer" onPointerDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => {
+    <div ref={layer} className="layer" onPointerDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => {
       if (e.key === 'Escape') onClose()
       if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(list.length - 1, a + 1)) }
       if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)) }

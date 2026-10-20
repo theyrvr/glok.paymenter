@@ -28,7 +28,7 @@ export function HeroBoard() {
     <Scene refEl={ref} className="hb" meta="Simulação · tarifas públicas de cada conta" label="Simulação: a mesma venda custa diferente em cada conta, e a SuyPay cobra pela mais barata">
       <div className="hb-sale">
         <span className="sc-k">Venda</span>
-        <b className="hb-amount"><Swap k={tick}>{label(s.m, s.cents)}</Swap></b>
+        <b className="hb-amount"><Swap k={tick}><span className="hb-m">{METHOD_LABEL[s.m]} de </span><span className="hb-v num">{money(s.cents)}</span></Swap></b>
         <span className="hb-pick">
           <span className="sc-k">Cobrada</span>
           <b><Swap k={r.pick.a.id} delay={760}>{pelo(r.pick.a)}</Swap></b>

@@ -36,6 +36,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Pagar.me, PagBank, Appmax, Woovi, Inter e outras' },
     { slug: 'rules', title: 'Regras', desc: 'Escolha por qual conta cada venda passa' },
     { slug: 'reconciliation', title: 'Conferência', desc: 'Tudo conferido com as contas, todo dia' },
+    { slug: 'protection', title: 'Proteção contra fraude', desc: 'Teste de cartões, limites, lista de bloqueio e sinais de risco' },
   ] },
   { tab: 'guides', section: 'Integrar', items: [
     { slug: 'webhooks', title: 'Webhooks', desc: 'Avisos de pagamento no seu sistema' },

@@ -65,7 +65,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     'suypay-lockup.svg': lockupSvg('#140f12'),
     'suypay-lockup-light.svg': lockupSvg('#f7f3f5'),
   }
-  for (const [name, svg] of Object.entries(files)) writeFileSync(new URL(name, here), svg)
+  // the same files are the downloads of the public brand page (/marca)
+  for (const [name, svg] of Object.entries(files)) { writeFileSync(new URL(name, here), svg); writeFileSync(new URL(`brand/${name}`, pub), svg) }
   writeFileSync(new URL('favicon.svg', pub), symbolSvg(BRAND, INK)) // the docs reuse apps/web/public
   console.log(JSON.stringify({ wordmark: WORDMARK, symbol: SYMBOL }))
 }

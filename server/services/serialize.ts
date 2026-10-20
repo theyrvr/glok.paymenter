@@ -39,6 +39,8 @@ export function serializePayment(p: any, customer?: any) {
     card: p.card_id ?? null,
     /** utm_*, src, sck and ad click ids the sale came with */
     tracking: p.tracking ?? null,
+    /** Protection: level (normal, elevated, high) and the signals seen when it was charged; null before that */
+    risk: p.risk ? { level: p.risk.level, flags: p.risk.flags ?? [] } : null,
     /** Parts of the amount sent to subaccounts; the main account keeps the rest and pays the fees */
     splits: p.splits ?? [],
     /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise SuyPay's live payment status and next action. */

@@ -14,6 +14,7 @@ import { addressSchema, cleanTracking, customerSchema, trackingSchema, fillCusto
 import { payToken } from '../services/serialize.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
+import { publicUrl } from '../lib/storage.js'
 
 /** Test charges whose account confirms payments through its own sandbox endpoint (or the SuyPay test account) */
 const canSimulate = (p: { mode: string; status: string; provider: string | null }) =>
@@ -29,14 +30,14 @@ publicRoutes.get('/payments/:id', async (c) => {
   const pid = c.req.param('id')
   if (!safeEqual(c.req.query('t') ?? '', payToken(pid))) throw notFound('Cobrança')
   await rateLimit(`pub:${pid}`, 60, 60)
-  let [p] = await sql`select p.*, o.name as org_name from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
+  let [p] = await sql`select p.*, o.name as org_name, o.logo_key as org_logo from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
   if (!p) throw notFound('Cobrança')
   if (p.status === 'requires_method' && p.expires_at && new Date(p.expires_at).getTime() <= Date.now()) {
     const [expired] = await sql`update payments set status = 'canceled', updated_at = now() where id = ${p.id} and status = 'requires_method' returning *`
     if (expired) {
       await emit(p.org_id, 'payment.canceled', await paymentWithCustomer(expired), { paymentId: p.id })
       p = { ...expired, org_name: p.org_name }
-    } else [p] = await sql`select p.*, o.name as org_name from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
+    } else [p] = await sql`select p.*, o.name as org_name, o.logo_key as org_logo from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
   }
   // the page polls while open: refresh from the account at most every 20s if no webhook arrived yet
   if (['pending', 'processing'].includes(p.status) && p.provider_account_id && Date.now() - new Date(p.updated_at).getTime() > 20_000) {
@@ -57,7 +58,7 @@ publicRoutes.get('/payments/:id', async (c) => {
     if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
   }
   return c.json({
-    id: p.id, status: p.status, method: p.method, amount: Number(p.amount), description: p.description, merchant: p.org_name,
+    id: p.id, status: p.status, method: p.method, amount: Number(p.amount), description: p.description, merchant: p.org_name, merchant_logo: publicUrl(p.org_logo),
     next_action: p.status === 'pending' ? p.next_action : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
     can_simulate: canSimulate(p as any),
     test_provider: p.mode === 'test' ? p.provider : null,
@@ -107,6 +108,9 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
   if (method === 'card' && options.cardFields && !cardInput.success) throw badRequest('Preencha os dados do cartão.', 'card')
   if (!options.methods.includes(method)) return c.json({ error: { message: 'Esta forma não está disponível para a cobrança. Escolha outra.' } }, 422)
   if (options.requirements[method as Method]?.length) return c.json({ error: { message: 'Complete os dados necessários para esta forma de pagamento.' } }, 422)
+  // a suspended company's links stay as they are, unpaid, until it is lifted
+  const [org] = await sql`select suspended_at from organizations where id = ${row.org_id}`
+  if (org?.suspended_at) return c.json({ error: { message: 'Esta cobrança não pode ser paga agora. Fale com quem enviou o link.' } }, 403)
   // Before the reservation: a failure here leaves the link payable
   if (Object.keys(payer).length) await fillCustomer(row.org_id, row.customer_id, checked.data)
   // UTMs the buyer arrived with (the link's own query string). What the merchant sent when creating the link wins.

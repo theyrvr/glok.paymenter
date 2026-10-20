@@ -36,7 +36,7 @@ export function webSeo(): Plugin {
       const root = siteRoot()
       const origin = root ? `https://www.${root}` : null
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots(origin, ['/app', '/pay/', '/login', '/convite/', '/oauth/', '/api/']) })
-      if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, ['/', '/privacidade', '/termos']) })
+      if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, ['/', '/marca', '/privacidade', '/termos']) })
     },
   }
 }

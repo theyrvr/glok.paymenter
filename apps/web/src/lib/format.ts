@@ -42,8 +42,16 @@ export const STRATEGY_HELP: Record<string, string> = {
   fixed: 'Usa exatamente as contas escolhidas, na ordem escolhida.',
 }
 
-/** The domain without www. (www.meudominio.com.br → meudominio.com.br) */
-const rootHost = () => location.host.replace(/^www\./, '')
+/** The domain without our own subdomain (dash.meudominio.com.br → meudominio.com.br), from any of our hosts */
+export const rootHost = () => location.host.replace(/^(www|dash|checkout|pay|docs|api)\./, '')
+
+/** localhost, IPs and *.vercel.app previews have no subdomains of their own: everything stays on one origin */
+export const singleHost = () => { const h = location.hostname; return !h.includes('.') || h.endsWith('localhost') || h.endsWith('.vercel.app') || /^(127\.|\[)/.test(h) }
+
+/** The public site (www.<domain>), where utm.js and the landing live */
+export function siteUrl(path = '') {
+  return `${singleHost() ? location.origin : `${location.protocol}//www.${rootHost()}`}${path}`
+}
 
 /** docs live on their own host: docs.<domain> (override with VITE_DOCS_URL) */
 export function docsUrl(path = '') {

@@ -13,6 +13,7 @@ import { describeError, getProvider, ProviderError, type Customer, type FailureC
 import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
+import { assertCanCharge, noteCardDecline, screen } from './risk.js'
 import { decideRoute, envForMode, estimateFee, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 import { resolveSplits, splitParts, splitsSchema, type StoredSplit } from './splits.js'
@@ -212,6 +213,8 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     splits = resolved.splits
     input = { ...input, provider_account_id: resolved.account.id }
   }
+  // suspension and the company's ceiling per charge are known before any buyer shows up
+  await assertCanCharge(orgId, input.amount)
   if (!input.method && input.provider_account_id) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
@@ -254,6 +257,27 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
  * already told the merchant it is processing (`announced`), so that event is not sent twice.
  */
 export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: { announced?: PaymentStatus; cardUse?: CardUse } = {}) {
+  // Protection first (services/risk.ts): a blocked attempt never reaches an account
+  const ip = input.customer.ip || remoteIp || null
+  const attempt = { orgId, mode, paymentId: payment.id, method: input.method, amount: input.amount, document: input.customer.document, email: input.customer.email, ip }
+  const risk = await screen({ ...attempt, card: input.card?.id ?? input.card?.token ?? null })
+  if (risk.blocked) {
+    const [failed] = await sql`update payments set status = 'failed', failure_reason = ${risk.blocked}, failure_code = 'risk_blocked',
+      risk = ${sql.json(risk as any)}, updated_at = now() where id = ${payment.id} returning *`
+    const out = await paymentWithCustomer(failed)
+    await emit(orgId, 'payment.failed', out, { paymentId: payment.id })
+    return out
+  }
+  await sql`update payments set risk = ${sql.json(risk as any)} where id = ${payment.id}`
+  const out = await chargeAccounts(orgId, mode, input, payment, remoteIp, opts)
+  if (input.method === 'card' && out.status === 'failed' && DECLINES.includes(out.failure_code)) await noteCardDecline(attempt).catch(() => null)
+  return out
+}
+
+/** Card answers that count as a declined card for card-testing protection (not our own or the account's outages) */
+const DECLINES = ['card_declined', 'insufficient_funds', 'card_expired', 'invalid_card', 'fraud_suspected']
+
+async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: { announced?: PaymentStatus; cardUse?: CardUse } = {}) {
   // the parts were checked and stored when the payment was created; the public link reaches here with the row only
   const splits = await splitParts(payment.splits)
   const cards = input.card?.id ? await import('./cards.js') : null

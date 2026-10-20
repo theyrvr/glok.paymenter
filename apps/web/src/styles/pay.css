@@ -8,7 +8,8 @@
 .pay-card { width: 100%; max-width: 540px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--sh-2); }
 .pay-head { display: flex; flex-direction: column; gap: var(--s2); padding: clamp(var(--s5), 5vw, var(--s8)); border-bottom: 1px solid var(--line); }
 .pay-head-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s2); flex-wrap: wrap; }
-.pay-kicker { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.pay-kicker { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.pay-merchant-logo { flex: none; width: 28px; height: 28px; border-radius: 24%; object-fit: contain; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line) inset; }
 .pay-test { align-self: flex-start; font-size: var(--fs-xs); font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: 3px 8px; border-radius: 99px; }
 .pay-label { color: var(--text-3); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .pay-amount { margin: var(--s3) 0 0; font-size: clamp(2.4rem, 1.6rem + 4vw, 3.5rem); font-weight: 650; letter-spacing: -.055em; color: var(--text); line-height: 1.05; }

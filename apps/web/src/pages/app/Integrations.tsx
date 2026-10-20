@@ -7,7 +7,7 @@ import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Switch, TOOLS, ToolLogo, useConfirm, useToast } from '../../ui'
-import { docsUrl } from '../../lib/format'
+import { docsUrl, siteUrl } from '../../lib/format'
 
 type Kind = { id: string; name: string; description: string; help: string; credential_fields: { key: string; label: string; help?: string; secret?: boolean; optional?: boolean }[] }
 
@@ -23,7 +23,7 @@ export function Integrations() {
   return (
     <>
       <PageHeader title="Integrações" subtitle="Cada venda vai para as suas ferramentas de anúncio com as UTMs de onde veio, seja qual for a conta que recebeu." />
-      <div className="grid-2" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', marginBottom: 16 }}>
+      <div className="grid-2" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
         {(kinds.data?.data ?? []).map((k: Kind) => (
           <Card key={k.id}>
             <div className="stack" style={{ gap: 8 }}>
@@ -118,7 +118,7 @@ function IntegrationDialog({ integration, kind, admin, onClose, onChange }: { in
 
 /** The script for the merchant's own site: keeps the ad's UTMs and puts them on every SuyPay payment link */
 function UtmScript() {
-  const tag = `<script src="${location.origin.replace('//dash.', '//')}/utm.js" defer></script>`
+  const tag = `<script src="${siteUrl('/utm.js')}" defer></script>`
   return (
     <Card title="UTMs do seu site" subtitle="O cliente chega pelo anúncio no seu site e só depois clica no link de pagamento? Cole esta linha no seu site: ela guarda as UTMs da visita e coloca em cada link da SuyPay.">
       <div className="stack">

@@ -33,6 +33,8 @@ Para dividir a venda com [subcontas](/subaccounts), envie `splits`: `[{ "subacco
 
 Contas que exigem dados que você não mandou (e-mail, celular, CPF) são puladas, e a venda vai pela próxima. Se nenhuma servir, a cobrança volta com `status: "failed"`, `failure_reason` e `failure_code` (veja [Erros](/errors)).
 
+Antes de chamar qualquer conta, a venda passa pela [Proteção](/protection). A cobrança traz o resultado em `risk` (`level`: `normal`, `elevated` ou `high`, e os sinais em `flags`); uma venda barrada volta com `failure_code: "risk_blocked"`.
+
 ## Devolver
 
 Sem `amount`, devolve tudo. Com `amount`, devolve só uma parte. Veja [Devoluções](/refunds).

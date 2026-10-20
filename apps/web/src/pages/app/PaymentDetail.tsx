@@ -9,6 +9,7 @@ import { date, DISPUTE_STATUS_LABEL, METHOD_LABEL, money } from '../../lib/forma
 import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, RollNumber, Skeleton, Status, useConfirm, useToast } from '../../ui'
+import { RISK_FLAG, RISK_LEVEL } from './Protection'
 
 const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I }> = {
   'payment.created': { label: 'Cobrança criada', tone: 'brand', icon: 'plus' },
@@ -94,7 +95,12 @@ export function PaymentDetail() {
         </div>
       </div>
 
-      {p.failure_reason && <Notice tone="bad"><b>Por que não passou:</b> {p.failure_reason}</Notice>}
+      {p.failure_reason && <Notice tone="bad" action={p.failure_code === 'risk_blocked' ? <Link className="link small" to="/app/protection">Proteção <I.arrow /></Link> : undefined}><b>Por que não passou:</b> {p.failure_reason}</Notice>}
+      {p.risk && p.risk.level !== 'normal' && p.failure_code !== 'risk_blocked' && (
+        <Notice tone={RISK_LEVEL[p.risk.level]?.tone ?? 'warn'} action={<Link className="link small" to="/app/protection">Proteção <I.arrow /></Link>}>
+          <b>{RISK_LEVEL[p.risk.level]?.label ?? 'Atenção'}:</b> {p.risk.flags.map((f: string) => RISK_FLAG[f] ?? f).join(' ')} Confira antes de enviar o produto.
+        </Notice>
+      )}
       {p.disputes?.filter((d: any) => ['open', 'under_review'].includes(d.status)).map((d: any) => (
         <Notice key={d.id} tone="warn" action={<Link to={`/app/disputes?open=${d.id}`} className="btn btn-secondary btn-sm">Responder</Link>}>
           <b>{d.kind === 'med' ? 'O cliente pediu o dinheiro de volta pelo MED do Pix.' : 'O cliente contestou a compra no cartão.'}</b> {DISPUTE_STATUS_LABEL[d.status]}{d.due_at ? `, responda até ${date(d.due_at)}` : ''}.

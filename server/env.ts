@@ -17,6 +17,12 @@ export const env = {
     return keys
   },
   get CRON_SECRET() { return process.env.CRON_SECRET ?? '' },
+  /** Cloudflare R2 for public files (company logos). Unset: uploads answer that storage isn't configured. */
+  get R2() {
+    const { R2_ACCOUNT_ID: accountId, R2_ACCESS_KEY_ID: accessKeyId, R2_SECRET_ACCESS_KEY: secretAccessKey, R2_BUCKET_NAME: bucket, R2_PUBLIC_URL: url } = process.env
+    if (!accountId || !accessKeyId || !secretAccessKey || !bucket || !url) return null
+    return { accountId, accessKeyId, secretAccessKey, bucket, publicUrl: url.replace(/\/$/, '') }
+  },
   get APP_URL() {
     if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
     if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`

@@ -12,6 +12,15 @@ import '../styles/pay.css'
 declare global { interface Window { SuyPay?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard } } }
 type SuyCard = { mount(el: HTMLElement): SuyCard; on(e: 'change', fn: (s: { complete: boolean; brand: string | null; empty: boolean }) => void): SuyCard; tokenize(): Promise<{ id: string; card: { brand: string; last4: string } }>; destroy(): void }
 
+/** fetch that never shows the browser's "Failed to fetch": a dropped connection reads as plain Portuguese */
+async function call(url: string, init?: RequestInit) {
+  try { return await fetch(url, init) }
+  catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    throw new Error('Sem conexão com a SuyPay agora. Confira a internet e tente de novo.')
+  }
+}
+
 /** suy.js, once per page: it places SuyPay's card frame (vault domain), where the number and CVV are typed */
 const loadScript = (() => {
   const loaded = new Map<string, Promise<void>>()
@@ -101,7 +110,7 @@ export function Pay() {
   const token = params.get('t') ?? ''
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}?t=${encodeURIComponent(token)}`, { signal, cache: 'no-store' })
+    const r = await call(`${API}/public/payments/${encodeURIComponent(id ?? '')}?t=${encodeURIComponent(token)}`, { signal, cache: 'no-store' })
     if (!r.ok) throw new Error(r.status === 404 ? 'Não encontramos essa cobrança. Confira o link com quem enviou.' : 'Não deu para carregar agora. Tente de novo.')
     const result = await r.json()
     setP(result); setError(null)
@@ -171,7 +180,7 @@ export function Pay() {
           zip: payer.zip.trim(), street: payer.street.trim(), number: payer.number.trim(), city: payer.city.trim(), state: payer.state.trim().toUpperCase(),
         } : undefined,
       } : undefined
-      const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
+      const r = await call(`${API}/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-payment-token': token },
         body: JSON.stringify({ method, customer, card, tracking: trackingFrom(params) }), cache: 'no-store',
       })
@@ -190,7 +199,7 @@ export function Pay() {
     if (!p?.can_simulate || simulating) return
     setSimulating(true); setActionError(null)
     try {
-      const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}/simulate`, { method: 'POST', headers: { 'x-payment-token': token }, cache: 'no-store' })
+      const r = await call(`${API}/public/payments/${encodeURIComponent(id ?? '')}/simulate`, { method: 'POST', headers: { 'x-payment-token': token }, cache: 'no-store' })
       if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não foi possível confirmar o teste.') }
       await load()
     } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
@@ -223,7 +232,7 @@ export function Pay() {
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
   const summary = p && <div className="pay-head">
-    <div className="pay-head-top"><span className="pay-kicker">Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
+    <div className="pay-head-top"><span className="pay-kicker">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
     <h1 className="pay-amount"><RollNumber value={p.amount} format={money} /></h1>
     <span className="pay-label">{p.description || `Pagamento para ${p.merchant}`}</span>
   </div>

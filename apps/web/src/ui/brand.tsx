@@ -29,6 +29,8 @@ export const seriesVar = (p: string) => `var(--series-${PROVIDERS[p]?.series ?? 
 // Regenerate with `node design/logo/build.mjs`; these paths are its output, so the logo never waits for a font.
 const WORDMARK = { w: 272, h: 60, d: "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2M45 0V20A15 15 0 0 0 75 20M75 0V40M93 0V20A15 15 0 0 0 123 20M123 0V40A15 15 0 0 1 108 55H96M141 0V60M141 20A15 15 0 1 0 171 20A15 15 0 1 0 141 20M219 20A15 15 0 1 0 189 20A15 15 0 1 0 219 20M219 0V40M237 0V20A15 15 0 0 0 267 20M267 0V40A15 15 0 0 1 252 55H240" }
 const S = "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2"
+/** The raw strokes, for the brand page (/marca), which draws the grid and the wrong uses around them */
+export const LOGO_PATHS = { wordmark: WORDMARK, s: S }
 
 /** The symbol: the "s" in dark ink on a pink tile (radius 24%). For favicons, avatars and tight spaces. */
 export function LogoSymbol({ size = 24 }: { size?: number }) {

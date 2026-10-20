@@ -48,6 +48,12 @@ Com isso, o seu site fica no **SAQ A**, o nível mais simples do PCI DSS: você 
 - Para os dados dos seus clientes, **você é o controlador** e a SuyPay é a operadora (LGPD). Conte aos seus clientes, na sua política, que a venda passa pela SuyPay e pelas contas de pagamento, e quais ferramentas de anúncio você liga.
 - Para a Meta e o TikTok, e-mail, celular e id do cliente vão como resumo SHA-256, como eles pedem.
 
+## Fraude e lavagem de dinheiro
+
+- Toda venda passa pela [Proteção](/protection) antes de chegar a uma conta: teste de cartões é cortado sozinho, e você define limites e uma lista de bloqueio.
+- Os valores da lista de bloqueio ficam só como impressão cifrada (HMAC).
+- Uso para fraude ou lavagem confirmado suspende a empresa: ela para de cobrar e sacar, e as autoridades são informadas quando a lei exige.
+
 ## O que fica com você
 
 - Guarde as chaves de API só no seu servidor e revogue na hora qualquer uma exposta.

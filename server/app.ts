@@ -32,6 +32,7 @@ import { retryDueIntegrations } from './services/integrations.js'
 import { openapi } from './openapi.js'
 import { logLine } from './providers/index.js'
 import { stream } from './services/live.js'
+import { riskRoutes } from './routes/risk.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -44,6 +45,7 @@ v1.route('/', cardRoutes)
 v1.route('/', integrationRoutes)
 v1.route('/', recurring)
 v1.route('/', payoutRoutes)
+v1.route('/', riskRoutes)
 v1.route('/', subaccountRoutes)
 v1.route('/', webhookEndpoints)
 v1.route('/', misc)

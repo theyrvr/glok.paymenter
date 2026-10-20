@@ -463,7 +463,7 @@ export type FailureCode =
   | 'invalid_document' | 'missing_document' | 'missing_email' | 'missing_phone' | 'invalid_data'
   | 'invalid_credentials' | 'account_not_enabled' | 'provider_unavailable' | 'rate_limited' | 'timeout'
   | 'already_paid' | 'not_refundable' | 'not_cancelable' | 'not_found'
-  | 'insufficient_balance' | 'invalid_pix_key' | 'payout_blocked' | 'limit_exceeded' | 'missing_scope' | 'unknown'
+  | 'insufficient_balance' | 'invalid_pix_key' | 'payout_blocked' | 'limit_exceeded' | 'missing_scope' | 'risk_blocked' | 'unknown'
 
 /** Thrown by adapters. `retriable` = safe to fail over to another provider. */
 export class ProviderError extends Error {
@@ -536,6 +536,7 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   payout_blocked: 'Os saques estão bloqueados nessa conta. Confira a verificação (KYC) e os bloqueios no painel dela.',
   limit_exceeded: 'O valor passa do limite de saque da conta. Tente um valor menor ou peça aumento do limite.',
   missing_scope: 'A chave dessa conta não tem permissão para isso. Crie uma chave com a permissão de saque/transferência e atualize em Contas conectadas.',
+  risk_blocked: 'A SuyPay barrou a venda pelas regras de Proteção da empresa. O motivo está na cobrança; ajuste em Proteção se foi engano.',
   unknown: 'A conta recusou o pedido.',
 }
 
