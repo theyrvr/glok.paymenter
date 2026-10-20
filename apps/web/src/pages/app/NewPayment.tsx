@@ -34,7 +34,13 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
 
-  const req = method === 'choose' ? { able: list.filter((a: any) => a.methods?.includes('pix') || a.methods?.includes('boleto') || a.methods?.includes('card') && a.caps?.public_card_checkout), required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 } : requirements(list, method)
+  // card without a token from the merchant's own form: a link where the buyer types the card on SuyPay's page
+  const cardLink = method === 'card' && !token.trim()
+  const linkCard = (a: any) => a.methods?.includes('card') && (a.caps?.public_card_checkout || a.caps?.vault_card)
+  // on a link the page asks the buyer for what an account needs, so nothing is required here
+  const req = method === 'choose' || cardLink
+    ? { able: list.filter((a: any) => cardLink ? linkCard(a) : a.methods?.includes('pix') || a.methods?.includes('boleto') || linkCard(a)), required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 }
+    : requirements(list, method)
   const missing = req.required.filter((n) => n === 'address' ? false : !customer[n].trim())
   const errors = error?.param ? { [error.param]: error.message } : {}
 
@@ -43,11 +49,11 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       const p = await api('/v1/payments', {
         body: {
-          method: method === 'choose' ? undefined : method, amount, description: description || undefined,
+          method: method === 'choose' || cardLink ? undefined : method, payment_methods: cardLink ? ['card'] : undefined, amount, description: description || undefined,
           customer: { ...toCustomer(customer, false), ip: ip.trim() || undefined },
           metadata: Object.fromEntries(meta.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
-          card: method === 'card' ? { token: token || (s.mode === 'test' ? 'tok_teste' : ''), installments } : undefined,
-          expires_in_minutes: method === 'pix' || method === 'choose' ? expiry : undefined,
+          card: method === 'card' && !cardLink ? { token: token.trim(), installments } : undefined,
+          expires_in_minutes: method === 'pix' || method === 'choose' || cardLink ? expiry : undefined,
           splits: splits.some((p) => p.id) ? splits.filter((p) => p.id).map((p) => p.mode === 'all' ? { subaccount_id: p.id } : p.mode === 'pct' ? { subaccount_id: p.id, percentage: p.pct } : { subaccount_id: p.id, amount: p.cents }) : undefined,
         },
         headers: { 'Idempotency-Key': crypto.randomUUID() },
@@ -55,7 +61,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       onClose()
       setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false); setSplits([])
       if (p.status === 'failed') toast('A cobrança não passou. Veja o motivo.', 'bad')
-      else if (method === 'card' && p.status === 'succeeded') toast('Pagamento aprovado')
+      else if (method === 'card' && !cardLink && p.status === 'succeeded') toast('Pagamento aprovado')
       else if (p.payment_url) {
         try { await navigator.clipboard.writeText(p.payment_url); toast('Cobrança criada. Link de pagamento copiado.') }
         catch { toast('Cobrança criada. O link está nos detalhes do pagamento.') }
@@ -69,7 +75,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <Dialog open={open} onClose={onClose} title="Nova cobrança" description={s.mode === 'test' ? 'Modo de teste: nenhum dinheiro de verdade.' : undefined}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (ready && !req.able.length) || (method === 'card' && s.mode !== 'test' && !token.trim())} onClick={submit}>Criar cobrança</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (ready && !req.able.length)} onClick={submit}>Criar cobrança</Button></>}>
       {error && !error.param && <Notice tone="bad">{error.message}</Notice>}
       <Field label="Quem escolhe a forma de pagamento"><Select block value={method} onChange={(m) => { setMethod(m); setError(null) }} options={[
         { value: 'choose', label: 'O cliente, pelo link' }, { value: 'pix', label: 'Pix' }, { value: 'boleto', label: 'Boleto' }, { value: 'card', label: 'Cartão' },
@@ -82,18 +88,19 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       <Field label="Valor" error={errors.amount}><MoneyInput size="lg" value={amount} onChange={setAmount} /></Field>
       <CustomerFields value={customer} onChange={setCustomer} required={req.required} hints={req.hints} errors={errors} />
       <Field label="Descrição" optional hint="Aparece para o cliente no Pix e no boleto." error={errors.description}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Pedido 1042" /></Field>
-      {(method === 'pix' || method === 'choose') && (
-        <Field label={method === 'choose' ? 'O link vale por' : 'O Pix vale por'}><Segmented size="sm" value={expiry} onChange={setExpiry} options={EXPIRY} /></Field>
+      {(method === 'pix' || method === 'choose' || cardLink) && (
+        <Field label={method === 'pix' ? 'O Pix vale por' : 'O link vale por'}><Segmented size="sm" value={expiry} onChange={setExpiry} options={EXPIRY} /></Field>
       )}
       {method === 'choose' && <p className="field-msg">O link mostra apenas as formas disponíveis nas contas conectadas. CPF, e-mail e endereço podem ser necessários para boleto e algumas contas.</p>}
       {method === 'card' && (
-        <div className="grid grid-2">
-          <Field label="Token do cartão" optional={s.mode === 'test'} hint="Vem do formulário de cartão do seu site. O número do cartão nunca passa pela SuyPay." error={errors['card.token']}>
+        <div className={cardLink ? undefined : 'grid grid-2'}>
+          <Field label="Token do cartão" optional error={errors['card.token']}
+            hint={cardLink ? 'Sem token, a SuyPay cria um link só de cartão: o cliente digita o cartão na página de pagamento.' : 'Vem do formulário de cartão do seu site. O número do cartão nunca passa pela SuyPay.'}>
             <Input className="mono" value={token} onChange={(e) => setToken(e.target.value)} placeholder="tok_…" />
           </Field>
-          <Field label="Parcelas" hint={req.maxInstallments > 1 ? `Até ${req.maxInstallments}x nas contas conectadas.` : 'As contas conectadas só aceitam à vista.'}>
+          {!cardLink && <Field label="Parcelas" hint={req.maxInstallments > 1 ? `Até ${req.maxInstallments}x nas contas conectadas.` : 'As contas conectadas só aceitam à vista.'}>
             <Stepper value={installments} onChange={setInstallments} min={1} max={req.maxInstallments} />
-          </Field>
+          </Field>}
         </div>
       )}
       {receivable.length > 0 && <SplitEditor value={splits} onChange={setSplits} subaccounts={receivable} amount={amount} accounts={list} method={method} error={error?.param === 'splits' ? error.message : undefined} />}

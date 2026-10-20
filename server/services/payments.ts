@@ -67,6 +67,8 @@ export const createPaymentSchema = z.object({
     id: z.string().startsWith('card_', 'O id do cartão começa com card_.').optional(),
     installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional(),
   }).refine((c) => !!c.token !== !!c.id, { message: 'Mande card.token (formulário da conta) ou card.id (cartão salvo na SuyPay), um dos dois.', path: ['id'] }).optional(),
+  /** A link (no method): only these methods are offered to the buyer. Without it, every method an account takes. */
+  payment_methods: z.array(z.enum(['pix', 'card', 'boleto'])).min(1, 'Escolha ao menos uma forma em payment_methods.').optional(),
   expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
   metadata: metadataSchema.default({}),
   /** Skip routing and force a specific connected account */
@@ -107,7 +109,7 @@ const lacking = (need: Field[], c: Customer) => {
 const FINGERPRINTS = ['mercadopago']
 
 /** Public links can ask the buyer for fields missing at creation time. The same routing decision is used at creation and payment. */
-export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null }, customer: Customer) {
+export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null }, customer: Customer) {
   const methods: Method[] = []
   const requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
@@ -116,7 +118,7 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   // accounts that may get the card and whose fingerprint script the page should run (their anti-fraud wants it)
   let fingerprints: string[] = []
   const vaultOn = vaultConfigured(envForMode(payment.mode))
-  for (const method of ['pix', 'card', 'boleto'] as Method[]) {
+  for (const method of (['pix', 'card', 'boleto'] as Method[]).filter((m) => !payment.payment_methods?.length || payment.payment_methods.includes(m))) {
     const candidates = payment.provider_account_id
       ? await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
       : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {})).candidates.map((c) => c.account)
@@ -236,8 +238,12 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
   }
-  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits }, input.customer)).methods.length) {
-    throw badRequest('Nenhuma conta conectada aceita pagamentos por este link. Confira as contas e as regras de roteamento.', 'provider_account_id')
+  if (input.method && input.payment_methods) throw badRequest('payment_methods é para links (sem method). Com method, a cobrança já vai por essa forma.', 'payment_methods')
+  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.payment_methods }, input.customer)).methods.length) {
+    const only = input.payment_methods?.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')
+    throw badRequest(only
+      ? `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} recebe ${only} pelo link. Conecte uma conta que aceite ${only} ou confira as regras de roteamento.`
+      : 'Nenhuma conta conectada aceita pagamentos por este link. Confira as contas e as regras de roteamento.', input.payment_methods ? 'payment_methods' : 'provider_account_id')
   }
 
   const lock = idempotencyKey ? `idem:${orgId}:${idempotencyKey}` : null
@@ -249,6 +255,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
       id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
       description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null, created_by: opts.createdBy ?? null,
       provider_account_id: !input.method ? input.provider_account_id ?? null : null, splits: splits ? sql.json(splits as any) : null,
+      payment_methods: !input.method && input.payment_methods ? sql.array([...new Set(input.payment_methods)]) : null,
       card_id: input.card?.id ?? null, subscription_id: opts.subscriptionId ?? null, tracking: cleanTracking(input.tracking) as any,
       client: input.customer.ip ? sql.json({ ip: input.customer.ip }) : null,
       expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,

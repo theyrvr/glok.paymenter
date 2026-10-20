@@ -588,6 +588,8 @@ CREATE INDEX IF NOT EXISTS integration_deliveries_integration ON integration_del
 -- 2026-10-20: a payment link reopens after a refused attempt (another card, another method), keeping why it failed
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS last_error jsonb;
 ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS method text;
+-- 2026-10-20: a link can offer only some methods (a card-only charge made in the dashboard)
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_methods text[];
 
 -- 2026-10-20: "approval" strategy (the account whose banks approve most of the company's cards)
 ALTER TABLE routing_rules DROP CONSTRAINT IF EXISTS routing_rules_strategy_check;

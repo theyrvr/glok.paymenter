@@ -36,6 +36,8 @@ export function serializePayment(p: any, customer?: any) {
     failure_code: p.failure_code ?? null,
     /** the last refused attempt on a payment link that reopened: { method, code, message (for the buyer), at } */
     last_error: p.last_error ?? null,
+    /** a link that offers only these methods; null = every method an account takes */
+    payment_methods: p.payment_methods ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
     subscription_id: p.subscription_id ?? null,
     card: p.card_id ?? null,

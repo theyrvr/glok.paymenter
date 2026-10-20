@@ -78,7 +78,7 @@ providerRoutes.get('/providers', (c) =>
         disputes: !!p.capabilities?.disputes, dispute_evidence: p.submitDisputeEvidence ? (p.capabilities?.disputeEvidence ?? { links: 'optional' }) : null,
         disputes_note: p.capabilities?.disputesNote ?? null, disputes_polled: !!p.listDisputes,
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
-        public_card_checkout: !!p.capabilities?.publicCardCheckout, simulate_payment: p.id === 'sandbox' || !!p.simulatePayment,
+        public_card_checkout: !!p.capabilities?.publicCardCheckout, vault_card: !!p.capabilities?.vaultCard, simulate_payment: p.id === 'sandbox' || !!p.simulatePayment,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
         payouts: p.payouts ? { destinations: p.payouts.destinations, min_amount: p.payouts.minAmount ?? null, fee_mode: p.payouts.feeMode } : null,
         balance: !!p.balance,
