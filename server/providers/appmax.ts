@@ -30,9 +30,9 @@ async function token(ctx: ProviderContext) {
   return r.access_token as string
 }
 
-async function api(ctx: ProviderContext, path: string, body?: unknown) {
+async function api(ctx: ProviderContext, path: string, body?: unknown, opts: { vault?: boolean } = {}) {
   const call = async () => http('appmax', `${API(ctx.environment)}${path}`, {
-    method: body ? 'POST' : 'GET',
+    method: body ? 'POST' : 'GET', vault: opts.vault ? ctx : undefined,
     headers: { Authorization: `Bearer ${await token(ctx)}`, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -69,7 +69,10 @@ export const appmax: ProviderAdapter = {
     { key: 'client_secret', label: 'Client Secret', secret: true, help: 'Aparece uma vez só, quando você gera. Se perdeu, gere um novo.' },
   ],
   defaultFees: { pix: { pct: 0.99, fixed: 0 }, card: { pct: 4.99, fixed: 0 }, boleto: { pct: 0, fixed: 349 } },
-  capabilities: { disputes: true, partialRefund: true, maxInstallments: 12, requires: { pix: ['email', 'phone'], card: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone'] } },
+  capabilities: {
+    disputes: true, partialRefund: true, maxInstallments: 12, requires: { pix: ['email', 'phone'], card: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone'] },
+    vaultCard: { cvcRequired: true, requires: ['document', 'email', 'phone'] },
+  },
 
   async verify(ctx) {
     tokens.delete(`${ctx.credentials.client_id}:${ctx.environment}`)
@@ -111,15 +114,27 @@ export const appmax: ProviderAdapter = {
         nextAction: { type: 'boleto', digitable_line: r.boleto.digitable_line, barcode: null, url: r.boleto.pdf_url, pdf: r.boleto.pdf_url, due_date: r.boleto.due_date },
       }
     }
-    if (!input.card?.token) throw new ProviderError('appmax', 'Falta o token do cartão (gerado pelo Appmax JS).', false, 400, undefined, 'invalid_card')
+    const card = input.card
+    let cardToken = card?.token ?? card?.saved
+    let savedCard: string | null = null
+    if (!cardToken && card?.vault) {
+      // a vault card the first time on this account: Appmax tokenizes it (with the CVC), and the token is reused for
+      // the next charges of the same card (repurchase and recurrence)
+      const v = card.vault
+      const t = await api(ctx, '/v1/payments/tokenize', { payment_data: { credit_card: { number: v.number, cvv: v.cvc, expiration_month: v.expMonth, expiration_year: v.expYear2, holder_name: v.holderName } } }, { vault: true })
+      cardToken = t?.token ?? t?.credit_card?.token ?? t?.payment_data?.credit_card?.token
+      if (!cardToken) throw new ProviderError('appmax', 'A Appmax não devolveu o token do cartão.', false, 422, undefined, 'invalid_card')
+      savedCard = cardToken
+    }
+    if (!cardToken) throw new ProviderError('appmax', 'Falta o token do cartão (gerado pelo Appmax JS).', false, 400, undefined, 'invalid_card')
     try {
       const r = await api(ctx, '/v1/payments/credit-card', {
         order_id: order.id, customer_id: customer.customer.id,
-        payment_data: { credit_card: { token: input.card.token, holder_document_number: doc, holder_name: input.card.holder_name ?? c.name, installments: input.card.installments ?? 1 } },
+        payment_data: { credit_card: { token: cardToken, holder_document_number: doc, holder_name: card?.vault?.holderName ?? card?.holder_name ?? c.name, installments: card?.recurring ? 1 : card?.installments ?? 1 } },
       })
       const n = fromOrder(r)
       if (n.status === 'canceled' || n.status === 'failed') throw new ProviderError('appmax', r.order?.status ?? 'not authorized', false, 402, r, n.status === 'failed' ? 'fraud_suspected' : 'card_declined')
-      return { ...n, providerPaymentId: id }
+      return { ...n, providerPaymentId: id, savedCard }
     } catch (e) {
       // "Payment not authorized" comes back as 400: a decline, not a data problem
       if (e instanceof ProviderError && e.status === 400) { e.code = 'card_declined'; e.retriable = false }

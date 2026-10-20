@@ -8,7 +8,8 @@ import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
 import { credentialsOf, tokenOf } from '../lib/secrets.js'
-import { describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus } from '../providers/index.js'
+import { vaultConfigured, vaultMerchant } from '../lib/vault.js'
+import { describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus, TRACKING_KEYS, type Tracking } from '../providers/index.js'
 import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
@@ -36,21 +37,40 @@ export const customerSchema = z.object({
 export const metadataSchema = z.record(z.string().max(40, 'Cada chave de metadata tem até 40 letras.'), z.string().max(500, 'Cada valor de metadata tem até 500 letras.'))
   .refine((m) => Object.keys(m).length <= 50, 'Envie no máximo 50 chaves em metadata.')
 
+export const trackingSchema = z.object(Object.fromEntries(TRACKING_KEYS.map((k) => [k, z.string().trim().max(500).optional()])) as Record<(typeof TRACKING_KEYS)[number], z.ZodOptional<z.ZodString>>)
+  .strict('Em tracking, use só utm_source, utm_medium, utm_campaign, utm_content, utm_term, src, sck, fbclid, gclid, ttclid, fbp, fbc e ttp.')
+
+/** Only the keys with a value: an empty tracking is stored as null */
+export const cleanTracking = (t?: Tracking | null) => {
+  const out = Object.fromEntries(Object.entries(t ?? {}).filter(([k, v]) => (TRACKING_KEYS as readonly string[]).includes(k) && typeof v === 'string' && v.trim()).map(([k, v]) => [k, String(v).trim().slice(0, 500)]))
+  return Object.keys(out).length ? out as Tracking : null
+}
+
 export const createPaymentSchema = z.object({
   method: z.enum(['pix', 'card', 'boleto']).optional(),
   amount: z.number().int().positive().max(100_000_000),
   currency: z.literal('BRL').default('BRL'),
   description: z.string().max(500).optional(),
   customer: customerSchema,
-  card: z.object({ token: z.string().min(1), installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional() }).optional(),
+  card: z.object({
+    /** Token from the account's own card form: only that account can charge it */
+    token: z.string().min(1).optional(),
+    /** A card saved in SuyPay's vault (card_...): any account that takes vault cards can charge it */
+    id: z.string().startsWith('card_', 'O id do cartão começa com card_.').optional(),
+    installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional(),
+  }).refine((c) => !!c.token !== !!c.id, { message: 'Mande card.token (formulário da conta) ou card.id (cartão salvo na SuyPay), um dos dois.', path: ['id'] }).optional(),
   expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
   metadata: metadataSchema.default({}),
   /** Skip routing and force a specific connected account */
   provider_account_id: z.string().optional(),
   /** Parts of the amount for subaccounts. The payment then goes through the account those subaccounts belong to. */
   splits: splitsSchema.optional(),
+  /** Where the sale came from: utm_*, src, sck and ad click ids. Goes to integrations (Utmify, Meta, TikTok) and to accounts that keep it. */
+  tracking: trackingSchema.optional(),
 })
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
+/** How a saved card is being used: the buyer paying now, or a recurring cycle charged without the buyer */
+export type CardUse = { initiator: 'customer' | 'merchant'; recurring: boolean }
 export type SelectedPaymentInput = CreatePaymentInput & { method: Method }
 
 const STATUS_EVENT: Partial<Record<PaymentStatus, EventType>> = {
@@ -59,12 +79,16 @@ const STATUS_EVENT: Partial<Record<PaymentStatus, EventType>> = {
 }
 
 export function contextFor(a: AccountRow): ProviderContext {
-  return { credentials: credentialsOf(a), environment: a.environment }
+  return { credentials: credentialsOf(a), environment: a.environment, vaultMerchant: vaultMerchant(a.org_id, a.environment === 'production' ? 'live' : 'test') }
 }
 
 /** Fields the provider needs that this customer is missing ("document", "email"...) */
 export function missingFields(adapter: ProviderAdapter, method: Method, c: Customer) {
-  const need = adapter.capabilities?.requires?.[method] ?? []
+  return lacking(adapter.capabilities?.requires?.[method] ?? [], c)
+}
+
+type Field = 'document' | 'email' | 'phone' | 'address'
+const lacking = (need: Field[], c: Customer) => {
   const a = c.address
   return need.filter((f) => f === 'document' ? !c.document : f === 'email' ? !c.email : f === 'phone' ? !c.phone : !(a?.zip && a.street && a.number && a.city && a.state))
 }
@@ -74,19 +98,25 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   const methods: Method[] = []
   const requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
+  // card: SuyPay's own card fields (vault) when an account takes vault cards; otherwise the account's hosted page
+  let cardFields = false
+  const vaultOn = vaultConfigured(envForMode(payment.mode))
   for (const method of ['pix', 'card', 'boleto'] as Method[]) {
     const candidates = payment.provider_account_id
       ? await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
       : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {})).candidates.map((c) => c.account)
-    const capable = candidates.filter((account) => (method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout)
-      && (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)))
+    const splitOk = (account: AccountRow) => !payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)
+    const vaulted = method === 'card' && vaultOn ? candidates.filter((a) => getProvider(a.provider).capabilities?.vaultCard && splitOk(a)) : []
+    const capable = vaulted.length ? vaulted : candidates.filter((account) => (method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout) && splitOk(account))
     if (!capable.length) continue
     methods.push(method)
-    requirements[method] = capable.map((account) => missingFields(getProvider(account.provider), method, customer))
-      .sort((a, b) => a.length - b.length)[0]
-    if (method === 'card') wallets = capable[0].provider === 'stripe'
+    requirements[method] = capable.map((account) => {
+      const adapter = getProvider(account.provider)
+      return [...new Set([...missingFields(adapter, method, customer), ...(vaulted.length ? lacking(adapter.capabilities!.vaultCard!.requires ?? [], customer) : [])])]
+    }).sort((a, b) => a.length - b.length)[0]
+    if (method === 'card') { cardFields = vaulted.length > 0; wallets = !cardFields && capable[0].provider === 'stripe' }
   }
-  return { methods, requirements, wallets }
+  return { methods, requirements, wallets, cardFields }
 }
 
 /**
@@ -156,7 +186,7 @@ export async function paymentWithCustomer(p: any) {
  * Create a payment: idempotency → customer → route → try each candidate (failover on retriable errors).
  * Always returns the payment object; when every provider fails, status = "failed" with failure_reason.
  */
-export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string, opts: { createdBy?: string; ownOnly?: boolean } = {}) {
+export async function createPayment(orgId: string, mode: Mode, input: CreatePaymentInput, idempotencyKey?: string, remoteIp?: string, opts: { createdBy?: string; ownOnly?: boolean; subscriptionId?: string; cardUse?: CardUse } = {}) {
   if (idempotencyKey) {
     const [existing] = await sql`select * from payments where org_id = ${orgId} and idempotency_key = ${idempotencyKey}`
     // a bot reusing another one's key gets a conflict, never the other bot's charge
@@ -165,6 +195,10 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   }
 
   // Checked before taking the Idempotency-Key: a request turned down here leaves the key free for the corrected retry
+  if (input.card?.id) {
+    if (input.method !== 'card') throw badRequest('Com card.id, use method "card".', 'method')
+    await (await import('./cards.js')).getCard(orgId, mode, input.card.id)
+  }
   let splits: StoredSplit[] | null = null
   if (input.splits?.length) {
     const resolved = await resolveSplits(orgId, mode, input.amount, input.splits)
@@ -195,6 +229,8 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
       id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
       description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null, created_by: opts.createdBy ?? null,
       provider_account_id: !input.method ? input.provider_account_id ?? null : null, splits: splits ? sql.json(splits as any) : null,
+      card_id: input.card?.id ?? null, subscription_id: opts.subscriptionId ?? null, tracking: cleanTracking(input.tracking) as any,
+      client: input.customer.ip ? sql.json({ ip: input.customer.ip }) : null,
       expires_at: input.expires_in_minutes ? new Date(Date.now() + input.expires_in_minutes * 60_000) : null,
     };
     [created] = await sql<any[]>`insert into payments ${sql(payment)} returning *`
@@ -210,16 +246,19 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     await emit(orgId, 'payment.created', out, { paymentId: payment.id })
     return out
   }
-  return processPayment(orgId, mode, input as SelectedPaymentInput, created, remoteIp)
+  return processPayment(orgId, mode, input as SelectedPaymentInput, created, remoteIp, { cardUse: opts.cardUse })
 }
 
 /**
  * Process a payment already reserved for one method. The public choice route reserves it atomically and has
  * already told the merchant it is processing (`announced`), so that event is not sent twice.
  */
-export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: { announced?: PaymentStatus } = {}) {
+export async function processPayment(orgId: string, mode: Mode, input: SelectedPaymentInput, payment: { id: string; method?: string | null; splits?: StoredSplit[] | null }, remoteIp?: string, opts: { announced?: PaymentStatus; cardUse?: CardUse } = {}) {
   // the parts were checked and stored when the payment was created; the public link reaches here with the row only
   const splits = await splitParts(payment.splits)
+  const cards = input.card?.id ? await import('./cards.js') : null
+  const stored = cards ? await cards.chargeableCard(orgId, mode, input.card!.id!) : null
+  const cardUse = opts.cardUse ?? { initiator: 'customer', recurring: false }
 
   let candidates: AccountRow[]
   let ruleId: string | null = null
@@ -242,7 +281,20 @@ export async function processPayment(orgId: string, mode: Mode, input: SelectedP
 
   for (const account of candidates) {
     const adapter = getProvider(account.provider)
-    if (input.method === 'card' && !input.card?.token && !adapter.capabilities?.publicCardCheckout) {
+    if (stored) {
+      // a vault card: the account must take vault cards, and the first time on it some accounts need the CVC
+      const vc = adapter.capabilities?.vaultCard
+      const reason = !vc ? `${adapter.name} não recebe cartão salvo na SuyPay.`
+        : vc.cvcRequired && !stored.saved.has(account.id) && !stored.cvc ? `${adapter.name} pede o CVV na primeira cobrança deste cartão, e o CVV só fica guardado por 1 hora depois que o cliente digita.`
+          : null
+      const missing = vc ? lacking(vc.requires ?? [], input.customer) : []
+      if (reason || missing.length) {
+        lastError = reason ?? `${adapter.name} precisa de ${missing.map((f) => FIELD_LABEL[f]).join(' e ')} do cliente para cartão salvo.`
+        lastCode = reason ? 'account_not_enabled' : FIELD_CODE[missing[0]]
+        await skip(account, lastError)
+        continue
+      }
+    } else if (input.method === 'card' && !input.card?.token && !adapter.capabilities?.publicCardCheckout) {
       lastError = `${adapter.name} não oferece checkout de cartão para este link.`
       lastCode = 'account_not_enabled'
       await skip(account, lastError)
@@ -273,12 +325,19 @@ export async function processPayment(orgId: string, mode: Mode, input: SelectedP
     try {
       const res = await adapter.create(contextFor(account), {
         reference: payment.id, method: input.method, amount: input.amount, currency: input.currency, description: input.description,
-        customer: input.customer, card: input.card, expires_in_minutes: input.expires_in_minutes,
+        customer: input.customer, expires_in_minutes: input.expires_in_minutes,
+        card: stored
+          ? { vault: stored.vault, saved: stored.saved.get(account.id), installments: input.card?.installments, holder_name: stored.row.holder_name, ...cardUse }
+          : input.card,
         notificationUrl: notificationUrl(account), idempotencyKey: `${payment.id}:${account.id}`,
-        returnUrl: paymentUrl(payment.id), remoteIp: input.customer.ip || remoteIp, metadata: input.metadata, splits,
+        returnUrl: paymentUrl(payment.id), remoteIp: input.customer.ip || remoteIp, metadata: input.metadata, splits, tracking: input.tracking,
       })
       const latency = Date.now() - started
       await recordSuccess(account.id, latency)
+      // what the account kept of the card: the next charges on it no longer need the CVC
+      if (stored && res.savedCard && !stored.saved.has(account.id)) await cards!.rememberSaved(orgId, stored.row.id, account.id, res.savedCard).catch((e) => console.error(`[card ${stored.row.id}]`, (e as Error).message))
+      // approved with the CVC: it can't be kept any longer. A pending charge keeps it until it settles or the hour ends.
+      if (stored?.cvc && res.status === 'succeeded') await cards!.dropCvc(orgId, mode, stored.row.id, stored.row.vault_token).catch((e) => console.error(`[card ${stored.row.id}] cvc`, (e as Error).message))
       await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, status: 'succeeded', latency_ms: latency })}`
       const fee = res.fee ?? estimateFee(account, input.method, input.amount, input.card?.installments ?? 1)
       const [updated] = await sql`
@@ -343,6 +402,8 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
   if (row.status !== previous_status && STATUS_EVENT[row.status as PaymentStatus]) {
     await emit(payment.org_id, STATUS_EVENT[row.status as PaymentStatus]!, await paymentWithCustomer(row), { paymentId: payment.id, provider: payment.provider, raw: ev.raw })
   }
+  // a card subscription's cycle that the account approved (or refused) only now
+  if (row.status !== previous_status && row.subscription_id && row.card_id) await (await import('./subscriptions.js')).settleCardCycle(row)
   return row
 }
 

@@ -7,6 +7,7 @@ import { inter } from './inter.js'
 import { invictuspay } from './invictuspay.js'
 import { mercadopago } from './mercadopago.js'
 import { pagarme } from './pagarme.js'
+import { pagbank } from './pagbank.js'
 import { pagmaster } from './pagmaster.js'
 import { rivoopay } from './rivoopay.js'
 import { sandbox } from './sandbox.js'
@@ -17,7 +18,7 @@ import { wyvipay } from './wyvipay.js'
 import type { ProviderAdapter } from './types.js'
 
 export const providers: Record<string, ProviderAdapter> = {
-  mercadopago, asaas, efi, stripe, pagarme, appmax, woovi, evopay, inter, wyvipay, pagmaster, clownpay, invictuspay, tribopay, rivoopay, sandbox,
+  mercadopago, asaas, efi, stripe, pagarme, pagbank, appmax, woovi, evopay, inter, wyvipay, pagmaster, clownpay, invictuspay, tribopay, rivoopay, sandbox,
 }
 
 export function getProvider(id: string): ProviderAdapter {

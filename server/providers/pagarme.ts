@@ -20,8 +20,9 @@ const RECIPIENT_DETAIL: Record<string, string> = {
 const TRANSFER: Record<string, PayoutStatus> = { pending_transfer: 'pending', created: 'pending', pending: 'pending', processing: 'processing', transferred: 'paid', failed: 'failed', canceled: 'canceled' }
 const INTERVAL = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' } as const
 
-function api(ctx: ProviderContext, path: string, init: { method?: string; body?: unknown; idem?: string } = {}) {
+function api(ctx: ProviderContext, path: string, init: { method?: string; body?: unknown; idem?: string; vault?: boolean } = {}) {
   return http('pagarme', `${BASE}${path}`, {
+    vault: init.vault ? ctx : undefined,
     method: init.method ?? (init.body ? 'POST' : 'GET'),
     headers: {
       Authorization: `Basic ${Buffer.from(`${ctx.credentials.secret_key}:`).toString('base64')}`,
@@ -129,7 +130,7 @@ export const pagarme: ProviderAdapter = {
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 4.39, fixed: 0 }, boleto: { pct: 0, fixed: 349 } },
   capabilities: {
-    partialRefund: true, maxInstallments: 12,
+    partialRefund: true, maxInstallments: 12, vaultCard: { requires: ['document', 'email', 'address'] },
     disputesNote: 'O Pagar.me não avisa contestações em andamento pela API: a defesa é feita no painel dele. Quando um chargeback é perdido, a SuyPay registra a contestação e marca o pagamento como devolvido.',
     requires: { pix: ['document', 'email', 'phone'], card: ['document', 'email'], boleto: ['document', 'email', 'address'] },
   },
@@ -162,8 +163,21 @@ export const pagarme: ProviderAdapter = {
     if (input.method === 'pix') payment.pix = { expires_in: (input.expires_in_minutes ?? 60 * 24) * 60 }
     else if (input.method === 'boleto') payment.boleto = { due_at: new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10) + 'T23:59:59Z', instructions: (input.description ?? 'Pagar até o vencimento').slice(0, 256) }
     else {
-      if (!input.card?.token) throw new ProviderError('pagarme', 'Falta o token do cartão (token_ gerado pela chave pública da Pagar.me).', false, 400, undefined, 'invalid_card')
-      payment.credit_card = { card_token: input.card.token, installments: input.card.installments ?? 1, operation_type: 'auth_and_capture', statement_descriptor: undefined }
+      const card = input.card
+      const v = !card?.token ? card?.vault : undefined
+      if (!card?.token && !v) throw new ProviderError('pagarme', 'Falta o token do cartão (token_ gerado pela chave pública da Pagar.me).', false, 400, undefined, 'invalid_card')
+      const a = input.customer.address
+      payment.credit_card = {
+        ...(v
+          ? { card: {
+              number: v.number, holder_name: v.holderName, exp_month: v.expMonth, exp_year: v.expYear, ...(v.cvc ? { cvv: v.cvc } : {}),
+              billing_address: a?.zip ? { line_1: [a.number, a.street, a.neighborhood].filter(Boolean).join(', '), line_2: a.complement || undefined, zip_code: digits(a.zip), city: a.city, state: a.state, country: 'BR' } : undefined,
+            } }
+          : { card_token: card!.token }),
+        // a recurrence must be 1x: the first charge with the buyer, the cycles without
+        installments: card!.recurring ? 1 : card!.installments ?? 1, operation_type: 'auth_and_capture', statement_descriptor: undefined,
+        ...(card!.recurring ? { recurrence_cycle: card!.initiator === 'merchant' ? 'subsequent' : 'first' } : {}),
+      }
     }
     if (input.splits?.length) {
       const main = needRecipient(ctx, 'dividir pagamentos')
@@ -175,7 +189,7 @@ export const pagarme: ProviderAdapter = {
       ]
     }
     const order = await api(ctx, '/orders', {
-      idem: input.idempotencyKey,
+      idem: input.idempotencyKey, vault: input.method === 'card' && !input.card?.token && !!input.card?.vault,
       body: {
         code: input.reference.slice(0, 52), closed: true, customer: customer(input.customer), ip: input.remoteIp,
         items: [{ amount: input.amount, description: (input.description || 'Pagamento').slice(0, 256), quantity: 1, code: 'suypay' }],

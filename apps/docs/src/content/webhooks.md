@@ -23,10 +23,11 @@ Em **Webhooks → Adicionar endereço**, coloque a URL do seu sistema (precisa s
 | `dispute.created` | o cliente contestou (MED ou chargeback) |
 | `dispute.updated` | a contestação mudou, por exemplo, você respondeu |
 | `dispute.closed` | a contestação terminou: ganha, perdida ou cancelada |
-| `subscription.created` | um Pix Automático foi criado e espera o cliente |
-| `subscription.activated` | o cliente aprovou o Pix Automático |
-| `subscription.refused` | o cliente não aprovou, ou o banco não confirmou |
-| `subscription.canceled` | o Pix Automático foi cancelado (por você ou pelo cliente) |
+| `subscription.created` | uma assinatura foi criada (Pix Automático: espera o cliente) |
+| `subscription.activated` | o cliente aprovou o Pix Automático, ou a cobrança no cartão foi aprovada (também quando sai de `past_due`) |
+| `subscription.refused` | o cliente não aprovou, o banco não confirmou, ou a primeira cobrança no cartão foi recusada |
+| `subscription.past_due` | cartão: os ciclos falharam em todas as tentativas |
+| `subscription.canceled` | a assinatura foi cancelada (por você ou pelo cliente) |
 | `subscription.expired` | chegou a data de fim |
 | `payout.created` | um [saque](/payouts) foi pedido |
 | `payout.updated` | o saque está a caminho, ou a conta ainda não confirmou (`uncertain: true`) |

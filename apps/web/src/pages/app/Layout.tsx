@@ -15,7 +15,7 @@ type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permi
 const MAIN: Item[] = [
   { to: '/app', label: 'Início', icon: I.home, end: true },
   { to: '/app/payments', label: 'Pagamentos', icon: I.card },
-  { to: '/app/subscriptions', label: 'Pix Automático', icon: I.repeat },
+  { to: '/app/subscriptions', label: 'Assinaturas', icon: I.repeat },
   { to: '/app/disputes', label: 'Contestações', icon: I.alert },
   { to: '/app/payouts', label: 'Saques', icon: I.wallet, need: 'payouts.read' },
   { to: '/app/subaccounts', label: 'Subcontas', icon: I.split, need: 'payouts.read' },
@@ -29,6 +29,7 @@ const RECEIVING: Item[] = [
 const DEV: Item[] = [
   { to: '/app/developers', label: 'Chaves e MCP', icon: I.code, need: 'developers.read' },
   { to: '/app/webhooks', label: 'Webhooks', icon: I.zap, need: 'developers.read' },
+  { to: '/app/integrations', label: 'Integrações', icon: I.link, need: 'developers.read' },
   { to: '/app/events', label: 'Eventos', icon: I.layers, need: 'developers.read' },
 ]
 /** Everything about how the company is set up: who is in it and which apps reach it */

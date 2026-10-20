@@ -8,7 +8,7 @@ export type EventType =
   | 'payment.created' | 'payment.processing' | 'payment.succeeded' | 'payment.failed' | 'payment.canceled'
   | 'payment.refunded' | 'payment.partially_refunded' | 'refund.created' | 'refund.updated' | 'reconciliation.completed'
   | 'dispute.created' | 'dispute.updated' | 'dispute.closed'
-  | 'subscription.created' | 'subscription.activated' | 'subscription.canceled' | 'subscription.refused' | 'subscription.expired'
+  | 'subscription.created' | 'subscription.activated' | 'subscription.canceled' | 'subscription.refused' | 'subscription.expired' | 'subscription.past_due'
   | 'payout.created' | 'payout.updated' | 'payout.paid' | 'payout.failed' | 'payout.canceled' | 'payout_destination.created'
   | 'subaccount.created' | 'subaccount.updated'
   | 'ping'
@@ -17,7 +17,7 @@ export const EVENT_TYPES: EventType[] = [
   'payment.created', 'payment.processing', 'payment.succeeded', 'payment.failed', 'payment.canceled',
   'payment.refunded', 'payment.partially_refunded', 'refund.created', 'refund.updated', 'reconciliation.completed',
   'dispute.created', 'dispute.updated', 'dispute.closed',
-  'subscription.created', 'subscription.activated', 'subscription.canceled', 'subscription.refused', 'subscription.expired',
+  'subscription.created', 'subscription.activated', 'subscription.canceled', 'subscription.refused', 'subscription.expired', 'subscription.past_due',
   'payout.created', 'payout.updated', 'payout.paid', 'payout.failed', 'payout.canceled', 'payout_destination.created',
   'subaccount.created', 'subaccount.updated',
 ]
@@ -41,6 +41,8 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
   if (type === 'ping') return evt
   await publish(orgId, type, data, opts.paymentId)
   if (PAID_TYPES.has(type)) await countPaid(data)
+  // integrations never hold the event up: a slow tool is retried later
+  await (await import('./integrations.js')).fanOut(orgId, type, evt.id, opts.paymentId).catch((e) => console.error('[integrations]', (e as Error).message))
   let endpoints: any[] = await sql`select id, only_source from webhook_endpoints where org_id = ${orgId} and enabled and (${type} = any(events) or '*' = any(events))`
   // An endpoint tied to one key or app (a bot) hears only about the charges that key or app created
   if (endpoints.some((e) => e.only_source)) {

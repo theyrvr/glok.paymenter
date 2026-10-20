@@ -75,5 +75,5 @@ export function maskPhone(v: string) {
 export const maskZip = (v: string) => v.replace(/\D/g, '').slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2')
 
 export const FREQUENCY_LABEL: Record<string, string> = { weekly: 'Toda semana', monthly: 'Todo mês', quarterly: 'A cada 3 meses', semiannually: 'A cada 6 meses', annually: 'Todo ano' }
-export const SUB_STATUS_LABEL: Record<string, string> = { pending: 'Esperando o cliente', active: 'Ativo', canceled: 'Cancelado', refused: 'Recusado', expired: 'Encerrado' }
+export const SUB_STATUS_LABEL: Record<string, string> = { pending: 'Esperando o cliente', active: 'Ativo', canceled: 'Cancelado', refused: 'Recusado', expired: 'Encerrado', past_due: 'Cobrança atrasada' }
 export const DISPUTE_STATUS_LABEL: Record<string, string> = { open: 'Aguardando resposta', under_review: 'Em análise', won: 'Ganha', lost: 'Perdida', canceled: 'Cancelada' }

@@ -63,6 +63,11 @@
 @keyframes pay-success-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pay-success-mark { from { transform: scale(.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes pay-success-check { to { stroke-dashoffset: 0; } }
-.pay-foot { display: flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text-4); font-size: var(--fs-xs); }
+.pay-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 40px; color: var(--text-4); font-size: var(--fs-xs); }
+.pay-foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.pay-legal a { color: var(--text-4); }
+.pay-legal a:hover { color: var(--text-2); }
+.pay-foot > .pay-legal { gap: 12px; }
 .pay-foot .logo { color: var(--text-3); }
 @media (max-width: 420px) { .pay-sandbox > .btn { width: 100%; } .pay-body .qr-img { max-width: 100%; height: auto; } .pay-payer-row { grid-template-columns: 1fr; } .pay-payer-actions .btn { flex: 1; } }
+.pay-card-frame { min-height: 150px; }

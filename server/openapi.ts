@@ -6,7 +6,7 @@ const idParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'stri
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'SuyPay API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
+  info: { title: 'SuyPay API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, PagBank and RivooPay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
   servers: [{ url: '/api/v1' }],
   security: [{ bearer: [] }],
   components: {
@@ -37,6 +37,15 @@ export const openapi = {
           details: { type: 'object', description: 'Masked bank account, login e-mail, wallet id' }, metadata: { type: 'object' }, created_at: { type: 'string', format: 'date-time' },
         },
       },
+      Card: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'card_4Fh...' }, object: { const: 'card' }, mode: { enum: ['test', 'live'] }, brand: { type: 'string' }, last4: { type: 'string' },
+          exp_month: { type: 'integer' }, exp_year: { type: 'integer' }, holder_name: { type: 'string' }, fingerprint: { type: 'string' }, customer: { type: 'string' },
+          cvc_available_until: { type: 'string', format: 'date-time', nullable: true, description: 'Accounts that need the CVC on the first charge can take this card until then' },
+          metadata: { type: 'object' }, created_at: { type: 'string', format: 'date-time' },
+        },
+      },
       Refund: {
         type: 'object',
         properties: {
@@ -50,15 +59,21 @@ export const openapi = {
         type: 'object', required: ['amount', 'customer'],
         properties: {
           method: { enum: ['pix', 'card', 'boleto'], description: 'Omit to let the customer choose on payment_url.' }, amount: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, description: { type: 'string' },
-          customer: ref('Customer'), card: { type: 'object', properties: { token: { type: 'string' }, installments: { type: 'integer' }, brand: { type: 'string' } } },
+          customer: ref('Customer'), card: { type: 'object', description: 'One of token or id', properties: {
+            token: { type: 'string', description: "Token from the account's own card form: only that account can charge it" },
+            id: { type: 'string', description: 'A card saved in SuyPay (card_...): any account that takes saved cards can charge it, with failover. Needs a full key.' },
+            installments: { type: 'integer' }, brand: { type: 'string' },
+          } },
+          tracking: { type: 'object', description: 'Where the sale came from. Sent to integrations (Utmify, Meta, TikTok) and to accounts that keep it', properties: Object.fromEntries(['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'src', 'sck', 'fbclid', 'gclid', 'ttclid', 'fbp', 'fbc', 'ttp'].map((k) => [k, { type: 'string', maxLength: 500 }])), additionalProperties: false },
           expires_in_minutes: { type: 'integer' }, metadata: { type: 'object', additionalProperties: { type: 'string', maxLength: 500 }, maxProperties: 50, description: 'Up to 50 keys (40 chars) with string values (500 chars); copied to the account when it keeps metadata' }, provider_account_id: { type: 'string' },
           splits: { type: 'array', maxItems: 20, items: { type: 'object', required: ['subaccount_id'], properties: { subaccount_id: { type: 'string' }, amount: { type: 'integer', description: 'cents of the gross amount' }, percentage: { type: 'number', description: 'of the gross amount, instead of amount' } } }, description: 'Send part of the payment to subaccounts of one connected account. Not allowed for restricted keys.' },
         },
       },
       Subscription: {
-        type: 'object', description: 'Pix Automático',
+        type: 'object', description: 'Pix Automático or card subscription',
         properties: {
-          id: { type: 'string', example: 'sub_8Hq...' }, object: { const: 'subscription' }, status: { enum: ['pending', 'active', 'canceled', 'refused', 'expired'] },
+          id: { type: 'string', example: 'sub_8Hq...' }, object: { const: 'subscription' }, status: { enum: ['pending', 'active', 'past_due', 'canceled', 'refused', 'expired'] },
+          method: { enum: ['pix_automatic', 'card'] }, card: { type: ['string', 'null'] }, failed_attempts: { type: 'integer' },
           amount: { type: ['integer', 'null'] }, first_amount: { type: 'integer' }, frequency: { enum: ['weekly', 'monthly', 'quarterly', 'semiannually', 'annually'] },
           start_date: { type: 'string', format: 'date' }, next_charge_date: { type: 'string', format: 'date' }, provider: { type: 'string' },
           approval: { type: ['object', 'null'], properties: { qr_code: { type: 'string' }, qr_code_base64: { type: 'string' }, url: { type: 'string' } } },
@@ -67,6 +82,7 @@ export const openapi = {
       CreateSubscription: {
         type: 'object', required: ['customer', 'frequency'],
         properties: {
+          method: { enum: ['pix_automatic', 'card'], default: 'pix_automatic' }, card_id: { type: 'string', description: 'Required for method card' },
           customer: ref('Customer'), frequency: { enum: ['weekly', 'monthly', 'quarterly', 'semiannually', 'annually'] }, amount: { type: 'integer' }, first_amount: { type: 'integer' },
           description: { type: 'string' }, start_date: { type: 'string', format: 'date' }, end_date: { type: 'string', format: 'date' }, retry: { type: 'boolean' },
           metadata: { type: 'object' }, provider_account_id: { type: 'string' },
@@ -103,9 +119,32 @@ export const openapi = {
     '/payments/{id}/sync': { post: { summary: 'Re-fetch status from the provider', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (SuyPay Sandbox, or the Asaas, Inter or RivooPay sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/simulate-dispute': { post: { summary: 'Test mode: open a MED/chargeback on a paid sandbox payment', parameters: idParam, responses: { 201: ok(ref('Dispute')) } } },
+    '/cards/config': {
+      get: { summary: 'Vault, publishable key and allowed sites for the card fields on your page (this mode)', responses: { 200: ok({ type: 'object', properties: { vault: { type: 'object', nullable: true, properties: { provider: { const: 'suypay' }, url: { type: 'string' }, script: { type: 'string' }, publishable_key: { type: 'string' }, allowed_origins: { type: 'array', items: { type: 'string' } } } } } }) } },
+      patch: { summary: 'Only these sites may show your card fields (empty list: any site). The SuyPay payment page is always kept', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['allowed_origins'], properties: { allowed_origins: { type: 'array', maxItems: 19, items: { type: 'string', example: 'https://loja.com.br' } } } } } } }, responses: { 200: ok({ type: 'object' }) } },
+    },
+    '/cards': {
+      get: { summary: 'List saved cards', parameters: ['customer_id', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Card') } } }) } },
+      post: { summary: 'Save a card from a vault token (within 24 h of it being typed)', requestBody: json({ type: 'object', required: ['vault_token', 'holder_name'], properties: { vault_token: { type: 'string', format: 'uuid' }, holder_name: { type: 'string' }, customer: ref('Customer'), customer_id: { type: 'string' }, metadata: { type: 'object' } } }), responses: { 201: ok(ref('Card'), 'Created') } },
+    },
+    '/cards/{id}': {
+      get: { summary: 'Retrieve a saved card', parameters: idParam, responses: { 200: ok(ref('Card')) } },
+      delete: { summary: 'Delete a saved card (also from the vault)', parameters: idParam, responses: { 200: ok(ref('Card')) } },
+    },
+    '/integration-kinds': { get: { summary: 'Integrations available (Utmify, Meta, TikTok) and the credentials each needs', responses: { 200: ok({ type: 'object' }) } } },
+    '/integrations': {
+      get: { summary: 'List integrations (secrets masked)', responses: { 200: ok({ type: 'object' }) } },
+      post: { summary: 'Connect an integration', requestBody: json({ type: 'object', required: ['kind', 'credentials'], properties: { kind: { enum: ['utmify', 'meta'] }, name: { type: 'string' }, credentials: { type: 'object' }, modes: { type: 'array', items: { enum: ['test', 'live'] } }, enabled: { type: 'boolean' } } }), responses: { 201: ok({ type: 'object' }, 'Created') } },
+    },
+    '/integrations/{id}': {
+      patch: { summary: 'Change an integration (a blank secret keeps the stored one)', parameters: idParam, responses: { 200: ok({ type: 'object' }) } },
+      delete: { summary: 'Remove an integration', parameters: idParam, responses: { 200: ok({ type: 'object' }) } },
+    },
+    '/integrations/{id}/deliveries': { get: { summary: 'Last 50 sends, with the tool answer', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
+    '/integrations/{id}/test': { post: { summary: 'Send the latest approved sale as a test', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
     '/subscriptions': {
-      get: { summary: 'List Pix Automático', parameters: ['status', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },
-      post: { summary: 'Create a Pix Automático (returns the approval QR code)', requestBody: json(ref('CreateSubscription')), responses: { 201: ok(ref('Subscription'), 'Created') } },
+      get: { summary: 'List subscriptions (Pix Automático and card)', parameters: ['status', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },
+      post: { summary: 'Create a subscription: Pix Automático (returns the approval QR code) or card (charges the first cycle now)', requestBody: json(ref('CreateSubscription')), responses: { 201: ok(ref('Subscription'), 'Created') } },
     },
     '/subscriptions/{id}': { get: { summary: 'Retrieve a Pix Automático with its cycles', parameters: idParam, responses: { 200: ok(ref('Subscription')) } } },
     '/subscriptions/{id}/charge': { post: { summary: 'Charge one cycle now (variable amount)', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, due_date: { type: 'string', format: 'date' } } }), responses: { 201: ok(ref('Payment')) } } },

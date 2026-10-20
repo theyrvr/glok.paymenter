@@ -54,6 +54,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Cobranças', events: ['EVENT:CHARGE_PAID', 'EVENT:CHARGE_EXPIRED', 'EVENT:CHARGE_REFUND'], setup: 'A SuyPay manda o endereço de avisos em cada cobrança. Para saques, cadastre o mesmo endereço em Webhooks com o evento de saque.' },
     { feature: 'Saques', events: ['EVENT:CASH_OUT'] },
   ],
+  pagbank: [{ feature: 'Cobranças Pix, cartão e boleto', events: [], setup: 'O PagBank recebe o endereço de avisos (notification_urls) em cada pedido. Não é preciso cadastrar nada no painel.' }],
   tribopay: [{ feature: 'Cobranças Pix e boleto', events: [], setup: 'A TriboPay recebe o endereço de avisos (postback_url) em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
   rivoopay: [{ feature: 'Cobranças Pix', events: ['charge.paid', 'charge.received', 'charge.expired'], setup: 'Cadastre o endereço de avisos em Webhooks no painel da RivooPay (ou por POST /webhook) com esses eventos.' }],
   efi: [

@@ -22,6 +22,7 @@ const BLURB: Record<string, string> = {
   clownpay: 'Pix com MED e saques para a sua conta ou terceiros.',
   invictuspay: 'Pix e boleto, com saques por chave Pix.',
   tribopay: 'Pix e boleto, com saque para a conta cadastrada.',
+  pagbank: 'Pix, boleto e cartão salvo no cofre, com teste no sandbox.',
   rivoopay: 'Pix com página própria e modo de teste.',
   sandbox: 'Para testar tudo sem cadastro e sem dinheiro de verdade.',
 }

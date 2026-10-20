@@ -5,7 +5,7 @@ import { date, docsUrl, relative, apiUrl } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, Notice, PageHeader, Segmented, Textarea, useConfirm, useToast } from '../../ui'
 
 export function Developers() {
   const s = useSession()
@@ -67,6 +67,8 @@ export function Developers() {
         </div>
       </Card>
 
+      <CardFields admin={admin} />
+
       <Dialog open={create} onClose={() => setCreate(false)} title="Nova chave" description={s.mode === 'test' ? 'Chave de teste: não movimenta dinheiro.' : 'Chave real: cria cobranças com dinheiro de verdade.'} size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreate(false)}>Cancelar</Button><Button variant="primary" disabled={!name.trim()} onClick={mint}>Criar</Button></>}>
         <Field label="Onde você vai usar?"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: bot do Discord, site da loja, ERP" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim() && mint()} /></Field>
@@ -78,5 +80,41 @@ export function Developers() {
         {s.mode === 'live' && <Badge tone="warn">Guarde num lugar seguro</Badge>}
       </Dialog>
     </>
+  )
+}
+
+/** The vault's card fields for this mode: the public key the page uses, and which sites may show them */
+function CardFields({ admin }: { admin: boolean }) {
+  const toast = useToast()
+  const { data, reload } = useApi('/v1/cards/config')
+  const [sites, setSites] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const v = data?.vault
+  if (!v) return null
+  const own: string[] = v.allowed_origins ?? []
+  const text = sites ?? own.join('\n')
+  const save = async () => {
+    setBusy(true); setError(null)
+    try {
+      await api('/v1/cards/config', { method: 'PATCH', body: { allowed_origins: text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean) } })
+      setSites(null); reload(); toast('Sites salvos')
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <Card title="Campos de cartão" subtitle="O cliente digita o cartão num campo do cofre da SuyPay, dentro do seu site. Nem o seu site nem a SuyPay veem o número.">
+      <div className="stack">
+        <Field label="Chave pública deste modo"><div className="secret"><span>{v.publishable_key}</span><Copy text={v.publishable_key} /></div></Field>
+        <Field label="Script"><div className="secret"><span>{v.script}</span><Copy text={v.script} /></div></Field>
+        <Field label="Sites que podem mostrar os campos" hint={own.length ? 'Um por linha. A página de pagamento da SuyPay fica sempre na lista.' : 'Hoje qualquer site pode mostrar os seus campos. Escreva os seus (um por linha, como https://loja.com.br) para só eles poderem.'}>
+          <Textarea className="mono" rows={3} value={text} disabled={!admin} onChange={(e) => setSites(e.target.value)} placeholder="https://loja.com.br" />
+        </Field>
+        {error && <Notice tone="bad">{error}</Notice>}
+        <div className="row wrap" style={{ gap: 20, justifyContent: 'space-between' }}>
+          <a className="link small" href={docsUrl('/cards')} target="_blank" rel="noreferrer">Como colocar os campos no seu site <I.arrow /></a>
+          {admin && sites !== null && <Button size="sm" variant="primary" loading={busy} onClick={save}>Salvar sites</Button>}
+        </div>
+      </div>
+    </Card>
   )
 }

@@ -1,8 +1,8 @@
 import { bareBase64, digits, http, ProviderError, type PaymentStatus, type PayoutStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout } from './types.js'
 
 // TriboPay (API pública v1): Pix and boleto sold through an offer the merchant creates in TriboPay, and saques
-// to the bank account or Pix key registered there. Card needs the raw card number, so SuyPay leaves it out.
-// The token goes in the query string (?api_token=), as the API asks. Production only.
+// to the bank account or Pix key registered there. Card takes the raw card number: only cards from SuyPay's vault,
+// sent through the vault proxy. The token goes in the query string (?api_token=), as the API asks. Production only.
 const BASE = 'https://api.tribopay.com.br/api/public/v1'
 
 const STATUS: Record<string, PaymentStatus> = {
@@ -11,11 +11,11 @@ const STATUS: Record<string, PaymentStatus> = {
 }
 const PAYOUT: Record<string, PayoutStatus> = { pending: 'pending', processing: 'processing', completed: 'paid', paid: 'paid', failed: 'failed', refused: 'failed', canceled: 'canceled', cancelled: 'canceled' }
 
-function api(ctx: ProviderContext, path: string, body?: unknown) {
+function api(ctx: ProviderContext, path: string, body?: unknown, opts: { vault?: boolean } = {}) {
   if (ctx.environment !== 'production') throw new ProviderError('tribopay', 'A TriboPay não publica ambiente de testes. Conecte no modo real.', false, 400, undefined, 'account_not_enabled')
   const sep = path.includes('?') ? '&' : '?'
   return http('tribopay', `${BASE}${path}${sep}api_token=${encodeURIComponent(ctx.credentials.api_token)}`, {
-    method: body ? 'POST' : 'GET',
+    method: body ? 'POST' : 'GET', vault: opts.vault ? ctx : undefined,
     // the token rides in the URL: named here too so an echo of it in an error is redacted
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Api-Token': ctx.credentials.api_token },
     body: body ? JSON.stringify(body) : undefined,
@@ -54,15 +54,17 @@ function transfer(r: any): ProviderPayout {
 export const tribopay: ProviderAdapter = {
   id: 'tribopay',
   name: 'TriboPay',
-  methods: ['pix', 'boleto'],
+  methods: ['pix', 'card', 'boleto'],
   environments: ['production'],
   credentialFields: [
     { key: 'api_token', label: 'Token da API', secret: true, help: 'Na TriboPay: Configurações › API. O token vale para a conta inteira; guarde-o só aqui.' },
     { key: 'offer_hash', label: 'Hash da oferta', help: 'A TriboPay só vende por uma oferta. Crie um produto e uma oferta no painel (ou pela API) e cole o hash dela.' },
     { key: 'product_hash', label: 'Hash do produto', help: 'O produto dono da oferta acima. O valor de cada cobrança vem da SuyPay, não do preço cadastrado.' },
   ],
-  defaultFees: { pix: { pct: 0, fixed: 0 }, boleto: { pct: 0, fixed: 0 } },
+  defaultFees: { pix: { pct: 0, fixed: 0 }, card: { pct: 0, fixed: 0 }, boleto: { pct: 0, fixed: 0 } },
   capabilities: {
+    // no saved card: every charge sends the card again, so the CVC is needed (only while the buyer is paying)
+    vaultCard: { cvcRequired: true, requires: ['document', 'email', 'phone'] }, maxInstallments: 12,
     disputesNote: 'A TriboPay não avisa MED pela API e trata as contestações no painel dela. Se o dinheiro voltar ao cliente, a SuyPay marca o pagamento como devolvido.',
     partialRefund: true, refundBoleto: false, requires: { pix: ['document', 'email', 'phone'], boleto: ['document', 'email', 'phone', 'address'] },
   },
@@ -75,13 +77,15 @@ export const tribopay: ProviderAdapter = {
   },
 
   async create(ctx, input) {
-    if (input.method === 'card') throw new ProviderError('tribopay', 'O cartão da TriboPay pede o número do cartão, que a SuyPay não recebe. Use Pix ou boleto.', false, 400, undefined, 'account_not_enabled')
+    const v = input.method === 'card' ? input.card?.vault : undefined
+    if (input.method === 'card' && !v) throw new ProviderError('tribopay', 'A TriboPay só recebe cartão salvo no cofre da SuyPay (card_...). O token de outra conta não serve aqui.', false, 400, undefined, 'account_not_enabled')
     const c = input.customer
     const a = c.address ?? {}
     const t = await api(ctx, '/transactions', {
       amount: input.amount,
       offer_hash: ctx.credentials.offer_hash,
-      payment_method: input.method === 'boleto' ? 'billet' : 'pix',
+      payment_method: { pix: 'pix', boleto: 'billet', card: 'credit_card' }[input.method],
+      ...(v ? { card: { number: v.number, holder_name: v.holderName, exp_month: v.expMonth, exp_year: v.expYear, cvv: v.cvc }, installments: input.card?.recurring ? 1 : input.card?.installments ?? 1 } : {}),
       customer: {
         name: c.name, email: c.email, phone_number: digits(c.phone).replace(/^55(?=\d{10,11}$)/, ''), document: digits(c.document),
         street_name: a.street, number: a.number, complement: a.complement, neighborhood: a.neighborhood, city: a.city, state: a.state, zip_code: digits(a.zip) || undefined,
@@ -92,10 +96,13 @@ export const tribopay: ProviderAdapter = {
       }],
       expire_in_days: input.method === 'boleto' ? 3 : 1,
       transaction_origin: 'api',
-      tracking: { src: input.reference },
+      // src keeps SuyPay's reference; the UTMs go as the buyer brought them
+      tracking: { src: input.reference, utm_source: input.tracking?.utm_source, utm_medium: input.tracking?.utm_medium, utm_campaign: input.tracking?.utm_campaign, utm_term: input.tracking?.utm_term, utm_content: input.tracking?.utm_content },
       postback_url: input.notificationUrl,
-    })
-    return transaction(t)
+    }, { vault: !!v })
+    const out = transaction(t)
+    if (v && out.status === 'failed') throw new ProviderError('tribopay', t.message ?? t.refusal_reason ?? 'Cartão recusado', false, 402, undefined, 'card_declined')
+    return out
   },
 
   async retrieve(ctx, id) { return transaction(await api(ctx, `/transactions/${encodeURIComponent(id)}`)) },

@@ -47,7 +47,7 @@ function Savings() {
   )
 }
 
-const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'woovi', 'inter', 'wyvipay', 'clownpay', 'evopay', 'tribopay', 'rivoopay', 'invictuspay', 'pagmaster']
+const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'woovi', 'inter', 'wyvipay', 'clownpay', 'evopay', 'tribopay', 'rivoopay', 'invictuspay', 'pagmaster', 'pagbank']
 
 const WAYS = [
   { icon: 'card' as const, t: 'Pelo painel', d: 'Escreva o valor e o nome do cliente. Em segundos você tem o Pix, o boleto ou o cartão aprovado.' },
@@ -270,6 +270,7 @@ export function Landing() {
             <div><h4>Produto</h4><a href="#como-funciona">Como funciona</a><a href="#recursos">Recursos</a><a href="#cobrar">Como cobrar</a><a href="#seguranca">Segurança</a></div>
             <div><h4>Desenvolvedores</h4><a href={docsUrl()}>Documentação</a><a href={docsUrl('/quickstart')}>Guia rápido</a><a href={docsUrl('/api')}>Referência da API</a><a href={docsUrl('/mcp')}>MCP</a></div>
             <div><h4>Conta</h4><a href={panelUrl('/login')}>Entrar</a><a href={cta}>{ctaLabel}</a></div>
+            <div><h4>Legal</h4><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href={docsUrl('/security')}>Segurança</a></div>
           </nav>
           <div className="foot-legal">
             <small>© {new Date().getFullYear()} SuyPay. As marcas das contas que você conecta pertencem aos seus donos.</small>

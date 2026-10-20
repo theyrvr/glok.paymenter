@@ -18,11 +18,12 @@ export const EVENT_GROUPS: { group: string; events: { value: string; label: stri
     { value: 'dispute.updated', label: 'Contestação atualizada' },
     { value: 'dispute.closed', label: 'Contestação encerrada' },
   ] },
-  { group: 'Pix Automático', events: [
-    { value: 'subscription.created', label: 'Criado, esperando o cliente' },
-    { value: 'subscription.activated', label: 'Cliente aprovou' },
-    { value: 'subscription.refused', label: 'Cliente não aprovou' },
-    { value: 'subscription.canceled', label: 'Cancelado' },
+  { group: 'Assinaturas (Pix Automático e cartão)', events: [
+    { value: 'subscription.created', label: 'Criada' },
+    { value: 'subscription.activated', label: 'Aprovada ou em dia de novo' },
+    { value: 'subscription.refused', label: 'Não aprovada' },
+    { value: 'subscription.past_due', label: 'Cartão: ciclos falharam em todas as tentativas' },
+    { value: 'subscription.canceled', label: 'Cancelada' },
     { value: 'subscription.expired', label: 'Chegou ao fim' },
   ] },
   { group: 'Saques e transferências', events: [

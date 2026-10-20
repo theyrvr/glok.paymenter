@@ -14,6 +14,7 @@ export const paymentRoutes = new Hono<AppEnv>()
 paymentRoutes.post('/payments', async (c) => {
   const input = await body(c, createPaymentSchema)
   const a = c.get('auth')
+  if (input.card?.id && !a.perms.has('payments.create')) throw new ApiError(403, 'permission', 'Esta credencial não cobra cartão salvo: isso cobra o cliente sem ele estar presente. Use uma chave completa.', { code: a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
   if (input.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos: splits mandam dinheiro para subcontas. Use uma chave completa.', { code: a.via === 'oauth' ? 'insufficient_scope' : 'restricted_key' })
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
   const p = await createPayment(a.orgId, a.mode, input, c.req.header('idempotency-key') ?? undefined, ip, { createdBy: actorOf(a), ownOnly: ownOnly(a) })

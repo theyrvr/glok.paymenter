@@ -1,30 +1,32 @@
-# Pix Automático e contestações
+# Assinaturas e contestações
 
-Para o passo a passo, veja os guias [Pix Automático](/pix-automatico) e [Contestações](/disputes).
+Para o passo a passo, veja os guias [Pix Automático](/pix-automatico), [Assinatura por cartão](/card-subscriptions) e [Contestações](/disputes).
 
-## Pix Automático
+## Assinaturas (Pix Automático e cartão)
 
 | | Rota | |
 |---|---|---|
-| `POST` | `/v1/subscriptions` | criar (devolve o QR Code de aprovação) |
+| `POST` | `/v1/subscriptions` | criar: Pix Automático devolve o QR Code de aprovação, cartão já cobra o primeiro ciclo |
 | `GET` | `/v1/subscriptions` | listar (`status`, `limit`, `starting_after`) |
 | `GET` | `/v1/subscriptions/{id}` | ver, com os ciclos cobrados em `payments` |
 | `POST` | `/v1/subscriptions/{id}/charge` | cobrar um ciclo agora |
 | `POST` | `/v1/subscriptions/{id}/cancel` | cancelar |
-| `POST` | `/v1/subscriptions/{id}/simulate` | modo de teste: aprovar como se fosse o cliente |
+| `POST` | `/v1/subscriptions/{id}/simulate` | modo de teste, Pix Automático: aprovar como se fosse o cliente |
 
 ### Criar
 
 | Campo | | |
 |---|---|---|
-| `customer` | obrigatório | `name` e `document` (CPF/CNPJ). Na Woovi, também `address` completo |
+| `method` | | `pix_automatic` (padrão) ou `card` |
+| `card_id` | com `card` | o [cartão salvo](/cards) que paga os ciclos |
+| `customer` | obrigatório | `name`. No Pix Automático, também `document` (CPF/CNPJ); na Woovi, `address` completo |
 | `frequency` | obrigatório | `weekly`, `monthly`, `quarterly`, `semiannually` ou `annually` |
 | `amount` | | centavos por ciclo. Sem ele, o valor é variável |
 | `first_amount` | | centavos do primeiro ciclo, pago na aprovação. Padrão: `amount` |
 | `description` | | o cliente vê no app do banco |
 | `start_date` / `end_date` | | `AAAA-MM-DD`. Início padrão: hoje |
-| `retry` | | `true` (padrão): o banco tenta de novo até 3 vezes em 7 dias |
-| `provider_account_id` | | forçar uma conta |
+| `retry` | | `true` (padrão). Pix: o banco tenta de novo até 3 vezes em 7 dias. Cartão: a SuyPay tenta de novo 3 vezes, 2 dias entre cada |
+| `provider_account_id` | | forçar uma conta (no cartão, todos os ciclos vão por ela) |
 | `metadata` | | copiado para cada ciclo |
 
 ### Objeto
@@ -45,11 +47,11 @@ Para o passo a passo, veja os guias [Pix Automático](/pix-automatico) e [Contes
 }
 ```
 
-`status`: `pending` (esperando o cliente), `active`, `canceled`, `refused` ou `expired`. `approval` só vem enquanto está `pending`.
+`status`: `pending` (esperando o cliente ou a primeira cobrança), `active`, `past_due` (cartão: os ciclos continuaram falhando), `canceled`, `refused` ou `expired`. `approval` só vem no Pix Automático enquanto está `pending`. No cartão vêm também `method: "card"`, `card` (id do cartão) e `failed_attempts`. Ao criar por cartão, `latest_payment` traz a primeira cobrança.
 
 ### Cobrar um ciclo
 
-`amount` (obrigatório se o valor for variável) e `due_date` (`AAAA-MM-DD`, entre 2 e 10 dias úteis à frente). Devolve a cobrança criada. Na Woovi os ciclos são criados pela própria Woovi, então esta rota não se aplica.
+`amount` (obrigatório se o valor for variável). No Pix Automático, também `due_date` (`AAAA-MM-DD`, entre 2 e 10 dias úteis à frente); na Woovi os ciclos são criados pela própria Woovi, então esta rota não se aplica. No cartão, cobra agora; uma assinatura `past_due` volta a `active` se aprovar. Devolve a cobrança criada.
 
 ## Contestações
 

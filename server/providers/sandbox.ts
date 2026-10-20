@@ -49,12 +49,14 @@ export const sandbox: ProviderAdapter = {
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [{ key: 'fail_rate', label: 'Simular falhas (de 0 a 1)', optional: true, help: '0.2 = uma em cada cinco vendas falha. Bom para ver a troca de conta acontecendo.' }],
   defaultFees: { pix: { pct: 0.5, fixed: 0 }, card: { pct: 2.5, fixed: 30 }, boleto: { pct: 0, fixed: 200 } },
-  capabilities: { pixAutomatic: true, pixAutomaticAlways: true, publicCardCheckout: true, disputes: true, disputeEvidence: { links: 'optional' }, partialRefund: true, maxInstallments: 12 },
+  capabilities: { pixAutomatic: true, pixAutomaticAlways: true, publicCardCheckout: true, vaultCard: {}, disputes: true, disputeEvidence: { links: 'optional' }, partialRefund: true, maxInstallments: 12 },
 
   async create({ credentials }, input) {
     const failRate = Number(credentials.fail_rate ?? 0)
     if (input.amount % 100 === 99 || Math.random() < failRate) throw new ProviderError('sandbox', 'conta fora do ar (simulado)', true, 503)
     if (input.method === 'card' && input.amount % 100 === 13) throw new ProviderError('sandbox', 'cartão recusado: saldo insuficiente (simulado)', false, 402)
+    // a vault card is never sent anywhere here: the test account only shows what an account would hand back
+    const savedCard = input.method === 'card' && input.card?.vault ? input.card.saved ?? `sbx_card_${input.card.vault.last4}` : null
     const id = `sbx_${randomString(18)}`
     const fee = Math.round(input.amount * (this.defaultFees[input.method]!.pct / 100)) + this.defaultFees[input.method]!.fixed
     const status: PaymentStatus = input.method === 'card' ? 'succeeded' : 'pending'
@@ -72,7 +74,7 @@ export const sandbox: ProviderAdapter = {
             : { type: 'none' },
     })
     if (status === 'succeeded') await creditSplits(p)
-    return p
+    return { ...p, savedCard }
   },
 
   async retrieve(_ctx, id) {

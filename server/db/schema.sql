@@ -474,3 +474,92 @@ ALTER TABLE provider_accounts ALTER COLUMN checkout SET DEFAULT 'suypay';
 ALTER TABLE provider_accounts ADD CONSTRAINT provider_accounts_checkout_check CHECK (checkout IN ('suypay', 'provider'));
 UPDATE refunds SET source = 'suypay' WHERE source = 'glok';
 ALTER TABLE refunds ALTER COLUMN source SET DEFAULT 'suypay';
+
+-- ── 2026-10: cartão salvo no cofre (vale em qualquer conta), assinatura por cartão ──
+
+-- A card the buyer typed into the vault's own fields. SuyPay keeps the vault token id and what is safe to show;
+-- the number and CVC stay in the vault (PCI SAQ A). The CVC is there only until cvc_until (1 hour).
+CREATE TABLE IF NOT EXISTS cards (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  mode          text NOT NULL,
+  customer_id   text REFERENCES customers(id) ON DELETE SET NULL,
+  vault_token   text NOT NULL UNIQUE,         -- claimed once: the same token can't be attached by another company
+  brand         text,
+  bin           text,
+  last4         text NOT NULL,
+  exp_month     int NOT NULL,
+  exp_year      int NOT NULL,
+  holder_name   text NOT NULL,
+  fingerprint   text,                         -- the same card number gives the same fingerprint (dedupe, fraud rules)
+  cvc_until     timestamptz,
+  metadata      jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_by    text,
+  deleted_at    timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cards_org ON cards(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS cards_customer ON cards(customer_id) WHERE customer_id IS NOT NULL;
+
+-- What each account handed back to charge the same card again without the CVC (encrypted, bound to the row)
+CREATE TABLE IF NOT EXISTS card_accounts (
+  id                  text PRIMARY KEY,
+  org_id              text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  card_id             text NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  provider_account_id text NOT NULL REFERENCES provider_accounts(id) ON DELETE CASCADE,
+  saved               text NOT NULL,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (card_id, provider_account_id)
+);
+
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_id text;
+CREATE INDEX IF NOT EXISTS payments_card ON payments(card_id) WHERE card_id IS NOT NULL;
+
+-- Subscriptions by card: SuyPay charges each cycle itself, through any account that takes the vault card
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS method text NOT NULL DEFAULT 'pix_automatic';
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_method_check;
+ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_method_check CHECK (method IN ('pix_automatic', 'card'));
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS card_id text REFERENCES cards(id) ON DELETE SET NULL;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS failed_attempts int NOT NULL DEFAULT 0;
+ALTER TABLE subscriptions ALTER COLUMN provider DROP NOT NULL;
+
+-- ── 2026-10: UTMs e integrações (Utmify, Meta) ──
+
+-- Where the sale came from: utm_*, src/sck and ad click ids. Sent to the accounts that keep them and to integrations.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS tracking jsonb;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS tracking jsonb;
+-- The buyer's IP and browser when they paid on SuyPay's page (or customer.ip from the API): ad platforms match on it
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS client jsonb;
+
+-- A company's connection to a marketing/analytics tool. credentials: encrypted, bound to the row.
+CREATE TABLE IF NOT EXISTS integrations (
+  id            text PRIMARY KEY,
+  org_id        text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  kind          text NOT NULL,
+  name          text NOT NULL,
+  credentials   text NOT NULL,
+  settings      jsonb NOT NULL DEFAULT '{}'::jsonb,
+  modes         text[] NOT NULL DEFAULT '{live}',
+  enabled       boolean NOT NULL DEFAULT true,
+  created_by    text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS integrations_org ON integrations(org_id) WHERE enabled;
+
+CREATE TABLE IF NOT EXISTS integration_deliveries (
+  id              text PRIMARY KEY,
+  integration_id  text NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+  event_id        text NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  payment_id      text,
+  status          text NOT NULL CHECK (status IN ('pending','succeeded','failed','skipped')),
+  attempts        int NOT NULL DEFAULT 0,
+  response_code   int,
+  response_body   text,
+  next_retry_at   timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS integration_deliveries_retry ON integration_deliveries(status, next_retry_at);
+CREATE INDEX IF NOT EXISTS integration_deliveries_integration ON integration_deliveries(integration_id, created_at DESC);

@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { proxyFetch, VaultError } from '../lib/vault.js'
 export type Method = 'pix' | 'card' | 'boleto'
 export type PaymentStatus = 'pending' | 'processing' | 'succeeded' | 'failed' | 'canceled' | 'refunded' | 'partially_refunded'
 export type Environment = 'sandbox' | 'production'
@@ -16,9 +17,37 @@ export interface Customer {
   ip?: string | null
 }
 
+/**
+ * A card saved in SuyPay's vault. The card fields are vault expressions, not data: the request carrying them must go
+ * through `http(..., { vault })`, where the vault proxy fills them in on the way to the account.
+ */
+export interface VaultCard {
+  number: string
+  /** Two digits */
+  expMonth: string
+  /** Four digits */
+  expYear: string
+  /** Two digits, for accounts that want "28" */
+  expYear2: string
+  /** Null once the vault dropped it (an hour after the buyer typed it) */
+  cvc: string | null
+  holderName: string
+  /** Vault spelling: visa, mastercard, american-express, elo, hipercard, diners-club... */
+  brand: string | null
+  last4: string
+}
+
 export interface CardInput {
   /** Token produced by the provider's client-side SDK (MP card token, Stripe pm_, Efí payment_token, Asaas creditCardToken) */
-  token: string
+  token?: string
+  /** A card from SuyPay's vault (card_...), usable on any account with `capabilities.vaultCard` */
+  vault?: VaultCard
+  /** What this account handed back before to charge the same card again (`ProviderPayment.savedCard`) */
+  saved?: string
+  /** "customer": the buyer is paying now · "merchant": a cycle charged without the buyer (recurring) */
+  initiator?: 'customer' | 'merchant'
+  /** Part of a recurrence (SuyPay subscription): the first charge and the cycles are flagged as such to the brands */
+  recurring?: boolean
   installments?: number
   holder_name?: string
   /** Card brand / payment_method_id when the provider requires it (Mercado Pago: "visa", "master"...) */
@@ -41,12 +70,17 @@ export interface CreateInput {
   remoteIp?: string
   /** The merchant's own key/values, copied to the account when it has a place for them */
   metadata?: Record<string, string>
+  /** Where the sale came from (utm_*, src, sck, click ids), for accounts that keep it (TriboPay) */
+  tracking?: Tracking
   /**
    * Parts of the sale that go to subaccounts, in cents of the gross amount. The rest, fees included, stays with
    * the main account, which is also the one answering for refunds and chargebacks.
    */
   splits?: SplitPart[]
 }
+
+export const TRACKING_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'src', 'sck', 'fbclid', 'gclid', 'ttclid', 'fbp', 'fbc', 'ttp'] as const
+export type Tracking = Partial<Record<(typeof TRACKING_KEYS)[number], string>>
 
 export interface SplitPart {
   /** What the provider calls the receiver in a split: recipient id (Pagar.me), walletId (Asaas), Pix key (Woovi) */
@@ -74,6 +108,11 @@ export interface ProviderPayment {
   amountRefunded?: number | null
   /** The account's own page for this charge (with the brand the merchant set up there), when it has one */
   checkoutUrl?: string | null
+  /**
+   * After a vault card is approved: what this account keeps to charge it again without the CVC (Asaas
+   * creditCardToken, Appmax token, Mercado Pago customer card). SuyPay stores it encrypted, per card and account.
+   */
+  savedCard?: string | null
   raw?: unknown
 }
 
@@ -330,6 +369,11 @@ export interface EvidenceRules {
 export interface Capabilities {
   /** The provider safely collects card details for a public SuyPay payment link. */
   publicCardCheckout?: boolean
+  /**
+   * Charges a card from SuyPay's vault (card_...), sent through the vault proxy. `cvcRequired`: the first charge on
+   * this account needs the CVC (so within the hour after the buyer typed it); later ones use `savedCard`.
+   */
+  vaultCard?: { cvcRequired?: boolean; requires?: ('document' | 'email' | 'phone' | 'address')[] }
   pixAutomatic?: boolean
   /** Pix Automático is always available on this provider, without account-level activation. */
   pixAutomaticAlways?: boolean
@@ -365,6 +409,8 @@ export interface CredentialField {
 export interface ProviderContext {
   credentials: Record<string, string>
   environment: Environment
+  /** The company in SuyPay's card vault: a request with vault card expressions goes through the vault as it */
+  vaultMerchant?: string
 }
 
 export interface ProviderAdapter {
@@ -519,19 +565,34 @@ function secretsOf(init: RequestInit): string[] {
 
 const redact = (text: string, secrets: string[]) => secrets.reduce((t, v) => t.split(v).join('[redacted]'), text)
 
-export async function http(provider: string, url: string, init: RequestInit & { timeoutMs?: number } = {}) {
+/** Card numbers an account may echo back in an error: never kept in a message, a log or the stored body */
+const redactPan = (text: string) => text.replace(/\b(?:\d[ -]?){12,18}\d\b/g, '[cartão]')
+
+/**
+ * Call an account. With `vault`, the request goes through the card vault proxy of that environment, which fills
+ * in the card expressions of a `VaultCard` (see lib/vault.ts); the answer comes back untouched.
+ */
+export async function http(provider: string, url: string, init: RequestInit & { timeoutMs?: number; vault?: ProviderContext } = {}) {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), init.timeoutMs ?? 15_000)
   let res: Response
   try {
-    res = await fetch(url, { ...init, signal: ctrl.signal })
+    const { vault, timeoutMs: _t, ...rest } = init
+    res = vault ? await proxyFetch(vault.environment, url, { ...rest, vaultMerchant: vault.vaultMerchant }) : await fetch(url, { ...rest, signal: ctrl.signal })
   } catch (e) {
+    // the vault itself refused (CVC already gone, card deleted) or is down, before anything reached the account
+    if (e instanceof VaultError) {
+      const down = e.status >= 500
+      throw new ProviderError(provider, `cofre de cartões: ${e.message}`, down, e.status, undefined, down ? 'provider_unavailable' : 'invalid_card')
+    }
     const timeout = (e as Error).name === 'AbortError'
     throw new ProviderError(provider, timeout ? 'timeout' : `network error: ${(e as Error).message}`, true, undefined, undefined, timeout ? 'timeout' : 'provider_unavailable')
   } finally {
     clearTimeout(t)
   }
-  const text = await res.text()
+  let text = await res.text()
+  // the vault already blanks card numbers in what comes back; this is a second net
+  if (init.vault) text = redactPan(text)
   let body: any = text
   try { body = text ? JSON.parse(text) : null } catch { /* keep text */ }
   if (!res.ok) {

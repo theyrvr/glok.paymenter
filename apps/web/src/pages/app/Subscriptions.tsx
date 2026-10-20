@@ -13,10 +13,10 @@ import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Status, useConfirm, useToast, type Tone } from '../../ui'
 import { CustomerFields, emptyCustomer, toCustomer, type CustomerForm, type Need } from './CustomerFields'
 
-const TONE: Record<string, Tone> = { pending: 'warn', active: 'ok', canceled: 'neutral', refused: 'bad', expired: 'neutral' }
+const TONE: Record<string, Tone> = { pending: 'warn', active: 'ok', canceled: 'neutral', refused: 'bad', expired: 'neutral', past_due: 'bad' }
 export const SubStatus = ({ status }: { status: string }) => <Badge tone={TONE[status] ?? 'neutral'} dot>{SUB_STATUS_LABEL[status] ?? status}</Badge>
 
-const FILTERS = [{ value: '', label: 'Todos' }, { value: 'active', label: 'Ativos' }, { value: 'pending', label: 'Esperando' }, { value: 'canceled', label: 'Cancelados' }]
+const FILTERS = [{ value: '', label: 'Todos' }, { value: 'active', label: 'Ativos' }, { value: 'pending', label: 'Esperando' }, { value: 'past_due', label: 'Atrasados' }, { value: 'canceled', label: 'Cancelados' }]
 
 export function Subscriptions() {
   const nav = useNavigate()
@@ -31,7 +31,7 @@ export function Subscriptions() {
 
   return (
     <>
-      <PageHeader title="Pix Automático" subtitle="O cliente autoriza uma vez no app do banco e paga sozinho em cada ciclo, sem boleto e sem lembrete."
+      <PageHeader title="Assinaturas" subtitle="Pix Automático, que o cliente autoriza uma vez no app do banco, e cartão salvo, que a SuyPay cobra a cada ciclo."
         actions={can('payments.create') && <Button variant="primary" icon={<I.plus />} disabled={ready && !able.length} onClick={() => setCreating(true)}>Novo Pix Automático</Button>} />
       {ready && !able.length && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav(connectedCompatible ? '/app/connections' : '/app/connections?connect=1')}>{connectedCompatible ? 'Ver contas' : 'Conectar conta'}</Button>}>
@@ -54,7 +54,7 @@ export function Subscriptions() {
               { key: 'customer', label: 'Cliente', render: (s: any) => <span className="ellipsis" style={{ maxWidth: 200, display: 'block' }}>{s.customer?.name}</span>, mobile: 'sub' },
               { key: 'freq', label: 'Frequência', render: (s: any) => <span className="small">{FREQUENCY_LABEL[s.frequency]}</span>, mobile: 'sub' },
               { key: 'next', label: 'Próxima cobrança', render: (s: any) => <span className="muted small">{s.status === 'active' && s.next_charge_date ? date(s.next_charge_date, false) : '—'}</span> },
-              { key: 'via', label: 'Conta', render: (s: any) => <Via provider={s.provider} /> },
+              { key: 'via', label: 'Forma', render: (s: any) => s.method === 'card' ? <span className="small">Cartão</span> : <Via provider={s.provider} /> },
             ]} />
           )}
       </Card>
@@ -132,21 +132,22 @@ export function SubscriptionDetail() {
   if (error) return <Notice tone="bad">{error.message}</Notice>
   if (!sub) return <div className="stack"><Skeleton h={18} w={120} /><Skeleton h={48} w={260} /><Skeleton h={240} /></div>
 
-  const open = ['pending', 'active'].includes(sub.status)
+  const card = sub.method === 'card'
+  const open = ['pending', 'active', 'past_due'].includes(sub.status)
   const cancel = async () => {
-    if (!(await confirm({ title: 'Cancelar este Pix Automático?', text: 'Nenhum ciclo novo será cobrado. O cliente vê o cancelamento no app do banco.', confirm: 'Cancelar Pix Automático', danger: true }))) return
-    act('cancel', `/v1/subscriptions/${sub.id}/cancel`, {}, 'Pix Automático cancelado')
+    if (!(await confirm({ title: 'Cancelar esta assinatura?', text: card ? 'Nenhum ciclo novo será cobrado no cartão. O cartão continua salvo.' : 'Nenhum ciclo novo será cobrado. O cliente vê o cancelamento no app do banco.', confirm: 'Cancelar assinatura', danger: true }))) return
+    act('cancel', `/v1/subscriptions/${sub.id}/cancel`, {}, 'Assinatura cancelada')
   }
 
   return (
     <>
-      <Link to="/app/subscriptions" className="back"><I.back />Pix Automático</Link>
+      <Link to="/app/subscriptions" className="back"><I.back />Assinaturas</Link>
       <div className="pay-hero">
         <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount">{sub.amount != null ? money(sub.amount) : 'Valor variável'}</span><SubStatus status={sub.status} /></div>
         <div className="pay-meta"><span>{FREQUENCY_LABEL[sub.frequency]}</span><span>{sub.customer?.name}</span><span>desde {date(sub.start_date, false)}</span><Copy text={sub.id} label={sub.id} /></div>
         <div className="row wrap">
           {sub.mode === 'test' && sub.provider === 'sandbox' && sub.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/subscriptions/${sub.id}/simulate`, {}, 'Cliente aprovou (teste)')}>Simular aprovação</Button>}
-          {sub.status === 'active' && ['asaas', 'sandbox'].includes(sub.provider) && <Button icon={<I.plus />} onClick={() => setCharge(sub.amount ?? 0)}>Cobrar ciclo agora</Button>}
+          {(card ? ['active', 'past_due'].includes(sub.status) : sub.status === 'active' && ['asaas', 'sandbox'].includes(sub.provider)) && can('payments.create') && <Button icon={<I.plus />} onClick={() => setCharge(sub.amount ?? 0)}>Cobrar ciclo agora</Button>}
           {open && can('payments.refund') && <Button variant="danger" loading={busy === 'cancel'} onClick={cancel}>Cancelar</Button>}
         </div>
       </div>
@@ -167,7 +168,8 @@ export function SubscriptionDetail() {
               </div>
             </Card>
           )}
-          {sub.status === 'refused' && <Notice tone="bad">O cliente não aprovou, ou o banco dele não confirmou a autorização. Crie um novo Pix Automático se quiser tentar de novo.</Notice>}
+          {sub.status === 'refused' && <Notice tone="bad">{card ? 'A primeira cobrança no cartão foi recusada. Peça outro cartão ao cliente e crie uma nova assinatura.' : 'O cliente não aprovou, ou o banco dele não confirmou a autorização. Crie um novo Pix Automático se quiser tentar de novo.'}</Notice>}
+          {sub.status === 'past_due' && <Notice tone="bad">Os ciclos no cartão falharam em todas as tentativas. Cobre agora quando o cliente resolver com o banco, ou peça outro cartão.</Notice>}
           <Card title="Ciclos cobrados" flush>
             {!sub.payments.length ? <div className="card-body muted small">{sub.status === 'pending' ? 'O primeiro ciclo aparece aqui quando o cliente aprovar.' : 'Nenhum ciclo ainda.'}</div>
               : <DataList rows={sub.payments} rowKey={(p: any) => p.id} onRow={(p: any) => nav(`/app/payments/${p.id}`)} dense columns={[
@@ -184,8 +186,9 @@ export function SubscriptionDetail() {
               <div><dt>Documento</dt><dd className="mono">{sub.customer?.document ?? '—'}</dd></div>
               <div><dt>Primeiro ciclo</dt><dd className="num">{money(sub.first_amount)}</dd></div>
               <div><dt>Próxima cobrança</dt><dd>{sub.status === 'active' && sub.next_charge_date ? date(sub.next_charge_date, false) : '—'}</dd></div>
-              <div><dt>Nova tentativa</dt><dd>{sub.retry ? 'Sim, até 3 vezes' : 'Não'}</dd></div>
-              <div><dt>Conta</dt><dd><Via provider={sub.provider} /></dd></div>
+              <div><dt>Forma</dt><dd>{card ? 'Cartão salvo' : 'Pix Automático'}</dd></div>
+              <div><dt>Nova tentativa</dt><dd>{sub.retry ? (card ? 'Sim, 3 vezes, a cada 2 dias' : 'Sim, até 3 vezes') : 'Não'}</dd></div>
+              {card ? sub.failed_attempts > 0 && <div><dt>Falhas seguidas</dt><dd className="num">{sub.failed_attempts}</dd></div> : <div><dt>Conta</dt><dd><Via provider={sub.provider} /></dd></div>}
               {sub.description && <div><dt>Descrição</dt><dd>{sub.description}</dd></div>}
             </dl>
           </Card>
@@ -193,10 +196,10 @@ export function SubscriptionDetail() {
         </div>
       </div>
 
-      <Dialog open={charge !== null} onClose={() => setCharge(null)} title="Cobrar um ciclo" description="O banco do cliente debita na data de vencimento, daqui a 3 dias." size="sm"
+      <Dialog open={charge !== null} onClose={() => setCharge(null)} title="Cobrar um ciclo" description={card ? 'O cartão salvo é cobrado agora, pela conta que as suas regras escolherem.' : 'O banco do cliente debita na data de vencimento, daqui a 3 dias.'} size="sm"
         footer={<><Button variant="ghost" onClick={() => setCharge(null)}>Cancelar</Button><Button variant="primary" loading={busy === 'charge'} disabled={!charge} onClick={async () => {
           const due = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10)
-          await act('charge', `/v1/subscriptions/${sub.id}/charge`, { amount: charge, due_date: due }, 'Ciclo enviado ao banco do cliente'); setCharge(null)
+          await act('charge', `/v1/subscriptions/${sub.id}/charge`, card ? { amount: charge } : { amount: charge, due_date: due }, card ? 'Cobrança feita no cartão' : 'Ciclo enviado ao banco do cliente'); setCharge(null)
         }}>Cobrar {money(charge)}</Button></>}>
         <Field label="Valor deste ciclo"><MoneyInput size="lg" value={charge ?? 0} onChange={setCharge} /></Field>
       </Dialog>

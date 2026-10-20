@@ -35,7 +35,18 @@ A linha digitável vem em `next_action.digitable_line`, e o link do boleto em `n
 
 ## Cartão
 
-Os dados do cartão **nunca passam pela SuyPay**. O seu site usa o formulário de cartão da conta (Mercado Pago, Stripe e outras) e manda para a SuyPay só o token:
+O jeito recomendado é o [cartão salvo](/cards). O cliente digita o cartão nos campos da SuyPay, você salva e cobra com `card.id`. Esse cartão serve em **qualquer** conta conectada que aceite cartão salvo, com troca automática de conta se uma falhar, e também em [assinaturas](/card-subscriptions):
+
+```json
+{
+  "method": "card",
+  "amount": 25000,
+  "card": { "id": "card_4Fh...", "installments": 3 },
+  "customer": { "name": "Ana Lima", "document": "12345678909" }
+}
+```
+
+Também dá para usar o formulário de cartão **da própria conta** (Stripe, Efí e outras) e mandar só o token dela:
 
 ```json
 {
@@ -46,7 +57,9 @@ Os dados do cartão **nunca passam pela SuyPay**. O seu site usa o formulário d
 }
 ```
 
-> **Dica:** o token só funciona na conta que o gerou. Por isso, crie uma [regra](/rules) que mande cartão sempre para a mesma conta.
+> **Dica:** o token de uma conta só funciona na conta que o gerou. Com ele, crie uma [regra](/rules) que mande cartão sempre para essa conta, ou passe a usar o cartão salvo.
+
+Em nenhum dos dois casos o número do cartão passa pelo seu site ou pela SuyPay.
 
 ## Todos os campos
 
@@ -62,6 +75,7 @@ Os dados do cartão **nunca passam pela SuyPay**. O seu site usa o formulário d
 | `description` | o que aparece para você | |
 | `expires_in_minutes` | prazo do Pix ou, sem `method`, prazo para o cliente escolher no link | |
 | `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras e copiado para a conta |
+| `tracking` | UTMs e clique do anúncio (`utm_source`, `utm_campaign`, `fbclid`...) | vai para as [integrações](/integrations) |
 
 ## IP do comprador
 

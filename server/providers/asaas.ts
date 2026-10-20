@@ -10,7 +10,7 @@ const STATUS: Record<string, PaymentStatus> = {
   DUNNING_REQUESTED: 'pending', DUNNING_RECEIVED: 'succeeded', DELETED: 'canceled',
 }
 
-function api(ctx: ProviderContext, path: string, init: RequestInit = {}) {
+function api(ctx: ProviderContext, path: string, init: RequestInit & { vault?: ProviderContext } = {}) {
   return http('asaas', `${base(ctx.environment)}${path}`, {
     ...init,
     headers: { access_token: ctx.credentials.api_key, 'Content-Type': 'application/json', 'User-Agent': 'suypay-pop', ...init.headers },
@@ -105,7 +105,10 @@ export const asaas: ProviderAdapter = {
     { key: 'webhook_token', label: 'Token dos avisos', secret: true, optional: true, help: 'O mesmo token que você escolher ao criar o webhook no Asaas.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 199 }, card: { pct: 2.99, fixed: 49 }, boleto: { pct: 0, fixed: 199 } },
-  capabilities: { pixAutomatic: true, disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] } },
+  capabilities: {
+    pixAutomatic: true, disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] },
+    vaultCard: { cvcRequired: true, requires: ['document', 'email', 'phone', 'address'] },
+  },
 
   async verify(ctx) {
     await api(ctx, '/myAccount')
@@ -194,12 +197,22 @@ export const asaas: ProviderAdapter = {
       description: input.description ?? undefined,
       externalReference: input.reference,
     }
+    const vault = input.method === 'card' && !input.card?.saved && input.card?.vault
     if (input.method === 'card') {
-      if (!input.card?.token) throw new ProviderError('asaas', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
-      body.creditCardToken = input.card.token
+      const card = input.card
+      if (vault) {
+        // a vault card the first time on this account: the holder data has to match what the bank has
+        const c = input.customer
+        body.creditCard = { holderName: vault.holderName, number: vault.number, expiryMonth: vault.expMonth, expiryYear: vault.expYear, ccv: vault.cvc }
+        body.creditCardHolderInfo = {
+          name: c.name, email: c.email, cpfCnpj: digits(c.document), postalCode: digits(c.address?.zip), addressNumber: c.address?.number,
+          addressComplement: c.address?.complement || undefined, phone: digits(c.phone), mobilePhone: digits(c.phone),
+        }
+      } else if (card?.saved || card?.token) body.creditCardToken = card.saved ?? card.token
+      else throw new ProviderError('asaas', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
       body.remoteIp = input.remoteIp ?? '127.0.0.1'
-      if ((input.card.installments ?? 1) > 1) {
-        body.installmentCount = input.card.installments
+      if (!card?.recurring && (card?.installments ?? 1) > 1) {
+        body.installmentCount = card!.installments
         body.totalValue = body.value
         delete body.value
       }
@@ -207,8 +220,9 @@ export const asaas: ProviderAdapter = {
     // Asaas divides the net value: the fixed parts must fit after its fee, which SuyPay checked before calling
     // (in installments the part is of the whole sale: totalFixedValue)
     if (input.splits?.length) body.split = input.splits.map((p) => ({ walletId: p.splitRef, [body.installmentCount ? 'totalFixedValue' : 'fixedValue']: Number(toReais(p.amount)) }))
-    const p = await api(ctx, '/payments', { method: 'POST', body: JSON.stringify(body) })
-    return enrich(ctx, p)
+    const p = await api(ctx, '/payments', { method: 'POST', body: JSON.stringify(body), ...(vault ? { vault: ctx } : {}) })
+    // after an approved card, Asaas may hand back creditCardToken: later charges of this card go without the CVC
+    return { ...(await enrich(ctx, p)), savedCard: input.method === 'card' ? p.creditCard?.creditCardToken ?? null : null }
   },
 
   async retrieve(ctx, id) {

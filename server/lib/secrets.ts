@@ -14,6 +14,10 @@ export const accountToken = at('provider_accounts', 'webhook_secret')
 export const endpointSecret = at('webhook_endpoints', 'secret')
 export const subaccountCredentials = at('subaccounts', 'credentials')
 export const appWebhookSecret = at('oauth_apps', 'webhook_secret')
+/** What an account handed back to charge a vault card again (Asaas creditCardToken...): enough to charge the card */
+export const cardSaved = at('card_accounts', 'saved')
+/** Keys of the marketing tools a company connected (Utmify, Meta, TikTok) */
+export const integrationCredentials = at('integrations', 'credentials')
 
 export const credentialsOf = (a: Row & { credentials: string }) => decrypt<Record<string, string>>(a.credentials, accountCredentials.aad(a))
 export const subaccountCredentialsOf = (s: Row & { credentials: string | null }) => (s.credentials ? decrypt<Record<string, string>>(s.credentials, subaccountCredentials.aad(s)) : {})
@@ -23,3 +27,5 @@ export const tokenOf = (a: Row & { webhook_secret: string }) => openSecret(a.web
 export const secretOf = (e: Row & { secret: string }) => openSecret(e.secret, endpointSecret.aad(e))
 /** The whsec_ that signs what SuyPay sends to an OAuth app's webhook */
 export const appSecretOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, appWebhookSecret.aad(a))
+
+export const savedOf = (r: Row & { saved: string }) => decrypt<string>(r.saved, cardSaved.aad(r))

@@ -42,7 +42,7 @@ Pix e boleto pelo Stripe exigem uma conta Stripe no Brasil.
 2. Para ver o saldo, sacar, criar [subcontas](/subaccounts) e dividir pagamentos, copie também o **ID do recebedor principal** (em **Configurações → Recebedores**, começa com `re_`, `rp_` ou `pp_`).
 3. Em **Configurações → Webhooks**, crie um webhook com o **endereço de avisos** da conta e marque `charge.paid`, `charge.pending`, `charge.payment_failed`, `charge.refunded`, `charge.partial_canceled`, `order.canceled` e `recipient.updated`.
 
-A Pagar.me pede CPF ou CNPJ e e-mail do cliente; Pix também pede celular, e boleto, endereço. No cartão, o token vem do formulário de cartão da Pagar.me no seu site (`token_…`, gerado com a chave pública). Split e recebedores só funcionam em contas com a adquirência Pagar.me (PSP).
+A Pagar.me pede CPF ou CNPJ e e-mail do cliente; Pix também pede celular, e boleto, endereço. No cartão, use o [cartão salvo](/cards) ou o token do formulário de cartão da Pagar.me no seu site (`token_…`, gerado com a chave pública). Split e recebedores só funcionam em contas com a adquirência Pagar.me (PSP).
 
 ## Appmax
 
@@ -104,7 +104,7 @@ A ClownPay pede **nome, CPF/CNPJ, celular e e-mail** em toda cobrança. As chave
 1. Na InvictusPay, abra **Configurações → Credenciais de API** e gere uma chave (ela aparece uma vez só).
 2. Cole na SuyPay.
 
-A SuyPay manda o endereço de avisos em cada cobrança. Para acompanhar [saques](/payouts), cadastre o mesmo endereço em **Webhooks** com o evento de saque. A InvictusPay recebe Pix e boleto pela SuyPay e pede nome, e-mail, CPF/CNPJ e celular. O cartão dela exige o número do cartão na chamada, e a SuyPay nunca recebe números de cartão.
+A SuyPay manda o endereço de avisos em cada cobrança. Para acompanhar [saques](/payouts), cadastre o mesmo endereço em **Webhooks** com o evento de saque. A InvictusPay recebe Pix e boleto pela SuyPay e pede nome, e-mail, CPF/CNPJ e celular. O cartão dela ainda não tem a API publicada; quando tiver, entra pelo [cartão salvo](/cards).
 
 ## TriboPay
 
@@ -113,6 +113,13 @@ A SuyPay manda o endereço de avisos em cada cobrança. Para acompanhar [saques]
 3. Cole o token e os dois hashes na SuyPay.
 
 A TriboPay recebe o endereço de avisos em cada cobrança. Recebe Pix e boleto (boleto pede endereço) e saca para a conta bancária cadastrada no painel dela.
+
+## PagBank
+
+1. No PagBank, abra **Minha conta → Integrações → Gerar token** e copie o token. Para o modo de teste, crie uma conta em `portaldev.pagbank.com.br` e gere o token do sandbox.
+2. Cole na SuyPay, no modo certo.
+
+O PagBank recebe o endereço de avisos em cada pedido, então não há nada para cadastrar no painel dele. Cada aviso é conferido lendo o pedido de volta na API. Recebe Pix, boleto (pede endereço) e o [cartão salvo](/cards): a primeira cobrança vai com o CVV e o PagBank guarda o cartão para as próximas, inclusive em [assinaturas](/card-subscriptions). MED e chargeback são tratados no painel do PagBank.
 
 ## RivooPay
 
@@ -124,23 +131,26 @@ A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 
 ## O que cada conta faz
 
-| Conta | Pix | Boleto | Cartão | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split |
-|---|---|---|---|---|---|---|---|---|
-| Mercado Pago | sim | sim | sim | | aviso | até 12x | | |
-| Asaas | sim | sim | sim | sim | aviso | até 21x | chave Pix | sim |
-| Efí | sim | sim | sim | | MED: aviso (consulta diária) e resposta | até 12x | | |
-| Stripe | sim | sim | sim | | aviso e resposta | até 12x | conta bancária cadastrada | |
-| Pagar.me | sim | sim | sim | | chargeback perdido | até 12x | conta bancária cadastrada | sim |
-| Appmax | sim | sim | sim | | aviso | até 12x | | |
-| Woovi | sim | | | sim | aviso e resposta | | | sim (Pix) |
-| EvoPay | sim | | | | no painel da EvoPay | | | |
-| Inter | sim | | | | no app do Inter | | | |
-| Wyvi Pay | sim | | página segura | | MED: aviso e resposta (só texto) | | chave Pix | sim (Pix, pessoa física) |
-| Pagmaster | sim | | página segura | | no painel da Pagmaster | | chave Pix | subcontas (venda inteira) |
-| ClownPay | sim | | | | aviso e resposta | | conta cadastrada e chave Pix | |
-| InvictusPay | sim | sim | | | aviso | | chave Pix | |
-| TriboPay | sim | sim | | | no painel da TriboPay | | conta cadastrada | |
-| RivooPay | sim | | | | no painel da RivooPay | | | |
+| Conta | Pix | Boleto | Cartão | Cartão salvo | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split |
+|---|---|---|---|---|---|---|---|---|---|
+| Mercado Pago | sim | sim | sim | sim | | aviso | até 12x | | |
+| Asaas | sim | sim | sim | sim | sim | aviso | até 21x | chave Pix | sim |
+| Efí | sim | sim | sim | | | MED: aviso (consulta diária) e resposta | até 12x | | |
+| Stripe | sim | sim | sim | | | aviso e resposta | até 12x | conta bancária cadastrada | |
+| Pagar.me | sim | sim | sim | sim | | chargeback perdido | até 12x | conta bancária cadastrada | sim |
+| Appmax | sim | sim | sim | sim | | aviso | até 12x | | |
+| Woovi | sim | | | | sim | aviso e resposta | | | sim (Pix) |
+| EvoPay | sim | | | | | no painel da EvoPay | | | |
+| Inter | sim | | | | | no app do Inter | | | |
+| Wyvi Pay | sim | | página segura | | | MED: aviso e resposta (só texto) | | chave Pix | sim (Pix, pessoa física) |
+| Pagmaster | sim | | página segura | | | no painel da Pagmaster | | chave Pix | subcontas (venda inteira) |
+| ClownPay | sim | | | | | aviso e resposta | | conta cadastrada e chave Pix | |
+| InvictusPay | sim | sim | | | | aviso | | chave Pix | |
+| PagBank | sim | sim | cartão salvo | sim | | no painel do PagBank | até 12x | | |
+| TriboPay | sim | sim | cartão salvo | sim (1ª cobrança) | | no painel da TriboPay | | conta cadastrada | |
+| RivooPay | sim | | | | | no painel da RivooPay | | | |
+
+[Cartão salvo](/cards): o cliente digita o cartão uma vez nos campos da SuyPay e qualquer conta marcada aqui cobra, inclusive em [assinaturas](/card-subscriptions).
 
 ## Contas que pedem mais dados
 
@@ -156,6 +166,7 @@ Algumas contas não aceitam a venda sem certos dados do cliente. A SuyPay sabe d
 | Appmax | e-mail e celular; CPF ou CNPJ em boleto e cartão |
 | Wyvi Pay | CPF ou CNPJ no cartão |
 | ClownPay, InvictusPay, RivooPay | CPF ou CNPJ, e-mail e celular |
+| PagBank | CPF ou CNPJ e e-mail; cartão também pede celular, e boleto, endereço |
 | TriboPay | CPF ou CNPJ, e-mail e celular; boleto também pede endereço |
 
 ## Taxas

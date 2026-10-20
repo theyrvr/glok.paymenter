@@ -1,5 +1,5 @@
 import { hmacHex, safeEqual } from '../lib/crypto.js'
-import { digits, http, ProviderError, toCents, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderPayment, type RefundStatus } from './types.js'
+import { digits, http, ProviderError, toCents, type DisputeStatus, type FailureCode, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
 
 const BASE = 'https://api.mercadopago.com'
 
@@ -51,6 +51,18 @@ function normalize(p: any): ProviderPayment {
   }
 }
 
+// Vault brand → Mercado Pago payment_method_id
+const MP_BRAND: Record<string, string> = { visa: 'visa', mastercard: 'master', 'american-express': 'amex', elo: 'elo', hipercard: 'hipercard', 'diners-club': 'diners' }
+
+/** The Mercado Pago customer that holds saved cards, found by e-mail or created */
+async function customerOf(ctx: ProviderContext, email?: string | null) {
+  if (!email) throw new ProviderError('mercadopago', 'O Mercado Pago precisa do e-mail do cliente.', false, 400, undefined, 'missing_email')
+  const headers = { Authorization: `Bearer ${ctx.credentials.access_token}`, 'Content-Type': 'application/json' }
+  const found = await http('mercadopago', `${BASE}/v1/customers/search?email=${encodeURIComponent(email)}`, { headers })
+  if (found.results?.[0]?.id) return String(found.results[0].id)
+  return String((await http('mercadopago', `${BASE}/v1/customers`, { method: 'POST', headers, body: JSON.stringify({ email }) })).id)
+}
+
 export const mercadopago: ProviderAdapter = {
   id: 'mercadopago',
   name: 'Mercado Pago',
@@ -60,13 +72,17 @@ export const mercadopago: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Assinatura secreta', secret: true, optional: true, help: 'Fica em Webhooks, no painel do Mercado Pago. Deixa os avisos de pagamento mais seguros.' },
   ],
   defaultFees: { pix: { pct: 0.99, fixed: 0 }, card: { pct: 4.98, fixed: 0 }, boleto: { pct: 0, fixed: 349 } },
-  capabilities: { disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['email'], boleto: ['document', 'email', 'address'], pix: ['email'] } },
+  capabilities: {
+    disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['email'], boleto: ['document', 'email', 'address'], pix: ['email'] },
+    vaultCard: { cvcRequired: true, requires: ['document', 'email'] },
+  },
 
   async verify({ credentials }) {
     await http('mercadopago', `${BASE}/users/me`, { headers: { Authorization: `Bearer ${credentials.access_token}` } })
   },
 
-  async create({ credentials }, input) {
+  async create(ctx, input) {
+    const { credentials } = ctx
     if (!input.customer.email) throw new ProviderError('mercadopago', 'O Mercado Pago precisa do e-mail do cliente.', false, 400, undefined, 'missing_email')
     const [first, ...rest] = input.customer.name.trim().split(/\s+/)
     const doc = digits(input.customer.document)
@@ -87,13 +103,44 @@ export const mercadopago: ProviderAdapter = {
       },
     }
     if (input.expires_in_minutes) body.date_of_expiration = new Date(Date.now() + input.expires_in_minutes * 60_000).toISOString().replace('Z', '-00:00')
+    let savedCard: string | null = null
     if (input.method === 'pix') body.payment_method_id = 'pix'
     else if (input.method === 'boleto') body.payment_method_id = 'bolbradesco'
     else {
-      if (!input.card?.token) throw new ProviderError('mercadopago', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
-      body.token = input.card.token
-      body.installments = input.card.installments ?? 1
-      body.payment_method_id = input.card.brand
+      const card = input.card
+      if (card?.token) {
+        body.token = card.token
+        body.payment_method_id = card.brand
+      } else if (card?.saved || card?.vault) {
+        // vault card: the first time it is saved on a Mercado Pago customer (with the CVC); every charge then takes a
+        // fresh token from that saved card. Cycles without the buyer need "Pagamentos automáticos" on the account.
+        const auth = { Authorization: `Bearer ${credentials.access_token}`, 'Content-Type': 'application/json' }
+        let [customerId, cardId] = (card.saved ?? '').split(':')
+        if (!cardId) {
+          const v = card.vault!
+          const holder = { name: v.holderName, identification: doc ? { type: doc.length > 11 ? 'CNPJ' : 'CPF', number: doc } : undefined }
+          const tok = await http('mercadopago', `${BASE}/v1/card_tokens`, {
+            method: 'POST', headers: auth, vault: ctx,
+            body: JSON.stringify({ card_number: v.number, expiration_month: v.expMonth, expiration_year: v.expYear, security_code: v.cvc ?? undefined, cardholder: holder }),
+          })
+          customerId = await customerOf(ctx, input.customer.email)
+          const saved = await http('mercadopago', `${BASE}/v1/customers/${customerId}/cards`, { method: 'POST', headers: auth, body: JSON.stringify({ token: tok.id }) })
+          cardId = String(saved.id)
+          savedCard = `${customerId}:${cardId}`
+        }
+        const tok = await http('mercadopago', `${BASE}/v1/card_tokens`, {
+          method: 'POST', headers: auth, ...(card.vault?.cvc ? { vault: ctx } : {}),
+          body: JSON.stringify({ card_id: cardId, ...(card.vault?.cvc ? { security_code: card.vault.cvc } : {}) }),
+        })
+        body.token = tok.id
+        body.payment_method_id = MP_BRAND[card.vault?.brand ?? ''] ?? tok.payment_method_id ?? card.brand
+        body.payer = { ...(body.payer as object), type: 'customer', id: customerId }
+        body.point_of_interaction = {
+          type: 'CREDENTIAL_ON_FILE',
+          transaction_data: { first_transaction: !card.saved, storage: 'stored', transaction_initiator: card.initiator === 'merchant' ? 'merchant' : 'customer' },
+        }
+      } else throw new ProviderError('mercadopago', 'Falta o token do cartão.', false, 400, undefined, 'invalid_card')
+      body.installments = card.recurring ? 1 : card.installments ?? 1
       body.three_d_secure_mode = 'optional'
     }
     const p = await http('mercadopago', `${BASE}/v1/payments`, {
@@ -103,7 +150,7 @@ export const mercadopago: ProviderAdapter = {
     })
     const n = normalize(p)
     if (input.method === 'card' && n.status === 'failed') throw new ProviderError('mercadopago', p.status_detail ?? 'rejected', false, 402, p, DECLINE[p.status_detail] ?? 'card_declined')
-    return n
+    return { ...n, savedCard }
   },
 
   async retrieve({ credentials }, id) {

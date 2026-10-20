@@ -9,6 +9,74 @@ import { Button, Field, Input, Logo, RollNumber, Spinner, Swap } from '../ui'
 import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
 
+declare global { interface Window { SuyPay?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard } } }
+type SuyCard = { mount(el: HTMLElement): SuyCard; on(e: 'change', fn: (s: { complete: boolean; brand: string | null; empty: boolean }) => void): SuyCard; tokenize(): Promise<{ id: string; card: { brand: string; last4: string } }>; destroy(): void }
+
+/** suy.js, once per page: it places SuyPay's card frame (vault domain), where the number and CVV are typed */
+const loadScript = (() => {
+  const loaded = new Map<string, Promise<void>>()
+  return (src: string) => {
+    if (!loaded.has(src)) loaded.set(src, new Promise((resolve, reject) => {
+      const el = document.createElement('script')
+      el.src = src; el.async = true; el.onload = () => resolve(); el.onerror = () => { loaded.delete(src); reject(new Error('Não foi possível carregar os campos de cartão.')) }
+      document.head.appendChild(el)
+    }))
+    return loaded.get(src)!
+  }
+})()
+
+/** Card fields from SuyPay's vault. This page only ever holds the token; the card data stays in the frame. */
+function CardFields({ config, busy, onBack, onPay }: { config: { script: string; publishable_key: string }; busy: boolean; onBack: () => void; onPay: (card: { vault_token: string; holder_name: string }) => Promise<void> }) {
+  const box = useRef<HTMLDivElement>(null)
+  const card = useRef<SuyCard | null>(null)
+  const [holder, setHolder] = useState('')
+  const [complete, setComplete] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [tokenizing, setTokenizing] = useState(false)
+  useEffect(() => {
+    let alive = true
+    loadScript(config.script).then(() => {
+      if (!alive || !box.current || !window.SuyPay) return
+      const css = getComputedStyle(document.body)
+      card.current = window.SuyPay.card({ publishableKey: config.publishable_key, style: { text: css.color, size: '16px', radius: '10px' } })
+        .mount(box.current).on('change', (st) => setComplete(st.complete))
+    }).catch((e) => alive && setLoadError(e.message))
+    return () => { alive = false; card.current?.destroy(); card.current = null }
+  }, [config.script, config.publishable_key])
+  const pay = async () => {
+    if (!card.current || tokenizing) return
+    setTokenizing(true)
+    try {
+      const t = await card.current.tokenize()
+      await onPay({ vault_token: t.id, holder_name: holder.trim() })
+    } catch { /* the frame shows what is wrong with the card */ }
+    finally { setTokenizing(false) }
+  }
+  return <div className="pay-payer-fields">
+    <p className="pay-instruction">Os dados do cartão vão direto para o cofre da SuyPay. A loja não vê o número.</p>
+    <Field label="Nome impresso no cartão"><Input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())} autoComplete="cc-name" /></Field>
+    {loadError ? <p className="pay-error" role="alert">{loadError}</p> : <div ref={box} className="pay-card-frame" />}
+    <div className="pay-payer-actions"><Button variant="ghost" onClick={onBack}>Voltar</Button><Button variant="primary" loading={busy || tokenizing} disabled={!complete || holder.trim().length < 2} onClick={pay}>Pagar</Button></div>
+  </div>
+}
+
+/**
+ * UTMs and ad click ids the buyer arrived with: on the link in the ad, or added by utm.js on the merchant's site,
+ * which also brings the pixel cookies (fbp, fbc, ttp) of that site
+ */
+const TRACKING_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'src', 'sck', 'fbclid', 'gclid', 'ttclid', 'fbp', 'fbc', 'ttp']
+const trackingFrom = (params: URLSearchParams) => {
+  const out: Record<string, string> = {}
+  for (const k of TRACKING_KEYS) { const v = params.get(k)?.trim(); if (v) out[k] = v.slice(0, 500) }
+  // the pixels' own cookies (Meta, TikTok), when the page shares the merchant's domain
+  for (const [k, cookie] of [['fbp', '_fbp'], ['fbc', '_fbc'], ['ttp', '_ttp']]) {
+    if (out[k]) continue
+    const m = document.cookie.match(new RegExp(`(?:^|; )${cookie}=([^;]+)`))
+    if (m) out[k] = decodeURIComponent(m[1]).slice(0, 500)
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 const TEST_PROVIDER: Record<string, string> = {
   woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter', wyvipay: 'Wyvi Pay', rivoopay: 'RivooPay', asaas: 'Asaas',
 }
@@ -27,6 +95,7 @@ export function Pay() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [selecting, setSelecting] = useState<string | null>(null)
   const [collecting, setCollecting] = useState<string | null>(null)
+  const [cardStep, setCardStep] = useState(false)
   const [payer, setPayer] = useState({ document: '', email: '', phone: '', zip: '', street: '', number: '', city: '', state: '' })
   const [successScene, setSuccessScene] = useState(false)
   const token = params.get('t') ?? ''
@@ -89,9 +158,11 @@ export function Pay() {
     return () => clearTimeout(timer)
   }, [p?.id, p?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const choose = async (method: string, withDetails = false) => {
+  const choose = async (method: string, withDetails = false, card?: { vault_token: string; holder_name: string }) => {
     if (selecting) return
     if (!withDetails && p?.method_requirements?.[method]?.length) { setCollecting(method); setActionError(null); return }
+    // card with SuyPay's fields: the buyer types the card before anything is reserved
+    if (method === 'card' && p?.card_fields && !card) { setCardStep(true); setActionError(null); return }
     setSelecting(method); setActionError(null)
     try {
       const customer = withDetails ? {
@@ -102,10 +173,10 @@ export function Pay() {
       } : undefined
       const r = await fetch(`${API}/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-payment-token': token },
-        body: JSON.stringify({ method, customer }), cache: 'no-store',
+        body: JSON.stringify({ method, customer, card, tracking: trackingFrom(params) }), cache: 'no-store',
       })
       if (!r.ok) { const result = await r.json().catch(() => null); throw new Error(result?.error?.message ?? 'Não conseguimos preparar essa forma. Tente novamente.') }
-      await load(); setCollecting(null)
+      await load(); setCollecting(null); setCardStep(false)
     } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
     finally { setSelecting(null) }
   }
@@ -189,7 +260,9 @@ export function Pay() {
               {error && <p className="pay-error" role="status">Não foi possível atualizar agora. Tentando novamente.</p>}
               {p.status === 'requires_method' && <div className="pay-body pay-choose">
                 <h2>Escolha como pagar</h2>
-                {collecting ? <div className="pay-payer-fields">
+                {cardStep && p.card_fields ? <CardFields config={p.card_fields} busy={selecting === 'card'} onBack={() => { setCardStep(false); setActionError(null) }}
+                  onPay={(card) => choose('card', !!collecting, card)} />
+                : collecting ? <div className="pay-payer-fields">
                   <p className="pay-instruction">Para pagar com {collecting === 'pix' ? 'Pix' : collecting === 'card' ? 'cartão' : 'boleto'}, complete os dados que a conta precisa.</p>
                   {needed.includes('document') && <Field label="CPF ou CNPJ"><Input value={payer.document} onChange={(e) => setPayer({ ...payer, document: maskDocument(e.target.value) })} inputMode="numeric" autoComplete="off" /></Field>}
                   {needed.includes('email') && <Field label="E-mail"><Input type="email" value={payer.email} onChange={(e) => setPayer({ ...payer, email: e.target.value })} autoComplete="email" /></Field>}
@@ -200,7 +273,7 @@ export function Pay() {
                     <div className="pay-payer-row"><Field label="Número"><Input value={payer.number} onChange={(e) => setPayer({ ...payer, number: e.target.value })} autoComplete="address-line2" /></Field><Field label="Cidade"><Input value={payer.city} onChange={(e) => setPayer({ ...payer, city: e.target.value })} autoComplete="address-level2" /></Field></div>
                     <Field label="UF"><Input value={payer.state} onChange={(e) => setPayer({ ...payer, state: e.target.value.toUpperCase().slice(0, 2) })} autoComplete="address-level1" maxLength={2} /></Field>
                   </>}
-                  <div className="pay-payer-actions"><Button variant="ghost" onClick={() => { setCollecting(null); setActionError(null) }}>Voltar</Button><Button variant="primary" loading={!!selecting} disabled={!payerReady} onClick={() => choose(collecting, true)}>Continuar</Button></div>
+                  <div className="pay-payer-actions"><Button variant="ghost" onClick={() => { setCollecting(null); setActionError(null) }}>Voltar</Button><Button variant="primary" loading={!!selecting} disabled={!payerReady} onClick={() => (collecting === 'card' && p.card_fields ? setCardStep(true) : choose(collecting, true))}>Continuar</Button></div>
                 </div> : (p.available_methods ?? []).length ? <div className="pay-methods">
                   {(['pix', 'card', 'boleto'] as const).filter((m) => p.available_methods.includes(m)).map((m) => <button key={m} type="button" className="pay-method" disabled={!!selecting} onClick={() => choose(m)}>
                     <span className="pay-method-icon">{m === 'pix' ? <I.pix /> : m === 'card' ? <I.card /> : <I.barcode />}</span>
@@ -240,7 +313,7 @@ export function Pay() {
             </>
           )}
       </main></div>
-      <footer className="pay-foot">Página de pagamento da <Logo height={12} symbol={false} /></footer>
+      <footer className="pay-foot"><span>Página de pagamento da <Logo height={12} symbol={false} /></span><span className="pay-legal"><a href="/privacidade" target="_blank" rel="noreferrer">Privacidade</a><a href="/termos" target="_blank" rel="noreferrer">Termos</a></span></footer>
     </div>
   )
 }

@@ -17,6 +17,7 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; mark?: str
   tribopay: { name: 'TriboPay', logo: '/logos/tribopay.svg', ratio: 125 / 35, scale: .9, series: 1 },
   rivoopay: { name: 'RivooPay', logo: '/logos/rivoopay.png', ratio: 238 / 80, scale: .8, series: 2 },
   pagmaster: { name: 'Pagmaster', mark: '/logos/pagmaster.png', ratio: 181 / 120, series: 6 },
+  pagbank: { name: 'PagBank', mark: '/logos/pagbank.svg', ratio: 1, series: 3 },
   sandbox: { name: 'Conta de teste', series: 5 },
 }
 /** A drawn logo (or symbol + name) exists, so it can stand in for the name */
@@ -57,6 +58,25 @@ export function Logo({ height = 22, symbol = true }: { height?: number; symbol?:
 }
 
 const HEIGHT = { sm: 18, md: 24, lg: 32 }
+
+// Marketing tools SuyPay sends sales to (Integrações): their symbols, same one-color treatment as the accounts
+export const TOOLS: Record<string, { name: string; mark: string; ratio?: number }> = {
+  utmify: { name: 'Utmify', mark: '/logos/utmify.svg', ratio: 807 / 763 },
+  meta: { name: 'Meta', mark: '/logos/meta.svg' },
+  tiktok: { name: 'TikTok', mark: '/logos/tiktok.svg' },
+}
+
+export function ToolLogo({ tool, size = 'md' }: { tool: string; size?: keyof typeof HEIGHT }) {
+  const t = TOOLS[tool]
+  if (!t) return null
+  const m = Math.round(HEIGHT[size] * .62)
+  return (
+    <span className={`plogo plogo-${size} plogo-word`} role="img" aria-label={t.name} title={t.name}>
+      <i aria-hidden style={{ width: Math.round(m * (t.ratio ?? 1)), height: m, WebkitMaskImage: `url(${t.mark})`, maskImage: `url(${t.mark})` }} />
+      {t.name}
+    </span>
+  )
+}
 
 /** Provider logo in one color (currentColor), no tile. Fixed box per size so lists line up. */
 export function ProviderLogo({ provider, size = 'md' }: { provider: string; size?: keyof typeof HEIGHT }) {

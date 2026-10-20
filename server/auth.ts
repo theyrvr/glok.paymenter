@@ -156,6 +156,9 @@ const RULES: Rule[] = [
   r('POST', '/payments', 'charges.create'), r('GET', '/payments', 'payments.read', 'payments.own'), r('GET', '/payments/:id', 'payments.read', 'payments.own'),
   r('POST', '/payments/:id/refund', 'payments.refund'), r('POST', '/payments/:id/(cancel|sync|simulate)', 'charges.create'),
   r('POST', '/payments/:id/simulate-dispute', 'payments.create'),
+  // saving a card is part of checkout; charging a saved card without the buyer (card.id, subscriptions) is not
+  r('GET', '/cards/config', 'charges.create', 'payments.read'), r('PATCH', '/cards/config', 'developers.manage'), r('POST', '/cards', 'charges.create'), r('GET', '/cards', 'payments.read'),
+  r('GET', '/cards/:id', 'payments.read'), r('DELETE', '/cards/:id', 'payments.create'),
   r('GET', '/customers', 'payments.read'), r('GET', '/events', 'developers.read'), r('GET', '/events/:id', 'developers.read'),
   r('GET', '/subscriptions', 'payments.read'), r('POST', '/subscriptions', 'payments.create'), r('GET', '/subscriptions/:id', 'payments.read'),
   r('POST', '/subscriptions/:id/(charge|simulate)', 'payments.create'), r('POST', '/subscriptions/:id/cancel', 'payments.refund'),
@@ -166,6 +169,9 @@ const RULES: Rule[] = [
   r('GET', '/subaccounts', 'payouts.read'), r('POST', '/subaccounts', 'subaccounts.manage'), r('GET', '/subaccounts/:id', 'payouts.read'),
   r('PATCH', '/subaccounts/:id', 'subaccounts.manage'), r('POST', '/subaccounts/:id/sync', 'payouts.read'), r('POST', '/subaccounts/:id/onboarding-link', 'subaccounts.manage'),
   r('GET', '/subaccounts/:id/balance', 'payouts.read'), r('GET', '/subaccounts/:id/withdrawals', 'payouts.read'), r('POST', '/subaccounts/:id/withdrawals', 'payouts.create'),
+  r('GET', '/integration-kinds', 'developers.read'), r('GET', '/integrations', 'developers.read'), r('POST', '/integrations', 'developers.manage'),
+  r('PATCH', '/integrations/:id', 'developers.manage'), r('DELETE', '/integrations/:id', 'developers.manage'),
+  r('GET', '/integrations/:id/deliveries', 'developers.read'), r('POST', '/integrations/:id/test', 'developers.manage'),
   r('GET', '/webhook-endpoints', 'developers.read'), r('POST', '/webhook-endpoints', 'developers.manage'), r('PATCH', '/webhook-endpoints/:id', 'developers.manage'),
   r('DELETE', '/webhook-endpoints/:id', 'developers.manage'), r('GET', '/webhook-endpoints/:id/deliveries', 'developers.read'),
   r('POST', '/webhook-endpoints/:id/test', 'developers.manage'), r('POST', '/webhook-deliveries/:id/retry', 'developers.manage'),
@@ -198,7 +204,7 @@ export const authorize: MiddlewareHandler<AppEnv> = async (c, next) => {
 const TOOL_PERMS: Record<string, Permission[]> = {
   create_payment: ['charges.create'], get_payment: ['payments.read', 'payments.own'], cancel_payment: ['charges.create'], simulate_test_payment: ['charges.create'],
   list_payments: ['payments.read', 'payments.own'], refund_payment: ['payments.refund'], list_subaccounts: ['payouts.read'], list_providers: ['payments.read'],
-  simulate_routing: ['payments.read'], create_pix_automatic: ['payments.create'], list_pix_automatic: ['payments.read'], get_pix_automatic: ['payments.read'],
+  simulate_routing: ['payments.read'], list_cards: ['payments.read'], create_pix_automatic: ['payments.create'], list_pix_automatic: ['payments.read'], get_pix_automatic: ['payments.read'],
   charge_pix_automatic: ['payments.create'], cancel_pix_automatic: ['payments.refund'], list_disputes: ['payments.read'], submit_dispute_evidence: ['disputes.respond'],
   get_overview: ['payments.read'], get_balances: ['payouts.read'], list_payouts: ['payouts.read'], run_reconciliation: ['reconciliation.run'],
 }

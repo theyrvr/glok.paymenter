@@ -7,8 +7,10 @@ import { rateLimit } from '../auth.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { emit } from '../services/events.js'
 import { providers, type Method } from '../providers/index.js'
-import { type Mode } from '../services/routing.js'
-import { addressSchema, customerSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
+import { envForMode, type Mode } from '../services/routing.js'
+import { createCard } from '../services/cards.js'
+import { vaultMerchant, vaultPublicConfig } from '../lib/vault.js'
+import { addressSchema, cleanTracking, customerSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
 import { payToken } from '../services/serialize.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
@@ -18,7 +20,7 @@ const canSimulate = (p: { mode: string; status: string; provider: string | null 
   p.mode === 'test' && p.status === 'pending' && !!p.provider && (p.provider === 'sandbox' || !!providers[p.provider]?.simulatePayment)
 
 // Counted on the bytes actually read, so a body sent without Content-Length can't get past it
-const smallBody = bodyLimit({ maxSize: 4096, onError: (c) => c.json({ error: { message: 'Pedido grande demais.' } }, 413) })
+const smallBody = bodyLimit({ maxSize: 8192, onError: (c) => c.json({ error: { message: 'Pedido grande demais.' } }, 413) })
 
 // Public payment page data (/pay/:id?t=...). Only what the payer needs: no customer data, no ids of accounts.
 export const publicRoutes = new Hono()
@@ -45,17 +47,21 @@ publicRoutes.get('/payments/:id', async (c) => {
   let methods: Method[] = []
   let requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
+  let cardFields: Awaited<ReturnType<typeof vaultPublicConfig>> = null
   if (p.status === 'requires_method' && (!p.expires_at || new Date(p.expires_at).getTime() > Date.now())) {
     const [customer] = await sql<any[]>`select * from customers where id = ${p.customer_id}`
     const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id }, customer)
     methods = options.methods; requirements = options.requirements; wallets = options.wallets
+    // the buyer types the card into SuyPay's vault frame on this page; the number never comes here
+    if (options.cardFields) cardFields = await vaultPublicConfig(envForMode(p.mode as Mode), vaultMerchant(p.org_id, p.mode as Mode)).catch(() => null)
+    if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
   }
   return c.json({
     id: p.id, status: p.status, method: p.method, amount: Number(p.amount), description: p.description, merchant: p.org_name,
     next_action: p.status === 'pending' ? p.next_action : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
     can_simulate: canSimulate(p as any),
     test_provider: p.mode === 'test' ? p.provider : null,
-    available_methods: methods, method_requirements: requirements, wallets,
+    available_methods: methods, method_requirements: requirements, wallets, card_fields: cardFields,
   })
 })
 
@@ -97,20 +103,35 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
   const checked = customerSchema.safeParse(merged)
   if (!checked.success) throw badRequest(checked.error.issues[0]?.message ?? 'Confira os dados do comprador.', 'customer')
   const options = await publicMethodOptions(row, checked.data)
+  const cardInput = z.object({ vault_token: z.string().regex(/^tok_[A-Za-z0-9]{10,40}$/), holder_name: z.string().trim().min(2).max(120), installments: z.number().int().min(1).max(12).optional() }).strict().safeParse(input?.card)
+  if (method === 'card' && options.cardFields && !cardInput.success) throw badRequest('Preencha os dados do cartão.', 'card')
   if (!options.methods.includes(method)) return c.json({ error: { message: 'Esta forma não está disponível para a cobrança. Escolha outra.' } }, 422)
   if (options.requirements[method as Method]?.length) return c.json({ error: { message: 'Complete os dados necessários para esta forma de pagamento.' } }, 422)
   // Before the reservation: a failure here leaves the link payable
   if (Object.keys(payer).length) await fillCustomer(row.org_id, row.customer_id, checked.data)
+  // UTMs the buyer arrived with (the link's own query string). What the merchant sent when creating the link wins.
+  const arrived = trackingSchema.safeParse(input?.tracking ?? {})
+  const tracking = cleanTracking({ ...(arrived.success ? arrived.data : {}), ...(row.tracking ?? {}) })
+  if (tracking && JSON.stringify(tracking) !== JSON.stringify(row.tracking)) await sql`update payments set tracking = ${sql.json(tracking as any)} where id = ${pid}`
+  const buyerIp = c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+  await sql`update payments set client = ${sql.json({ ip: buyerIp ?? null, user_agent: c.req.header('user-agent')?.slice(0, 400) ?? null })} where id = ${pid}`
   const reserved = await sql`update payments set method = ${method}, status = 'processing', updated_at = now()
     where id = ${pid} and status = 'requires_method' returning *`
   if (!reserved.length) return c.json({ error: { message: 'Esta cobrança já está sendo preparada. Atualize a página.' } }, 409)
   const ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
   let result
   try {
+    // the card typed on this page becomes a saved card of this customer, charged right away with its CVC
+    let card: { id: string; installments?: number } | undefined
+    if (method === 'card' && options.cardFields && cardInput.success) {
+      const saved = await createCard(row.org_id, row.mode, { vault_token: cardInput.data.vault_token, holder_name: cardInput.data.holder_name, customer_id: row.customer_id, metadata: { source: 'payment_link', payment_id: pid } })
+      await sql`update payments set card_id = ${saved.id} where id = ${pid}`
+      card = { id: saved.id, installments: cardInput.data.installments }
+    }
     await emit(row.org_id, 'payment.processing', await paymentWithCustomer(reserved[0]), { paymentId: pid })
     result = await processPayment(row.org_id, row.mode, {
-      method, amount: Number(row.amount), currency: 'BRL', description: row.description ?? undefined, customer: checked.data,
-      metadata: row.metadata ?? {}, provider_account_id: row.provider_account_id ?? undefined,
+      method, amount: Number(row.amount), currency: 'BRL', description: row.description ?? undefined, customer: checked.data, card,
+      metadata: row.metadata ?? {}, provider_account_id: row.provider_account_id ?? undefined, tracking: tracking ?? undefined,
       expires_in_minutes: row.expires_at ? Math.max(5, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 60000)) : undefined,
     }, row, ip, { announced: 'processing' })
   } catch (e) {

@@ -8,6 +8,7 @@ import { evidenceSchema, listDisputes, submitEvidence } from '../services/disput
 import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
 import { decideRoute } from '../services/routing.js'
+import { listCards } from '../services/cards.js'
 import { serializeAccount, serializePayment } from '../services/serialize.js'
 import { balances, serializePayout } from '../services/payouts.js'
 import { serializeSubaccount } from '../services/subaccounts.js'
@@ -44,7 +45,8 @@ const tools: Tool[] = [
         phone: { type: 'string', description: 'With area code. Some accounts (Appmax) require it' },
         ip: { type: 'string', description: "Buyer's IP, used against fraud. Leave out if you don't know it" },
       }, ['name']),
-      card_token: { type: 'string', description: 'Required for card: token from the account card form (the card number never goes through SuyPay)' },
+      card_token: { type: 'string', description: "For card: token from the account's own card form (only that account can charge it)" },
+      card_id: { type: 'string', description: 'For card: a card saved in SuyPay (card_..., see list_cards). Any account that takes saved cards can charge it, with failover' },
       installments: { type: 'integer', minimum: 1, maximum: 21 },
       expires_in_minutes: { type: 'integer', minimum: 5 },
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
@@ -56,8 +58,9 @@ const tools: Tool[] = [
     }, ['method', 'amount', 'customer']),
     run: async (a, args) => {
       if (args.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos.')
-      const { card_token, installments, idempotency_key, ...rest } = args
-      const input = createPaymentSchema.parse({ ...rest, card: card_token ? { token: card_token, installments } : undefined })
+      if (args.card_id && !a.perms.has('payments.create')) throw new ApiError(403, 'permission', 'Esta credencial não cobra cartão salvo.')
+      const { card_token, card_id, installments, idempotency_key, ...rest } = args
+      const input = createPaymentSchema.parse({ ...rest, card: card_token || card_id ? { token: card_token, id: card_id, installments } : undefined })
       return createPayment(a.orgId, a.mode, input, args.idempotency_key, undefined, { createdBy: actorOf(a), ownOnly: ownOnly(a) })
     },
   },
@@ -157,10 +160,12 @@ const tools: Tool[] = [
   },
   {
     name: 'create_pix_automatic',
-    title: 'Create Pix Automático',
-    description: 'Start a recurring Pix (Pix Automático). Returns approval.qr_code: the customer scans it in the bank app, pays the first cycle and authorizes the next ones; later cycles are debited automatically. Needs a connected account that supports it (Asaas, Woovi or the test account). Customer document (CPF/CNPJ) is required; Woovi also needs the full address.',
+    title: 'Create subscription (Pix Automático or card)',
+    description: 'Start a subscription. method "pix_automatic" (default): returns approval.qr_code; the customer scans it in the bank app, pays the first cycle and authorizes the next ones (Asaas, Woovi or the test account; CPF/CNPJ required, Woovi also the full address). method "card": charges a card saved in SuyPay (card_id, see list_cards) now and on every cycle, through any account that takes saved cards, with failover; failed cycles are retried 3 times, 2 days apart, then the subscription turns past_due.',
     inputSchema: obj({
-      customer: obj({ name: { type: 'string' }, document: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, address: { type: 'object' } }, ['name', 'document']),
+      method: { type: 'string', enum: ['pix_automatic', 'card'] },
+      card_id: { type: 'string', description: 'Required for method "card"' },
+      customer: obj({ name: { type: 'string' }, document: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, address: { type: 'object' } }, ['name']),
       frequency: { type: 'string', enum: ['weekly', 'monthly', 'quarterly', 'semiannually', 'annually'] },
       amount: { type: 'integer', description: 'Cents per cycle. Omit for a variable amount' },
       first_amount: { type: 'integer', description: 'Cents charged on approval. Defaults to amount' },
@@ -171,10 +176,18 @@ const tools: Tool[] = [
     run: (a, args) => createSubscription(a.orgId, a.mode, createSubscriptionSchema.parse(args)),
   },
   {
+    name: 'list_cards',
+    title: 'List saved cards',
+    description: 'Cards saved in SuyPay (card_...): brand, last 4 digits, expiry and customer. Never the number. Filter by customer_id.',
+    inputSchema: obj({ customer_id: { type: 'string' }, limit: { type: 'integer', maximum: 100 } }),
+    annotations: { readOnlyHint: true },
+    run: (a, q) => listCards(a.orgId, a.mode, { customer_id: q.customer_id, limit: String(q.limit ?? 20) }),
+  },
+  {
     name: 'list_pix_automatic',
-    title: 'List Pix Automático',
-    description: 'Recurring Pix authorizations, newest first. status: pending (waiting the customer), active, canceled, refused, expired.',
-    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'canceled', 'refused', 'expired'] }, limit: { type: 'integer', maximum: 100 } }),
+    title: 'List subscriptions',
+    description: 'Subscriptions (Pix Automático and card), newest first. status: pending (waiting the customer or the first charge), active, past_due (card cycles kept failing), canceled, refused, expired.',
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'past_due', 'canceled', 'refused', 'expired'] }, limit: { type: 'integer', maximum: 100 } }),
     annotations: { readOnlyHint: true },
     run: (a, q) => listSubscriptions(a.orgId, a.mode, { status: q.status, limit: String(q.limit ?? 20) }),
   },
@@ -282,7 +295,7 @@ async function handle(msg: any, auth: AuthCtx) {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'suypay', title: 'SuyPay Payments', version: '1.1.0' },
-        instructions: `SuyPay orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, RivooPay). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
+        instructions: `SuyPay orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, PagBank, RivooPay). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
       })
     }
     case 'ping':

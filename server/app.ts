@@ -12,6 +12,8 @@ import { publicStats } from './routes/stats.js'
 import { invites } from './routes/invites.js'
 import { misc } from './routes/misc.js'
 import { orgs } from './routes/orgs.js'
+import { cardRoutes } from './routes/cards.js'
+import { integrationRoutes } from './routes/integrations.js'
 import { paymentRoutes } from './routes/payments.js'
 import { publicRoutes } from './routes/public.js'
 import { recurring } from './routes/recurring.js'
@@ -26,6 +28,7 @@ import { syncPendingSubaccounts } from './services/subaccounts.js'
 import { syncDisputes } from './services/disputes.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
+import { retryDueIntegrations } from './services/integrations.js'
 import { openapi } from './openapi.js'
 import { logLine } from './providers/index.js'
 import { stream } from './services/live.js'
@@ -37,6 +40,8 @@ v1.get('/stream', sessionOnly, stream)
 v1.route('/orgs', orgs)
 v1.route('/', providerRoutes)
 v1.route('/', paymentRoutes)
+v1.route('/', cardRoutes)
+v1.route('/', integrationRoutes)
 v1.route('/', recurring)
 v1.route('/', payoutRoutes)
 v1.route('/', subaccountRoutes)
@@ -49,7 +54,7 @@ cron.use('*', async (c, next) => {
   if (!env.CRON_SECRET || c.req.header('authorization') !== `Bearer ${env.CRON_SECRET}`) return c.json({ error: 'unauthorized' }, 401)
   return next()
 })
-cron.get('/webhooks', async (c) => c.json(await retryDueDeliveries()))
+cron.get('/webhooks', async (c) => c.json({ ...(await retryDueDeliveries()), integrations: await retryDueIntegrations() }))
 cron.get('/reconcile', async (c) => {
   const end = new Date()
   const start = new Date(end.getTime() - 2 * 86400_000)

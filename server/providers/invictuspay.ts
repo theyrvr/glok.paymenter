@@ -1,7 +1,7 @@
 import { bareBase64, digits, findPixCode, http, ProviderError, type PaymentStatus, type PayoutStatus, type PixKeyType, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderPayout } from './types.js'
 
-// InvictusPay (API v1): Pix and boleto, cash-out to a Pix key. Card needs the raw card number in the request,
-// which SuyPay never handles, so it is left out. Production only. Answers are { success, data }.
+// InvictusPay (API v1): Pix and boleto, cash-out to a Pix key. Card takes the raw card number, but its card fields
+// are not published: it stays out until they are (then it can take cards from SuyPay's vault, like TriboPay). Production only. Answers are { success, data }.
 const BASE = 'https://api.invictuspayv2.com.br/api/v1'
 
 const STATUS: Record<string, PaymentStatus> = {

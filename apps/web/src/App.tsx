@@ -6,6 +6,7 @@ import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
 import { Invite } from './pages/Invite'
 import { Pay } from './pages/Pay'
+import { Privacy, Terms } from './pages/Legal'
 import { Subscriptions, SubscriptionDetail } from './pages/app/Subscriptions'
 import { Disputes } from './pages/app/Disputes'
 import { Layout } from './pages/app/Layout'
@@ -25,6 +26,7 @@ import { NotFound, PanelNotFound } from './pages/NotFound'
 import { api } from './lib/api'
 import { Avatar, Button, Card, Field, Input, Logo, LogoSymbol, Notice } from './ui'
 import { Webhooks } from './pages/app/Webhooks'
+import { Integrations } from './pages/app/Integrations'
 import { Events } from './pages/app/Events'
 import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
@@ -43,7 +45,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 
 /** Words after /app/ that are screens, not companies: an old link like /app/payments goes to the open company */
-const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'connections', 'rules', 'reconciliation', 'developers', 'webhooks', 'events', 'settings', 'providers', 'routing'])
+const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'connections', 'rules', 'reconciliation', 'developers', 'webhooks', 'integrations', 'events', 'settings', 'providers', 'routing'])
 
 /** /app → the company opened last (or the first one) */
 function OrgHome() {
@@ -120,6 +122,8 @@ function useRouteMeta() {
     const pay = onCheckoutHost() || pathname.startsWith('/pay/')
     const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
     if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
+    if (pathname === '/privacidade') return setMeta({ title: 'Política de privacidade · SuyPay', description: 'Como a SuyPay trata dados pessoais de lojistas e compradores, segundo a LGPD.', path: '/privacidade' })
+    if (pathname === '/termos') return setMeta({ title: 'Termos de uso · SuyPay', description: 'As regras para usar a SuyPay: painel, API, página de pagamento e cofre de cartões.', path: '/termos' })
     setMeta({
       title: pay ? 'Pagamento · SuyPay' : oauth ? 'Autorizar app · SuyPay' : pathname.startsWith('/login') ? 'Entrar · SuyPay' : pathname.startsWith('/convite') ? 'Convite · SuyPay' : 'Painel · SuyPay',
       description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta SuyPay.' : SITE_DESCRIPTION,
@@ -132,6 +136,8 @@ export function App() {
   useRouteMeta()
   if (window.location.hostname.startsWith('oauth.')) return <Routes><Route path="*" element={<OAuthConsent />} /></Routes>
   if (onCheckoutHost()) return <Routes>
+    <Route path="/privacidade" element={<Privacy />} />
+    <Route path="/termos" element={<Terms />} />
     <Route path="/:id" element={<Pay />} />
     <Route path="/pay/:id" element={<Pay />} />
     <Route path="*" element={<Pay />} />
@@ -151,6 +157,7 @@ export function App() {
       <Route path="rules" element={<Rules />} />
       <Route path="reconciliation" element={<Reconciliation />} />
       <Route path="webhooks" element={<Webhooks />} />
+      <Route path="integrations" element={<Integrations />} />
       <Route path="events" element={<Events />} />
       <Route path="settings" element={<Settings />} />
       <Route path="settings/team" element={<Team />} />
@@ -176,6 +183,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
+      <Route path="/privacidade" element={<Privacy />} />
+      <Route path="/termos" element={<Terms />} />
       <Route path="/login" element={<Login />} />
       <Route path="/convite/:token" element={<Invite />} />
       <Route path="/pay/:id" element={<Pay />} />

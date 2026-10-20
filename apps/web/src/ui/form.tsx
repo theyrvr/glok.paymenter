@@ -21,8 +21,8 @@ export function Input({ prefix, suffix, className = '', ...rest }: Omit<InputHTM
   )
 }
 
-export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className="textarea" {...props} />
+export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea className={className ? `textarea ${className}` : 'textarea'} {...props} />
 }
 
 /** BRL money input: typing "4990" shows "49,90". Value is in cents. */

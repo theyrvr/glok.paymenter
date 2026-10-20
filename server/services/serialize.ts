@@ -36,6 +36,9 @@ export function serializePayment(p: any, customer?: any) {
     failure_code: p.failure_code ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
     subscription_id: p.subscription_id ?? null,
+    card: p.card_id ?? null,
+    /** utm_*, src, sck and ad click ids the sale came with */
+    tracking: p.tracking ?? null,
     /** Parts of the amount sent to subaccounts; the main account keeps the rest and pays the fees */
     splits: p.splits ?? [],
     /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise SuyPay's live payment status and next action. */
@@ -100,16 +103,42 @@ export function serializeSubscription(s: any, customer?: any) {
     end_date: s.end_date,
     next_charge_date: s.next_charge_date,
     retry: s.retry,
+    /** pix_automatic: the customer's bank debits each cycle · card: SuyPay charges the saved card on each cycle */
+    method: s.method ?? 'pix_automatic',
+    card: s.card_id ?? null,
+    /** Card: cycles in a row that failed. At the limit the subscription turns past_due */
+    failed_attempts: s.failed_attempts ?? 0,
     customer: customer ? serializeCustomer(customer) : s.customer_id,
     provider: s.provider,
     provider_account_id: s.provider_account_id,
     provider_authorization_id: s.provider_authorization_id,
     /** What the customer scans (or opens) to approve the Pix Automático */
-    approval: s.status === 'pending' ? { qr_code: s.qr_code, qr_code_base64: s.qr_code_base64, url: s.approval_url } : null,
+    approval: s.status === 'pending' && s.method !== 'card' ? { qr_code: s.qr_code, qr_code_base64: s.qr_code_base64, url: s.approval_url } : null,
     metadata: s.metadata,
     canceled_at: s.canceled_at,
     created_at: s.created_at,
     updated_at: s.updated_at,
+  }
+}
+
+/** A card from the vault: never the number, only what the buyer would recognize on a receipt */
+export function serializeCard(c: any, customer?: any) {
+  return {
+    id: c.id,
+    object: 'card',
+    mode: c.mode,
+    brand: c.brand,
+    last4: c.last4,
+    exp_month: c.exp_month,
+    exp_year: c.exp_year,
+    holder_name: c.holder_name,
+    /** The same card number always gives the same fingerprint, across customers */
+    fingerprint: c.fingerprint,
+    customer: customer ? serializeCustomer(customer) : c.customer_id,
+    /** Until when the CVC is still in the vault (1 hour after the buyer typed it): accounts that need it can be used until then */
+    cvc_available_until: c.cvc_until && new Date(c.cvc_until).getTime() > Date.now() ? c.cvc_until : null,
+    metadata: c.metadata,
+    created_at: c.created_at,
   }
 }
 
