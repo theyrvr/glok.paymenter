@@ -67,7 +67,7 @@ deviceRoutes.post('/me/devices/:id/test', async (c) => {
   const { sendPush } = await import('../lib/push.js')
   const { env } = await import('../env.js')
   if (!env.FCM) return c.json({ error: { type: 'invalid_request', message: 'As notificações ainda não estão ligadas neste servidor (FCM).' } }, 400)
-  const result = await sendPush(d.token, { title: 'Notificações ligadas', body: 'É assim que as vendas aprovadas vão aparecer.', data: { url: '/app' } })
+  const result = await sendPush(d.token, { title: 'Notificações ligadas', body: 'É assim que as vendas aprovadas vão aparecer.', channel: 'sales', data: { url: '/app', kind: 'test' } })
   if (result === 'gone') await sql`delete from devices where id = ${d.id}`
   return c.json({ result })
 })

@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import { API } from '../lib/api'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
+import { isNativeApp, signInWithBrowser } from '../lib/native'
 import { useSession } from '../lib/session'
 import { Logo, Notice } from '../ui'
 
 const ERRORS: Record<string, string> = {
   invalid_state: 'O login demorou demais. Tente de novo.',
   access_denied: 'Você cancelou no GitHub.',
+  app_signin: 'Não deu para voltar do navegador para o app. Tente de novo.',
 }
 
 export function Login() {
@@ -16,6 +19,7 @@ export function Login() {
   const wanted = params.get('redirect') ?? ''
   const redirect = /^\/(?![\/\\])/.test(wanted) ? wanted : '/app'
   const error = params.get('error')
+  const [opening, setOpening] = useState(false)
   if (status === 'authenticated') {
     // server routes (the OAuth hand-off) are full page loads, not screens of this app
     if (redirect.startsWith('/api/')) { location.replace(redirect); return null }
@@ -30,7 +34,11 @@ export function Login() {
           <p>Use sua conta do GitHub. No primeiro acesso, sua empresa é criada na hora.</p>
         </div>
         {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
-        <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`}><I.github /> Continuar com GitHub</a>
+        {/* in the app, GitHub opens in the phone's browser (its saved login, its password manager) and comes back */}
+        <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`} aria-busy={opening}
+          onClick={(e) => { if (!isNativeApp()) return; e.preventDefault(); setOpening(true); void signInWithBrowser(API, redirect).finally(() => setTimeout(() => setOpening(false), 1500)) }}>
+          <I.github /> Continuar com GitHub
+        </a>
         <p className="xs muted" style={{ margin: 0 }}>Só pedimos seu nome, foto e e-mail. Nada dos seus repositórios.</p>
       </div>
     </div>

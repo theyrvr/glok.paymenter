@@ -9,11 +9,23 @@ import { Badge, Button, Card, Checkbox, Empty, Notice, SkeletonRows, Switch, use
 
 const EVENT_LABEL: Record<string, string> = {
   'payment.succeeded': 'Venda aprovada',
+  'payment.refunded': 'Devolução feita (inteira ou parcial)',
+  'risk.blocked': 'Cobrança barrada pela Proteção',
   'dispute.created': 'Nova contestação (MED ou chargeback)',
+  'dispute.closed': 'Contestação ganha, perdida ou encerrada',
   'payout.paid': 'Saque pago',
   'payout.failed': 'Saque não concluído',
+  'subscription.activated': 'Nova assinatura',
   'subscription.past_due': 'Assinatura atrasada no cartão',
+  'subscription.canceled': 'Assinatura cancelada',
 }
+/** The list in groups, so ten switches read as three short lists */
+const GROUPS: [string, string[]][] = [
+  ['Vendas', ['payment.succeeded', 'payment.refunded', 'risk.blocked']],
+  ['Contestações', ['dispute.created', 'dispute.closed']],
+  ['Saques', ['payout.paid', 'payout.failed']],
+  ['Assinaturas', ['subscription.activated', 'subscription.past_due', 'subscription.canceled']],
+]
 
 /**
  * Configuração › Geral: the phones where this person has the SuyPay app, and what each one is told. Per person,
@@ -76,12 +88,20 @@ export function PhonesCard() {
                   <Button size="sm" variant="ghost" onClick={() => remove(d)}>Parar</Button>
                 </span>
               </header>
-              <div className="phone-events">
-                {data.events.map((ev) => (
-                  <Checkbox key={ev} checked={d.prefs.events.includes(ev)} disabled={busy === d.id}
-                    onChange={(on) => save(d, { prefs: { ...d.prefs, events: on ? [...d.prefs.events, ev] : d.prefs.events.filter((x: string) => x !== ev) } })}>{EVENT_LABEL[ev] ?? ev}</Checkbox>
-                ))}
-              </div>
+              {GROUPS.map(([title, evs]) => {
+                const shown = evs.filter((ev) => data.events.includes(ev))
+                return shown.length ? (
+                  <div key={title} className="phone-group">
+                    <div className="nav-h">{title}</div>
+                    <div className="phone-events">
+                      {shown.map((ev) => (
+                        <Checkbox key={ev} checked={d.prefs.events.includes(ev)} disabled={busy === d.id}
+                          onChange={(on) => save(d, { prefs: { ...d.prefs, events: on ? [...d.prefs.events, ev] : d.prefs.events.filter((x: string) => x !== ev) } })}>{EVENT_LABEL[ev] ?? ev}</Checkbox>
+                      ))}
+                    </div>
+                  </div>
+                ) : null
+              })}
               <div className="row wrap" style={{ gap: 12, justifyContent: 'space-between' }}>
                 <span className="small">Avisar também do modo de teste</span>
                 <Switch checked={!!d.prefs.test} disabled={busy === d.id} label="Avisar também do modo de teste" onChange={(v) => save(d, { prefs: { ...d.prefs, test: v } })} />

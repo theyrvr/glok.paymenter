@@ -39,10 +39,10 @@ export async function createCard(orgId: string, mode: Mode, input: z.infer<typeo
 
   let customerId: string | null = null
   if (input.customer_id) {
-    const [c] = await sql`select id from customers where id = ${input.customer_id} and org_id = ${orgId}`
+    const [c] = await sql`select id from customers where id = ${input.customer_id} and org_id = ${orgId} and mode = ${mode}`
     if (!c) throw notFound('Cliente')
     customerId = c.id
-  } else if (input.customer) customerId = (await upsertCustomer(orgId, input.customer)).id
+  } else if (input.customer) customerId = (await upsertCustomer(orgId, mode, input.customer)).id
 
   const row = {
     id: id('card'), org_id: orgId, mode, customer_id: customerId, vault_token: info.tokenId, brand: info.brand, bin: info.bin, last4: info.last4,

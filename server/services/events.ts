@@ -32,16 +32,17 @@ export function sign(secret: string, body: string, t = Math.floor(Date.now() / 1
 
 /** Persist a normalized event and fan it out to the org's webhook endpoints. */
 export async function emit(orgId: string, type: EventType, data: unknown, opts: { paymentId?: string; provider?: string; raw?: unknown } = {}) {
+  const mode = await modeOf(data, opts.paymentId)
   const evt = {
-    id: id('evt'), org_id: orgId, type, payment_id: opts.paymentId ?? null, provider: opts.provider ?? null,
+    id: id('evt'), org_id: orgId, type, payment_id: opts.paymentId ?? null, provider: opts.provider ?? null, mode,
     data: data as any, raw: (opts.raw ?? null) as any, created_at: new Date(),
   }
   await sql`insert into events ${sql(evt)}`
   // "ping" is SuyPay's own note (a webhook for a payment we don't know): kept in the log, never sent out
   if (type === 'ping') return evt
-  await publish(orgId, type, data, opts.paymentId)
+  await publish(orgId, type, data, opts.paymentId, mode)
   // the phone app (sale, dispute, payout): a few seconds at most, never failing the event
-  await (await import('./notify.js')).notifyDevices(orgId, type, data).catch((e) => console.error('[push]', (e as Error).message))
+  await (await import('./notify.js')).notifyDevices(orgId, type, data, mode).catch((e) => console.error('[push]', (e as Error).message))
   if (PAID_TYPES.has(type)) await countPaid(data)
   // integrations never hold the event up: a slow tool is retried later
   await (await import('./integrations.js')).fanOut(orgId, type, evt.id, opts.paymentId).catch((e) => console.error('[integrations]', (e as Error).message))
@@ -57,6 +58,14 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
     await Promise.allSettled(deliveries.map((d) => deliver(d.id)))
   }
   return evt
+}
+
+/** The event's mode: its object's own, or its payment's (a dispute has none of its own). Null = the company's, both modes. */
+async function modeOf(data: any, paymentId?: string): Promise<'test' | 'live' | null> {
+  if (data?.mode === 'test' || data?.mode === 'live') return data.mode
+  if (!paymentId) return null
+  const [p] = await sql`select mode from payments where id = ${paymentId}`
+  return p?.mode ?? null
 }
 
 const PAID_TYPES = new Set(['payment.succeeded', 'payment.partially_refunded', 'payment.refunded'])

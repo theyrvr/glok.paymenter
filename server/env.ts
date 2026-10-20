@@ -33,6 +33,8 @@ export const env = {
     if (!projectId || !clientEmail || !key) return null
     return { projectId, clientEmail, privateKey: key.replace(/\\n/g, '\n') }
   },
+  /** HERE (Autocomplete API) for address suggestions on the payment page and panel (routes/address.ts). Unset: no suggestions, the CEP still fills in. */
+  get HERE_API_KEY() { return process.env.HERE_API_KEY || null },
   get APP_URL() {
     if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
     if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`

@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS customers (
   provider_refs jsonb NOT NULL DEFAULT '{}'::jsonb, -- { "<provider_account_id>": "cus_xxx" }
   created_at    timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS customers_org_document ON customers(org_id, document) WHERE document IS NOT NULL;
+-- unique per (org, mode, document): see "customers belong to one mode" below
 
 CREATE TABLE IF NOT EXISTS payments (
   id                  text PRIMARY KEY,
@@ -611,3 +611,53 @@ CREATE TABLE IF NOT EXISTS devices (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS devices_user ON devices(user_id);
+
+-- 2026-10-20: customers belong to one mode, like payments, cards and subscriptions. Before this a buyer typed in test
+-- mode was the same row a real sale updated (name, e-mail, address), and the test list showed real buyers.
+-- Rows from before: live when any live payment, subscription or card uses them, test otherwise. One used by both
+-- modes stays live and the test side gets its own copy.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS mode text;
+-- the old index is unique per (org, document): the test copy below would collide with it
+DROP INDEX IF EXISTS customers_org_document;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM customers WHERE mode IS NULL) THEN
+    CREATE TEMP TABLE customer_uses AS
+      SELECT customer_id, mode FROM payments WHERE customer_id IS NOT NULL
+      UNION SELECT customer_id, mode FROM subscriptions WHERE customer_id IS NOT NULL
+      UNION SELECT customer_id, mode FROM cards WHERE customer_id IS NOT NULL;
+    CREATE TEMP TABLE customer_split AS
+      SELECT c.id AS old_id, 'cus_' || substr(md5(random()::text || c.id || clock_timestamp()::text), 1, 24) AS new_id
+      FROM customers c
+      WHERE c.mode IS NULL
+        AND EXISTS (SELECT 1 FROM customer_uses u WHERE u.customer_id = c.id AND u.mode = 'live')
+        AND EXISTS (SELECT 1 FROM customer_uses u WHERE u.customer_id = c.id AND u.mode = 'test');
+    INSERT INTO customers (id, org_id, mode, name, email, document, phone, address, provider_refs, created_at)
+      SELECT s.new_id, c.org_id, 'test', c.name, c.email, c.document, c.phone, c.address, c.provider_refs, c.created_at
+      FROM customer_split s JOIN customers c ON c.id = s.old_id;
+    UPDATE payments p SET customer_id = s.new_id FROM customer_split s WHERE p.customer_id = s.old_id AND p.mode = 'test';
+    UPDATE subscriptions x SET customer_id = s.new_id FROM customer_split s WHERE x.customer_id = s.old_id AND x.mode = 'test';
+    UPDATE cards x SET customer_id = s.new_id FROM customer_split s WHERE x.customer_id = s.old_id AND x.mode = 'test';
+    UPDATE customers c SET mode = CASE WHEN EXISTS (SELECT 1 FROM customer_uses u WHERE u.customer_id = c.id AND u.mode = 'live') THEN 'live' ELSE 'test' END
+      WHERE c.mode IS NULL;
+    DROP TABLE customer_split;
+    DROP TABLE customer_uses;
+  END IF;
+END $$;
+ALTER TABLE customers ALTER COLUMN mode SET DEFAULT 'test';
+ALTER TABLE customers ALTER COLUMN mode SET NOT NULL;
+DO $$ BEGIN
+  ALTER TABLE customers ADD CONSTRAINT customers_mode CHECK (mode IN ('test','live'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS customers_org_mode_document ON customers(org_id, mode, document) WHERE document IS NOT NULL;
+CREATE INDEX IF NOT EXISTS customers_org_mode ON customers(org_id, mode, created_at DESC);
+
+-- The event log in one mode too: the panel's Eventos and the live stream show only the mode on screen. Null for what
+-- belongs to the company in both (a reconciliation run). A dispute takes its payment's mode.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS mode text;
+UPDATE events e SET mode = coalesce(e.data->>'mode', (SELECT p.mode FROM payments p WHERE p.id = e.payment_id))
+  WHERE e.mode IS NULL AND (e.data ? 'mode' OR e.payment_id IS NOT NULL);
+CREATE INDEX IF NOT EXISTS events_org_mode_created ON events(org_id, mode, created_at DESC);
+
+-- 2026-10-20: more kinds of phone notification (devolução, contestação encerrada, nova assinatura, Proteção...).
+-- New phones start with the ones that need someone; each person turns on the rest in Configuração.
+ALTER TABLE devices ALTER COLUMN prefs SET DEFAULT '{"events":["payment.succeeded","dispute.created","dispute.closed","payout.failed","subscription.past_due","risk.blocked"],"test":false}'::jsonb;

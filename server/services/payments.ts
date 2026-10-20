@@ -165,13 +165,17 @@ const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', 
 export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret'>) =>
   `${env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`
 
-export async function upsertCustomer(orgId: string, c: CreatePaymentInput['customer']) {
+/**
+ * Customers live in one mode, like payments: a buyer typed in test mode is never the record a real sale updates, and
+ * the same CPF can be one customer in each mode.
+ */
+export async function upsertCustomer(orgId: string, mode: Mode, c: CreatePaymentInput['customer']) {
   const document = c.document?.replace(/\D/g, '') || null
-  const row = { id: id('cus'), org_id: orgId, name: c.name, email: c.email ?? null, document, phone: c.phone ?? null, address: (c.address ?? null) as any }
+  const row = { id: id('cus'), org_id: orgId, mode, name: c.name, email: c.email ?? null, document, phone: c.phone ?? null, address: (c.address ?? null) as any }
   if (document) {
     const [r] = await sql`
       insert into customers ${sql(row)}
-      on conflict (org_id, document) where document is not null
+      on conflict (org_id, mode, document) where document is not null
       do update set name = excluded.name, email = coalesce(excluded.email, customers.email), phone = coalesce(excluded.phone, customers.phone), address = coalesce(excluded.address, customers.address)
       returning *`
     return r
@@ -250,7 +254,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   if (lock && !(await redis().set(lock, '1', 'EX', 60, 'NX'))) throw new ApiError(409, 'conflict', 'Essa cobrança já está sendo criada. Aguarde um instante.')
   let created: any
   try {
-    const customer = await upsertCustomer(orgId, input.customer)
+    const customer = await upsertCustomer(orgId, mode, input.customer)
     const payment = {
       id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
       description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null, created_by: opts.createdBy ?? null,

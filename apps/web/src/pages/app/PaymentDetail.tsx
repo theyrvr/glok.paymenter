@@ -82,7 +82,7 @@ export function PaymentDetail() {
       <div className="pay-hero">
         <div className="row wrap" style={{ gap: 12 }}><span className="pay-amount"><RollNumber value={p.amount} format={money} /></span><Status status={p.status} /></div>
         <div className="pay-meta">
-          <Method method={p.method} />
+          <Method method={p.method} only={p.payment_methods} />
           <span>{p.customer?.name}</span>
           <span>{date(p.created_at)}</span>
           <Copy text={p.id} label={p.id} />
@@ -111,7 +111,7 @@ export function PaymentDetail() {
 
       <div className="grid grid-main">
         <div className="stack">
-          {p.payment_url && <Card title="Link de pagamento" subtitle={p.status === 'requires_method' ? 'Envie este link. O cliente escolhe como pagar, e a forma aparece aqui.' : p.method ? `Forma escolhida: ${METHOD_LABEL[p.method] ?? p.method}` : 'Página para acompanhar a cobrança'}>
+          {p.payment_url && <Card title="Link de pagamento" subtitle={p.status === 'requires_method' ? (p.payment_methods?.length === 1 ? `Envie este link. O cliente paga por ${(METHOD_LABEL[p.payment_methods[0]] ?? p.payment_methods[0]).toLowerCase()} nessa página.` : 'Envie este link. O cliente escolhe como pagar, e a forma aparece aqui.') : p.method ? `Forma escolhida: ${METHOD_LABEL[p.method] ?? p.method}` : 'Página para acompanhar a cobrança'}>
             <div className="stack" style={{ gap: 12 }}>
               <div className="payload payment-url" aria-label="Link de pagamento">{p.payment_url}</div>
               <div className="row wrap">
@@ -205,7 +205,7 @@ export function PaymentDetail() {
           <Card title="Detalhes">
             <dl className="kv">
               <div><dt>Recebido por</dt><dd><Via provider={winner?.provider ?? p.provider} /></dd></div>
-              <div><dt>Forma de pagamento</dt><dd><Method method={p.method} /></dd></div>
+              <div><dt>Forma de pagamento</dt><dd><Method method={p.method} only={p.payment_methods} /></dd></div>
               <div><dt>Código na conta</dt><dd>{p.provider_payment_id ? <Copy text={p.provider_payment_id} label={p.provider_payment_id} /> : '—'}</dd></div>
               {p.end_to_end_id && <div><dt>Pix (E2E)</dt><dd><Copy text={p.end_to_end_id} label={p.end_to_end_id} /></dd></div>}
               {p.failure_code && <div><dt>Código do erro</dt><dd className="mono">{p.failure_code}</dd></div>}

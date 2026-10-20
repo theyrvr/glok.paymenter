@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { I } from '../components/icons'
 
 export function Field({ label, hint, error, children, optional }: { label: ReactNode; hint?: ReactNode; error?: string | null; children: ReactNode; optional?: boolean }) {
@@ -12,15 +12,15 @@ export function Field({ label, hint, error, children, optional }: { label: React
   )
 }
 
-export function Input({ prefix, suffix, className = '', ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> & { prefix?: ReactNode; suffix?: ReactNode }) {
+export const Input = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> & { prefix?: ReactNode; suffix?: ReactNode }>(function Input({ prefix, suffix, className = '', ...rest }, ref) {
   return (
     <label className={`input ${className}`}>
       {prefix && <span className="input-affix">{prefix}</span>}
-      <input {...rest} />
+      <input ref={ref} {...rest} />
       {suffix && <span className="input-affix">{suffix}</span>}
     </label>
   )
-}
+})
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={className ? `textarea ${className}` : 'textarea'} {...props} />

@@ -5,20 +5,28 @@ import type { CapacitorConfig } from '@capacitor/cli'
  * release for each change. What only an app can do is native: sale notifications (Firebase Cloud Messaging on
  * Android and iOS), the Android back button and the splash. Without internet it shows www/index.html.
  *
+ * Only the panel opens inside the app. The site, the docs, payment pages and the GitHub sign-in open in the phone's
+ * browser (Chrome on Android): the panel opens them in a browser tab (lib/native.ts), and any other address outside
+ * allowNavigation is handed to the system by Capacitor itself. Sign-in comes back through com.suypay.app://auth.
+ *
  * SUYPAY_DASH_URL changes the address (a preview, or http://10.0.2.2:5173/app in the Android emulator).
  */
 const url = process.env.SUYPAY_DASH_URL || 'https://dash.suypay.com'
+const host = new URL(url).hostname
+/** api.<domain> next to dash.<domain>: the panel calls it, and the sign-in hand-off loads from it */
+const api = host.startsWith('dash.') ? host.replace(/^dash\./, 'api.') : host
 
 const config: CapacitorConfig = {
   appId: 'com.suypay.app',
   appName: 'SuyPay',
   webDir: 'www',
   backgroundColor: '#0c0b0d',
+  // the panel knows it is inside the app before any script of it runs (index.html): no landing, no site chrome
+  appendUserAgent: 'SuyPayApp',
   server: {
     url,
     cleartext: url.startsWith('http://'),
-    // everything of SuyPay stays inside the app, and so does the GitHub sign-in that comes back to it
-    allowNavigation: ['*.suypay.com', 'suypay.com', 'github.com', '*.github.com'],
+    allowNavigation: [...new Set([host, api])],
     errorPath: 'index.html',
   },
   android: { allowMixedContent: false, captureInput: true },
@@ -26,7 +34,8 @@ const config: CapacitorConfig = {
   // two Firebase packages under the same SwiftPM identity otherwise (capacitor-firebase#959)
   experimental: { ios: { spm: { packageOptions: { '@capacitor-firebase/messaging': { symlink: true } } } } },
   plugins: {
-    SplashScreen: { launchShowDuration: 900, launchAutoHide: true, backgroundColor: '#0c0b0d', showSpinner: false, androidScaleType: 'CENTER_INSIDE', splashFullScreen: false, splashImmersive: false },
+    // stays until the panel has drawn its first screen (lib/native.ts → hideSplash), at most 6 s
+    SplashScreen: { launchShowDuration: 6000, launchAutoHide: true, launchFadeOutDuration: 200, backgroundColor: '#0c0b0d', showSpinner: false, androidScaleType: 'CENTER_INSIDE', splashFullScreen: false, splashImmersive: false },
     StatusBar: { overlaysWebView: false, style: 'DARK', backgroundColor: '#0c0b0d' },
     // a sale arriving with the app open also shows as a banner (iOS); the panel shows its own toast too
     FirebaseMessaging: { presentationOptions: ['badge', 'sound', 'alert'] },

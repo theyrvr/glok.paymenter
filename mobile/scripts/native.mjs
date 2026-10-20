@@ -75,6 +75,16 @@ if (platform === 'android') {
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
     `, /<\/application>/)
   ensure(manifest, 'POST_NOTIFICATIONS', `    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n`, /<\/manifest>/)
+  // the GitHub sign-in happens in Chrome and comes back here (com.suypay.app://auth, see server/routes/auth.ts)
+  ensure(manifest, 'android:scheme="com.suypay.app"', `
+            <!-- SuyPay: back from the sign-in in the browser -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.suypay.app" android:host="auth" />
+            </intent-filter>
+        `, /<\/activity>/)
 }
 
 if (platform === 'ios') {
@@ -104,6 +114,8 @@ if (platform === 'ios') {
   // remote notifications as a background mode
   const info = join(app, 'Info.plist')
   ensure(info, 'remote-notification', `\t<key>UIBackgroundModes</key>\n\t<array>\n\t\t<string>remote-notification</string>\n\t</array>\n`, /<\/dict>\s*<\/plist>\s*$/)
+  // back from the sign-in in Safari: com.suypay.app://auth (server/routes/auth.ts)
+  ensure(info, '<string>com.suypay.app</string>\n\t\t\t</array>', `\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>com.suypay.app.auth</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n\t\t\t\t<string>com.suypay.app</string>\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n`, /<\/dict>\s*<\/plist>\s*$/)
 
   // push entitlement + the plist as a bundle resource, in the Xcode project
   const entitlements = join(app, 'App.entitlements')

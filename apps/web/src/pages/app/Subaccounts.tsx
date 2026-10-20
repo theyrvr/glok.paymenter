@@ -9,7 +9,7 @@ import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, providerName, Segmented, Select, Skeleton, Status, useToast, type Tone } from '../../ui'
-import { lookupZip } from './CustomerFields'
+import { lookupZip } from '../../components/AddressFields'
 
 export const SUBACCOUNT_STATUS: Record<string, { label: string; tone: Tone }> = {
   pending: { label: 'Em cadastro', tone: 'warn' }, active: { label: 'Ativa', tone: 'ok' }, refused: { label: 'Recusada', tone: 'bad' },

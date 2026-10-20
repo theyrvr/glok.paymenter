@@ -43,12 +43,12 @@ export async function upsertDispute(account: AccountRow, ev: ProviderEvent) {
   return saved
 }
 
-export async function listDisputes(orgId: string, q: Record<string, string>) {
+export async function listDisputes(orgId: string, mode: string, q: Record<string, string>) {
   const limit = Math.min(Number(q.limit ?? 50) || 50, 100)
   const rows = await sql`
     select d.*, p.amount as payment_amount, p.method as payment_method, cu.name as customer_name
     from disputes d left join payments p on p.id = d.payment_id left join customers cu on cu.id = p.customer_id
-    where d.org_id = ${orgId}
+    where d.org_id = ${orgId} and (p.mode = ${mode} or d.payment_id is null)
       ${q.status === 'open' ? sql`and d.status in ('open','under_review')` : q.status ? sql`and d.status = ${q.status}` : sql``}
       ${q.payment_id ? sql`and d.payment_id = ${q.payment_id}` : sql``}
     order by (d.status in ('open','under_review')) desc, d.due_at nulls last, d.created_at desc limit ${limit}`

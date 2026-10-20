@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
+import { AddressFields } from '../components/AddressFields'
 import { ThemeToggle } from '../components/ThemeToggle'
-import { date, isValidDocument, maskDocument, maskPhone, maskZip, money } from '../lib/format'
+import { date, isValidDocument, maskDocument, maskPhone, money } from '../lib/format'
 import { Button, Field, Input, Logo, Roll, RollNumber, Skeleton, Spinner } from '../ui'
 import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
@@ -182,7 +183,7 @@ export function Pay() {
   const [selecting, setSelecting] = useState<string | null>(null)
   const [collecting, setCollecting] = useState<string | null>(null)
   const [cardStep, setCardStep] = useState(false)
-  const [payer, setPayer] = useState({ document: '', email: '', phone: '', zip: '', street: '', number: '', city: '', state: '' })
+  const [payer, setPayer] = useState({ document: '', email: '', phone: '', zip: '', street: '', number: '', neighborhood: '', city: '', state: '' })
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [scene, setScene] = useState<'in' | 'out' | null>(null)
   const token = params.get('t') ?? ''
@@ -262,7 +263,7 @@ export function Pay() {
       const customer = withDetails ? {
         document: payer.document.trim() || undefined, email: payer.email.trim() || undefined, phone: payer.phone.trim() || undefined,
         address: p?.method_requirements?.[method]?.includes('address') ? {
-          zip: payer.zip.trim(), street: payer.street.trim(), number: payer.number.trim(), city: payer.city.trim(), state: payer.state.trim().toUpperCase(),
+          zip: payer.zip.trim(), street: payer.street.trim(), number: payer.number.trim(), neighborhood: payer.neighborhood.trim() || undefined, city: payer.city.trim(), state: payer.state.trim().toUpperCase(),
         } : undefined,
       } : undefined
       const r = await call(`${API}/public/payments/${encodeURIComponent(id ?? '')}/select-method`, {
@@ -380,12 +381,8 @@ export function Pay() {
                   {needed.includes('document') && <Field label="CPF ou CNPJ" error={err('document')}><Input value={payer.document} onChange={(e) => setPayer({ ...payer, document: maskDocument(e.target.value) })} onBlur={blur('document')} inputMode="numeric" autoComplete="off" aria-invalid={!!err('document')} /></Field>}
                   {needed.includes('email') && <Field label="E-mail" error={err('email')}><Input type="email" value={payer.email} onChange={(e) => setPayer({ ...payer, email: e.target.value })} onBlur={blur('email')} autoComplete="email" aria-invalid={!!err('email')} /></Field>}
                   {needed.includes('phone') && <Field label="Celular" error={err('phone')}><Input value={payer.phone} onChange={(e) => setPayer({ ...payer, phone: maskPhone(e.target.value) })} onBlur={blur('phone')} inputMode="tel" autoComplete="tel" aria-invalid={!!err('phone')} /></Field>}
-                  {needed.includes('address') && <>
-                    <Field label="CEP" error={err('zip')}><Input value={payer.zip} onChange={(e) => setPayer({ ...payer, zip: maskZip(e.target.value) })} onBlur={blur('zip')} inputMode="numeric" autoComplete="postal-code" /></Field>
-                    <Field label="Rua" error={err('street')}><Input value={payer.street} onChange={(e) => setPayer({ ...payer, street: e.target.value })} onBlur={blur('street')} autoComplete="address-line1" /></Field>
-                    <div className="pay-payer-row"><Field label="Número" error={err('number')}><Input value={payer.number} onChange={(e) => setPayer({ ...payer, number: e.target.value })} onBlur={blur('number')} autoComplete="address-line2" /></Field><Field label="Cidade" error={err('city')}><Input value={payer.city} onChange={(e) => setPayer({ ...payer, city: e.target.value })} onBlur={blur('city')} autoComplete="address-level2" /></Field></div>
-                    <Field label="UF" error={err('state')}><Input value={payer.state} onChange={(e) => setPayer({ ...payer, state: e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) })} onBlur={blur('state')} autoComplete="address-level1" maxLength={2} /></Field>
-                  </>}
+                  {needed.includes('address') && <AddressFields value={payer} onChange={(a) => setPayer((cur) => ({ ...cur, ...a }))} onBlur={blur}
+                    errors={{ zip: err('zip'), street: err('street'), number: err('number'), city: err('city'), state: err('state') }} />}
                   <div className="pay-payer-actions"><Button variant="ghost" onClick={() => { setCollecting(null); setActionError(null) }}>Voltar</Button><Button variant="primary" loading={!!selecting} onClick={submitPayer}>Continuar</Button></div>
                 </div> : (p.available_methods ?? []).length ? <div className="pay-methods">
                   {(['pix', 'card', 'boleto'] as const).filter((m) => p.available_methods.includes(m)).map((m) => <button key={m} type="button" className="pay-method" disabled={!!selecting} onClick={() => choose(m)}>

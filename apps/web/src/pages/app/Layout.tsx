@@ -5,7 +5,8 @@ import { I, type Icon } from '../../components/icons'
 import { ThemeToggle } from '../../components/ThemeToggle'
 import { api } from '../../lib/api'
 import { docsUrl } from '../../lib/format'
-import { useLiveUpdates } from '../../lib/live'
+import { noticeToast, useLiveUpdates } from '../../lib/live'
+import { live } from '../../lib/api'
 import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useIsMobile, useToast, type Command } from '../../ui'
@@ -107,7 +108,8 @@ function OrgSwitcher() {
 
 /**
  * Inside the phone app: notifications of sales, and a tapped one opens its screen in its company and mode.
- * A notification that arrives with the app open shows as a toast (the phone shows it too on iOS).
+ * A notification that arrives with the app open shows as a toast, unless it is about the company and mode on screen
+ * while the live stream is open: that stream already toasts the same event with the same words (lib/live.ts).
  */
 function useNativeApp() {
   const s = useSession()
@@ -121,7 +123,10 @@ function useNativeApp() {
     const asked = (() => { try { return localStorage.getItem('suypay:asked-push') === '1' } catch { return true } })()
     void startNativeApp({
       ask: !asked,
-      onForeground: (title, body) => toast(<span><b>{title}</b><br />{body}</span>, 'ok'),
+      onForeground: (title, body, data) => {
+        if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
+        toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
+      },
       onTap: (t: PushTap) => {
         const cur = latest.current
         const org = cur.orgs.find((o) => o.id === t.org) ?? cur.org

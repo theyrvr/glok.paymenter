@@ -1,5 +1,7 @@
-import { Hono } from 'hono'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { Hono, type Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { z } from 'zod'
 import { env } from '../env.js'
 import { SESSION_COOKIE, SESSION_TTL, sessionUser } from '../auth.js'
 import { sql } from '../lib/db.js'
@@ -8,8 +10,32 @@ import { id, randomString, sha256 } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
 import { withUniqueSlug } from '../lib/slug.js'
 import { publicUrl } from '../lib/storage.js'
+import { body } from '../lib/validate.js'
 
 export const auth = new Hono()
+
+/*
+ * Sign-in from the phone app. The app never shows GitHub inside itself: it opens this same flow in a browser tab
+ * (Chrome on Android), which has the person's GitHub session and password manager. The callback then doesn't sign
+ * that browser in: it hands the app a one-time code at com.suypay.app://auth, and the app trades it, together with a
+ * secret only it holds (PKCE: the browser saw only its SHA-256), for the session cookie inside the app. Another app
+ * that registered the same scheme and caught the code can't use it without that secret.
+ */
+const APP_RETURN = 'com.suypay.app://auth'
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
+const HANDOFF_TTL = 120
+type Pending = { redirect: string; app?: string }
+const readPending = (raw: string | null): Pending | null => {
+  if (!raw) return null
+  try { return raw.startsWith('{') ? JSON.parse(raw) : { redirect: raw } } catch { return null }
+}
+const toApp = (params: Record<string, string>) => `${APP_RETURN}?${new URLSearchParams(params)}`
+
+async function startSession(c: Context, userId: string) {
+  const token = randomString(48)
+  await redis().set(`sess:${sha256(token)}`, userId, 'EX', SESSION_TTL)
+  setCookie(c, SESSION_COOKIE, token, { ...cookieOpts(), maxAge: SESSION_TTL })
+}
 
 const cookieOpts = () => ({ httpOnly: true, secure: env.isProd, sameSite: 'Lax' as const, path: '/', domain: env.COOKIE_DOMAIN })
 /** Must match the GitHub OAuth App's "Authorization callback URL" (GITHUB_CALLBACK_URL overrides) */
@@ -23,7 +49,10 @@ auth.get('/github', async (c) => {
   // only a path on this site: "//evil.com" and "/\\evil.com" are other sites to a browser
   const wanted = c.req.query('redirect') ?? ''
   const redirect = /^\/(?![\/\\])[^\s]*$/.test(wanted) ? wanted : '/app'
-  await redis().set(`oauth:${state}`, redirect, 'EX', 600)
+  // the phone app: the SHA-256 of its secret, so the end of this flow goes back to it (see APP_RETURN)
+  const app = c.req.query('app')
+  const pending: Pending = { redirect, ...(app && CHALLENGE.test(app) ? { app } : {}) }
+  await redis().set(`oauth:${state}`, JSON.stringify(pending), 'EX', 600)
   setCookie(c, 'suypay_oauth', state, { ...cookieOpts(), maxAge: 600 })
   const url = new URL('https://github.com/login/oauth/authorize')
   url.searchParams.set('client_id', env.GITHUB_CLIENT_ID)
@@ -36,18 +65,21 @@ auth.get('/github', async (c) => {
 
 auth.get('/github/callback', async (c) => {
   const { code, state, error } = c.req.query()
-  if (error) return c.redirect(env.panelUrl(`/login?error=${encodeURIComponent(error)}`))
   const cookieState = getCookie(c, 'suypay_oauth')
-  const redirect = state ? await redis().getdel(`oauth:${state}`) : null
+  const pending = readPending(state ? await redis().getdel(`oauth:${state}`) : null)
   deleteCookie(c, 'suypay_oauth', { path: '/', domain: env.COOKIE_DOMAIN })
-  if (!code || !state || state !== cookieState || !redirect) return c.redirect(env.panelUrl('/login?error=invalid_state'))
+  // started by the app: every ending, good or bad, goes back to it
+  const fail = (reason: string) => c.redirect(pending?.app && state === cookieState ? toApp({ error: reason }) : env.panelUrl(`/login?error=${encodeURIComponent(reason)}`))
+  if (error) return fail(error)
+  if (!code || !state || state !== cookieState || !pending) return fail('invalid_state')
+  const redirect = pending.redirect
 
   const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: callbackUrl() }),
   }).then((r) => r.json() as Promise<any>)
-  if (!tokenRes.access_token) return c.redirect(env.panelUrl(`/login?error=${encodeURIComponent(tokenRes.error ?? 'token_exchange_failed')}`))
+  if (!tokenRes.access_token) return fail(tokenRes.error ?? 'token_exchange_failed')
 
   const gh = (path: string) => fetch(`https://api.github.com${path}`, {
     headers: { Authorization: `Bearer ${tokenRes.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'suypay-pop' },
@@ -72,10 +104,25 @@ auth.get('/github/callback', async (c) => {
     }))
   }
 
-  const token = randomString(48)
-  await redis().set(`sess:${sha256(token)}`, user.id, 'EX', SESSION_TTL)
-  setCookie(c, SESSION_COOKIE, token, { ...cookieOpts(), maxAge: SESSION_TTL })
+  if (pending.app) {
+    const handoff = randomString(43)
+    await redis().set(`apphand:${sha256(handoff)}`, JSON.stringify({ user: user.id, challenge: pending.app, redirect }), 'EX', HANDOFF_TTL)
+    return c.redirect(toApp({ code: handoff }))
+  }
+  await startSession(c, user.id)
   return c.redirect(back(redirect))
+})
+
+/** The app trades the code from com.suypay.app://auth, plus its secret, for the session (used once, within 2 min) */
+auth.post('/app/exchange', async (c) => {
+  const input = await body(c, z.object({ code: z.string().regex(/^[A-Za-z0-9]{43}$/), verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/) }).strict())
+  const raw = await redis().getdel(`apphand:${sha256(input.code)}`)
+  const h = raw ? JSON.parse(raw) as { user: string; challenge: string; redirect: string } : null
+  const expected = Buffer.from(h?.challenge ?? '')
+  const got = Buffer.from(createHash('sha256').update(input.verifier).digest('base64url'))
+  if (!h || expected.length !== got.length || !timingSafeEqual(expected, got)) throw new ApiError(400, 'invalid_request', 'O login demorou demais ou não veio deste aparelho. Tente entrar de novo.', { code: 'invalid_grant' })
+  await startSession(c, h.user)
+  return c.json({ redirect: h.redirect })
 })
 
 auth.get('/me', async (c) => {

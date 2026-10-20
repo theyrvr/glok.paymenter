@@ -47,7 +47,7 @@ function Savings() {
   )
 }
 
-const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'woovi', 'inter', 'wyvipay', 'clownpay', 'evopay', 'tribopay', 'rivoopay', 'invictuspay', 'pagmaster', 'pagbank']
+const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'woovi', 'inter', 'wyvipay', 'clownpay', 'evopay', 'tribopay', 'rivoopay', 'invictuspay', 'pagmaster', 'pagbank', 'abacatepay']
 
 const WAYS = [
   { icon: 'card' as const, t: 'Pelo painel', d: 'Escreva o valor e o nome do cliente. Em segundos você tem o Pix, o boleto ou o cartão aprovado.' },

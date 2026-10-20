@@ -20,7 +20,7 @@ const MAP = {
   refresh: 'refresh', logout: 'logout-2', book: 'book-minimalistic', sun: 'sun-2', moon: 'moon', menu: 'hamburger-menu',
   external: 'square-arrow-right-up', trash: 'trash-bin-minimalistic', shield: 'shield-check', lock: 'lock-keyhole-minimalistic',
   layers: 'layers-minimalistic', sparkle: 'stars-minimalistic', upload: 'upload-minimalistic', download: 'download-minimalistic',
-  palette: 'palette', flag: 'flag', bell: 'bell', phone: 'smartphone',
+  palette: 'palette', flag: 'flag', bell: 'bell', phone: 'smartphone', pin: 'map-point',
 }
 
 const body = (name) => {

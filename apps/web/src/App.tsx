@@ -25,6 +25,7 @@ import { OAuthConsent } from './pages/OAuthConsent'
 import { IS_DASH, onCheckoutHost, orgPath, PANEL, withOrg } from './lib/router'
 import { NotFound, PanelNotFound } from './pages/NotFound'
 import { api } from './lib/api'
+import { inAppShell } from './lib/native'
 import { Avatar, Button, Card, Field, Input, Logo, LogoSymbol, Notice } from './ui'
 import { Webhooks } from './pages/app/Webhooks'
 import { Integrations } from './pages/app/Integrations'
@@ -186,7 +187,8 @@ export function App() {
   )
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      {/* the phone app is the panel only: an app pointed at a host without dash. (a preview) opens /app */}
+      <Route path="/" element={inAppShell() ? <Navigate to="/app" replace /> : <Landing />} />
       <Route path="/privacidade" element={<Privacy />} />
       <Route path="/termos" element={<Terms />} />
       <Route path="/marca" element={<Brand />} />

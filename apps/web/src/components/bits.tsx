@@ -7,7 +7,9 @@ export const Amount = ({ cents, currency }: { cents: number | null | undefined; 
 )
 
 const METHOD_ICON = { pix: I.pix, card: I.card, boleto: I.barcode } as const
-export function Method({ method }: { method: string | null | undefined }) {
+/** `only`: a link limited to some methods (payment_methods); with just one, it shows as that method */
+export function Method({ method, only }: { method: string | null | undefined; only?: string[] | null }) {
+  if (!method && only?.length === 1) method = only[0]
   if (!method) return <span className="method"><I.wallet />Cliente escolhe</span>
   const Ic = METHOD_ICON[method as keyof typeof METHOD_ICON] ?? I.card
   return <span className={`method method-${method}`}><Ic />{METHOD_LABEL[method] ?? method}</span>
@@ -26,11 +28,12 @@ export function Via({ provider, label }: { provider: string | null; label?: stri
  * Used by "Últimas vendas" and by the payment cards on phones.
  */
 export function PaymentRow({ p }: { p: any }) {
-  const Ic = METHOD_ICON[p.method as keyof typeof METHOD_ICON] ?? I.wallet
+  const m = p.method ?? (p.payment_methods?.length === 1 ? p.payment_methods[0] : null)
+  const Ic = METHOD_ICON[m as keyof typeof METHOD_ICON] ?? I.wallet
   const what = p.description ?? p.customer?.email
   return (
     <span className="prow">
-      <span className={`prow-ic method-${p.method ?? 'choose'}`} title={METHOD_LABEL[p.method] ?? 'Cliente escolhe'}><Ic /></span>
+      <span className={`prow-ic method-${m ?? 'choose'}`} title={METHOD_LABEL[m] ?? 'Cliente escolhe'}><Ic /></span>
       <span className="prow-main">
         <b className="ellipsis">{p.customer?.name ?? 'Sem nome'}</b>
         <small className="ellipsis">{[what, relative(p.created_at)].filter(Boolean).join(' · ')}</small>

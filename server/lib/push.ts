@@ -32,9 +32,16 @@ async function accessToken() {
   return j.access_token
 }
 
+/**
+ * Android notification channels, created by the app (lib/native.ts): sales ring like a sale, alerts are what needs
+ * an answer (contestação, saque com erro), activity is the rest. Someone can silence one in the phone's settings.
+ */
+export type PushChannel = 'sales' | 'alerts' | 'activity'
+
 export type PushMessage = {
   title: string
   body: string
+  channel?: PushChannel
   /** Strings only (FCM data): where tapping the notification leads, which company */
   data?: Record<string, string>
   /** Notifications of the same thing replace each other on the phone instead of piling up */
@@ -55,8 +62,8 @@ export async function sendPush(token: string, m: PushMessage): Promise<PushResul
         token,
         notification: { title: m.title, body: m.body },
         data: m.data ?? {},
-        android: { priority: 'high', notification: { channel_id: 'sales', sound: 'default', tag: m.tag, color: '#D8135C', icon: 'ic_stat_suypay' } },
-        apns: { headers: { 'apns-priority': '10', ...(m.tag ? { 'apns-collapse-id': m.tag.slice(0, 64) } : {}) }, payload: { aps: { sound: 'default', 'thread-id': 'sales' } } },
+        android: { priority: 'high', notification: { channel_id: m.channel ?? 'sales', sound: 'default', tag: m.tag, color: '#D8135C', icon: 'ic_stat_suypay' } },
+        apns: { headers: { 'apns-priority': '10', ...(m.tag ? { 'apns-collapse-id': m.tag.slice(0, 64) } : {}) }, payload: { aps: { sound: 'default', 'thread-id': m.channel ?? 'sales' } } },
       },
     }),
     signal: AbortSignal.timeout(5000),

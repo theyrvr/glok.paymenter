@@ -2,6 +2,7 @@ import type { Context } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { redis } from '../lib/redis.js'
 import type { AppEnv } from '../auth.js'
+import { notice } from './notify.js'
 
 /**
  * Live dashboard: every event is published on a Redis channel per org, and each open dashboard listens through
@@ -12,12 +13,18 @@ const channel = (orgId: string) => `live:${orgId}`
 const LIFETIME_MS = 240_000 // under Vercel's 300 s
 const HEARTBEAT_MS = 20_000 // keeps proxies from dropping an idle connection
 
-/** Only what the dashboard needs to refresh and show a toast; the screens refetch the full objects. */
-export async function publish(orgId: string, type: string, data: any, paymentId?: string | null) {
+/**
+ * Only what the dashboard needs to refresh and show a toast; the screens refetch the full objects. `notice` is the
+ * same text the phone gets (services/notify.ts), so the open panel and the phone never say it differently.
+ * `mode` is the event's (emit resolves a dispute's from its payment); null reaches both modes.
+ */
+export async function publish(orgId: string, type: string, data: any, paymentId?: string | null, mode: string | null = data?.mode ?? null) {
+  const n = notice(type, { ...data, mode })
   const msg = {
-    type, payment_id: paymentId ?? null, mode: data?.mode ?? null,
+    type, id: typeof data?.id === 'string' ? data.id : null, payment_id: paymentId ?? null, mode,
     amount: typeof data?.amount === 'number' ? data.amount : null,
     customer: typeof data?.customer === 'object' ? data.customer?.name ?? null : null,
+    notice: n ? { kind: n.kind, title: n.title, body: n.body, url: n.url, tone: n.tone } : null,
   }
   try {
     await redis().publish(channel(orgId), JSON.stringify(msg))

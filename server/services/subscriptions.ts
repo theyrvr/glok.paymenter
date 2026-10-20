@@ -81,7 +81,7 @@ export async function createSubscription(orgId: string, mode: Mode, input: z.inf
   }
   const start = input.start_date ?? today()
   if (start < today()) throw badRequest('A data de início não pode estar no passado.', 'start_date')
-  const customer = await upsertCustomer(orgId, input.customer)
+  const customer = await upsertCustomer(orgId, mode, input.customer)
   const subId = id('sub')
   const firstAmount = input.first_amount ?? input.amount!
 
@@ -331,7 +331,7 @@ async function createCardSubscription(orgId: string, mode: Mode, input: z.infer<
     const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId} and environment = ${envForMode(mode)} and enabled`
     if (!a || !getProvider(a.provider).capabilities?.vaultCard) throw badRequest('Essa conta não recebe cartão salvo na SuyPay.', 'provider_account_id')
   }
-  const customer = await upsertCustomer(orgId, input.customer)
+  const customer = await upsertCustomer(orgId, mode, input.customer)
   if (card.customer_id && card.customer_id !== customer.id) throw badRequest('Esse cartão é de outro cliente.', 'card_id')
   const chargeNow = start === today()
   const row = {

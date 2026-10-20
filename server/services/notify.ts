@@ -1,58 +1,105 @@
 import { ROLE_PERMS, type Role } from '../auth.js'
 import { env } from '../env.js'
 import { sql } from '../lib/db.js'
-import { sendPush, type PushMessage } from '../lib/push.js'
+import { sendPush, type PushChannel, type PushMessage } from '../lib/push.js'
 
 /*
- * Phone notifications: a sale, a dispute, a payout that failed, on the SuyPay app of every person of the company who
- * can see payments and asked for it on that phone. Never blocks the event: a slow FCM only delays the push.
+ * Notifications: the same words on the phone (FCM) and in the open panel (a toast from the live stream). Each kind is
+ * a choice the person makes per phone; the panel shows every kind of the company and mode on screen.
+ * Never blocks the event: a slow FCM only delays the push.
  */
 
-export const PUSH_EVENTS = ['payment.succeeded', 'dispute.created', 'payout.paid', 'payout.failed', 'subscription.past_due'] as const
+/** What a phone can be told about: the event types it listens to, plus "risk.blocked" (a charge Proteção stopped) */
+export const PUSH_EVENTS = [
+  'payment.succeeded', 'payment.refunded', 'risk.blocked',
+  'dispute.created', 'dispute.closed',
+  'payout.paid', 'payout.failed',
+  'subscription.activated', 'subscription.past_due', 'subscription.canceled',
+] as const
 export type PushEvent = (typeof PUSH_EVENTS)[number]
+
+/** The choice an event falls under, or null when it is never a notification */
+export function kindOf(type: string, d: any): PushEvent | null {
+  if (type === 'payment.partially_refunded') return 'payment.refunded'
+  if (type === 'payment.failed') return d?.failure_code === 'risk_blocked' ? 'risk.blocked' : null
+  return (PUSH_EVENTS as readonly string[]).includes(type) ? type as PushEvent : null
+}
 
 const brl = (cents: number) => (Number(cents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const METHOD: Record<string, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
 const first = (name?: string | null) => (name ?? '').trim().split(/\s+/)[0] || null
+const nameOf = (d: any) => first(typeof d?.customer === 'object' ? d.customer?.name : null)
+const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n)
 
-/** The words on the phone. A buyer shows by first name only: a lock screen is seen by anyone nearby. */
-function message(type: PushEvent, d: any, org: string): PushMessage | null {
+export type Notice = {
+  kind: PushEvent
+  title: string
+  body: string
+  /** Panel path (written with /app) the notification opens */
+  url: string
+  tone: 'ok' | 'bad' | 'info'
+  channel: PushChannel
+}
+
+/**
+ * The words. A buyer shows by first name only: a lock screen is seen by anyone nearby. `org` (the company name) goes
+ * on the phone, where several companies share one list; the panel already says which company is open.
+ */
+export function notice(type: string, d: any, org?: string): Notice | null {
+  const kind = kindOf(type, d)
+  if (!kind) return null
   const test = d?.mode === 'test' ? ' (teste)' : ''
-  if (type === 'payment.succeeded') {
-    const who = first(d.customer?.name)
-    return {
-      title: `Venda aprovada${test}: ${brl(d.amount)}`,
-      body: `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${d.description ? ` · ${String(d.description).slice(0, 60)}` : ''} · ${org}`,
-      data: { url: `/app/payments/${d.id}` }, tag: d.id,
+  const tail = org ? ` · ${org}` : ''
+  const who = nameOf(d)
+  const n = (title: string, body: string, url: string, tone: Notice['tone'], channel: PushChannel): Notice => ({ kind, title, body: `${body}${tail}`, url, tone, channel })
+  switch (kind) {
+    case 'payment.succeeded':
+      return n(`Venda aprovada${test}: ${brl(d.amount)}`, `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/payments/${d.id}`, 'ok', 'sales')
+    case 'payment.refunded': {
+      const partial = type === 'payment.partially_refunded'
+      return n(`${partial ? 'Devolução parcial' : 'Devolução feita'}${test}: ${brl(d.amount_refunded || d.amount)}`, `${partial ? `De uma venda de ${brl(d.amount)}` : 'O valor voltou para o cliente'}${who ? ` · ${who}` : ''}`, `/app/payments/${d.id}`, 'info', 'activity')
     }
+    case 'risk.blocked':
+      return n(`Cobrança barrada pela Proteção${test}: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', `/app/payments/${d.id}`, 'bad', 'alerts')
+    case 'dispute.created':
+      return n(`Nova contestação${test}: ${brl(d.amount)}`, `${d.kind === 'med' ? 'MED do Pix' : 'Chargeback'}: responda até o prazo para não perder o valor`, d.payment_id ? `/app/payments/${d.payment_id}` : '/app/disputes', 'bad', 'alerts')
+    case 'dispute.closed': {
+      const won = d.status === 'won'
+      return n(won ? `Contestação ganha${test}: ${brl(d.amount)}` : d.status === 'lost' ? `Contestação perdida${test}: ${brl(d.amount)}` : `Contestação encerrada${test}`,
+        won ? 'O valor fica com você' : d.status === 'lost' ? 'O valor foi devolvido ao cliente' : 'O cliente desistiu ou a conta encerrou o caso', d.payment_id ? `/app/payments/${d.payment_id}` : '/app/disputes', won ? 'ok' : 'info', 'alerts')
+    }
+    case 'payout.paid':
+      return n(`Saque pago${test}: ${brl(d.amount)}`, 'O dinheiro caiu no destino', '/app/payouts', 'ok', 'activity')
+    case 'payout.failed':
+      return n(`Saque não concluído${test}: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', '/app/payouts', 'bad', 'alerts')
+    case 'subscription.activated':
+      return n(`Nova assinatura${test}${d.amount ? `: ${brl(d.amount)}` : ''}`, `${who ?? 'Um cliente'} ${d.method === 'card' ? 'assinou no cartão' : 'autorizou o Pix Automático'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/subscriptions/${d.id}`, 'ok', 'sales')
+    case 'subscription.past_due':
+      return n(`Assinatura atrasada${test}`, `Os ciclos no cartão falharam${who ? ` · ${who}` : ''}`, `/app/subscriptions/${d.id}`, 'bad', 'alerts')
+    case 'subscription.canceled':
+      return n(`Assinatura cancelada${test}`, `${who ?? 'Um cliente'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/subscriptions/${d.id}`, 'info', 'activity')
   }
-  if (type === 'dispute.created') return { title: `Nova contestação${test}: ${brl(d.amount)}`, body: `Responda até o prazo para não perder o valor · ${org}`, data: { url: `/app/disputes/${d.id}` }, tag: d.id }
-  if (type === 'payout.paid') return { title: `Saque pago${test}: ${brl(d.amount)}`, body: `O dinheiro caiu na chave Pix · ${org}`, data: { url: '/app/payouts' }, tag: d.id }
-  if (type === 'payout.failed') return { title: `Saque não concluído${test}: ${brl(d.amount)}`, body: `${d.failure_reason ? String(d.failure_reason).slice(0, 90) : 'Veja o motivo no painel'} · ${org}`, data: { url: '/app/payouts' }, tag: d.id }
-  if (type === 'subscription.past_due') return { title: `Assinatura atrasada${test}`, body: `Os ciclos no cartão falharam · ${org}`, data: { url: `/app/subscriptions/${d.id}` }, tag: d.id }
-  return null
 }
 
 const CAN_SEE: Record<string, Role[]> = {}
 const rolesWith = (perm: string) => (CAN_SEE[perm] ??= (Object.entries(ROLE_PERMS) as [Role, string[]][]).filter(([, p]) => p.includes(perm)).map(([r]) => r))
 
-export async function notifyDevices(orgId: string, type: string, data: any) {
-  if (!env.FCM || !(PUSH_EVENTS as readonly string[]).includes(type)) return
-  const perm = type.startsWith('payout') ? 'payouts.read' : 'payments.read'
-  // a dispute has no mode of its own: it is the payment's
-  const [pay] = !data?.mode && data?.payment_id ? await sql`select mode from payments where id = ${data.payment_id}` : []
-  const mode = data?.mode ?? pay?.mode ?? 'live'
-  data = { ...data, mode }
+/** `mode` comes from emit (the payment's, for a dispute); an event of the company in both modes goes as live */
+export async function notifyDevices(orgId: string, type: string, data: any, mode: 'test' | 'live' | null) {
+  const kind = kindOf(type, data)
+  if (!env.FCM || !kind) return
+  const perm = kind.startsWith('payout') ? 'payouts.read' : 'payments.read'
+  const m = mode ?? 'live'
   const devices = await sql`
     select d.id, d.token, o.name as org_name from devices d
     join memberships m on m.user_id = d.user_id and m.org_id = ${orgId} and m.role in ${sql(rolesWith(perm))}
     join organizations o on o.id = m.org_id
-    where d.prefs->'events' ? ${type} and not (${orgId} = any(d.muted_orgs)) and (${mode} = 'live' or (d.prefs->>'test')::boolean)`
+    where d.prefs->'events' ? ${kind} and not (${orgId} = any(d.muted_orgs)) and (${m} = 'live' or (d.prefs->>'test')::boolean)`
   if (!devices.length) return
-  const m = message(type as PushEvent, data, devices[0].org_name)
-  if (!m) return
-  m.data = { ...m.data, org: orgId, mode, type }
-  const results = await Promise.all(devices.map(async (d) => [d.id, await sendPush(d.token, m)] as const))
+  const n = notice(type, { ...data, mode: m }, devices[0].org_name)
+  if (!n) return
+  const msg: PushMessage = { title: n.title, body: n.body, channel: n.channel, tag: data?.id, data: { url: n.url, org: orgId, mode: m, type, kind, ...(typeof data?.id === 'string' ? { id: data.id } : {}) } }
+  const results = await Promise.all(devices.map(async (d) => [d.id, await sendPush(d.token, msg)] as const))
   const gone = results.filter(([, r]) => r === 'gone').map(([id]) => id)
   if (gone.length) await sql`delete from devices where id in ${sql(gone)}`
 }

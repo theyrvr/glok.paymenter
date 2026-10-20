@@ -32,6 +32,8 @@
     var go = function () { location.href = (window.SUYPAY_URL || 'https://dash.suypay.com') }
     document.getElementById('retry').onclick = go
     addEventListener('online', go)
+    // the splash waits for the panel to draw (lib/native.ts); here there is no panel to wait for
+    try { window.Capacitor.Plugins.SplashScreen.hide() } catch (e) { /* not in the app */ }
   </script>
 </body>
 </html>

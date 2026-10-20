@@ -34,23 +34,31 @@ const messaging = async () => (await import('@capacitor/core')).registerPlugin<F
 const DEVICE_KEY = 'suypay:device'
 export const currentDeviceId = () => { try { return localStorage.getItem(DEVICE_KEY) } catch { return null } }
 
-export type PushTap = { url?: string; org?: string; mode?: string }
+/** What a notification carries (server/services/notify.ts): where it leads, the company, the mode and the event */
+export type PushTap = { url?: string; org?: string; mode?: string; type?: string; kind?: string; id?: string }
+
+/** Android channels the server sends to (PushChannel in server/lib/push.ts). Each can be silenced in the phone. */
+const CHANNELS = [
+  { id: 'sales', name: 'Vendas', description: 'Vendas aprovadas e assinaturas novas', importance: 5 },
+  { id: 'alerts', name: 'Avisos importantes', description: 'Contestações, saques com erro, assinaturas atrasadas e cobranças barradas', importance: 5 },
+  { id: 'activity', name: 'Movimentações', description: 'Devoluções, saques pagos e assinaturas canceladas', importance: 3 },
+]
 
 /**
  * Asks for permission (once: if the person said no, only the button in Settings asks again) and registers this
  * phone. `onTap` gets where a tapped notification leads.
  */
-export async function startNativeApp({ onTap, onForeground, ask }: { onTap: (t: PushTap) => void; onForeground: (title: string, body: string) => void; ask: boolean }) {
+export async function startNativeApp({ onTap, onForeground, ask }: { onTap: (t: PushTap) => void; onForeground: (title: string, body: string, data: PushTap) => void; ask: boolean }) {
   if (!isNativeApp()) return () => {}
   const [FM, { App }] = await Promise.all([messaging(), import('@capacitor/app')])
   const subs = await Promise.all([
     FM.addListener('tokenReceived', ({ token }) => void saveToken(token)),
     FM.addListener('notificationActionPerformed', ({ notification }) => onTap((notification.data ?? {}) as PushTap)),
-    FM.addListener('notificationReceived', ({ notification }) => onForeground(notification.title ?? '', notification.body ?? '')),
+    FM.addListener('notificationReceived', ({ notification }) => onForeground(notification.title ?? '', notification.body ?? '', (notification.data ?? {}) as PushTap)),
     App.addListener('backButton', ({ canGoBack }) => { if (canGoBack) history.back(); else void App.minimizeApp() }),
   ])
-  // Android 8+: the channel the server sends to ("sales"), with sound and heads-up
-  if (nativePlatform() === 'android') await FM.createChannel({ id: 'sales', name: 'Vendas', description: 'Vendas aprovadas, contestações e saques', importance: 5, visibility: 1, sound: 'default', vibration: true, lights: true, lightColor: '#D8135C' }).catch(() => null)
+  // Android 8+: the channels the server sends to, with sound; the important ones also pop up over other apps
+  if (nativePlatform() === 'android') await Promise.all(CHANNELS.map((c) => FM.createChannel({ ...c, visibility: 1, sound: 'default', vibration: c.importance >= 4, lights: true, lightColor: '#D8135C' }).catch(() => null)))
   let perm = await FM.checkPermissions()
   if (perm.receive.startsWith('prompt') && ask) perm = await FM.requestPermissions()
   if (perm.receive === 'granted') await saveToken((await FM.getToken()).token)
@@ -80,4 +88,108 @@ export async function forgetThisDevice() {
   await api(`/v1/me/devices/${id}`, { method: 'DELETE' }).catch(() => null)
   await (await messaging()).deleteToken().catch(() => null)
   try { localStorage.removeItem(DEVICE_KEY) } catch { /* ignore */ }
+}
+
+/* ── the app shell: links out, sign-in through the browser, splash and status bar ── */
+
+/** True inside the app even before the native bridge answers: the app adds this to its user agent */
+export const inAppShell = () => isNativeApp() || (typeof navigator !== 'undefined' && /\bSuyPayApp\b/.test(navigator.userAgent))
+
+type BrowserPlugin = { open(o: { url: string; toolbarColor?: string; presentationStyle?: 'fullscreen' | 'popover' }): Promise<void>; close(): Promise<void> }
+const browser = async () => (await import('@capacitor/core')).registerPlugin<BrowserPlugin>('Browser')
+
+/**
+ * Anything that isn't the panel (docs, the site, a payment page, GitHub) opens in a browser tab over the app
+ * (Chrome on Android, Safari on iPhone), never inside the app. An app build without the Browser plugin falls back
+ * to leaving: Capacitor hands addresses outside allowNavigation to the system browser.
+ */
+export async function openExternal(url: string) {
+  try { await (await browser()).open({ url, toolbarColor: '#0c0b0d', presentationStyle: 'popover' }) }
+  catch { location.href = url }
+}
+
+const VERIFIER_KEY = 'suypay:auth-verifier'
+const DONE_KEY = 'suypay:auth-done'
+const b64url = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+/**
+ * "Continuar com GitHub" in the app: a secret stays here, the browser tab gets only its SHA-256, and the server
+ * sends the tab back to com.suypay.app://auth with a code that is worthless without the secret (routes/auth.ts).
+ */
+export async function signInWithBrowser(apiBase: string, redirect: string) {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  try { localStorage.setItem(VERIFIER_KEY, verifier) } catch { /* private storage off: the exchange will ask to try again */ }
+  await openExternal(`${apiBase}/auth/github?${new URLSearchParams({ redirect, app: challenge })}`)
+}
+
+const LOGIN_ERRORS = new Set(['access_denied', 'invalid_state'])
+
+/** Back from the browser tab: close it, trade the code for the session, open the screen that was asked for */
+async function finishSignIn(url: string, apiBase: string) {
+  let u: URL
+  try { u = new URL(url) } catch { return }
+  if (!url.startsWith('com.suypay.app://auth')) return
+  // Android keeps answering the launch link for the whole life of the app: each link is handled once
+  try { if (localStorage.getItem(DONE_KEY) === url) return; localStorage.setItem(DONE_KEY, url) } catch { return }
+  await (await browser()).close().catch(() => null)
+  const code = u.searchParams.get('code'), error = u.searchParams.get('error')
+  let verifier: string | null = null
+  try { verifier = localStorage.getItem(VERIFIER_KEY); localStorage.removeItem(VERIFIER_KEY) } catch { /* ignore */ }
+  const fail = (e: string) => location.replace(`/login?error=${encodeURIComponent(LOGIN_ERRORS.has(e) ? e : 'app_signin')}`)
+  if (error || !code || !verifier) return fail(error ?? 'invalid_state')
+  try {
+    const r = await fetch(`${apiBase}/auth/app/exchange`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier }) })
+    const j = await r.json().catch(() => null) as { redirect?: string } | null
+    if (!r.ok || !j?.redirect) return fail('invalid_state')
+    // only a path of the panel, never another site
+    location.replace(/^\/(?![\/\\])/.test(j.redirect) ? j.redirect : '/')
+  } catch { fail('app_signin') }
+}
+
+const STATUS_BAR = { dark: { color: '#0c0b0d', style: 'DARK' }, light: { color: '#fbf8f9', style: 'LIGHT' } } as const
+
+/**
+ * Started once in main.tsx, inside the app only: links leaving the panel go to the browser, the sign-in comes back
+ * from it, the splash leaves when the first real screen is drawn, and the status bar follows the theme.
+ */
+export async function startAppShell(apiBase: string) {
+  if (!isNativeApp()) return
+  const { registerPlugin } = await import('@capacitor/core')
+  const { App } = await import('@capacitor/app')
+
+  // a tap on any link out of the panel (docs, site, payment page) or meant for a new tab
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+    const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    if (!a || a.hasAttribute('download')) return
+    const url = new URL(a.href, location.href)
+    if (!/^https?:$/.test(url.protocol)) return
+    if (url.origin === location.origin && a.target !== '_blank') return
+    e.preventDefault()
+    void openExternal(url.href)
+  }, true)
+  window.open = ((url?: string | URL) => { if (url) void openExternal(new URL(String(url), location.href).href); return null }) as typeof window.open
+
+  App.addListener('appUrlOpen', ({ url }) => void finishSignIn(url, apiBase))
+  // the app was closed while the browser tab was open: it starts again from the link
+  const launch = await App.getLaunchUrl().catch(() => null)
+  if (launch?.url) void finishSignIn(launch.url, apiBase)
+
+  // the splash stays until the panel shows something other than the loading mark (or 6 s, capacitor.config.ts)
+  const Splash = registerPlugin<{ hide(o?: { fadeOutDuration?: number }): Promise<void> }>('SplashScreen')
+  const root = document.getElementById('root')
+  const ready = () => !!root?.firstElementChild && !root.querySelector(':scope > .boot')
+  const hide = () => void Splash.hide({ fadeOutDuration: 200 }).catch(() => null)
+  if (ready()) hide()
+  else if (root) { const mo = new MutationObserver(() => { if (ready()) { mo.disconnect(); hide() } }); mo.observe(root, { childList: true }) }
+
+  const Bar = registerPlugin<{ setStyle(o: { style: 'DARK' | 'LIGHT' }): Promise<void>; setBackgroundColor(o: { color: string }): Promise<void> }>('StatusBar')
+  const paint = () => {
+    const t = STATUS_BAR[document.documentElement.dataset.theme === 'light' ? 'light' : 'dark']
+    void Bar.setStyle({ style: t.style }).catch(() => null)
+    if (nativePlatform() === 'android') void Bar.setBackgroundColor({ color: t.color }).catch(() => null)
+  }
+  paint()
+  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 }

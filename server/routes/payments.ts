@@ -90,14 +90,14 @@ paymentRoutes.get('/customers', async (c) => {
   const rows = await sql`
     select cu.*, count(p.id)::int as payments, coalesce(sum(p.amount) filter (where p.status = 'succeeded'), 0)::bigint as total
     from customers cu left join payments p on p.customer_id = cu.id
-    where cu.org_id = ${c.get('auth').orgId} group by cu.id order by cu.created_at desc limit 100`
+    where cu.org_id = ${c.get('auth').orgId} and cu.mode = ${c.get('auth').mode} group by cu.id order by cu.created_at desc limit 100`
   return c.json({ data: rows.map((r) => ({ ...r, total: num(r.total), org_id: undefined, provider_refs: undefined })) })
 })
 
 paymentRoutes.get('/events', async (c) => {
   const q = c.req.query()
   const rows = await sql`
-    select * from events where org_id = ${c.get('auth').orgId}
+    select * from events where org_id = ${c.get('auth').orgId} and (mode = ${c.get('auth').mode} or mode is null)
       ${q.type ? sql`and type = ${q.type}` : sql``}
       ${q.payment_id ? sql`and payment_id = ${q.payment_id}` : sql``}
     order by created_at desc limit ${Math.min(Number(q.limit ?? 50) || 50, 100)}`

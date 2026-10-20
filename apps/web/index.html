@@ -45,12 +45,16 @@
       }
     </script>
     <script>try{document.documentElement.dataset.theme=localStorage.getItem("suypay-theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+    <!-- Decided before the body arrives: only the site's "/" shows the prerendered landing. The panel, the payment page,
+         the OAuth host and the phone app (its user agent has "SuyPayApp") hide it from the first paint, so the landing
+         never flashes before the boot mark below replaces it. -->
+    <script>(function(){var h=document.documentElement,app=/\bSuyPayApp\b/.test(navigator.userAgent)||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());if(app)h.classList.add("is-app");if(app||/^(checkout|pay|dash|oauth)\./.test(location.hostname)||location.pathname!=="/"){h.dataset.shell="";var s=document.createElement("style");s.id="shell-hold";s.textContent="#root>:not(.boot){display:none!important}";document.head.appendChild(s)}})()</script>
   </head>
   <body>
     <!-- The landing is rendered into #root at build (src/prerender.tsx). Other screens (panel, payment page) get the
          boot mark below until their script draws them: same symbol as the Boot component in App.tsx. -->
     <div id="root"><!--app--></div>
-    <script>(function(){var r=document.getElementById("root");if(/^(pay|dash|oauth)\./.test(location.hostname)||location.pathname!=="/"){delete r.dataset.prerendered;r.innerHTML='<div class="boot" role="status" aria-label="Carregando"><svg class="logo-symbol" width="40" height="40" viewBox="0 0 48 48"><rect width="48" height="48" rx="11.52" fill="#ff3d7f"/><path transform="translate(14.08 11.6) scale(.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10"/></svg></div>'}})()</script>
+    <script>(function(){var r=document.getElementById("root");if("shell" in document.documentElement.dataset){delete r.dataset.prerendered;r.innerHTML='<div class="boot" role="status" aria-label="Carregando"><svg class="logo-symbol" width="40" height="40" viewBox="0 0 48 48"><rect width="48" height="48" rx="11.52" fill="#ff3d7f"/><path transform="translate(14.08 11.6) scale(.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10"/></svg></div>';var k=document.getElementById("shell-hold");if(k)k.remove()}})()</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -220,7 +220,7 @@ const tools: Tool[] = [
     description: 'Pix MED requests and card chargebacks reported by the connected accounts. Open ones come first, ordered by deadline (due_at).',
     inputSchema: obj({ status: { type: 'string', enum: ['open', 'under_review', 'won', 'lost', 'canceled'] }, payment_id: { type: 'string' } }),
     annotations: { readOnlyHint: true },
-    run: async (a, q) => ({ data: await listDisputes(a.orgId, q) }),
+    run: async (a, q) => ({ data: await listDisputes(a.orgId, a.mode, q) }),
   },
   {
     name: 'submit_dispute_evidence',

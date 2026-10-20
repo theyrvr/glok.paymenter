@@ -34,6 +34,7 @@ import { logLine } from './providers/index.js'
 import { stream } from './services/live.js'
 import { riskRoutes } from './routes/risk.js'
 import { deviceRoutes } from './routes/devices.js'
+import { addressRoutes } from './routes/address.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -101,6 +102,7 @@ app.route('/auth', auth)
 app.route('/invites', invites)
 app.route('/public', publicRoutes)
 app.route('/public', publicStats)
+app.route('/public', addressRoutes)
 app.route('/oauth', oauth)
 app.route('/v1', v1)
 app.route('/webhooks', inbound)

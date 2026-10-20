@@ -32,7 +32,7 @@ export const session = {
 export const CHANGED = 'suypay:changed'
 
 /** True while the live stream (lib/live.ts) is open: useApi then polls much less, since changes arrive by themselves. */
-export const live = { connected: false }
+export const live = { connected: false, scope: null as string | null }
 
 /** `body` is sent as JSON, except a Blob (a file), which goes as it is with its own type */
 export async function api<T = any>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {

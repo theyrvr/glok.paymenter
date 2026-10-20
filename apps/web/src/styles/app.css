@@ -408,3 +408,12 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .phone-ic svg { width: 18px; height: 18px; }
 .phone-events { display: grid; gap: 8px; }
 @media (min-width: 640px) { .phone-events { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.phone-group { display: grid; gap: 6px; }
+.phone-group .nav-h { margin: 0; padding: 0; }
+
+/* Inside the phone app (index.html puts .is-app on <html>): it should feel like an app, not a page. No grey flash
+   on taps, no rubber band past the ends, no text selection or link previews on the bars, no keyboard hints. */
+.is-app { -webkit-tap-highlight-color: transparent; }
+.is-app body { overscroll-behavior-y: none; }
+.is-app .tabbar, .is-app .topbar, .is-app .side, .is-app .sheet-grab, .is-app .more-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.is-app .kbd { display: none; }

@@ -67,7 +67,7 @@ export function Payments() {
             { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },
             { key: 'status', label: 'Situação', render: (p: any) => <Status status={p.status} />, mobile: 'meta' },
             { key: 'customer', label: 'Cliente', render: (p: any) => <div style={{ maxWidth: 220 }}><div className="ellipsis" style={{ color: 'var(--text)' }}>{p.customer?.name}</div><div className="xs muted ellipsis">{p.description ?? p.customer?.email ?? ''}</div></div>, mobile: 'sub' },
-            { key: 'method', label: 'Forma', render: (p: any) => <Method method={p.method} />, mobile: 'sub' },
+            { key: 'method', label: 'Forma', render: (p: any) => <Method method={p.method} only={p.payment_methods} />, mobile: 'sub' },
             { key: 'link', label: 'Link', render: (p: any) => p.payment_url && ['requires_method', 'pending', 'processing'].includes(p.status) ? <Button size="sm" variant="ghost" icon={<I.link />} onClick={(e) => { e.stopPropagation(); void copyLink(p.payment_url) }}>Copiar link</Button> : <span className="muted">—</span>, mobile: 'hide' },
             { key: 'via', label: 'Recebido por', render: (p: any) => <Via provider={p.provider} /> },
             { key: 'date', label: 'Data', render: (p: any) => <span className="muted small">{date(p.created_at)}</span>, align: 'right', mobile: 'sub' },

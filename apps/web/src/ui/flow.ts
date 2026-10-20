@@ -150,6 +150,40 @@ function morph(parent: HTMLElement, removed: Removed[], added: HTMLElement[]) {
   play(parent, [{ height: `${from}px` }, { height: `${to}px` }], { duration: IN })
 }
 
+/*
+ * <details> (the "Trocar chaves de acesso", "Taxas por parcela" and "Avançado" sections in dialogs): the browser
+ * opens and closes them in one frame. Here the summary click is taken over: opening sets `open` and grows from the
+ * summary's height to the full one; closing shrinks first and only then drops `open`, so the content stays visible
+ * while it closes. React's onToggle still fires, since `open` really changes.
+ */
+function toggleDetails(d: HTMLDetailsElement, summary: HTMLElement) {
+  const cs = getComputedStyle(d)
+  const closed = summary.offsetHeight + px(cs.paddingTop) + px(cs.borderTopWidth) + px(cs.borderBottomWidth)
+  const from = d.getBoundingClientRect().height
+  const opening = !d.open || d.dataset.closing === '1'
+  delete d.dataset.closing
+  if (opening) {
+    d.open = true
+    const to = d.getBoundingClientRect().height
+    play(d, [{ height: `${from}px` }, { height: `${to}px` }], { duration: IN })
+    return
+  }
+  d.dataset.closing = '1'
+  const anim = play(d, [{ height: `${from}px` }, { height: `${closed}px` }], { duration: OUT, fill: 'forwards' })
+  anim.addEventListener('finish', () => { if (d.dataset.closing === '1') { delete d.dataset.closing; d.open = false } anim.cancel() })
+}
+
+function onSummaryClick(e: MouseEvent) {
+  const summary = (e.target as Element | null)?.closest?.('summary')
+  const d = summary?.parentElement
+  if (!(d instanceof HTMLDetailsElement) || d.querySelector(':scope > summary') !== summary || d.closest('[data-flow="off"]')) return
+  // a link or button inside the summary does its own thing
+  const own = (e.target as Element).closest('a, button, input, label')
+  if (own && summary!.contains(own)) return
+  e.preventDefault()
+  toggleDetails(d, summary as HTMLElement)
+}
+
 const wants = (parent: Element, el: Element) =>
   (parent.matches(CONTAINERS) || el.matches(ITEMS)) && !el.matches(SKIP) && !parent.closest('[data-flow="off"], .is-closing')
 
@@ -159,6 +193,7 @@ let started = false
 export function startFlow(root: HTMLElement = document.body) {
   if (started || typeof MutationObserver === 'undefined' || !('animate' in Element.prototype)) return
   started = true
+  document.addEventListener('click', onSummaryClick)
   new MutationObserver((records) => {
     if (document.visibilityState === 'hidden') return
     const byParent = new Map<HTMLElement, { added: HTMLElement[]; removed: Removed[] }>()

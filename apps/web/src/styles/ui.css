@@ -387,3 +387,13 @@ details[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-emph); 
 .check-box svg g, .chip svg g { stroke-width: 2.6; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* address with autocomplete (components/AddressFields.tsx) */
+.addr-row { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.addr-row-city { grid-template-columns: minmax(0, 1fr) 76px; }
+.addr-row-3 { grid-template-columns: minmax(0, 1fr) 76px; }
+.addr-row-3 > :first-child { grid-column: 1 / -1; }
+@media (min-width: 640px) { .addr-row-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px; } .addr-row-3 > :first-child { grid-column: auto; } }
+.addr-row .input-uf { width: 100%; }
+.addr-pop .menu-text { white-space: normal; }
+.addr-pop .menu-ic { align-self: flex-start; margin-top: 2px; }
