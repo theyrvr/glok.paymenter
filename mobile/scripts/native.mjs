@@ -118,6 +118,8 @@ if (platform === 'android') {
         <item name="windowSplashScreenBackground">@color/suypay_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_s</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
     </style>`
   const st = readFileSync(styles, 'utf8')
   if (!/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/.test(st)) throw new Error('styles.xml: não achei AppTheme.NoActionBarLaunch')
@@ -127,9 +129,18 @@ if (platform === 'android') {
   const noBar = `<style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/suypay_bg</item>
+    </style>
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:background">@null</item>
     </style>`
-  writeFileSync(styles, st.replace(/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/, launch).replace(/<style name="AppTheme" [\s\S]*?<\/style>/, noBar))
+  writeFileSync(styles, st.replace(/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/, launch).replace(/\s*<style name="AppTheme.NoActionBar" parent[\s\S]*?<\/style>/, '').replace(/<style name="AppTheme" [\s\S]*?<\/style>/, noBar))
   // the sale sound (sounds/venda.mp3): a raw resource, the only place a notification channel can take a sound from
   const raw = at('android/app/src/main/res/raw')
   mkdirSync(raw, { recursive: true })
@@ -161,9 +172,12 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        EdgeToEdge.enable(this);
+        // No title bar of any kind: the window's own (Android draws one with the app's name when the window is made
+        // under a theme that allows it) and AppCompat's. Both sat over the panel's top bar, leaving only "SuyPay".
+        supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         super.onCreate(savedInstanceState);
-        if (getSupportActionBar() != null) getSupportActionBar().hide();
+        EdgeToEdge.enable(this);
+        hideTitleBars();
         keyboardOnce();
         salesChannel();
     }
@@ -171,7 +185,19 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        hideTitleBars();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideTitleBars();
+    }
+
+    private void hideTitleBars() {
         if (getSupportActionBar() != null) getSupportActionBar().hide();
+        android.app.ActionBar platform = getActionBar();
+        if (platform != null) platform.hide();
     }
 
     // SystemBars (Capacitor) already lifts the whole window by the keyboard's height; newer WebViews lifted the page
