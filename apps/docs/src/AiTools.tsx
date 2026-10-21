@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { I } from '../../web/src/components/icons'
 import { Glide } from '../../web/src/ui/motion'
+import { Menu } from '../../web/src/ui/overlay'
 import { AI_MARKS } from './ai-marks'
 import { apiUrl } from './nav'
 
@@ -96,25 +97,28 @@ export function AiTools() {
   )
 }
 
-/** "Usar com IA" at the top of every page: the page as Markdown, or opened in a chat that reads it */
+/**
+ * "Copiar página" at the top of every page: the page as Markdown, or opened in a chat that reads it. The arrow opens
+ * the panel's own Menu (popover on desktop, sheet on a phone), so it opens and leaves like every other menu.
+ */
 export function PageAi({ slug, md }: { slug: string; md: string }) {
-  const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const url = `${location.origin}/${slug}.md`
   const ask = encodeURIComponent(`Leia ${url} e me ajude a usar isso com a SuyPay.`)
-  const copy = () => { navigator.clipboard?.writeText(md); setCopied(true); setTimeout(() => { setCopied(false); setOpen(false) }, 1200) }
+  const copy = () => { navigator.clipboard?.writeText(md); setCopied(true); setTimeout(() => setCopied(false), 1400) }
+  const open = (href: string) => window.open(href, '_blank', 'noopener,noreferrer')
   return (
-    <div className="page-ai" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) }}>
-      <button type="button" className="copy-page" onClick={copy} title="Copia esta página em Markdown, para colar num assistente de IA">
+    <div className="page-ai">
+      <button type="button" className="btn btn-secondary btn-sm" onClick={copy} title="Copia esta página em Markdown, para colar num assistente de IA">
         {copied ? <I.check width={14} /> : <I.copy width={14} />}{copied ? 'Copiado' : 'Copiar página'}
       </button>
-      <button type="button" className="copy-page page-ai-more" aria-expanded={open} aria-label="Mais opções para IA" onClick={() => setOpen((v) => !v)}><I.chevron width={14} /></button>
-      {open && <div className="page-ai-menu" role="menu">
-        <a role="menuitem" href={url} target="_blank" rel="noreferrer"><I.doc width={16} /><span>Ver em Markdown<small>Texto puro, para IAs</small></span></a>
-        <a role="menuitem" href={`https://chatgpt.com/?hints=search&q=${ask}`} target="_blank" rel="noreferrer"><Mark id="openai" size={16} /><span>Abrir no ChatGPT<small>Pergunte sobre esta página</small></span></a>
-        <a role="menuitem" href={`https://claude.ai/new?q=${ask}`} target="_blank" rel="noreferrer"><Mark id="claude" size={16} /><span>Abrir no Claude<small>Pergunte sobre esta página</small></span></a>
-        <a role="menuitem" href="/ai"><I.magic width={16} /><span>Conectar ao seu editor<small>MCP no Claude Code, Codex, Cursor…</small></span></a>
-      </div>}
+      <Menu trigger={({ onClick, ref }) => <button ref={ref} type="button" className="btn btn-secondary btn-sm page-ai-more" aria-label="Mais opções para IA" onClick={onClick}><I.chevron width={14} /></button>}
+        items={[
+          { icon: <I.doc width={16} />, label: <>Ver em Markdown<small>Texto puro, para IAs</small></>, onSelect: () => open(url) },
+          { icon: <Mark id="openai" size={16} />, label: <>Abrir no ChatGPT<small>Pergunte sobre esta página</small></>, onSelect: () => open(`https://chatgpt.com/?hints=search&q=${ask}`) },
+          { icon: <Mark id="claude" size={16} />, label: <>Abrir no Claude<small>Pergunte sobre esta página</small></>, onSelect: () => open(`https://claude.ai/new?q=${ask}`) },
+          { icon: <I.magic width={16} />, label: <>Conectar ao seu editor<small>MCP no Claude Code, Codex, Cursor…</small></>, onSelect: () => { location.assign('/ai') } },
+        ]} />
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { I } from '../components/icons'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { SmallFooter } from '../components/SmallFooter'
 import { docsUrl, money } from '../lib/format'
 import { panelUrl } from '../lib/router'
 import { Copy, Logo, LOGO_PATHS, LogoSymbol, ProviderLogo } from '../ui'
@@ -354,13 +355,7 @@ export function Brand() {
         </div>
       </section>
 
-      <footer className="site-foot bk-foot">
-        <div className="site-wrap">
-          <div className="foot-legal">
-            <small>© {new Date().getFullYear()} SuyPay · <a href="/privacidade">Privacidade</a> · <a href="/termos">Termos</a></small>
-          </div>
-        </div>
-      </footer>
+      <SmallFooter />
     </div>
   )
 }

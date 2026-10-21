@@ -12,6 +12,10 @@ import { decideRoute } from '../services/routing.js'
 import { listCards } from '../services/cards.js'
 import { serializeAccount, serializePayment } from '../services/serialize.js'
 import { balances, serializePayout } from '../services/payouts.js'
+import { listOf, pageOf } from '../lib/page.js'
+
+/** limit and page of a list tool, checked like the API's (lib/page.ts) */
+const mcpPage = (q: any, def: number) => pageOf({ limit: q.limit === undefined ? undefined : String(q.limit), page: q.page === undefined ? undefined : String(q.page) }, { def })
 import { serializeSubaccount } from '../services/subaccounts.js'
 
 /**
@@ -97,15 +101,16 @@ const tools: Tool[] = [
     description: 'List recent payments, newest first. Filter by status, method or provider.',
     inputSchema: obj({
       status: { type: 'string', enum: ['pending', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded'] },
-      method: { type: 'string', enum: ['pix', 'boleto', 'card'] }, provider: { type: 'string' }, limit: { type: 'integer', maximum: 100 },
+      method: { type: 'string', enum: ['pix', 'boleto', 'card'] }, provider: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' },
     }),
     annotations: { readOnlyHint: true },
     run: async (a, q) => {
+      const pg = mcpPage(q, 20)
       const rows = await sql`
         select * from payments where org_id = ${a.orgId} and mode = ${a.mode} ${ownOnly(a) ? sql`and created_by = ${actorOf(a)}` : sql``}
           ${q.status ? sql`and status = ${q.status}` : sql``} ${q.method ? sql`and method = ${q.method}` : sql``} ${q.provider ? sql`and provider = ${q.provider}` : sql``}
-        order by created_at desc limit ${Math.min(q.limit ?? 20, 100)}`
-      return { data: rows.map((p) => serializePayment(p)) }
+        order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+      return listOf(rows, pg, (p) => serializePayment(p))
     },
   },
   {
@@ -145,11 +150,13 @@ const tools: Tool[] = [
     name: 'list_subaccounts',
     title: 'List subaccounts',
     description: 'Subaccounts (sellers, partners) registered under the connected accounts of the current mode, with their status. Use their id in create_payment.splits. Only "active" and "pending" ones can receive.',
-    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'refused', 'blocked', 'inactive'] } }),
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'refused', 'blocked', 'inactive'] }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
     annotations: { readOnlyHint: true },
     run: async (a, q) => {
-      const rows = await sql`select * from subaccounts where org_id = ${a.orgId} and mode = ${a.mode} ${q.status ? sql`and status = ${q.status}` : sql``} order by created_at desc limit 100`
-      return { data: rows.map(serializeSubaccount) }
+      const pg = mcpPage(q, 50)
+      const rows = await sql`select * from subaccounts where org_id = ${a.orgId} and mode = ${a.mode} ${q.status ? sql`and status = ${q.status}` : sql``}
+        order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+      return listOf(rows, pg, serializeSubaccount)
     },
   },
   {
@@ -199,17 +206,17 @@ const tools: Tool[] = [
     name: 'list_cards',
     title: 'List saved cards',
     description: 'Cards saved in SuyPay (card_...): brand, last 4 digits, expiry and customer. Never the number. Filter by customer_id.',
-    inputSchema: obj({ customer_id: { type: 'string' }, limit: { type: 'integer', maximum: 100 } }),
+    inputSchema: obj({ customer_id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
     annotations: { readOnlyHint: true },
-    run: (a, q) => listCards(a.orgId, a.mode, { customer_id: q.customer_id, limit: String(q.limit ?? 20) }),
+    run: (a, q) => listCards(a.orgId, a.mode, { customer_id: q.customer_id, limit: String(q.limit ?? 20), page: q.page && String(q.page) }),
   },
   {
     name: 'list_pix_automatic',
     title: 'List subscriptions',
     description: 'Subscriptions (Pix Automático and card), newest first. status: pending (waiting the customer or the first charge), active, past_due (card cycles kept failing), canceled, refused, expired.',
-    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'past_due', 'canceled', 'refused', 'expired'] }, limit: { type: 'integer', maximum: 100 } }),
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'active', 'past_due', 'canceled', 'refused', 'expired'] }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
     annotations: { readOnlyHint: true },
-    run: (a, q) => listSubscriptions(a.orgId, a.mode, { status: q.status, limit: String(q.limit ?? 20) }),
+    run: (a, q) => listSubscriptions(a.orgId, a.mode, { status: q.status, limit: String(q.limit ?? 20), page: q.page && String(q.page) }),
   },
   {
     name: 'get_pix_automatic',
@@ -238,9 +245,9 @@ const tools: Tool[] = [
     name: 'list_disputes',
     title: 'List disputes (MED and chargebacks)',
     description: 'Pix MED requests and card chargebacks reported by the connected accounts. Open ones come first, ordered by deadline (due_at).',
-    inputSchema: obj({ status: { type: 'string', enum: ['open', 'under_review', 'won', 'lost', 'canceled'] }, payment_id: { type: 'string' } }),
+    inputSchema: obj({ status: { type: 'string', enum: ['open', 'under_review', 'won', 'lost', 'canceled'] }, payment_id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
     annotations: { readOnlyHint: true },
-    run: async (a, q) => ({ data: await listDisputes(a.orgId, a.mode, q) }),
+    run: (a, q) => listDisputes(a.orgId, a.mode, { status: q.status, payment_id: q.payment_id, limit: q.limit && String(q.limit), page: q.page && String(q.page) }),
   },
   {
     name: 'submit_dispute_evidence',
@@ -284,11 +291,13 @@ const tools: Tool[] = [
     name: 'list_payouts',
     title: 'List payouts',
     description: 'Recent payouts (saques and Pix transfers) with status: pending, processing, paid, failed or canceled. "uncertain": true means the account did not confirm and the merchant should check its statement before trying again.',
-    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }),
+    inputSchema: obj({ status: { type: 'string', enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
     annotations: { readOnlyHint: true },
-    run: async (a, { status, limit }) => {
-      const rows = await sql`select * from payouts where org_id = ${a.orgId} and mode = ${a.mode} ${status ? sql`and status = ${status}` : sql``} order by created_at desc limit ${Math.min(Number(limit ?? 20) || 20, 100)}`
-      return { data: rows.map(serializePayout) }
+    run: async (a, q) => {
+      const pg = mcpPage(q, 20)
+      const rows = await sql`select * from payouts where org_id = ${a.orgId} and mode = ${a.mode} ${q.status ? sql`and status = ${q.status}` : sql``}
+        order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+      return listOf(rows, pg, serializePayout)
     },
   },
   {

@@ -134,7 +134,7 @@ function MetadataEditor({ value, onChange, error }: { value: [string, string][];
   const set = (i: number, k: 0 | 1, v: string) => onChange(value.map((row, j) => (j === i ? (k ? [row[0], v] : [v, row[1]]) : row)))
   const rows = useRowKeys(value.length)
   return (
-    <Field label="Informações extras" optional error={error} hint="Ficam na cobrança, valem nas regras e vão junto para a conta quando ela guarda (Stripe, Mercado Pago, Efí e Woovi).">
+    <Field label="Informações extras" optional error={error} hint="Ficam na cobrança, valem nas regras e vão junto para a conta que tiver onde guardar.">
       <div className="meta-edit">
         {value.map(([k, v], i) => (
           <div key={rows.keys[i]} className="meta-row">

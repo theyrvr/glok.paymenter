@@ -139,25 +139,25 @@ A AbacatePay recebe Pix a partir de R$ 1. No teste, o botão **Simular pagamento
 
 ## O que cada conta faz
 
-| Conta | Pix | Boleto | Cartão | Cartão salvo | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split |
-|---|---|---|---|---|---|---|---|---|---|
-| Mercado Pago | sim | sim | sim | sim | | aviso | até 12x | | |
-| Asaas | sim | sim | sim | sim | sim | aviso | até 21x | chave Pix | sim |
-| Efí | sim | sim | sim | | | MED: aviso (consulta diária) e resposta | até 12x | | |
-| Stripe | sim | sim | sim | | | aviso e resposta | até 12x | conta bancária cadastrada | |
-| Pagar.me | sim | sim | sim | sim | | chargeback perdido | até 12x | conta bancária cadastrada | sim |
-| Appmax | sim | sim | sim | sim | | aviso | até 12x | | |
-| Woovi | sim | | | | sim | aviso e resposta | | | sim (Pix) |
-| EvoPay | sim | | | | | no painel da EvoPay | | | |
-| Inter | sim | | | | | no app do Inter | | | |
-| Wyvi Pay | sim | | página segura | | | MED: aviso e resposta (só texto) | | chave Pix | sim (Pix, pessoa física) |
-| Pagmaster | sim | | página segura | | | no painel da Pagmaster | | chave Pix | subcontas (venda inteira) |
-| ClownPay | sim | | | | | aviso e resposta | | conta cadastrada e chave Pix | |
-| InvictusPay | sim | sim | | | | aviso | | chave Pix | |
-| PagBank | sim | sim | cartão salvo | sim | | no painel do PagBank | até 12x | | |
-| TriboPay | sim | sim | cartão salvo | sim (1ª cobrança) | | no painel da TriboPay | | conta cadastrada | |
-| RivooPay | sim | | | | | no painel da RivooPay | | | |
-| AbacatePay | sim | | | | | no painel da AbacatePay | | | |
+| Conta | Pix | Boleto | Cartão | Cartão salvo | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split | Página própria |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Mercado Pago | sim | sim | sim | sim | | aviso | até 12x | | | sim |
+| Asaas | sim | sim | sim | sim | sim | aviso | até 21x | chave Pix | sim | sim |
+| Efí | sim | sim | sim | | | MED: aviso (consulta diária) e resposta | até 12x | | | sim |
+| Stripe | sim | sim | sim | | | aviso e resposta | até 12x | conta bancária cadastrada | | sim |
+| Pagar.me | sim | sim | sim | sim | | chargeback perdido | até 12x | conta bancária cadastrada | sim | |
+| Appmax | sim | sim | sim | sim | | aviso | até 12x | | | |
+| Woovi | sim | | | | sim | aviso e resposta | | | sim (Pix) | sim |
+| EvoPay | sim | | | | | no painel da EvoPay | | | | |
+| Inter | sim | | | | | no app do Inter | | | | |
+| Wyvi Pay | sim | | página segura | | | MED: aviso e resposta (só texto) | | chave Pix | sim (Pix, pessoa física) | sim |
+| Pagmaster | sim | | página segura | | | no painel da Pagmaster | | chave Pix | subcontas (venda inteira) | |
+| ClownPay | sim | | | | | aviso e resposta | | conta cadastrada e chave Pix | | |
+| InvictusPay | sim | sim | | | | aviso | | chave Pix | | |
+| PagBank | sim | sim | cartão salvo | sim | | no painel do PagBank | até 12x | | | |
+| TriboPay | sim | sim | cartão salvo | sim (1ª cobrança) | | no painel da TriboPay | | conta cadastrada | | |
+| RivooPay | sim | | | | | no painel da RivooPay | | | | sim |
+| AbacatePay | sim | | | | | no painel da AbacatePay | | | | |
 
 [Cartão salvo](/cards): o cliente digita o cartão uma vez nos campos da SuyPay e qualquer conta marcada aqui cobra, inclusive em [assinaturas](/card-subscriptions).
 

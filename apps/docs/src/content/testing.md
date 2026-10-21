@@ -14,7 +14,7 @@ No modo de teste você pode errar à vontade: nenhuma cobrança é de verdade.
 
 ## Simular pagamento
 
-Pix e boleto da conta de teste da SuyPay ficam **em aberto** até você clicar em **Simular pagamento** no link da cobrança ou na página dela. No Asaas sandbox, o mesmo botão usa o endpoint de confirmação do próprio Asaas e consulta o resultado. Use somente o link ou uma chave de teste:
+Pix e boleto da conta de teste da SuyPay ficam **em aberto** até você clicar em **Simular pagamento** no link da cobrança ou na página dela. Nas contas que confirmam um pagamento de teste pela própria API (veja a tabela abaixo), o mesmo botão pede a confirmação a elas e consulta o resultado. Use somente o link ou uma chave de teste:
 
 ```bash
 curl -X POST https://SEU-DOMINIO/api/v1/payments/pay_.../simulate \
@@ -26,6 +26,9 @@ Nos demais provedores, confirme pelo fluxo de teste da própria conta. A SuyPay 
 | Provedor | Como testar a confirmação |
 |---|---|
 | [Asaas](https://docs.asaas.com/reference/confirmar-pagamento) | Botão da SuyPay ou API de confirmação do sandbox. |
+| Inter | Botão da SuyPay (confirmação do sandbox do Inter). |
+| RivooPay | Botão da SuyPay (confirmação do ambiente de teste). |
+| AbacatePay | Botão da SuyPay (simulação do modo de desenvolvimento). |
 | [Woovi](https://developers.openpix.com.br/docs/test-environment/test-account/test-pay-pix) | Simule no detalhe da cobrança na Woovi ou use o fluxo de teste documentado por ela. |
 | [Stripe](https://docs.stripe.com/testing) | Use os cartões e métodos de teste com chaves de teste. |
 | [Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/integration-test/make-test-purchase) | Faça uma compra com credenciais e dados de teste. |

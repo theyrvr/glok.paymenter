@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { sessionOnly, type AppEnv } from '../auth.js'
 import { isValidDocument } from '../lib/br.js'
 import { sql } from '../lib/db.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { body } from '../lib/validate.js'
@@ -22,14 +23,14 @@ payoutRoutes.get('/balances', async (c) => {
 payoutRoutes.get('/payouts', async (c) => {
   const a = c.get('auth')
   const q = c.req.query()
-  const limit = Math.min(Number(q.limit ?? 25) || 25, 100)
+  const pg = pageOf(q)
   const rows = await sql`
     select * from payouts where org_id = ${a.orgId} and mode = ${a.mode}
       ${q.status ? sql`and status = ${q.status}` : sql``}
       ${q.provider_account_id ? sql`and provider_account_id = ${q.provider_account_id}` : sql``}
-      ${q.starting_after ? sql`and created_at < (select created_at from payouts where id = ${q.starting_after})` : sql``}
-    order by created_at desc limit ${limit + 1}`
-  return c.json({ object: 'list', has_more: rows.length > limit, data: rows.slice(0, limit).map(serializePayout) })
+      ${keyset(pg, 'payouts')}
+    order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return c.json(listOf(rows, pg, serializePayout))
 })
 
 payoutRoutes.get('/payouts/:id', async (c) => {

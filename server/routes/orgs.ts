@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
-import { rateLimit, sessionOnly, type AppEnv, type Role } from '../auth.js'
+import { forgetMembership, rateLimit, sessionOnly, type AppEnv, type Role } from '../auth.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { env } from '../env.js'
@@ -109,9 +109,11 @@ orgs.patch('/current/members/:userId', async (c) => {
       await tx`update memberships set role = 'owner' where org_id = ${a.orgId} and user_id = ${userId}`
       await tx`update memberships set role = 'admin' where org_id = ${a.orgId} and user_id = ${a.userId!}`
     })
+    forgetMembership(userId); forgetMembership(a.userId!)
     return c.json({ id: userId, role: 'owner', transferred: true })
   }
   await sql`update memberships set role = ${role} where org_id = ${a.orgId} and user_id = ${userId}`
+  forgetMembership(userId)
   return c.json({ id: userId, role })
 })
 
@@ -123,6 +125,7 @@ orgs.delete('/current/members/:userId', async (c) => {
   if (m.role === 'owner') throw new ApiError(403, 'permission', 'A dona da empresa não pode ser removida.')
   if (m.role === 'admin' && a.role !== 'owner') throw new ApiError(403, 'permission', 'Só a dona da empresa remove um admin.')
   await sql`delete from memberships where org_id = ${a.orgId} and user_id = ${userId}`
+  forgetMembership(userId)
   return c.json({ deleted: true })
 })
 
@@ -131,6 +134,7 @@ orgs.post('/current/leave', async (c) => {
   const a = c.get('auth')
   if (a.role === 'owner') throw badRequest('Transfira a empresa para outra pessoa antes de sair.')
   await sql`delete from memberships where org_id = ${a.orgId} and user_id = ${a.userId!}`
+  forgetMembership(a.userId!)
   return c.json({ left: true })
 })
 

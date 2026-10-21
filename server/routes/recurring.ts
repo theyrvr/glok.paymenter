@@ -32,7 +32,7 @@ recurring.post('/subscriptions/:id/simulate', async (c) => c.json(await simulate
 recurring.post('/subscriptions/:id/cancel', async (c) => c.json(await cancelSubscription(c.get('auth').orgId, c.req.param('id'))))
 
 // ── Contestações (MED e chargeback) ───────────────────────────
-recurring.get('/disputes', async (c) => c.json({ object: 'list', data: await listDisputes(c.get('auth').orgId, c.get('auth').mode, c.req.query()) }))
+recurring.get('/disputes', async (c) => c.json(await listDisputes(c.get('auth').orgId, c.get('auth').mode, c.req.query())))
 // Accounts without MED webhooks (Efí) are asked now; at most once a minute per company
 recurring.post('/disputes/sync', async (c) => {
   const orgId = c.get('auth').orgId

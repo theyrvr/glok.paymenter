@@ -34,3 +34,17 @@ export function requirements(list: any[], method: string) {
   const maxInstallments = Math.max(1, ...able.map((a) => a.caps?.max_installments ?? 1))
   return { able, required: all, hints, maxInstallments }
 }
+
+/**
+ * The providers that can do something, read from what each one declares (server/providers, `capabilities`), never
+ * a list typed by hand: a provider added later shows up by itself, and no screen names only one of them.
+ * `cap` picks the capability; the SuyPay test account is left out (it does everything).
+ */
+export function useProvidersWith(cap: (caps: any) => unknown) {
+  const { data: catalog } = useApi('/v1/providers')
+  const names = (catalog?.data ?? []).filter((p: any) => p.id !== 'sandbox' && cap(p.capabilities ?? {})).map((p: any) => providerName(p.id) as string)
+  return { ready: !!catalog, names, text: listText(names) }
+}
+
+/** "A, B e C" */
+export const listText = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`)

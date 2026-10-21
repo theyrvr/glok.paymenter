@@ -41,7 +41,7 @@ claude mcp add --transport http suypay https://SEU-DOMINIO/mcp \
 |---|---|
 | `create_payment` | criar Pix, boleto ou cartão (devolve o link de pagamento) |
 | `get_payment` | ver uma cobrança e por onde ela passou |
-| `simulate_test_payment` | confirmar uma cobrança da conta de teste da SuyPay, do Asaas sandbox ou do Inter sandbox; exige chave de teste |
+| `simulate_test_payment` | confirmar uma cobrança de teste nas contas que confirmam pela API (conta de teste da SuyPay, Asaas, Inter, RivooPay, AbacatePay); exige chave de teste |
 | `list_payments` | listar cobranças |
 | `refund_payment` | devolver dinheiro |
 | `create_pix_automatic` | criar um Pix Automático e o QR Code de aprovação |

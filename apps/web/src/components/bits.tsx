@@ -1,5 +1,5 @@
 import { METHOD_LABEL, money, relative } from '../lib/format'
-import { PROVIDERS, hasLogo, ProviderLogo, providerName, Status } from '../ui'
+import { Button, PROVIDERS, hasLogo, ProviderLogo, providerName, Status } from '../ui'
 import { I } from './icons'
 
 export const Amount = ({ cents, currency }: { cents: number | null | undefined; currency?: boolean }) => (
@@ -44,4 +44,10 @@ export function PaymentRow({ p }: { p: any }) {
       </span>
     </span>
   )
+}
+
+/** "Mostrar mais" under a paged list (usePagedApi) */
+export function MoreRows({ list }: { list: { hasMore: boolean; moreBusy: boolean; more: () => Promise<void> } }) {
+  if (!list.hasMore) return null
+  return <Button onClick={() => void list.more()} loading={list.moreBusy} style={{ alignSelf: 'center' }}>Mostrar mais</Button>
 }

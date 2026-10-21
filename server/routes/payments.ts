@@ -10,6 +10,7 @@ import { serializeDispute, serializeRefund } from '../services/serialize.js'
 import { serializePayment } from '../services/serialize.js'
 import { feeForPayment } from '../services/appfees.js'
 import { recordFulfillment } from '../services/disputes.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { fulfillmentSchema } from '../services/evidence.js'
 
 export const paymentRoutes = new Hono<AppEnv>()
@@ -29,8 +30,8 @@ paymentRoutes.post('/payments', async (c) => {
 paymentRoutes.get('/payments', async (c) => {
   const a = c.get('auth')
   const q = c.req.query()
-  const limit = Math.min(Number(q.limit ?? 25) || 25, 100)
-  const search = q.q ? `%${q.q}%` : null
+  const pg = pageOf(q)
+  const search = q.q ? `%${q.q.slice(0, 200)}%` : null
   const rows = await sql`
     select p.*, cu.name as customer_name, cu.email as customer_email from payments p left join customers cu on cu.id = p.customer_id
     where p.org_id = ${a.orgId} and p.mode = ${a.mode}
@@ -39,14 +40,9 @@ paymentRoutes.get('/payments', async (c) => {
       ${q.method ? sql`and p.method = ${q.method}` : sql``}
       ${q.provider ? sql`and p.provider = ${q.provider}` : sql``}
       ${search ? sql`and (p.id ilike ${search} or p.description ilike ${search} or cu.name ilike ${search} or cu.email ilike ${search} or p.provider_payment_id ilike ${search})` : sql``}
-      ${q.starting_after ? sql`and p.created_at < (select created_at from payments where id = ${q.starting_after})` : sql``}
-    order by p.created_at desc limit ${limit + 1}`
-  const page = rows.slice(0, limit)
-  return c.json({
-    object: 'list',
-    has_more: rows.length > limit,
-    data: page.map((p) => ({ ...serializePayment(p), customer: { id: p.customer_id, name: p.customer_name, email: p.customer_email } })),
-  })
+      ${keyset(pg, 'payments', 'p')}
+    order by p.created_at desc, p.id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return c.json(listOf(rows, pg, (p) => ({ ...serializePayment(p), customer: { id: p.customer_id, name: p.customer_name, email: p.customer_email } })))
 })
 
 paymentRoutes.get('/payments/:id', async (c) => {
@@ -98,21 +94,32 @@ paymentRoutes.post('/payments/:id/simulate-dispute', async (c) => {
 })
 
 paymentRoutes.get('/customers', async (c) => {
+  const q = c.req.query()
+  const pg = pageOf(q, { def: 50 })
+  const search = q.q ? `%${q.q.slice(0, 200)}%` : null
+  // the page of customers first, then the totals of only those: never a sum over every payment of the company
   const rows = await sql`
-    select cu.*, count(p.id)::int as payments, coalesce(sum(p.amount) filter (where p.status = 'succeeded'), 0)::bigint as total
-    from customers cu left join payments p on p.customer_id = cu.id
-    where cu.org_id = ${c.get('auth').orgId} and cu.mode = ${c.get('auth').mode} group by cu.id order by cu.created_at desc limit 100`
-  return c.json({ data: rows.map((r) => ({ ...r, total: num(r.total), org_id: undefined, provider_refs: undefined })) })
+    with page as (
+      select * from customers cu where cu.org_id = ${c.get('auth').orgId} and cu.mode = ${c.get('auth').mode}
+        ${search ? sql`and (cu.name ilike ${search} or cu.email ilike ${search} or cu.document ilike ${search} or cu.id ilike ${search})` : sql``}
+        ${keyset(pg, 'customers', 'cu')}
+      order by cu.created_at desc, cu.id desc limit ${pg.limit + 1} offset ${pg.offset})
+    select page.*, t.payments, t.total from page left join lateral (
+      select count(*)::int as payments, coalesce(sum(p.amount) filter (where p.status = 'succeeded'), 0)::bigint as total from payments p where p.customer_id = page.id) t on true
+    order by page.created_at desc, page.id desc`
+  return c.json(listOf(rows, pg, (r) => ({ ...r, total: num(r.total), org_id: undefined, provider_refs: undefined })))
 })
 
 paymentRoutes.get('/events', async (c) => {
   const q = c.req.query()
+  const pg = pageOf(q, { def: 50 })
   const rows = await sql`
     select * from events where org_id = ${c.get('auth').orgId} and (mode = ${c.get('auth').mode} or mode is null)
       ${q.type ? sql`and type = ${q.type}` : sql``}
       ${q.payment_id ? sql`and payment_id = ${q.payment_id}` : sql``}
-    order by created_at desc limit ${Math.min(Number(q.limit ?? 50) || 50, 100)}`
-  return c.json({ data: rows.map((e) => ({ ...eventPayload(e), provider: e.provider, payment_id: e.payment_id, created_at: e.created_at })) })
+      ${keyset(pg, 'events')}
+    order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return c.json(listOf(rows, pg, (e) => ({ ...eventPayload(e), provider: e.provider, payment_id: e.payment_id, created_at: e.created_at })))
 })
 
 paymentRoutes.get('/events/:id', async (c) => {

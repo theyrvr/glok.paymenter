@@ -39,4 +39,4 @@ A resposta traz o Pix em `next_action.qr_code`. Os valores são sempre em **cent
 
 ## Quando quiser vender de verdade
 
-Troque o painel para **Real**, conecte a sua conta (Mercado Pago, Asaas, Efí ou Stripe) e crie uma chave real. O resto continua igual.
+Troque o painel para **Real**, conecte a sua conta de pagamento (qualquer uma de [Conectar contas](/connections)) e crie uma chave real. O resto continua igual.

@@ -1,14 +1,18 @@
-import { useState } from 'react'
-import { Amount } from '../../components/bits'
+import { useEffect, useState } from 'react'
+import { Amount, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { date } from '../../lib/format'
-import { useApi } from '../../lib/useApi'
+import { usePagedApi } from '../../lib/useApi'
 import { Avatar, Card, DataList, Empty, Input, PageHeader, Skeleton } from '../../ui'
 
 export function Customers() {
-  const { data } = useApi('/v1/customers')
   const [q, setQ] = useState('')
-  const rows = (data?.data ?? []).filter((c: any) => !q || `${c.name} ${c.email ?? ''} ${c.document ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+  const [debounced, setDebounced] = useState(q)
+  useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t) }, [q])
+  // the search runs on the server: with pages, filtering only what is on screen would miss everyone further down
+  const list = usePagedApi(`/v1/customers?limit=50${debounced ? `&q=${encodeURIComponent(debounced)}` : ''}`)
+  const data = list.data
+  const rows = data?.data ?? []
   return (
     <>
       <PageHeader title="Clientes" subtitle="Quem já comprou de você. O mesmo CPF ou CNPJ conta como um cliente só, venha por qual conta vier." />
@@ -24,6 +28,7 @@ export function Customers() {
               { key: 'since', label: 'Cliente desde', render: (c: any) => <span className="muted small">{date(c.created_at, false)}</span>, align: 'right' },
             ]} />}
       </Card>
+      <MoreRows list={list} />
     </>
   )
 }

@@ -16,11 +16,13 @@
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
     "db:reencrypt": "tsx --env-file=.env scripts/reencrypt.ts",
     "org:suspend": "tsx --env-file=.env scripts/org-suspend.ts",
+    "docs:check": "tsx --env-file=.env scripts/docs-check.ts",
     "typecheck": "tsc --noEmit && npm run typecheck -w apps/web && npm run typecheck -w apps/docs && npm run typecheck -w vault"
   },
   "dependencies": {
     "hono": "^4.6.0",
     "ioredis": "^5.4.1",
+    "pdf-lib": "^1.17.1",
     "postgres": "^3.4.4",
     "qrcode-generator": "^1.4.4",
     "zod": "^3.23.8"

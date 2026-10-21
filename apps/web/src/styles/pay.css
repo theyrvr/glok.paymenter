@@ -1,7 +1,8 @@
 /* Public payment page: one card, centered, readable on any phone. */
 .pay-page { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 0 var(--gutter) var(--s4); background: var(--bg); }
 .pay-top { width: 100%; max-width: 540px; display: flex; align-items: center; justify-content: space-between; height: 72px; }
-.pay-main { width: 100%; flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--s4) 0; }
+/* the card hangs from a fixed top: centered, it jumped up and down every time a step changed its height */
+.pay-main { width: 100%; flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: clamp(var(--s2), 5vh, var(--s12)) 0 var(--s8); }
 .pay-brand { display: flex; align-items: center; gap: var(--s3); color: var(--text-3); font-size: var(--fs-sm); font-weight: 600; }
 .pay-brand-divider { width: 1px; height: 20px; background: var(--line-2); }
 .pay-merchant { font-weight: 600; color: var(--text); letter-spacing: -.01em; }
@@ -71,12 +72,6 @@
 @keyframes pay-ok-pop { from { transform: scale(.6); opacity: 0; } }
 @keyframes pay-success-mark { from { transform: scale(.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes pay-success-check { to { stroke-dashoffset: 0; } }
-.pay-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 40px; color: var(--text-4); font-size: var(--fs-xs); }
-.pay-foot > span { display: inline-flex; align-items: center; gap: 6px; }
-.pay-legal a { color: var(--text-4); }
-.pay-legal a:hover { color: var(--text-2); }
-.pay-foot > .pay-legal { gap: 12px; }
-.pay-foot .logo { color: var(--text-3); }
 @media (max-width: 420px) { .pay-sandbox > .btn { width: 100%; } .pay-body .qr-img { max-width: 100%; height: auto; } .pay-payer-row { grid-template-columns: 1fr; } .pay-payer-actions .btn { flex: 1; } }
 .pay-card-frame { position: relative; min-height: 150px; }
 /* the vault's frame loads behind its skeleton and fades in once it said it is ready */
@@ -93,68 +88,66 @@
 .pay-page.is-embed .pay-main { padding: 0; align-items: flex-start; }
 .pay-page.is-embed .pay-card { max-width: none; border-radius: 0; border: 0; box-shadow: none; }
 
-/* ── Comprovante impresso (components/Receipt.tsx) ──
-   A little thermal printer in the theme's colors; the slip is paper in both themes. The slip takes its full height
-   from the start (clipped below the slot), so the page never jumps while it prints. */
-.pay-receipt { padding: clamp(var(--s5), 5vw, var(--s8)) clamp(var(--s5), 5vw, var(--s8)) clamp(var(--s5), 5vw, var(--s7)); display: flex; justify-content: center; border-top: 1px solid var(--line); }
-.rcpt { --paper: #fbfaf6; --ink: #1c1917; --ink-2: #6f6a63; --rule: #d9d3c9; width: min(100%, 352px); display: flex; flex-direction: column; align-items: center; }
-.rcpt-machine { position: relative; z-index: 1; width: 100%; height: 66px; border-radius: 18px 18px 12px 12px; background: var(--bg-elev); border: 1px solid var(--line-2); box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent) inset, 0 10px 24px -14px rgba(0, 0, 0, .55); display: flex; align-items: flex-start; gap: 8px; padding: 13px 16px; }
-.rcpt-led { width: 7px; height: 7px; margin-top: 4px; border-radius: 50%; background: var(--text-4); transition: background var(--t) var(--ease); }
-.rcpt-name { font: 600 10px/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-4); }
-.rcpt-slot { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 7px; border-radius: 4px; background: var(--bg); box-shadow: 0 2px 2px rgba(0, 0, 0, .45) inset; }
-.rcpt-feed { position: relative; width: calc(100% - 44px); margin-top: -18px; padding-top: 2px; clip-path: inset(0 -40px -60px -40px); filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .22)) drop-shadow(0 0 1px rgba(0, 0, 0, .18)); }
-.rcpt-paper { display: flex; flex-direction: column; gap: 14px; padding: 26px 18px 30px; background: var(--paper); color: var(--ink); font-size: 13px;
-  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%; }
-.rcpt-head { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px dashed var(--rule); }
-.rcpt-head img { flex: none; width: 30px; height: 30px; border-radius: 24%; object-fit: contain; background: #fff; box-shadow: 0 0 0 1px var(--rule) inset; }
-.rcpt-head span { display: grid; gap: 1px; min-width: 0; }
-.rcpt-head b { font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
-.rcpt-head small, .rcpt-block span, .rcpt-check small, .rcpt-foot { font: 600 10px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
-.rcpt-amount { font-size: 34px; font-weight: 650; letter-spacing: -.045em; line-height: 1; text-align: center; padding: 6px 0 0; }
-.rcpt-desc { margin: -6px 0 0; text-align: center; color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; }
-.rcpt-stamp { align-self: center; margin: 0; padding: 3px 10px; border: 1.5px solid #b42318; color: #b42318; border-radius: 4px; font: 700 11px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; transform: rotate(-3deg); }
-.rcpt-rows { margin: 0; display: grid; border-top: 1px dashed var(--rule); }
-.rcpt-rows > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--rule); font-family: var(--mono); font-size: 12px; }
-.rcpt-rows dt { color: var(--ink-2); flex: none; }
-.rcpt-rows dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
-.rcpt-block { display: grid; gap: 4px; }
-.rcpt-block code, .rcpt-check code { font: 500 11.5px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; word-break: break-all; }
-.rcpt-check { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px dashed var(--rule); }
-.rcpt-check .qr-img { flex: none; width: 76px; height: 76px; }
-.rcpt-check span { display: grid; gap: 3px; min-width: 0; }
-.rcpt-check code { font-size: 13px; font-weight: 600; letter-spacing: .04em; }
-.rcpt-check small:last-child { text-transform: none; letter-spacing: 0; font-weight: 500; }
-.rcpt-foot { text-align: center; padding-top: 2px; }
-.rcpt-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); margin-top: var(--s5); transition: opacity var(--t-slow) var(--ease), transform var(--t-slow) var(--ease); }
-/* printing: the slip is fed in steps (the printer head moves line by line), the body hums, the light blinks */
-.rcpt.is-idle .rcpt-paper { clip-path: inset(0 0 100% 0); }
-.rcpt.is-printing .rcpt-paper { animation: rcpt-feed 2400ms steps(30, end) both; }
-.rcpt.is-printing .rcpt-machine { animation: rcpt-hum 90ms linear 26 alternate; }
-.rcpt.is-printing .rcpt-led { background: var(--brand); animation: rcpt-blink 420ms steps(2, jump-none) 6; }
-.rcpt.is-done .rcpt-led { background: var(--ok); }
-.rcpt.is-idle .rcpt-actions, .rcpt.is-printing .rcpt-actions { opacity: 0; transform: translateY(6px); pointer-events: none; }
-/* torn off: the slip settles a little once the printer lets go */
-.rcpt.is-done .rcpt-paper { animation: rcpt-tear 520ms var(--ease-emph) both; }
-.rcpt.is-done.was-static .rcpt-paper { animation: none; }
-/* the slip comes out of the slot top line first, a line per step, and the torn edge comes last */
-@keyframes rcpt-feed { from { clip-path: inset(0 0 100% 0); transform: translateY(-8px); } to { clip-path: inset(0 0 0 0); transform: none; } }
-@keyframes rcpt-hum { from { transform: translateX(-.4px); } to { transform: translateX(.4px); } }
-@keyframes rcpt-blink { 50% { background: color-mix(in srgb, var(--brand) 35%, transparent); } }
-@keyframes rcpt-tear { 40% { transform: translateY(3px) rotate(-.6deg); } to { transform: none; } }
-@media (max-width: 380px) { .rcpt-amount { font-size: 28px; } .rcpt-feed { width: calc(100% - 28px); } .rcpt-slot { left: 10px; right: 10px; } }
-/* "Baixar PDF" prints the slip alone, on white */
+/* ── Comprovante (components/Receipt.tsx) ──
+   Once paid, the card is the receipt, in the card's own lines and type: same content as the PDF and the printed
+   page. It is generated line by line: the pink head (2px, the print head) steps down and each line comes out of its
+   own edge when the head reaches it. Lines keep their height while hidden, so nothing below jumps. */
+.rc { display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; }
+.rc-slip { position: relative; display: flex; flex-direction: column; padding: clamp(var(--s5), 5vw, var(--s8)); gap: var(--s2); }
+.rc-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+.rc-kicker { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.rc-status { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 650; letter-spacing: .02em; }
+.rc-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.rc-status.is-ok { color: var(--ok); }
+.rc-status.is-bad { color: var(--bad); }
+.rc-amount { margin: var(--s3) 0 0; font-size: clamp(2.4rem, 1.6rem + 4vw, 3.5rem); font-weight: 650; letter-spacing: -.055em; line-height: 1.05; animation: none; }
+.rc-desc { margin: 0; color: var(--text-3); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.rc-rows { margin: var(--s4) 0 0; display: grid; border-top: 1px solid var(--line); }
+.rc-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); padding: 11px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-md); }
+.rc-rows dt { flex: none; color: var(--text-3); }
+.rc-rows dd { margin: 0; min-width: 0; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rc-label { display: block; font: 600 10.5px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-4); }
+.rc-block { display: grid; gap: 6px; padding: var(--s4) 0; border-bottom: 1px solid var(--line); }
+/* a code is a button that copies it: the value, then "Copiar" turning into "Copiado" */
+.rc-code { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; cursor: pointer; border-radius: 6px; }
+.rc-code:focus-visible { box-shadow: var(--ring); }
+.rc-code-text { min-width: 0; font: 500 13px/1.5 var(--mono); color: var(--text); word-break: break-all; }
+.rc-code-hint { flex: none; display: inline-flex; color: var(--text-4); font-size: var(--fs-xs); font-weight: 550; transition: color var(--t-fast) var(--ease); }
+.rc-code-hint svg { display: block; }
+.rc-code-hint.is-done { color: var(--ok); }
+.rc-code:hover .rc-code-hint { color: var(--text-2); }
+.rc-check { display: flex; align-items: center; gap: var(--s4); padding-top: var(--s5); }
+.rc-check .qr-img { flex: none; width: 88px; height: 88px; padding: 6px; border-radius: 10px; background: #fff; }
+.rc-check > span { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.rc-check .rc-code-text { font-size: 15px; font-weight: 600; letter-spacing: .02em; word-break: normal; white-space: nowrap; }
+.rc-check small { color: var(--text-3); font-size: var(--fs-xs); line-height: 1.45; }
+.rc-actions { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s4) clamp(var(--s5), 5vw, var(--s8)); border-top: 1px solid var(--line); background: var(--bg-elev); }
+.rc-actions > * { flex: 1 1 auto; justify-content: center; }
+/* printing: hidden lines keep their place; the head glides to the next line every beat (BEAT in Receipt.tsx) */
+.rc-head { position: absolute; left: clamp(var(--s5), 5vw, var(--s8)); right: clamp(var(--s5), 5vw, var(--s8)); top: clamp(var(--s5), 5vw, var(--s8)); height: 2px; margin-top: -1px; border-radius: 2px; background: var(--brand); z-index: 1; transition: transform 130ms linear; pointer-events: none; }
+.rc [data-line] { transition: opacity 260ms var(--ease), clip-path 320ms var(--ease), transform 320ms var(--ease); }
+/* --out is 1 once the head passed the line (--step ≥ --n), 0 before: the line opens from its top edge */
+.rc.is-printing [data-line] { --out: max(0, min(1, calc(var(--step) - var(--n) + 1))); opacity: var(--out); clip-path: inset(0 0 calc(100% - var(--out) * 100%) 0); transform: translateY(calc((1 - var(--out)) * -4px)); }
+.rc.is-printing .rc-actions { opacity: 0; transform: translateY(6px); }
+.rc-actions { transition: opacity var(--t-slow) var(--ease), transform var(--t-slow) var(--ease); }
+@media (max-width: 380px) { .rc-check { align-items: flex-start; } .rc-check .qr-img { width: 76px; height: 76px; } }
+.pay-receipt { border-top: 1px solid var(--line); }
+/* "Imprimir": the receipt alone, black on white, at the width of the PDF (105 mm) */
 @media print {
-  @page { margin: 12mm; }
-  body * { visibility: hidden !important; }
-  .rcpt-paper, .rcpt-paper * { visibility: visible !important; }
-  .rcpt-feed { clip-path: none; filter: none; }
-  .rcpt-paper { position: absolute; left: 0; top: 0; width: 80mm; transform: none !important; animation: none !important; -webkit-mask: none; mask: none; }
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; }
+  .pay-top, .small-foot, .rc-actions, .rc-head, .pay-success-screen, .theme-toggle { display: none !important; }
+  .pay-page, .pay-main { display: block; min-height: 0; padding: 0; background: #fff; }
+  .pay-card { max-width: 105mm; margin: 0 auto; border: 0; box-shadow: none; background: #fff; }
+  .rc, .rc * { color: #1c1917 !important; --line: #d9d3c9; --text-3: #6f6a63; --text-4: #6f6a63; }
+  .rc [data-line] { opacity: 1 !important; clip-path: none !important; }
+  .rc-slip { padding: 0; }
+  .rc-status.is-ok, .rc-status.is-ok * { color: #17874f !important; }
+  .rc-code-hint { display: none !important; }
+  .rc-amount [aria-hidden] { display: none; }
+  .rc-amount .sr-only { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
+  .rc-check .qr-img { padding: 0; }
 }
-.pay-head-paid { gap: 6px; }
-.pay-paid-title { display: flex; align-items: center; gap: 10px; margin: var(--s2) 0 0; font-size: clamp(1.4rem, 1.1rem + 1.4vw, 1.9rem); font-weight: 650; letter-spacing: -.035em; }
-.pay-paid-check { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--ok-soft); color: var(--ok); animation: pay-ok-pop 520ms var(--ease-emph) both; }
-.pay-paid-check svg { width: 17px; height: 17px; }
 /* the boleto's barcode, white like paper in both themes, readable by a bank app's camera */
 .pay-barcode { align-self: stretch; padding: 14px 12px; border-radius: var(--r-md); background: #fff; box-shadow: 0 0 0 1px var(--line) inset; }
 .pay-barcode .barcode { display: block; width: 100%; height: 64px; animation: barcode-in 700ms var(--ease) both; transform-origin: left; }
@@ -163,3 +156,5 @@
 /* Line (design/MOTION.md): each step's title comes out of its line when the step changes */
 .pay-body h2, .pay-state h2 { animation: line-rise 720ms var(--ease) backwards; }
 .pay-amount { animation: none; } /* the amount has its own entrance: the digits roll from zero */
+/* the shared footer, at the card's width (the page already has its side gutter) */
+.pay-page .small-foot { width: 100%; max-width: 540px; border-top: 0; }

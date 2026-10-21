@@ -72,3 +72,28 @@ export function useApi<T = any>(path: string | null, deps: unknown[] = [], { eve
 
   return { data, error, loading, reload: () => load(), setData }
 }
+
+type ListAnswer = { data: any[]; has_more?: boolean; next_page?: number | null }
+
+/**
+ * A list that pages (`?page=`, server/lib/page.ts): the first page comes from useApi and "Mostrar mais" appends the
+ * next ones. Once someone paged, the list stops refreshing by itself, or the pages they opened would vanish.
+ */
+export function usePagedApi<T extends ListAnswer = ListAnswer>(path: string | null, deps: unknown[] = [], opts: { every?: number } = {}) {
+  const [paged, setPaged] = useState(false)
+  useEffect(() => setPaged(false), [path])
+  const res = useApi<T>(path, deps, { ...opts, live: !paged })
+  const [busy, setBusy] = useState(false)
+  const more = async () => {
+    const cur = res.data
+    if (!path || !cur?.has_more || !cur.next_page || busy) return
+    setBusy(true)
+    try {
+      const next = await api<T>(`${path}${path.includes('?') ? '&' : '?'}page=${cur.next_page}`)
+      const seen = new Set(cur.data.map((r: any) => r.id))
+      res.setData({ ...next, data: [...cur.data, ...next.data.filter((r: any) => !seen.has(r.id))] })
+      setPaged(true)
+    } finally { setBusy(false) }
+  }
+  return { ...res, more, moreBusy: busy, hasMore: !!res.data?.has_more && !!res.data?.next_page, paged }
+}

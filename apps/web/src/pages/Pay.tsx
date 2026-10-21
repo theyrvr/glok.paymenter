@@ -7,6 +7,7 @@ import { Receipt } from '../components/Receipt'
 import { Barcode } from '../components/Barcode'
 import { AddressFields } from '../components/AddressFields'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { SmallFooter } from '../components/SmallFooter'
 import { date, isValidDocument, maskDocument, maskPhone, money } from '../lib/format'
 import { Button, Field, Input, Logo, Roll, RollNumber, Skeleton, Spinner } from '../ui'
 import { setMeta } from '../lib/seo'
@@ -340,12 +341,6 @@ export function Pay() {
   }
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
-  // paid: the receipt is the page; above it only who was paid and that it went through
-  const paidHead = p && <div className="pay-head pay-head-paid">
-    <div className="pay-head-top"><span className="pay-kicker sweep">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
-    <h1 className="pay-paid-title"><span className="pay-paid-check"><I.check /></span>Pagamento confirmado</h1>
-    <span className="pay-label">{p.paid_at ? `Em ${date(p.paid_at)}. ` : ''}{p.merchant} já foi avisado.{p.status === 'partially_refunded' ? ' Parte do valor foi devolvida.' : ''}</span>
-  </div>
   const summary = p && <div className="pay-head">
     <div className="pay-head-top"><span className="pay-kicker sweep">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
     <h1 className="pay-amount"><RollNumber value={p.amount} format={money} /></h1>
@@ -360,13 +355,13 @@ export function Pay() {
         {error && !p ? <div className="pay-state" role="alert"><span className="pay-ic is-bad"><I.x /></span><h1>Não conseguimos abrir o link</h1><p>{error}</p><Button variant="secondary" onClick={() => { setError(null); void load().catch((e) => setError(e.message)) }}>Tentar novamente</Button></div>
           : !p ? <PaySkeleton />
           : paid ? (
-            <>{paidHead}
-              {p.receipt ? <div className="pay-receipt"><Receipt key={printed ? 'print' : 'still'} r={p.receipt} merchant={p.merchant} logo={p.merchant_logo} description={p.description} print={printed} delay={printed ? 2250 : 0} /></div>
-                : <div className="pay-state" role="status"><span className="pay-ic is-ok"><I.check /></span><h2>Pagamento confirmado</h2></div>}
-            </>
+            p.receipt ? <Receipt key={printed ? 'print' : 'still'} r={p.receipt} paymentId={p.id} token={token} merchant={p.merchant} logo={p.merchant_logo} description={p.description} mode={p.mode}
+              print={printed} delay={printed ? 2250 : 0} refunded={p.status === 'refunded'} />
+              : <div className="pay-state" role="status"><span className="pay-ic is-ok"><I.check /></span><h2>Pagamento confirmado</h2></div>
+          ) : p.status === 'refunded' && p.receipt ? (
+            <Receipt r={p.receipt} paymentId={p.id} token={token} merchant={p.merchant} logo={p.merchant_logo} description={p.description} mode={p.mode} print={false} refunded />
           ) : closed ? (
-            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? 'O valor foi devolvido pela conta que recebeu o pagamento.' : p.failure_message ? `${p.failure_message} Peça um novo link para ${p.merchant}.` : `Peça um novo link para ${p.merchant}.`}</p></div>
-              {p.status === 'refunded' && p.receipt && <div className="pay-receipt"><Receipt r={p.receipt} merchant={p.merchant} logo={p.merchant_logo} description={p.description} print={false} refunded /></div>}</>
+            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? `Peça detalhes a ${p.merchant}.` : p.failure_message ? `${p.failure_message} Peça um novo link para ${p.merchant}.` : `Peça um novo link para ${p.merchant}.`}</p></div></>
           ) : (
             <>
               {summary}
@@ -412,7 +407,7 @@ export function Pay() {
                   <ol className="pay-steps">
                     <li>Abra o app do seu banco e escolha <b>Pix</b>.</li>
                     <li>Escaneie o QR Code ou use o <b>Pix copia e cola</b>.</li>
-                    <li>Confirme no app. Esta tela muda assim que o banco aprovar.</li>
+                    <li>Confirme no app.</li>
                   </ol>
                   <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy(na.qr_code)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
                   {na.expires_at && <ExpiresIn at={na.expires_at} onEnd={() => void load().catch(() => null)} />}
@@ -428,7 +423,7 @@ export function Pay() {
                   <ol className="pay-steps">
                     <li>No app do banco, escolha <b>Pagar boleto</b>.</li>
                     <li>Aponte a câmera para o código de barras ou cole a <b>linha digitável</b>.</li>
-                    <li>Pague até o vencimento. Esta tela muda quando o banco confirmar.</li>
+                    <li>Pague até o vencimento.</li>
                   </ol>
                   {na.due_date && <small className="pay-note">{new Date(na.due_date).getTime() + 86400_000 < Date.now() ? `Venceu em ${date(na.due_date, false)}. Peça um novo boleto para ${p.merchant}.` : `Vence em ${date(na.due_date, false)}. O banco confirma em até 2 dias úteis depois do pagamento.`}</small>}
                 </div>
@@ -438,7 +433,7 @@ export function Pay() {
             </>
           )}
       </main></div>
-      {!embed && <footer className="pay-foot"><span>Página de pagamento da <Logo height={12} symbol={false} /></span><span className="pay-legal"><a href="/privacidade" target="_blank" rel="noreferrer">Privacidade</a><a href="/termos" target="_blank" rel="noreferrer">Termos</a></span></footer>}
+      {!embed && <SmallFooter newTab />}
     </div>
   )
 }

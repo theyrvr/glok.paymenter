@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Link } from '../../lib/router'
-import { Amount, Via } from '../../components/bits'
+import { Amount, Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date, money, STATUS_LABEL } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
-import { useApi } from '../../lib/useApi'
+import { useApi, usePagedApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, DateRangePicker, Empty, Notice, PageHeader, PRESETS, useToast, type Range, SkeletonRows } from '../../ui'
 
 const ISSUE: Record<string, string> = {
@@ -19,7 +19,8 @@ const shown = (v: unknown) => typeof v === 'number' ? money(v) : STATUS_LABEL[St
 export function Reconciliation() {
   const s = useSession()
   const toast = useToast()
-  const { data, reload } = useApi('/v1/reconciliation-runs')
+  const list = usePagedApi('/v1/reconciliation-runs')
+  const { data, reload } = list
   const [run, setRun] = useState<any>(null)
   const [range, setRange] = useState<Range>(PRESETS[1].get())
   const [busy, setBusy] = useState(false)
@@ -82,6 +83,7 @@ export function Reconciliation() {
           ]} />
         )}
       </Card>
+      <MoreRows list={list} />
     </>
   )
 }

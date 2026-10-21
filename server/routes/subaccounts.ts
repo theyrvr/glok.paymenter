@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
 import { serializePayout } from '../services/payouts.js'
@@ -15,16 +16,16 @@ export const subaccountRoutes = new Hono<AppEnv>()
 subaccountRoutes.get('/subaccounts', async (c) => {
   const a = c.get('auth')
   const q = c.req.query()
-  const limit = Math.min(Number(q.limit ?? 50) || 50, 100)
-  const search = q.q ? `%${q.q}%` : null
+  const pg = pageOf(q, { def: 50 })
+  const search = q.q ? `%${q.q.slice(0, 200)}%` : null
   const rows = await sql`
     select * from subaccounts where org_id = ${a.orgId} and mode = ${a.mode}
       ${q.status ? sql`and status = ${q.status}` : sql``}
       ${q.provider_account_id ? sql`and provider_account_id = ${q.provider_account_id}` : sql``}
       ${search ? sql`and (name ilike ${search} or document ilike ${search} or email ilike ${search} or id ilike ${search})` : sql``}
-      ${q.starting_after ? sql`and created_at < (select created_at from subaccounts where id = ${q.starting_after})` : sql``}
-    order by created_at desc limit ${limit + 1}`
-  return c.json({ object: 'list', has_more: rows.length > limit, data: rows.slice(0, limit).map(serializeSubaccount) })
+      ${keyset(pg, 'subaccounts')}
+    order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return c.json(listOf(rows, pg, serializeSubaccount))
 })
 
 // Admins and owners, in the dashboard or with a full API key (a marketplace onboards its sellers by API)

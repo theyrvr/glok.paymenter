@@ -1,5 +1,5 @@
-import { forwardRef, useCallback } from 'react'
-import { Link as RLink, NavLink as RNavLink, useNavigate as useRNavigate, type LinkProps, type NavLinkProps, type NavigateOptions, type To } from 'react-router-dom'
+import { forwardRef, useCallback, useEffect } from 'react'
+import { Link as RLink, NavLink as RNavLink, useLocation, useNavigate as useRNavigate, type LinkProps, type NavLinkProps, type NavigateOptions, type To } from 'react-router-dom'
 import { useSession } from './session'
 
 /**
@@ -63,3 +63,40 @@ export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(function NavL
   const s = useSession()
   return <RNavLink ref={ref} to={withOrg(to, s.org?.slug)} {...rest} />
 })
+
+const isPanel = (p: string) => p === '/app' || p.startsWith('/app/')
+
+/** Paths this app draws itself (not the API, the OAuth callback or a file) */
+const SPA_PATH = /^\/(?!api\/|auth\/|mcp\b|oauth\/(?:token|revoke|callback|login|handoff)\b)[^.]*$/
+
+/**
+ * Plain <a href="/privacidade"> links (site, legal pages, checkout footer) open inside the running app instead of
+ * loading the whole page again: no blank frame and no loading mark between two pages of the same site. Anything
+ * that must leave (new tab, download, another host, the API, a modifier key) is left to the browser. A new page
+ * starts at the top, or at its #anchor.
+ */
+export function useInPageLinks() {
+  const nav = useRNavigate()
+  const { pathname, hash } = useLocation()
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a || a.target && a.target !== '_self' || a.hasAttribute('download') || a.dataset.fullLoad !== undefined) return
+      const url = new URL(a.href, location.href)
+      if (url.origin !== location.origin || !SPA_PATH.test(url.pathname)) return
+      // the panel keeps its own links (router Links); its plain hrefs (company switcher) reload on purpose
+      if (IS_DASH || isPanel(url.pathname) || isPanel(location.pathname)) return
+      // a jump inside the same page stays with the browser (smooth anchors, :target)
+      if (url.pathname === location.pathname && url.search === location.search && url.hash) return
+      e.preventDefault()
+      nav(url.pathname + url.search + url.hash)
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [nav])
+  useEffect(() => {
+    if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView()
+    else window.scrollTo(0, 0)
+  }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
+}

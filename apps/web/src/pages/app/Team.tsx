@@ -73,7 +73,7 @@ export function Team() {
             key: 'x', label: '', align: 'right', mobile: 'sub',
             render: (m: any) => <span className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
               {me === 'owner' && m.id !== s.user?.id && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); transfer(m) }}>Transferir empresa</Button>}
-              {touchable(m) && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); remove(m) }}>Remover</Button>}
+              {touchable(m) && <Button size="sm" variant="danger" onClick={(e) => { e.stopPropagation(); remove(m) }}>Remover</Button>}
             </span>,
           },
         ]} />}
@@ -86,7 +86,7 @@ export function Team() {
             { key: 'u', label: 'Usos', render: (i: any) => <span className="small">{i.max_uses ? `${i.uses} de ${i.max_uses}` : `${i.uses} · sem limite`}</span>, mobile: 'sub' },
             { key: 'e', label: 'Vale até', render: (i: any) => <span className="muted small">{date(i.expires_at, false)}</span>, mobile: 'sub' },
             { key: 'c', label: 'Criado', render: (i: any) => <span className="muted small">{relative(i.created_at)} por @{i.created_by}</span> },
-            { key: 'x', label: '', render: (i: any) => <Button size="sm" variant="ghost" onClick={() => revoke(i)}>Cancelar</Button>, align: 'right', mobile: 'meta' },
+            { key: 'x', label: '', render: (i: any) => <Button size="sm" variant="danger" onClick={() => revoke(i)}>Cancelar</Button>, align: 'right', mobile: 'meta' },
           ]} />
         </Card>
       )}

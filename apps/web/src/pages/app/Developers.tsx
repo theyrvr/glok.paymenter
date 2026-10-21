@@ -45,7 +45,7 @@ export function Developers() {
           <DataList rows={keys} rowKey={(k: any) => k.id} columns={[
             { key: 'n', label: 'Nome', render: (k: any) => <span className="strong">{k.name}</span>, mobile: 'title' },
             { key: 's', label: 'Acesso', render: (k: any) => k.scope === 'charges' ? <Badge tone="info">Só cobranças</Badge> : <Badge>Completa</Badge>, mobile: 'sub' },
-            { key: 'x', label: '', render: (k: any) => admin && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); revoke(k) }}>Revogar</Button>, align: 'right', mobile: 'meta' },
+            { key: 'x', label: '', render: (k: any) => admin && <Button size="sm" variant="danger" onClick={(e) => { e.stopPropagation(); revoke(k) }}>Revogar</Button>, align: 'right', mobile: 'meta' },
             { key: 'k', label: 'Chave', render: (k: any) => <span className="mono small">{k.prefix}</span>, mobile: 'sub' },
             { key: 'u', label: 'Último uso', render: (k: any) => <span className="muted small">{k.last_used_at ? relative(k.last_used_at) : 'nunca usada'}</span>, mobile: 'sub' },
             { key: 'c', label: 'Criada', render: (k: any) => <span className="muted small">{date(k.created_at, false)}</span> },

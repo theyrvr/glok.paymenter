@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Link, useAppNavigate as useNavigate } from '../../lib/router'
-import { Amount, Via } from '../../components/bits'
+import { Amount, Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
 import { useAccounts } from '../../lib/accounts'
@@ -9,7 +9,7 @@ import { api, ApiError } from '../../lib/api'
 import { date, FREQUENCY_LABEL, money, SUB_STATUS_LABEL } from '../../lib/format'
 import { useCan } from '../../lib/perms'
 import { useSession } from '../../lib/session'
-import { useApi } from '../../lib/useApi'
+import { useApi, usePagedApi } from '../../lib/useApi'
 import { Badge, Button, Card, Checkbox, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Status, useConfirm, useToast, type Tone } from '../../ui'
 import { CustomerFields, emptyCustomer, toCustomer, type CustomerForm, type Need } from './CustomerFields'
 
@@ -23,7 +23,8 @@ export function Subscriptions() {
   const can = useCan()
   const [status, setStatus] = useState('')
   const [creating, setCreating] = useState(false)
-  const { data, reload } = useApi(`/v1/subscriptions?limit=50${status ? `&status=${status}` : ''}`)
+  const rows = usePagedApi(`/v1/subscriptions?limit=50${status ? `&status=${status}` : ''}`)
+  const { data, reload } = rows
   const { ready, list } = useAccounts()
   const able = list.filter((a: any) => a.caps?.pix_automatic && a.methods.includes('pix') && a.pix_automatic_status !== 'unavailable')
   const connectedCompatible = list.some((a: any) => a.caps?.pix_automatic)
@@ -58,6 +59,7 @@ export function Subscriptions() {
             ]} />
           )}
       </Card>
+      <MoreRows list={rows} />
       {creating && <NewSubscription accounts={able} onClose={() => setCreating(false)} onDone={(id) => { setCreating(false); reload(); nav(`/app/subscriptions/${id}`) }} />}
     </>
   )

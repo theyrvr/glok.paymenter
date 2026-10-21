@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { sql } from '../lib/db.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { cardSaved, savedOf } from '../lib/secrets.js'
@@ -72,13 +73,13 @@ export async function getCard(orgId: string, mode: Mode, cardId: string) {
 export const cardDetail = async (orgId: string, mode: Mode, cardId: string) => cardWithCustomer(await getCard(orgId, mode, cardId))
 
 export async function listCards(orgId: string, mode: Mode, q: Record<string, string>) {
-  const limit = Math.min(Number(q.limit ?? 50) || 50, 100)
+  const pg = pageOf(q, { def: 50 })
   const rows = await sql`
     select * from cards where org_id = ${orgId} and mode = ${mode} and deleted_at is null
       ${q.customer_id ? sql`and customer_id = ${q.customer_id}` : sql``}
-      ${q.starting_after ? sql`and created_at < (select created_at from cards where id = ${q.starting_after})` : sql``}
-    order by created_at desc limit ${limit + 1}`
-  return { object: 'list', has_more: rows.length > limit, data: rows.slice(0, limit).map((c) => serializeCard(c)) }
+      ${keyset(pg, 'cards')}
+    order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return listOf(rows, pg, (c) => serializeCard(c))
 }
 
 /** Removes the card from the vault too: nothing can charge it afterwards, not even the accounts' saved copies */

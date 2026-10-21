@@ -12,7 +12,7 @@ A SuyPay fica entre o seu negócio e as contas onde você recebe. Você cria a c
 
 ## O dinheiro é seu
 
-O dinheiro cai **direto na sua conta** do Mercado Pago, Asaas, Efí ou Stripe. A SuyPay nunca guarda nem repassa valores.
+O dinheiro cai **direto na conta de pagamento** que recebeu a venda. A SuyPay nunca guarda nem repassa valores.
 
 ## Teste e Real
 

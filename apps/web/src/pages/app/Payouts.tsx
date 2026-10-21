@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Amount, Via } from '../../components/bits'
+import { Amount, Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date, maskDocument, maskPhone, money, relative } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
-import { useApi } from '../../lib/useApi'
+import { useApi, usePagedApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast, type Tone } from '../../ui'
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -31,7 +31,7 @@ export function Payouts() {
   const admin = can(s.org?.role, 'payouts.create')
   const [status, setStatus] = useState('')
   const balances = useApi('/v1/balances')
-  const payouts = useApi(`/v1/payouts?limit=50${status ? `&status=${status}` : ''}`)
+  const payouts = usePagedApi(`/v1/payouts?limit=50${status ? `&status=${status}` : ''}`)
   const destinations = useApi('/v1/payout-destinations')
   const settings = useApi('/v1/payout-settings')
   const [creating, setCreating] = useState<string | null>(null)
@@ -89,6 +89,7 @@ export function Payouts() {
               { key: 'when', label: 'Quando', render: (p: any) => <span className="small" title={date(p.created_at)}>{relative(p.created_at)}</span>, mobile: 'sub' },
             ]} />}
       </Card>
+      <MoreRows list={payouts} />
 
       <Card title="Chaves Pix salvas" subtitle="Saques para terceiros só vão para estas chaves. Uma chave nova fica liberada 1 hora depois de salva."
         actions={owner && <Button size="sm" icon={<I.plus />} onClick={() => setAddingKey(true)}>Salvar chave</Button>} flush>
@@ -98,7 +99,7 @@ export function Payouts() {
               <li key={d.id}>
                 <span className="dest-main"><b>{d.label}</b><small>{KEY_TYPES.find((k) => k.value === d.key_type)?.label} · {d.key}{d.holder_name ? ` · ${d.holder_name}` : ''}</small></span>
                 {d.usable ? <Badge tone="ok">Liberada</Badge> : <Badge tone="warn">Libera às {new Date(d.usable_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</Badge>}
-                {owner && <Button variant="ghost" size="sm" onClick={() => removeKey(d)}>Remover</Button>}
+                {owner && <Button variant="danger" size="sm" onClick={() => removeKey(d)}>Remover</Button>}
               </li>
             ))}</ul>}
       </Card>

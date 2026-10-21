@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAppNavigate as useNavigate } from '../../lib/router'
-import { Amount, Via } from '../../components/bits'
+import { Amount, Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { useAccounts } from '../../lib/accounts'
 import { api } from '../../lib/api'
 import { date, DISPUTE_STATUS_LABEL, money } from '../../lib/format'
 import { useFreshRows } from '../../lib/live'
 import { useCan } from '../../lib/perms'
-import { useApi } from '../../lib/useApi'
+import { useApi, usePagedApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, Dialog, Empty, Field, Notice, PageHeader, providerName, Segmented, Skeleton, Textarea, useToast, type Tone } from '../../ui'
 import { ProofList } from './Proofs'
 
@@ -28,7 +28,8 @@ export function Disputes() {
   const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const [status, setStatus] = useState('open')
-  const { data, reload } = useApi(`/v1/disputes?limit=100${status ? `&status=${status}` : ''}`)
+  const rows = usePagedApi(`/v1/disputes?limit=50${status ? `&status=${status}` : ''}`)
+  const { data, reload } = rows
   const { list } = useAccounts()
   const [answer, setAnswer] = useState<any>(null)
   const [draft, setDraft] = useState<any>(null)
@@ -74,6 +75,7 @@ export function Disputes() {
             ]} />
           )}
       </Card>
+      <MoreRows list={rows} />
       {providersHere.length > 0 && <Card title="Como cada conta trata contestações">
         <ul className="dispute-how">
           {answerHere.length > 0 && <li><Badge tone="ok" dot>Responde aqui</Badge><span>{answerHere.join(', ')}: o aviso chega na hora e a defesa sai daqui da SuyPay.</span></li>}

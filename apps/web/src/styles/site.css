@@ -390,9 +390,6 @@ html:has(.site) { scroll-behavior: smooth; scroll-padding-top: 80px; }
 .legal-body b { color: var(--text); font-weight: 600; }
 .legal-body code { padding: 1px 5px; border-radius: var(--r-xs); background: var(--surface-2); color: var(--text); font-size: .85em; }
 .legal-body .link { display: inline; }
-.legal-foot { display: flex; flex-wrap: wrap; gap: var(--s6); padding-top: var(--s8); border-top: 1px solid var(--line); }
-.legal-foot a { color: var(--text-3); font-size: var(--fs-sm); }
-.legal-foot a:hover { color: var(--text); }
 
 /* ── /marca: the brand book. Same frame as the landing: hairlines, typeset panels, no boxes inside boxes ── */
 .bk-hero { padding: var(--s16) 0 var(--s12); }
@@ -512,9 +509,6 @@ html:has(.site) { scroll-behavior: smooth; scroll-padding-top: 80px; }
 
 .bk-end h2 { max-width: 18ch; margin-bottom: var(--s4); font-size: var(--fs-3xl); font-weight: 650; letter-spacing: -.045em; }
 .bk-end p { max-width: 620px; margin: 0 0 var(--s8); color: var(--text-3); font-size: var(--fs-lg); line-height: 1.55; }
-.bk-foot { padding: var(--s8) 0; }
-.bk-foot a { color: var(--text-3); }
-.bk-foot a:hover { color: var(--text); }
 
 /* "Baixar o app" (components/AppDownload.tsx): in the bar only on wide screens, in the menu everywhere */
 .site-app { display: none; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--text-3); font: 500 var(--fs-md) var(--font); transition: color var(--t-fast); }
@@ -541,3 +535,16 @@ html:has(.site) { scroll-behavior: smooth; scroll-padding-top: 80px; }
   .site .read-line { display: none; }
 }
 @keyframes rail-fill { to { transform: scaleY(1); } }
+
+/* ── One line between two things (design/DESIGN.md, "Uma linha só") ──
+   A section already starts with its own line. Whatever closes a section (the last item of a stacked list, the last
+   row of a scene, a grid's frame) draws no line under itself, or two hairlines end up a few pixels apart. Checked
+   by the line audit in MOTION.md ("Testar"). */
+.promises article:last-child, .way:last-child, .trust article:last-child, .site-number:last-child,
+.rl-list li:last-child, .rc-row:last-child, .st-list li:last-child,
+.bk-piece:last-child, .bk-panel:last-child, .bk-say:last-child { border-bottom-color: transparent; }
+@media (min-width: 940px) { .bk-pieces { border-bottom: 0; } .bk-voice > .bk-say:nth-last-child(2):nth-child(odd) { border-bottom-color: transparent; } }
+@media (max-width: 939px) { .tut-stage { border-bottom: 0; } }
+.bk-grid + .bk-two { border-top: 0; }
+/* the tutorial stage already draws the line above its scene */
+.tut-stage .st-list { border-top: 0; }

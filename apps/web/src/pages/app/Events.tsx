@@ -1,18 +1,19 @@
 import { useState } from 'react'
 import { Link } from '../../lib/router'
-import { Via } from '../../components/bits'
+import { Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { EVENT_LABEL, EVENTS } from '../../lib/events'
-import { useApi } from '../../lib/useApi'
+import { useApi, usePagedApi } from '../../lib/useApi'
 import { Card, DataList, Dialog, Empty, PageHeader, Select, SkeletonRows } from '../../ui'
 
 const TYPES = [{ value: '', label: 'Todos os eventos' }, ...EVENTS]
 
 export function Events() {
   const [type, setType] = useState('')
-  const { data } = useApi(`/v1/events?limit=100${type ? `&type=${type}` : ''}`)
+  const list = usePagedApi(`/v1/events?limit=50${type ? `&type=${type}` : ''}`)
+  const { data } = list
   const [open, setOpen] = useState<any>(null)
   return (
     <>
@@ -27,6 +28,7 @@ export function Events() {
           ]} />
         )}
       </Card>
+      <MoreRows list={list} />
       <Dialog open={!!open} onClose={() => setOpen(null)} size="lg" title={<span className="mono">{open?.type}</span>} description="O que o seu sistema recebe neste aviso">
         <pre className="code" style={{ maxHeight: 360 }}>{JSON.stringify({ ...open, raw: undefined, provider: undefined }, null, 2)}</pre>
         {open?.raw && <details><summary className="small muted">Ver o original que a conta mandou</summary><pre className="code" style={{ marginTop: 10, maxHeight: 240 }}>{JSON.stringify(open.raw, null, 2)}</pre></details>}

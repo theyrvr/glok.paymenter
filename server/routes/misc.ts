@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { sessionOnly, type AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { notFound } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { body } from '../lib/validate.js'
@@ -87,8 +88,10 @@ misc.get('/analytics/overview', async (c) => {
 
 // ── Reconciliation ────────────────────────────────────────────
 misc.get('/reconciliation-runs', async (c) => {
-  const rows = await sql`select id, period_start, period_end, status, summary, created_at from reconciliation_runs where org_id = ${c.get('auth').orgId} order by created_at desc limit 30`
-  return c.json({ data: rows })
+  const pg = pageOf(c.req.query(), { def: 30 })
+  const rows = await sql`select id, period_start, period_end, status, summary, created_at from reconciliation_runs where org_id = ${c.get('auth').orgId}
+    ${keyset(pg, 'reconciliation_runs')} order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return c.json(listOf(rows, pg, (r) => r))
 })
 
 misc.post('/reconciliation-runs', async (c) => {

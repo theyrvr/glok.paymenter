@@ -11,7 +11,8 @@ import { envForMode, type Mode } from '../services/routing.js'
 import { createCard } from '../services/cards.js'
 import { vaultMerchant, vaultPublicConfig } from '../lib/vault.js'
 import { addressSchema, cleanTracking, customerSchema, deviceSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
-import { nextAction, payToken } from '../services/serialize.js'
+import { nextAction, paymentUrl, payToken } from '../services/serialize.js'
+import { receiptPdf } from '../lib/receipt-pdf.js'
 import { dossierToken, gatherEvidence, GROUND_LABEL, maskDoc, MED_RULE, receiptCode, when } from '../services/evidence.js'
 import { CUSTOMER_MESSAGE, type FailureCode } from '../providers/index.js'
 import qrcode from 'qrcode-generator'
@@ -82,6 +83,21 @@ publicRoutes.get('/payments/:id', async (c) => {
     last_error: p.status === 'requires_method' && p.last_error ? { method: p.last_error.method, message: p.last_error.message, at: p.last_error.at } : null,
     failure_message: p.status === 'failed' && p.failure_code ? CUSTOMER_MESSAGE[p.failure_code as FailureCode] ?? null : null,
   })
+})
+
+// The receipt as a PDF file, for "Baixar PDF" on the payment page: same token as the page, only once paid
+publicRoutes.get('/payments/:id/receipt.pdf', async (c) => {
+  const pid = c.req.param('id')
+  if (!safeEqual(c.req.query('t') ?? '', payToken(pid))) throw notFound('Cobrança')
+  await rateLimit(`pubpdf:${pid}`, 20, 60)
+  const [p] = await sql`select p.*, o.name as org_name from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
+  if (!p || !['succeeded', 'partially_refunded', 'refunded'].includes(p.status)) throw notFound('Comprovante')
+  const pdf = await receiptPdf({ ...(await receiptOf(p)), merchant: p.org_name, description: p.description, url: paymentUrl(p.id), refunded: p.status === 'refunded' })
+  const name = `comprovante-${String(p.org_name).normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40) || 'suypay'}-${receiptCode(p.id).toLowerCase()}.pdf`
+  return new Response(Buffer.from(pdf), { headers: {
+    'Content-Type': 'application/pdf', 'Content-Disposition': `${c.req.query('inline') === '1' ? 'inline' : 'attachment'}; filename="${name}"`,
+    'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+  } })
 })
 
 // Live updates for the payment page: the same token as the page, and nothing in the messages but "it changed"

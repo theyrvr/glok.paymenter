@@ -1,6 +1,6 @@
 # Contas e regras
 
-Contas conectadas são as suas contas no Mercado Pago, Asaas, Efí e Stripe. Regras decidem por qual delas cada cobrança passa. Para o passo a passo, veja [Conectar contas](/connections) e [Regras](/rules).
+Contas conectadas são as suas contas de pagamento (todas as de [Conectar contas](/connections)). Regras decidem por qual delas cada cobrança passa. Para o passo a passo, veja [Conectar contas](/connections) e [Regras](/rules).
 
 ## Rotas
 

@@ -106,15 +106,43 @@ Se você desenvolve um bot que outras lojas usam, não peça a chave de cada uma
 
 ## Bots com carteira (saldo)
 
-Muitos bots de vendas têm uma "carteira". Há dois tipos, e a SuyPay atende os dois:
+Muitos bots de vendas têm uma "carteira". São três saldos diferentes, e cada um tem o seu lugar:
 
-**Saldo do comprador** (ele recarrega e depois gasta no bot): a recarga é uma cobrança Pix normal com `metadata` como `{ "tipo": "recarga", "discord_user": "..." }`. Quando chegar `payment.succeeded`, o bot soma o valor no saldo que ele mesmo guarda. Use o id do evento para não somar duas vezes. Funciona com a chave **Só cobranças**.
+| Saldo | De quem é o dinheiro | Onde ele fica | Chave |
+|---|---|---|---|
+| Do comprador (recarga para gastar no bot) | do lojista, já recebido | na conta de pagamento do lojista; o bot só guarda o número | **Só cobranças** |
+| Do vendedor (bot com vários vendedores) | de cada vendedor | numa [subconta](/subaccounts) de cada um | **Completa**, só no servidor |
+| Do dono do bot (comissão por venda) | de quem desenvolveu o bot | na conta de quem desenvolveu, pela [taxa do app](/oauth#taxa-do-app) | token OAuth |
 
-**Saldo do vendedor** (um bot com vários vendedores, e o dono do bot fica com uma comissão): cada vendedor vira uma [subconta](/subaccounts) e cada venda manda a parte dele com `splits`. O dinheiro fica na conta de pagamento, não no bot:
+Nenhum deles depende de uma conta específica: vale para todas as contas conectadas que fazem aquilo (veja as colunas em [O que cada conta faz](/connections#o-que-cada-conta-faz)).
 
-1. Conecte uma conta que tenha subcontas (Pagar.me, Asaas, Woovi, Wyvi Pay ou Pagmaster).
-2. Ao cadastrar um vendedor, crie a subconta (`POST /v1/subaccounts`) e guarde o `id` dele no bot. Dá para guardar o id do Discord em `metadata`.
+### Saldo do comprador
+
+A recarga é uma cobrança Pix normal, com `metadata` dizendo o que ela é:
+
+```json
+{ "method": "pix", "amount": 5000, "description": "Recarga", "customer": { "name": "fulano" },
+  "metadata": { "tipo": "recarga", "discord_user": "123456789012345678" } }
+```
+
+1. Quando chegar `payment.succeeded` com `tipo: recarga`, some o valor no saldo que o bot guarda. Guarde o `id` do evento e ignore um evento repetido: o mesmo aviso pode chegar duas vezes.
+2. Quando chegar `payment.refunded` ou `payment.partially_refunded` de uma recarga, tire do saldo o que foi devolvido.
+3. Quando chegar `dispute.created` (um MED no Pix), segure o valor daquela recarga até `dispute.closed`. Se o MED for perdido, o dinheiro volta para quem pagou: tire do saldo.
+4. O saldo do comprador é crédito para gastar no bot, não dinheiro para sacar. Se alguém pedir o dinheiro de volta, devolva a recarga pelo painel (ou com `POST /v1/payments/:id/refund`, que exige chave **Completa** no servidor do lojista).
+
+Uma compra paga com saldo não passa pela SuyPay: o bot só desconta o número.
+
+### Saldo do vendedor
+
+Num bot com vários vendedores, o dinheiro de cada um fica numa subconta dele, e cada venda manda a parte dele com `splits`. O dinheiro fica na conta de pagamento, não no bot:
+
+1. Conecte uma conta que tenha subcontas (coluna **Subcontas e split** em [O que cada conta faz](/connections#o-que-cada-conta-faz)).
+2. Ao cadastrar um vendedor, crie a subconta (`POST /v1/subaccounts`) e guarde o `id` dela no bot. O id do Discord pode ir em `metadata`.
 3. Em cada venda, mande `splits: [{ "subaccount_id": "sub_...", "percentage": 90 }]`. A conta principal fica com o resto e paga as taxas.
-4. O saldo do vendedor é `GET /v1/subaccounts/:id/balance`, e o saque (`POST /v1/subaccounts/:id/withdrawals`) só vai para a chave Pix dele, salva na criação.
+4. O saldo do vendedor é `GET /v1/subaccounts/:id/balance`, e o saque (`POST /v1/subaccounts/:id/withdrawals`) só vai para o destino salvo na criação da subconta.
 
 Isso exige uma chave **Completa**, guardada só no servidor do dono do bot: chaves **Só cobranças** não dividem vendas, porque split é dinheiro indo para outra pessoa. Não use os saques normais para pagar vendedores: eles só vão para as chaves Pix salvas da sua empresa.
+
+### Comissão do dono do bot
+
+Se o bot é seu e outras lojas o usam, cada loja autoriza o bot por [OAuth](/oauth) e você pode ficar com **um valor fixo, um percentual ou os dois** de cada venda que o bot criar. Você não guarda o dinheiro de ninguém: a taxa sai da venda pela conta da loja e cai direto em você, dividida na própria venda nas contas que dividem com uma conta de fora, ou por Pix logo depois nas outras. Você informa uma vez onde recebe (a sua carteira ou conta em cada conta que divide, e uma chave Pix para o resto) em **Configuração › OAuth › Seus apps**. Detalhes em [Taxa do app](/oauth#taxa-do-app).

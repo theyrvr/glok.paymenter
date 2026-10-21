@@ -70,7 +70,7 @@ function LogoCard({ manage }: { manage: boolean }) {
           {manage ? (
             <div className="row wrap" style={{ gap: 8 }}>
               <Button variant="secondary" icon={<I.upload />} loading={busy === 'up'} disabled={!!busy} onClick={() => input.current?.click()}>{logo ? 'Trocar logo' : 'Enviar logo'}</Button>
-              {logo && <Button variant="ghost" loading={busy === 'del'} disabled={!!busy} onClick={remove}>Remover</Button>}
+              {logo && <Button variant="danger" icon={<I.trash />} loading={busy === 'del'} disabled={!!busy} onClick={remove}>Remover</Button>}
               <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />
             </div>
           ) : <span className="muted small">Só a dona e admins trocam o logo.</span>}
@@ -133,7 +133,7 @@ export function Settings() {
       <Card title="Seu acesso" subtitle={ROLES.find((r) => r.value === s.org?.role)?.detail}>
         <div className="row wrap" style={{ justifyContent: 'space-between', gap: 12 }}>
           <span className="strong">{roleLabel(s.org?.role)}</span>
-          {s.org?.role !== 'owner' && <Button variant="ghost" onClick={leave}>Sair da empresa</Button>}
+          {s.org?.role !== 'owner' && <Button variant="danger" icon={<I.logout />} onClick={leave}>Sair da empresa</Button>}
         </div>
       </Card>
     </>

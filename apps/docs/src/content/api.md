@@ -37,7 +37,22 @@ Mande um `Idempotency-Key` ao criar cobranças. Se a mesma chamada chegar duas v
 
 ## Listas e páginas
 
-Listas vêm como `{ "data": [...], "has_more": true }`. Para a próxima página, use `?starting_after=<último id>`.
+Toda lista (`GET /v1/payments`, `/customers`, `/events`, `/disputes`, `/subscriptions`, `/cards`, `/payouts`, `/subaccounts`, `/reconciliation-runs`) pagina do mesmo jeito, da mais nova para a mais antiga:
+
+| Parâmetro | O que faz |
+|---|---|
+| `limit` | quantos itens por página, de `1` a `100` (padrão `25` ou `50`, conforme a lista) |
+| `page` | a página, a partir de `1` (até `1000`) |
+| `starting_after` | o `id` do último item que você já tem: a página seguinte a ele |
+
+```json
+{ "object": "list", "data": [ ... ], "has_more": true, "page": 1, "limit": 25, "next_page": 2 }
+```
+
+- Use `page` para mostrar páginas numeradas e `starting_after` para percorrer uma lista que cresce enquanto você lê (novas vendas não empurram itens para a página seguinte). Os dois juntos dão erro.
+- Com `starting_after`, `page` e `next_page` vêm `null`: continue mandando o `id` do último item enquanto `has_more` for `true`.
+- Um valor fora da faixa (`limit=500`, `page=0`, texto no lugar de número) volta como erro `400` com o campo em `param`, em vez de virar o padrão sem avisar.
+- Para ir além da página 1000, filtre (por `status`, por exemplo) ou use `starting_after`.
 
 ## Exemplo em Node.js
 

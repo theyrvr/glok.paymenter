@@ -6,12 +6,14 @@ import { money, pct } from '../../lib/format'
 import { rangeQuery, useRange } from '../../lib/range'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
+import { useProvidersWith } from '../../lib/accounts'
 import { Button, Card, CountUp, DateRangePicker, Empty, Notice, PageHeader, seriesVar, Skeleton } from '../../ui'
 
 export function Overview() {
   const s = useSession()
   const nav = useNavigate()
   const [range, setRange] = useRange()
+  const providers = useProvidersWith(() => true)
   const { data } = useApi(`/v1/analytics/overview?${rangeQuery(range)}`)
   const { data: recent } = useApi('/v1/payments?limit=6')
   const { data: accounts } = useApi('/v1/provider-accounts')
@@ -35,7 +37,7 @@ export function Overview() {
           <h2>{s.mode === 'test' ? 'Faça sua primeira venda de teste em 2 minutos' : 'Conecte sua conta para vender de verdade'}</h2>
           <p>{s.mode === 'test' ? 'Nada aqui movimenta dinheiro. Experimente à vontade.' : 'Use as contas que você já tem. O dinheiro cai direto nelas.'}</p>
           <div className="steps">
-            <div className={`step ${connected.length ? 'is-done' : ''}`}><span className="step-n">{connected.length ? <I.check width={14} /> : 1}</span><span><b>Conecte uma conta</b><small>{s.mode === 'test' ? 'Use a conta de teste, sem cadastro' : 'Mercado Pago, Asaas, Efí ou Stripe'}</small></span></div>
+            <div className={`step ${connected.length ? 'is-done' : ''}`}><span className="step-n">{connected.length ? <I.check width={14} /> : 1}</span><span><b>Conecte uma conta</b><small>{s.mode === 'test' ? 'Use a conta de teste, sem cadastro' : providers.ready ? `Qualquer uma das ${providers.names.length} contas que a SuyPay liga` : 'Uma das contas que a SuyPay liga'}</small></span></div>
             <div className={`step ${hasPayment ? 'is-done' : ''}`}><span className="step-n">{hasPayment ? <I.check width={14} /> : 2}</span><span><b>Crie uma cobrança</b><small>Pix, boleto ou cartão</small></span></div>
             <div className={`step ${hasKey ? 'is-done' : ''}`}><span className="step-n">{hasKey ? <I.check width={14} /> : 3}</span><span><b>Ligue no seu sistema</b><small>Opcional: pela API, sem precisar de painel</small></span></div>
           </div>

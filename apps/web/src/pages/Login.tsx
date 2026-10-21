@@ -36,10 +36,7 @@ export function Login() {
     <div className="auth">
       <div className="auth-card">
         <a href="/"><Logo /></a>
-        <div>
-          <h1>Entre na SuyPay</h1>
-          <p>{inApp ? 'Use a conta do GitHub com que você se cadastrou no site da SuyPay.' : 'Use sua conta do GitHub. No primeiro acesso, sua empresa é criada na hora.'}</p>
-        </div>
+        <h1>Entre na SuyPay</h1>
         {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
         {/* in the app, GitHub opens in the phone's browser (its saved login, its password manager) and comes back */}
         <a className="btn btn-github" data-app-self href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`} aria-busy={opening}
@@ -47,8 +44,7 @@ export function Login() {
           <I.github /> Continuar com GitHub
         </a>
         {/* the apps only sign in (server/routes/auth.ts): the account and its company are made on the site */}
-        {inApp ? <p className="xs muted" style={{ margin: 0 }}>Ainda não tem conta? <a className="link" href={siteUrl('/')} target="_blank" rel="noreferrer">Cadastre-se pelo site</a></p>
-          : <p className="xs muted" style={{ margin: 0 }}>Só pedimos seu nome, foto e e-mail. Nada dos seus repositórios.</p>}
+        {inApp && <p className="xs muted" style={{ margin: 0 }}>Ainda não tem conta? <a className="link" href={siteUrl('/')} target="_blank" rel="noreferrer">Cadastre-se pelo site</a></p>}
       </div>
     </div>
   )

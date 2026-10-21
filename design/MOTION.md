@@ -173,14 +173,14 @@ O dono pediu para melhorar o movimento em todas as páginas usando um vídeo de 
 | **Bloco pela borda** | Figura ou bloco sobe 32px enquanto um recorte abre de baixo para cima | `.reveal` da landing | `block-rise` |
 | **Trilho de capítulos** | À esquerda, em telas a partir de 1360px: um tique e um número por capítulo, o marcador rosa desliza até o capítulo na tela, o nome dele troca no lugar ao lado, e a linha do trilho enche com a rolagem | Landing | `landing/Rail.tsx` |
 | **Linha de leitura** | 2px rosa no topo que cresce com a rolagem | Landing (quando não há trilho), docs | `<i className="read-line" />` |
-| **Impressão** | O papel sai da fenda da impressora com o cabeçalho primeiro, uma linha por passo (`steps(30)`), a máquina vibra de leve, a luz pisca rosa (2,4 por segundo) e fica verde, a borda rasgada sai por último e o papel assenta | Comprovante no checkout | `components/Receipt.tsx` |
+| **Impressão** | O comprovante é gerado linha por linha: um marcador rosa de 2px (a cabeça de impressão) desce uma linha por batida (130 ms) e cada linha sai da própria borda quando ele passa. A primeira versão (impressora térmica com papel creme) foi recusada em 21/10/2026: não combinava com o resto | Comprovante no checkout | `components/Receipt.tsx` |
 
 Regras:
 
 - **Só CSS.** Tudo roda na página pré-renderizada e sem JavaScript. Abaixo da dobra, `.on-view` usa `animation-timeline: view()`; navegador sem suporte toca na carga e termina no mesmo quadro parado.
 - **Nada some de vez.** `line-rise` usa `backwards`: depois de pousar, o recorte sai, então nada fica cortado (sombra, foco, palavra longa).
 - **Quem já tem entrada própria fica fora:** o valor do checkout (rola do zero), títulos com `Rise` (`.rise-title`).
-- **Uma impressão por pagamento.** Só imprime quando a página viu o pagamento acontecer; quem abre o link já pago vê o papel já fora da máquina. A altura do papel existe desde o começo (recortado), então a página não pula.
+- **Impressão:** imprime quando a página viu o pagamento acontecer e na primeira vez que o navegador abre aquele comprovante (o dono quer ver a geração); depois aparece pronto. As linhas escondidas guardam a altura, então nada embaixo pula.
 
 ## Como construir uma cena nova
 
@@ -201,3 +201,5 @@ O Android mata a sessão inteira (signal 9) quando há processos demais. **Vale 
 - **Movimento se testa em quadros:** duas capturas com 1,5 a 3 s de intervalo mostram se a cena anda; com `page.emulateMedia({ reducedMotion: 'reduce' })` ela tem que continuar andando.
 - **Sites de referência:** um site por vez, cada um num lançamento novo do navegador, em sequência (`for` no shell, nunca em paralelo). Se o site bloquear navegador automático (a MagnusPay troca a página por um vídeo do YouTube quando detecta um), não burle: leia o HTML que o servidor entrega e os arquivos CSS (`@keyframes`, `animation`, `cubic-bezier`).
 - `playwright-core` não fica no repositório: instale na pasta temporária da sessão.
+- **Auditoria de linhas:** junte toda borda horizontal visível (largura > metade da tela, cor não transparente), ordene por altura e acuse pares a menos de 200px sem texto nem imagem entre eles. Foi assim que as linhas dobradas da marca e da landing apareceram.
+- **Troca de passo no checkout:** filme a troca (escolher Pix, abrir dados do boleto, Voltar) e confira que o cartão não muda de lugar, só de altura.

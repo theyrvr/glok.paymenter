@@ -693,3 +693,16 @@ CREATE INDEX IF NOT EXISTS disputes_undefended ON disputes(created_at) WHERE kin
 -- The delivery of the sale told by the merchant (POST /v1/payments/:id/fulfillment): tracking, delivered_at, access
 -- log, invoice. The strongest proof in a MED or chargeback (services/evidence.ts).
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS fulfillment jsonb;
+
+-- ── 2026-10-21: listas paginadas e menos espera ──
+
+-- Every list orders by (created_at, id) and pages with ?page= or ?starting_after= (lib/page.ts). These cover the
+-- lookups that read a whole table before: a customer's payments, a payment's events and disputes, a person's
+-- companies, an endpoint's failed deliveries, a company's reconciliations.
+CREATE INDEX IF NOT EXISTS payments_customer ON payments(customer_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS events_payment ON events(payment_id, created_at) WHERE payment_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS disputes_payment ON disputes(payment_id) WHERE payment_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS memberships_user ON memberships(user_id, created_at);
+CREATE INDEX IF NOT EXISTS webhook_deliveries_endpoint ON webhook_deliveries(endpoint_id, status);
+CREATE INDEX IF NOT EXISTS reconciliation_runs_org ON reconciliation_runs(org_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS payments_org_mode_created ON payments(org_id, mode, created_at DESC, id DESC);

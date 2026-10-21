@@ -106,7 +106,7 @@ function Blocklist() {
           { key: 'v', label: 'Bloqueado', render: (b: any) => <span><span className="muted small">{KIND[b.kind as Kind]}</span> <span className="mono">{b.hint}</span></span>, mobile: 'title' },
           { key: 'n', label: 'Motivo', render: (b: any) => b.note ?? <span className="muted">—</span>, mobile: 'sub' },
           { key: 'd', label: 'Desde', render: (b: any) => <span className="small muted">{date(b.created_at, false)}{b.created_by ? ` · @${b.created_by}` : ''}</span> },
-          { key: 'x', label: '', render: (b: any) => <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); void remove(b) }}>Tirar</Button>, align: 'right', mobile: 'meta' },
+          { key: 'x', label: '', render: (b: any) => <Button size="sm" variant="danger" onClick={(e) => { e.stopPropagation(); void remove(b) }}>Tirar</Button>, align: 'right', mobile: 'meta' },
         ]} />
       )}
       <Dialog open={open} onClose={() => setOpen(false)} title="Bloquear comprador" size="sm"

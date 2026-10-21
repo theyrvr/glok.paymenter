@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppNavigate as useNavigate } from '../../lib/router'
-import { Amount, Via } from '../../components/bits'
+import { Amount, Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
-import { useAccounts } from '../../lib/accounts'
+import { useAccounts, useProvidersWith } from '../../lib/accounts'
 import { api, ApiError } from '../../lib/api'
 import { date, maskDocument, maskPhone, maskZip, METHOD_LABEL, money, relative } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
-import { useApi } from '../../lib/useApi'
+import { useApi, usePagedApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, providerName, Segmented, Select, Skeleton, Status, useToast, type Tone } from '../../ui'
 import { lookupZip } from '../../components/AddressFields'
 
@@ -34,9 +34,10 @@ export function Subaccounts() {
   const nav = useNavigate()
   const [status, setStatus] = useState('')
   const [q, setQ] = useState('')
-  const list = useApi(`/v1/subaccounts?limit=100${status ? `&status=${status}` : ''}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`)
+  const list = usePagedApi(`/v1/subaccounts?limit=50${status ? `&status=${status}` : ''}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}`)
   const { ready, list: accounts } = useAccounts()
   const able = accounts.filter((a: any) => a.caps?.subaccounts)
+  const withSubs = useProvidersWith((c) => c.subaccounts)
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
 
@@ -45,9 +46,9 @@ export function Subaccounts() {
       <PageHeader title="Subcontas" subtitle="Vendedores, parceiros ou filiais que recebem parte das suas vendas. Cada subconta fica dentro de uma conta conectada, e cada pagamento pode dividir o valor com elas."
         actions={admin && able.length > 0 && <Button variant="primary" icon={<I.plus />} onClick={() => setCreating(true)}>Nova subconta</Button>} />
 
-      {ready && !able.length && (
+      {ready && withSubs.ready && !able.length && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
-          Subcontas e split funcionam em contas Pagar.me, Asaas e Woovi{s.mode === 'test' ? ', e na conta de teste da SuyPay' : ''}. Nenhuma conta {s.mode === 'test' ? 'de teste ' : ''}conectada oferece isso agora.
+          Subcontas e split funcionam em contas {withSubs.text}{s.mode === 'test' ? ', e na conta de teste da SuyPay' : ''}. Nenhuma conta {s.mode === 'test' ? 'de teste ' : ''}conectada oferece isso agora.
         </Notice>
       )}
 
@@ -67,6 +68,7 @@ export function Subaccounts() {
               { key: 'when', label: 'Criada', render: (r: any) => <span className="small" title={date(r.created_at)}>{relative(r.created_at)}</span>, mobile: 'sub' },
             ]} />}
       </Card>
+      <MoreRows list={list} />
 
       {creating && <NewSubaccount accounts={able} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpen(id) }} />}
       {open && <SubaccountDetail id={open} admin={admin} accounts={accounts} onClose={() => setOpen(null)} />}

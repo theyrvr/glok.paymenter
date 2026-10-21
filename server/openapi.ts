@@ -117,7 +117,7 @@ export const openapi = {
   paths: {
     '/payments': {
       post: { summary: 'Create a payment', parameters: [{ name: 'Idempotency-Key', in: 'header', schema: { type: 'string' } }], requestBody: json(ref('CreatePayment')), responses: { 201: ok(ref('Payment'), 'Created') } },
-      get: { summary: 'List payments', parameters: ['status', 'method', 'provider', 'q', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payment') }, has_more: { type: 'boolean' } } }) } },
+      get: { summary: 'List payments', parameters: ['status', 'method', 'provider', 'q', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payment') }, has_more: { type: 'boolean' } } }) } },
     },
     '/payments/{id}': { get: { summary: 'Retrieve a payment (with attempts, refunds and events)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/refund': { post: { summary: 'Refund (full or partial). Send Idempotency-Key to retry safely.', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, reason: { type: 'string' } } }), responses: { 201: ok({ type: 'object', properties: { refund: ref('Refund'), payment: ref('Payment') } }) } } },
@@ -131,7 +131,7 @@ export const openapi = {
       patch: { summary: 'Only these sites may show your card fields (empty list: any site). The SuyPay payment page is always kept', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['allowed_origins'], properties: { allowed_origins: { type: 'array', maxItems: 19, items: { type: 'string', example: 'https://loja.com.br' } } } } } } }, responses: { 200: ok({ type: 'object' }) } },
     },
     '/cards': {
-      get: { summary: 'List saved cards', parameters: ['customer_id', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Card') } } }) } },
+      get: { summary: 'List saved cards', parameters: ['customer_id', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Card') } } }) } },
       post: { summary: 'Save a card from a vault token (within 24 h of it being typed)', requestBody: json({ type: 'object', required: ['vault_token', 'holder_name'], properties: { vault_token: { type: 'string', format: 'uuid' }, holder_name: { type: 'string' }, customer: ref('Customer'), customer_id: { type: 'string' }, metadata: { type: 'object' } } }), responses: { 201: ok(ref('Card'), 'Created') } },
     },
     '/cards/{id}': {
@@ -150,20 +150,20 @@ export const openapi = {
     '/integrations/{id}/deliveries': { get: { summary: 'Last 50 sends, with the tool answer', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
     '/integrations/{id}/test': { post: { summary: 'Send the latest approved sale as a test', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
     '/subscriptions': {
-      get: { summary: 'List subscriptions (Pix Automático and card)', parameters: ['status', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },
+      get: { summary: 'List subscriptions (Pix Automático and card)', parameters: ['status', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subscription') } } }) } },
       post: { summary: 'Create a subscription: Pix Automático (returns the approval QR code) or card (charges the first cycle now)', requestBody: json(ref('CreateSubscription')), responses: { 201: ok(ref('Subscription'), 'Created') } },
     },
     '/subscriptions/{id}': { get: { summary: 'Retrieve a Pix Automático with its cycles', parameters: idParam, responses: { 200: ok(ref('Subscription')) } } },
     '/subscriptions/{id}/charge': { post: { summary: 'Charge one cycle now (variable amount)', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, due_date: { type: 'string', format: 'date' } } }), responses: { 201: ok(ref('Payment')) } } },
     '/subscriptions/{id}/cancel': { post: { summary: 'Cancel a Pix Automático', parameters: idParam, responses: { 200: ok(ref('Subscription')) } } },
     '/subscriptions/{id}/simulate': { post: { summary: 'Test mode: approve a sandbox Pix Automático', parameters: idParam, responses: { 200: ok(ref('Subscription')) } } },
-    '/disputes': { get: { summary: 'List MED and chargebacks', parameters: ['status', 'payment_id'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Dispute') } } }) } } },
+    '/disputes': { get: { summary: 'List MED and chargebacks', parameters: ['status', 'payment_id', 'limit', 'page'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Dispute') } } }) } } },
     '/disputes/{id}': { get: { summary: 'Retrieve a dispute', parameters: idParam, responses: { 200: ok(ref('Dispute')) } } },
     '/disputes/{id}/proofs': { get: { summary: 'What the sale proves and what is missing (checklist), the ground of the dispute, the Banco Central rule that answers it and the dossier URL sent as proof', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
     '/disputes/{id}/evidence': { post: { summary: 'Send your defense (Stripe, Woovi)', parameters: idParam, requestBody: json({ type: 'object', required: ['text'], properties: { text: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } } } }), responses: { 200: ok(ref('Dispute')) } } },
     '/balances': { get: { summary: 'Balance of each active account in the key mode, and which ones pay out by API', responses: { 200: ok({ type: 'object' }) } } },
     '/payouts': {
-      get: { summary: 'List payouts', parameters: ['status', 'provider_account_id', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payout') } } }) } },
+      get: { summary: 'List payouts', parameters: ['status', 'provider_account_id', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payout') } } }) } },
       post: {
         summary: 'Pay out to the account registered in the provider or to a saved Pix key. Requires Idempotency-Key and, by API, payouts turned on by the owner.',
         parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } }],
@@ -178,7 +178,7 @@ export const openapi = {
     '/payouts/{id}/sync': { post: { summary: 'Ask the account for the payout state now', parameters: idParam, responses: { 200: ok(ref('Payout')) } } },
     '/payout-destinations': { get: { summary: 'Saved Pix keys (masked). Created only by the owner in the dashboard.', responses: { 200: ok({ type: 'object' }) } } },
     '/subaccounts': {
-      get: { summary: 'List subaccounts', parameters: ['status', 'provider_account_id', 'q', 'limit', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subaccount') } } }) } },
+      get: { summary: 'List subaccounts', parameters: ['status', 'provider_account_id', 'q', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Subaccount') } } }) } },
       post: {
         summary: 'Create a subaccount (Pagar.me recipient, Asaas subconta, Woovi subconta). Required fields depend on the provider: see /providers capabilities.subaccounts.requires.',
         requestBody: json({ type: 'object', required: ['provider_account_id', 'name', 'document'], properties: {
@@ -207,9 +207,9 @@ export const openapi = {
     '/providers': { get: { summary: 'Supported providers and their credential fields', responses: { 200: ok({ type: 'object' }) } } },
     '/provider-accounts': { get: { summary: 'Connected gateway accounts', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Connect a gateway account', requestBody: json({ type: 'object' }), responses: { 201: ok({ type: 'object' }) } } },
     '/routing-rules': { get: { summary: 'List routing rules', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Create a routing rule', requestBody: json({ type: 'object' }), responses: { 201: ok({ type: 'object' }) } } },
-    '/events': { get: { summary: 'Unified event log', responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Event') } } }) } } },
+    '/events': { get: { summary: 'Unified event log', parameters: ['type', 'payment_id', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Event') } } }) } } },
     '/webhook-endpoints': { get: { summary: 'List webhook endpoints', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Create a webhook endpoint', requestBody: json({ type: 'object', properties: { url: { type: 'string' }, events: { type: 'array', items: { type: 'string' } } } }), responses: { 201: ok({ type: 'object' }) } } },
     '/analytics/overview': { get: { summary: 'Volume, fees and approval rate by provider', parameters: [{ name: 'days', in: 'query', schema: { type: 'integer' } }], responses: { 200: ok({ type: 'object' }) } } },
-    '/reconciliation-runs': { get: { summary: 'List reconciliation runs', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Run reconciliation for a period', requestBody: json({ type: 'object', properties: { start: { type: 'string' }, end: { type: 'string' } } }), responses: { 201: ok({ type: 'object' }) } } },
+    '/reconciliation-runs': { get: { summary: 'List reconciliation runs', parameters: ['limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Run reconciliation for a period', requestBody: json({ type: 'object', properties: { start: { type: 'string' }, end: { type: 'string' } } }), responses: { 201: ok({ type: 'object' }) } } },
   },
 }

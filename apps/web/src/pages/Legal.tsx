@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { docsUrl } from '../lib/format'
 import { Logo, Rise } from '../ui'
+import { SmallFooter } from '../components/SmallFooter'
 import '../styles/site.css'
 
 /*
@@ -30,10 +31,8 @@ function LegalFrame({ title, intro, children }: { title: string; intro: ReactNod
         <Rise as="h1" text={title} />
         <p className="legal-intro">{intro}</p>
         {children}
-        <nav className="legal-foot" aria-label="Documentos">
-          <a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href={docsUrl('/security')}>Segurança</a>
-        </nav>
       </main>
+      <SmallFooter theme />
     </div>
   )
 }

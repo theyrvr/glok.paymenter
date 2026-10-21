@@ -5,6 +5,7 @@ import { ApiError } from './lib/errors.js'
 import { sha256 } from './lib/ids.js'
 import { redis } from './lib/redis.js'
 import type { Mode } from './services/routing.js'
+import { forget, memo } from './lib/memo.js'
 import { SUSPENDED } from './services/risk.js'
 
 export type Role = 'owner' | 'admin' | 'developer' | 'finance' | 'member' | 'viewer'
@@ -101,9 +102,16 @@ export async function resolveApiKey(raw: string): Promise<AuthCtx | null> {
   const [k] = await sql`select id, org_id, mode, scope from api_keys where hash = ${hash} and revoked_at is null`
   if (!k) return null
   // touch last_used_at at most once a minute
-  if (await redis().set(`keytouch:${k.id}`, '1', 'EX', 60, 'NX')) await sql`update api_keys set last_used_at = now() where id = ${k.id}`
+  touch(`keytouch:${k.id}`, () => sql`update api_keys set last_used_at = now() where id = ${k.id}`)
   const scope = k.scope === 'charges' ? 'charges' : 'full'
   return { orgId: k.org_id, mode: k.mode, role: 'admin', apiKeyId: k.id, via: 'api_key', scope, perms: new Set(scope === 'charges' ? SCOPE_PERMS.charges : FULL_KEY) }
+}
+
+/**
+ * "Last used" of a key or app, at most once a minute, off the request's path: the answer never waits for it.
+ */
+function touch(flag: string, write: () => Promise<unknown>) {
+  void redis().set(flag, '1', 'EX', 60, 'NX').then((first) => (first ? write() : null)).catch(() => null)
 }
 
 /** An API key (suy_test_/suy_live_) or an OAuth access token (suy_oat_) */
@@ -127,7 +135,7 @@ async function resolveAccessToken(raw: string, wantedMode?: string | null): Prom
   const modes: string[] = t.modes
   const mode = wantedMode === 'test' || wantedMode === 'live' ? wantedMode : modes.includes('live') ? 'live' : 'test'
   if (!modes.includes(mode)) throw new ApiError(403, 'permission', `A empresa não liberou este app no modo ${mode === 'live' ? 'real' : 'de teste'}.`, { code: 'mode_not_granted' })
-  if (await redis().set(`granttouch:${t.grant_id}`, '1', 'EX', 60, 'NX')) await sql`update oauth_grants set last_used_at = now() where id = ${t.grant_id}`
+  touch(`granttouch:${t.grant_id}`, () => sql`update oauth_grants set last_used_at = now() where id = ${t.grant_id}`)
   // a scope the developer later removed from the app stops working at once, even in old authorizations
   const scopes = (t.scopes as OAuthScope[]).filter((s) => (t.app_scopes as string[]).includes(s))
   const perms = new Set<Permission>(scopes.flatMap((s) => SCOPE_PERMS[s] ?? []))
@@ -234,9 +242,10 @@ export const allowedForScope = (a: AuthCtx, tool: string) => (TOOL_PERMS[tool] ?
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const bearer = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
   if (bearer) {
-    const auth = await resolveBearer(bearer, c.req.header('suypay-mode'))
+    // the key and its rate limit are asked together (one wait instead of two); the limit counts per credential,
+    // so a burst of wrong keys is limited too
+    const [auth] = await Promise.all([resolveBearer(bearer, c.req.header('suypay-mode')), rateLimit(`cred:${sha256(bearer).slice(0, 24)}`)])
     if (!auth) throw new ApiError(401, 'authentication', /^(suy|glk)_oat_/.test(bearer) ? 'Token de acesso inválido ou vencido. Renove com o refresh_token.' : 'Chave de API inválida.')
-    await rateLimit(auth.via === 'oauth' ? `grant:${auth.grantId}` : `key:${auth.apiKeyId}`)
     c.set('auth', auth)
     return next()
   }
@@ -248,9 +257,7 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
   // EventSource can't send headers, so the live stream passes org and mode in the query string
   const wanted = c.req.header('suypay-org') ?? c.req.query('org')
-  const [m] = wanted
-    ? await sql`select org_id, role from memberships where user_id = ${userId} and org_id = ${wanted}`
-    : await sql`select org_id, role from memberships where user_id = ${userId} order by created_at limit 1`
+  const m = await membership(userId, wanted)
   if (!m) {
     // someone who left every company can still start a new one
     if (!wanted && c.req.method === 'POST' && /\/v1\/orgs\/?$/.test(c.req.path)) {
@@ -263,6 +270,24 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('auth', { orgId: m.org_id, role, userId, mode: (c.req.header('suypay-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session', perms: new Set(ROLE_PERMS[role] ?? []) })
   return next()
 }
+
+/**
+ * Someone's place in a company, remembered for 15 s in this instance (lib/memo.ts): every screen of the panel asks
+ * it on every request. Changing a role or removing someone calls `forgetMembership`.
+ */
+async function membership(userId: string, orgId?: string | null) {
+  const key = `member:${userId}:${orgId ?? ''}`
+  const m = await memo(key, 15_000, async () => {
+    const [row] = orgId
+      ? await sql<{ org_id: string; role: string }[]>`select org_id, role from memberships where user_id = ${userId} and org_id = ${orgId}`
+      : await sql<{ org_id: string; role: string }[]>`select org_id, role from memberships where user_id = ${userId} order by created_at limit 1`
+    return row ?? null
+  })
+  // "not a member" is never remembered: someone who just accepted an invite, on another instance, gets in at once
+  if (!m) forget(key)
+  return m
+}
+export const forgetMembership = (userId: string) => forget(`member:${userId}:`)
 
 export const sessionOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.get('auth').via !== 'session') throw new ApiError(403, 'permission', 'This endpoint is only available from the dashboard')

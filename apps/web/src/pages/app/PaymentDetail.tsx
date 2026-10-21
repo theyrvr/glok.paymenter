@@ -95,7 +95,7 @@ export function PaymentDetail() {
           {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
           {['succeeded', 'partially_refunded', 'refunded'].includes(p.status) && p.payment_url && <Button icon={<I.receipt />} onClick={() => openPaymentPage(p.payment_url)}>Comprovante</Button>}
           {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}
-          {canCancel && <Button variant="ghost" icon={<I.x />} loading={busy === 'cancel'} onClick={cancel}>Cancelar cobrança</Button>}
+          {canCancel && <Button variant="danger" icon={<I.x />} loading={busy === 'cancel'} onClick={cancel}>Cancelar cobrança</Button>}
         </div>
       </div>
 

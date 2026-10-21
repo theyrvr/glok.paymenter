@@ -111,7 +111,7 @@ export function PhonesCard() {
                 </span>
                 <span className="row" style={{ gap: 4 }}>
                   <Button size="sm" variant="ghost" loading={busy === `t:${d.id}`} onClick={() => test(d)}>Enviar teste</Button>
-                  <Button size="sm" variant="ghost" onClick={() => remove(d)}>Parar</Button>
+                  <Button size="sm" variant="danger" onClick={() => remove(d)}>Parar</Button>
                 </span>
               </header>
               {GROUPS.map(([title, evs]) => {

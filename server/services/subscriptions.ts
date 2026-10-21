@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { sql } from '../lib/db.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { describeError, getProvider, ProviderError, type AuthorizationStatus, type Frequency, type ProviderEvent } from '../providers/index.js'
@@ -255,16 +256,13 @@ export async function subscriptionDetail(orgId: string, subId: string) {
 }
 
 export async function listSubscriptions(orgId: string, mode: Mode, q: Record<string, string>) {
-  const limit = Math.min(Number(q.limit ?? 50) || 50, 100)
+  const pg = pageOf(q, { def: 50 })
   const rows = await sql`
     select s.*, cu.name as customer_name, cu.email as customer_email from subscriptions s left join customers cu on cu.id = s.customer_id
     where s.org_id = ${orgId} and s.mode = ${mode} ${q.status ? sql`and s.status = ${q.status}` : sql``}
-      ${q.starting_after ? sql`and s.created_at < (select created_at from subscriptions where id = ${q.starting_after})` : sql``}
-    order by s.created_at desc limit ${limit + 1}`
-  return {
-    object: 'list', has_more: rows.length > limit,
-    data: rows.slice(0, limit).map((s) => ({ ...serializeSubscription(s), customer: { id: s.customer_id, name: s.customer_name, email: s.customer_email } })),
-  }
+      ${keyset(pg, 'subscriptions', 's')}
+    order by s.created_at desc, s.id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return listOf(rows, pg, (s) => ({ ...serializeSubscription(s), customer: { id: s.customer_id, name: s.customer_name, email: s.customer_email } }))
 }
 
 /**

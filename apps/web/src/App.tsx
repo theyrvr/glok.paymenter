@@ -22,7 +22,7 @@ import { Developers } from './pages/app/Developers'
 import { OAuthApps } from './pages/app/OAuthApps'
 import { Team } from './pages/app/Team'
 import { OAuthConsent } from './pages/OAuthConsent'
-import { IS_DASH, onCheckoutHost, orgPath, PANEL, withOrg } from './lib/router'
+import { IS_DASH, onCheckoutHost, orgPath, PANEL, useInPageLinks, withOrg } from './lib/router'
 import { NotFound, PanelNotFound } from './pages/NotFound'
 import { api } from './lib/api'
 import { inAppShell } from './lib/native'
@@ -147,6 +147,7 @@ function useRouteMeta() {
 
 export function App() {
   useRouteMeta()
+  useInPageLinks()
   if (window.location.hostname.startsWith('oauth.')) return <Routes><Route path="*" element={<OAuthConsent />} /></Routes>
   if (onCheckoutHost()) return <Routes>
     <Route path="/privacidade" element={<Privacy />} />

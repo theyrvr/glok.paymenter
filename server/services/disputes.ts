@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { complete, aiReady } from '../lib/ai.js'
 import type { DisputeDetails } from '../providers/types.js'
 import { sql } from '../lib/db.js'
+import { keyset, listOf, pageOf } from '../lib/page.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { describeError, getProvider, ProviderError, type ProviderEvent } from '../providers/index.js'
@@ -51,15 +52,15 @@ export async function upsertDispute(account: AccountRow, ev: ProviderEvent) {
 }
 
 export async function listDisputes(orgId: string, mode: string, q: Record<string, string>) {
-  const limit = Math.min(Number(q.limit ?? 50) || 50, 100)
+  const pg = pageOf(q, { def: 50 })
   const rows = await sql`
     select d.*, p.amount as payment_amount, p.method as payment_method, cu.name as customer_name
     from disputes d left join payments p on p.id = d.payment_id left join customers cu on cu.id = p.customer_id
     where d.org_id = ${orgId} and (p.mode = ${mode} or d.payment_id is null)
       ${q.status === 'open' ? sql`and d.status in ('open','under_review')` : q.status ? sql`and d.status = ${q.status}` : sql``}
       ${q.payment_id ? sql`and d.payment_id = ${q.payment_id}` : sql``}
-    order by (d.status in ('open','under_review')) desc, d.due_at nulls last, d.created_at desc limit ${limit}`
-  return rows.map((r) => ({
+    order by (d.status in ('open','under_review')) desc, d.due_at nulls last, d.created_at desc, d.id desc limit ${pg.limit + 1} offset ${pg.offset}`
+  return listOf(rows, pg, (r) => ({
     ...serializeDispute(r),
     payment: r.payment_id ? { id: r.payment_id, amount: Number(r.payment_amount), method: r.payment_method, customer_name: r.customer_name } : null,
   }))

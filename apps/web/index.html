@@ -33,6 +33,9 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="SuyPay" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- The page's own colors before any stylesheet: a new page (or the dev server, which injects CSS by script)
+         never paints white, and the loading mark is centered from the first frame. Same values as design/tokens.css. -->
+    <style>html{background:#0c0b0d;color:#f7f3f5;color-scheme:dark}html[data-theme="light"]{background:#f7f4f2;color:#140f12;color-scheme:light}body{margin:0}.boot{min-height:100vh;min-height:100dvh;display:grid;place-items:center}</style>
     <!-- fonts start with the HTML instead of waiting for the CSS that @imports them -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

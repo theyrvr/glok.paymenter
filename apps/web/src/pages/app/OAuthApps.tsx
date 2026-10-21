@@ -61,7 +61,7 @@ export function OAuthApps() {
             { key: 'm', label: 'Modo', render: (g: any) => <span className="small">{g.modes.includes('live') ? (g.modes.includes('test') ? 'Real e teste' : 'Real') : 'Teste'}</span>, mobile: 'sub' },
             { key: 'u', label: 'Último uso', render: (g: any) => <span className="muted small">{g.last_used_at ? relative(g.last_used_at) : 'ainda não usou'}</span>, mobile: 'sub' },
             { key: 'b', label: 'Autorizado', render: (g: any) => <span className="muted small">{date(g.created_at, false)}{g.approved_by ? ` por @${g.approved_by}` : ''}</span> },
-            { key: 'x', label: '', render: (g: any) => authorize && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); revoke(g) }}>Tirar acesso</Button>, align: 'right', mobile: 'meta' },
+            { key: 'x', label: '', render: (g: any) => authorize && <Button size="sm" variant="danger" onClick={(e) => { e.stopPropagation(); revoke(g) }}>Tirar acesso</Button>, align: 'right', mobile: 'meta' },
           ]} />
         )}
       </Card>
