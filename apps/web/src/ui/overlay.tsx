@@ -250,17 +250,66 @@ export function Sheet(props: LayerProps) {
 
 function SheetLayer({ open, onClose, title, description, children, footer }: LayerProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState(0)
   const start = useRef<number | null>(null)
+  const close = useRef(onClose)
+  close.current = onClose
   useLockScroll(true)
   useEscape(open, onClose)
   useExitGhost(ref, 260)
   const backdrop = useBackdrop(onClose)
   const end = () => { if (drag > 90) onClose(); setDrag(0); start.current = null }
+
+  /*
+   * Pull it down to close, from anywhere on the sheet, like the phone's own sheets: from the handle or the title at
+   * any time, from the content once it is scrolled to its top (otherwise the finger scrolls the content). A long pull
+   * or a quick flick closes it; a short one springs back. Fields keep their own gestures.
+   */
+  useEffect(() => {
+    const el = sheet.current
+    if (!el) return
+    let y0 = 0, t0 = 0, dy = 0, pulling = false, candidate = false
+    const body = () => el.querySelector<HTMLElement>(':scope > .sheet-body')
+    const onStart = (e: TouchEvent) => {
+      const t = e.target as HTMLElement
+      candidate = e.touches.length === 1 && !t.closest('input, textarea, select, [contenteditable], [data-no-drag], .seg, .chart')
+      if (!candidate) return
+      // inside a list that scrolls on its own (a menu), only its top lets the sheet go
+      const inBody = body()?.contains(t)
+      const scroller = t.closest<HTMLElement>('.sheet-body, .menu-list')
+      if (inBody && scroller && scroller.scrollTop > 0) candidate = false
+      y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; pulling = false
+    }
+    const onMove = (e: TouchEvent) => {
+      if (!candidate) return
+      dy = e.touches[0].clientY - y0
+      if (!pulling) {
+        if (dy < -4) { candidate = false; return }   // going up: it's a scroll
+        if (dy > 8) pulling = true
+        else return
+      }
+      e.preventDefault()
+      setDrag(Math.max(0, dy - 8))
+    }
+    const onEnd = () => {
+      if (!pulling) { candidate = false; return }
+      const v = dy / Math.max(1, performance.now() - t0)
+      if (dy > 110 || (v > 0.55 && dy > 40)) close.current()
+      setDrag(0)
+      pulling = candidate = false
+    }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    el.addEventListener('touchcancel', onEnd)
+    return () => { el.removeEventListener('touchstart', onStart); el.removeEventListener('touchmove', onMove); el.removeEventListener('touchend', onEnd); el.removeEventListener('touchcancel', onEnd) }
+  }, [])
+
   return createPortal(
-    <div ref={ref} className="layer layer-sheet" {...backdrop}>
-      <div className="sheet" role="dialog" aria-modal style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
-        <div className="sheet-grab" onPointerDown={(e) => { start.current = e.clientY; (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
+    <div ref={ref} className="layer layer-sheet" {...backdrop} style={drag ? { background: `color-mix(in srgb, var(--overlay) ${Math.max(30, 100 - drag / 4)}%, transparent)` } : undefined}>
+      <div ref={sheet} className="sheet" role="dialog" aria-modal style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
+        <div className="sheet-grab" onPointerDown={(e) => { if (e.pointerType === 'touch') return; start.current = e.clientY; (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
           onPointerMove={(e) => start.current != null && setDrag(Math.max(0, e.clientY - start.current))} onPointerUp={end} onPointerCancel={end}>
           <i />
         </div>
