@@ -276,6 +276,12 @@ export function Layout() {
         </div>
       }>
         <OrgSwitcher />
+        {/* the phone app has no top bar (it read as a second "SuyPay" bar under the system one): its mode switch and
+            search live here */}
+        <div className="more-app">
+          <Segmented block value={s.mode} onChange={(m) => { s.setMode(m); setMore(false) }} options={[{ value: 'test', label: 'Teste' }, { value: 'live', label: 'Real' }]} />
+          <button className="icon-btn" onClick={() => { setMore(false); setCmdk(true) }} aria-label="Buscar"><I.search /></button>
+        </div>
         {/* Contas already has its own tab in the bar below */}
         {([['Vendas', MAIN.slice(2)], ['Recebimento', RECEIVING.filter((i) => i.to !== '/app/connections')], ['Desenvolvedores', DEV], ['Configuração', SETTINGS]] as const).map(([title, items]) => {
           const visible = items.filter(allowed)
