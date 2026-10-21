@@ -21,6 +21,7 @@ const MAP = {
   external: 'square-arrow-right-up', trash: 'trash-bin-minimalistic', shield: 'shield-check', lock: 'lock-keyhole-minimalistic',
   layers: 'layers-minimalistic', sparkle: 'stars-minimalistic', upload: 'upload-minimalistic', download: 'download-minimalistic',
   palette: 'palette', flag: 'flag', bell: 'bell', phone: 'smartphone', monitor: 'monitor', pin: 'map-point',
+  edit: 'pen-2', minus: 'minus-circle', printer: 'printer-minimalistic', receipt: 'bill-list', doc: 'document-text', box: 'box', magic: 'magic-stick-3',
 }
 
 const body = (name) => {

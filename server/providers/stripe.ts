@@ -234,6 +234,14 @@ export const stripe: ProviderAdapter = {
 
   async submitDisputeEvidence(ctx, id, evidence) {
     const text = [evidence.text, ...evidence.urls].filter(Boolean).join('\n')
-    await api(ctx, `/disputes/${id}`, { evidence: { uncategorized_text: text.slice(0, 20000) }, submit: true })
+    // each proof in Stripe's own field too: the issuer reads them as separate evidence, not only as one long text
+    const x = evidence.details ?? {}
+    const day = (iso?: string) => (iso ? iso.slice(0, 10) : undefined)
+    const fields = Object.fromEntries(Object.entries({
+      uncategorized_text: text.slice(0, 20000), customer_name: x.customerName, customer_email_address: x.customerEmail, customer_purchase_ip: x.customerIp,
+      product_description: x.productDescription?.slice(0, 20000), shipping_tracking_number: x.trackingNumber, shipping_carrier: x.carrier,
+      shipping_date: day(x.deliveredAt), service_date: day(x.serviceDate), access_activity_log: x.accessLog?.slice(0, 20000),
+    }).filter(([, v]) => v != null && v !== ''))
+    await api(ctx, `/disputes/${id}`, { evidence: fields, submit: true })
   },
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { complete, aiReady } from '../lib/ai.js'
+import type { DisputeDetails } from '../providers/types.js'
 import { sql } from '../lib/db.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
@@ -7,7 +8,8 @@ import { describeError, getProvider, ProviderError, type ProviderEvent } from '.
 import { emit } from './events.js'
 import { contextFor, paymentWithCustomer } from './payments.js'
 import type { AccountRow } from './routing.js'
-import { paymentUrl, serializeDispute } from './serialize.js'
+import { serializeDispute } from './serialize.js'
+import { dossierUrl, gatherEvidence, GROUND_LABEL, MED_RULE, templateDefense, type Evidence, type Fulfillment } from './evidence.js'
 
 const CLOSED = ['won', 'lost', 'canceled']
 
@@ -41,8 +43,10 @@ export async function upsertDispute(account: AccountRow, ev: ProviderEvent) {
       where id = ${saved.payment_id} and status in ('succeeded','partially_refunded') returning *`
     if (p) await emit(account.org_id, 'payment.refunded', await paymentWithCustomer(p), { paymentId: p.id, provider: account.provider })
   }
-  // every MED gets its defense written (and sent, where the account takes it by API) as soon as it arrives
-  if (!cur && saved.kind === 'med') return (await autoDefend(saved.id)) ?? saved
+  // every dispute gets its defense written (and sent, where the account takes it by API) as soon as it arrives
+  if (!cur && OPEN.includes(saved.status)) return (await autoDefend(saved.id)) ?? saved
+  // a lost MED can still be contested for 80 days: its text is ready as soon as it is lost
+  if (saved.kind === 'med' && saved.status === 'lost') return (await writeContest(saved.id).catch(() => null)) ?? saved
   return saved
 }
 
@@ -67,7 +71,7 @@ export const evidenceSchema = z.object({
 })
 
 /** Send the merchant's defense to the provider (Stripe, Woovi). Others are answered in their own panel. */
-export async function submitEvidence(orgId: string, disputeId: string, input: z.infer<typeof evidenceSchema>) {
+export async function submitEvidence(orgId: string, disputeId: string, input: z.infer<typeof evidenceSchema>, ev?: Evidence) {
   const [d] = await sql`select * from disputes where id = ${disputeId} and org_id = ${orgId}`
   if (!d) throw notFound('Contestação')
   if (CLOSED.includes(d.status)) throw badRequest('Essa contestação já foi encerrada.')
@@ -87,7 +91,9 @@ export async function submitEvidence(orgId: string, disputeId: string, input: z.
     }
   }
   try {
-    await adapter.submitDisputeEvidence(contextFor(a), d.provider_dispute_id, input)
+    // the accounts with structured evidence (Stripe) also get each proof in its own field
+    const known = ev ?? await gatherEvidence(d).catch(() => null)
+    await adapter.submitDisputeEvidence(contextFor(a), d.provider_dispute_id, { ...input, details: known ? detailsOf(known) : undefined })
   } catch (e) {
     if (e instanceof ProviderError) throw new ApiError(502, 'provider_error', describeError(e, adapter.name), { code: e.code })
     throw e
@@ -121,32 +127,62 @@ export async function syncDisputes(orgId?: string) {
 }
 
 const OPEN = ['open', 'under_review']
-const brl = (cents: unknown) => (cents == null ? null : (Number(cents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
-const when = (at: unknown) => (at ? new Date(at as string).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) + ' (Brasília)' : null)
-const mask = (doc?: string | null) => (doc ? doc.replace(/\D/g, '').replace(/^(\d{3})\d+(\d{2})$/, '$1•••••$2') : null)
 
-const SYSTEM = `Você escreve a defesa de um vendedor brasileiro num MED (Mecanismo Especial de Devolução do Pix), que o banco do
-pagador abriu pedindo o dinheiro de volta. A defesa vai para a instituição que recebeu o Pix, que decide se devolve.
+const SYSTEM_MED = `Você escreve a defesa de um vendedor brasileiro num MED (Mecanismo Especial de Devolução do Pix), que o banco do
+pagador abriu pedindo o dinheiro de volta. A defesa vai para a instituição que recebeu o Pix, que analisa o mérito e decide.
+
+O que decide um MED (Guia do MED do Banco Central):
+- O MED só cabe com fundada suspeita de fraude cometida pelo RECEBEDOR, ou falha operacional de um banco. Não basta o
+  pagador não reconhecer a compra: é preciso indicar que o vendedor foi o agente da fraude.
+- Desacordo comercial (atraso, não gostou, não era o esperado, modelo diferente) não é MED: vai para o Judiciário.
+- Dinheiro de golpe usado para comprar de um terceiro de boa-fé não é devolvido.
+- Erro do pagador (destinatário errado, Pix repetido, arrependimento) não é MED. Pix iniciado pelo pagador e creditado
+  no valor certo não é falha operacional.
+- Entra no MED a compra em que o vendedor não envia o produto ou envia algo totalmente diferente: por isso a entrega
+  comprovada é a prova que mais pesa.
 
 Regras:
 - Use só os fatos dados. Nunca invente pedido, nota fiscal, rastreio, conversa, entrega ou acesso que não esteja nos dados.
-- Escreva em português, em primeira pessoa do plural ("recebemos", "vendemos"), tom formal e objetivo, sem markdown.
-- Diga o que foi vendido (se a descrição disser), valor, data e hora do pagamento, quem pagou e o identificador do Pix.
-- Mostre o que indica uma compra legítima: dados do comprador que conferem, compras anteriores dele, pagamento feito na
-  página do vendedor, sem reembolso pedido. Se houver sinal de risco, não o esconda nem o destaque; fale dos fatos.
-- Responda ao motivo do MED, se houver. Peça que a contestação seja considerada improcedente.
+- Português, primeira pessoa do plural ("recebemos", "vendemos"), tom formal e objetivo, sem markdown nem listas.
+- Ordem: 1) a venda (o que, valor, data e hora, identificador do Pix); 2) quem comprou e como pagou (identificado,
+  gerou o pagamento na página do vendedor, aparelho); 3) entrega e uso, se houver; 4) por que não há fraude do
+  vendedor, usando a regra do Banco Central que responde ao motivo informado (campo regra_do_banco_central);
+  5) pedido de que a contestação seja considerada improcedente e o valor mantido.
+- Se faltar uma prova, não diga que ela existe e não chame atenção para a falta. Se houver sinal de risco, não o esconda.
 - Responda só com o texto da defesa.`
 
+const SYSTEM_CHARGEBACK = `Você escreve a defesa de um vendedor brasileiro num chargeback de cartão de crédito. A defesa vai para o
+banco emissor pela conta que processou o cartão.
+
+O que ganha um chargeback: quem comprou (nome, documento, e-mail), que o próprio titular comprou (IP e aparelho da
+compra, compras anteriores do mesmo cliente sem contestação), o que foi vendido e que foi entregue ou usado (rastreio,
+data de entrega, acessos), e a política aceita pelo cliente.
+
+Regras:
+- Use só os fatos dados. Nunca invente pedido, nota fiscal, rastreio, conversa, entrega ou acesso que não esteja nos dados.
+- Português, primeira pessoa do plural, tom formal e objetivo, sem markdown nem listas.
+- Responda ao motivo do chargeback. Termine pedindo que a contestação seja revertida a favor do vendedor.
+- Responda só com o texto da defesa.`
+
+const SYSTEM_CONTEST = `Você escreve, para um vendedor brasileiro, o pedido de contestação de uma devolução feita pelo MED do Pix, a
+ser enviado à instituição em que ele recebe (o PSP). Desde 01/09/2026 (IN BCB 766/2026), quem recebeu de forma legítima e
+teve o valor devolvido por um MED pode contestar em até 80 dias contados da devolução. O próprio Guia do MED prevê o MED
+contra a abertura fraudulenta de MED pelo pagador.
+
+Regras: só os fatos dados, nada inventado; português formal, primeira pessoa do plural, sem markdown; explique por que a
+venda foi legítima (mesma ordem de provas: venda, comprador, sessão de pagamento, entrega) e por que a devolução não se
+enquadrava no MED; peça que a instituição abra a contestação junto ao banco do pagador. Responda só com o texto.`
+
 /**
- * Write the MED's defense with the AI from what SuyPay knows of the sale, and send it when the account takes
- * defenses by API (the same path as the merchant's own answer: submitEvidence). Otherwise, or when sending fails, it
- * stays as a draft in auto_defense for the merchant to send from the account's panel. Every MED, no exception; one
- * at a time (a repeated webhook finds it taken).
+ * Write the defense of a MED or chargeback from what SuyPay can prove about the sale (services/evidence.ts), and send
+ * it when the account takes defenses by API (the same path as the merchant's own answer: submitEvidence). The AI
+ * writes it; without the AI, or if it fails, a defense is written from the same facts by template, so every
+ * dispute gets one. When the account doesn't take it by API, or sending fails, it stays as a draft in auto_defense for
+ * the merchant to send from the account's panel. One at a time (a repeated webhook finds it taken).
  */
 export async function autoDefend(disputeId: string) {
-  if (!aiReady()) return null
   const [d] = await sql`update disputes set auto_defense = ${sql.json({ pending: true, at: new Date().toISOString() })}
-    where id = ${disputeId} and kind = 'med' and status in ${sql(OPEN)} and evidence_sent_at is null
+    where id = ${disputeId} and status in ${sql(OPEN)} and evidence_sent_at is null
       and (auto_defense is null or (auto_defense->>'sent' = 'false' and auto_defense ? 'error') or (auto_defense ? 'pending' and (auto_defense->>'at')::timestamptz < now() - interval '10 minutes'))
     returning *`
   if (!d) return null
@@ -155,59 +191,114 @@ export async function autoDefend(disputeId: string) {
   const rules = adapter?.submitDisputeEvidence ? (adapter.capabilities?.disputeEvidence ?? { links: 'optional' as const }) : null
   const max = Math.min(rules?.maxText ?? 3000, 3000)
   const min = Math.max(rules?.minText ?? 0, 10)
+  const links = rules?.links !== 'none'
   const save = async (v: Record<string, unknown>) => {
     const [row] = await sql`update disputes set auto_defense = ${sql.json({ ...v, at: new Date().toISOString() })}, updated_at = now() where id = ${d.id} returning *`
     return row
   }
   try {
-    const [org] = await sql`select name from organizations where id = ${d.org_id}`
-    const [p] = d.payment_id ? await sql`select * from payments where id = ${d.payment_id}` : []
-    const [c] = p?.customer_id ? await sql`select * from customers where id = ${p.customer_id}` : []
-    const [history] = c ? await sql`select count(*) filter (where status = 'succeeded' and id <> ${p.id})::int as paid,
-        min(paid_at) filter (where status = 'succeeded' and id <> ${p.id}) as first_paid from payments where customer_id = ${c.id}` : []
-    const [others] = c ? await sql`select count(*)::int as n from disputes dd join payments pp on pp.id = dd.payment_id where pp.customer_id = ${c.id} and dd.id <> ${d.id}` : []
-    const facts = {
-      vendedor: org?.name,
-      med: { motivo: d.reason, valor: brl(d.amount), prazo: when(d.due_at), aberto_em: when(d.created_at) },
-      pagamento: p ? {
-        valor: brl(p.amount), metodo: p.method, descricao: p.description, pago_em: when(p.paid_at),
-        id_pix_end_to_end: p.end_to_end_id, reembolsado: brl(p.amount_refunded), assinatura: !!p.subscription_id,
-        pago_na_pagina_do_vendedor: !!p.client?.user_agent, origem: p.tracking?.utm_source ?? p.tracking?.src ?? null,
-        risco: p.risk?.level ?? null, dados_extras: JSON.stringify(p.metadata ?? {}).slice(0, 1200),
-      } : 'pagamento não encontrado na SuyPay',
-      comprador: c ? {
-        nome: c.name, documento: mask(c.document), informou_email: !!c.email, informou_telefone: !!c.phone, informou_endereco: !!c.address,
-        compras_anteriores_pagas: history?.paid ?? 0, primeira_compra_paga: when(history?.first_paid), outras_contestacoes: others?.n ?? 0,
-      } : null,
+    const ev = await gatherEvidence(d)
+    let text = '', model = 'template'
+    if (aiReady()) {
+      try {
+        const limits = `Tamanho: entre ${Math.max(min, 300)} e ${Math.min(max - 50, 1500)} caracteres.${links ? '' : ' Não escreva links nem endereços de site.'}`
+        const out = await complete(d.kind === 'med' ? SYSTEM_MED : SYSTEM_CHARGEBACK, `${limits}\n\nDados:\n${JSON.stringify(ev.facts, (_, v) => (typeof v === 'bigint' ? Number(v) : v), 1)}`)
+        text = tidy(out.text, max, links); model = out.model
+        if (text.length < min) throw new Error(`a IA escreveu ${text.length} caracteres; a conta pede ${min}`)
+      } catch (e) {
+        console.error(`[med ai ${d.id}] falling back to the template:`, (e as Error).message)
+        text = ''; model = 'template'
+      }
     }
-    const limits = `Tamanho: entre ${min} e ${Math.min(max - 50, 1500)} caracteres, terminando com o pedido de improcedência.${rules?.links === 'none' ? ' Não escreva links nem endereços de site.' : ''}`
-    const { text: raw, model } = await complete(SYSTEM, `${limits}\n\nDados:\n${JSON.stringify(facts, (_, v) => (typeof v === 'bigint' ? Number(v) : v), 1)}`)
-    let text = raw.replace(/\*\*|__|^#+\s*/gm, '').trim()
-    // too long, or cut by the model's own limit: up to the last whole sentence
-    if (text.length > max || !/[.!?]$/.test(text)) text = text.slice(0, max).replace(/[^.!?]*$/, '').trim() || text.slice(0, max)
-    if (rules?.links === 'none') text = text.replace(/https?:\/\/\S+|www\.\S+/gi, '').trim()
-    if (text.length < min) throw new Error(`a IA escreveu ${text.length} caracteres; a conta pede ${min}`)
-    // the sale's own page (shows it paid) is the proof link, for the accounts that take or require one
-    const urls = p && rules && rules.links !== 'none' ? [paymentUrl(p.id)] : []
-    if (!rules) return await save({ text, urls, model, sent: false, reason: 'Esta conta não recebe defesa pela API: envie este texto pelo painel dela.' })
+    if (!text) text = templateDefense(d, ev, max, links)
+    const urls = rules && links ? ev.urls : []
+    const base = { text, urls, model, ground: ev.ground }
+    if (!rules) return await save({ ...base, sent: false, reason: adapter ? `${adapter.name} não recebe defesa pela API: envie este texto pelo painel dela.` : 'A conta que recebeu este pagamento foi desconectada: envie este texto pelo painel dela.' })
     try {
-      await submitEvidence(d.org_id, d.id, { text, urls })
+      await submitEvidence(d.org_id, d.id, { text, urls }, ev)
     } catch (e) {
-      return await save({ text, urls, model, sent: false, error: (e as Error).message })
+      return await save({ ...base, sent: false, error: (e as Error).message })
     }
-    return await save({ text, urls, model, sent: true })
+    return await save({ ...base, sent: true })
   } catch (e) {
-    console.error(`[med ai ${d.id}]`, (e as Error).message)
+    console.error(`[auto defense ${d.id}]`, (e as Error).message)
     return await save({ sent: false, error: (e as Error).message })
   }
 }
 
-/** The MEDs still without a defense (opened before the AI was set up, or a failed try): the daily cron asks again */
+/** The model's text, cleaned: no markdown, within the account's size, ending on a whole sentence */
+function tidy(raw: string, max: number, links: boolean) {
+  let text = raw.replace(/\*\*|__|^#+\s*|^[-•]\s+/gm, '').trim()
+  if (text.length > max || !/[.!?]$/.test(text)) text = text.slice(0, max).replace(/[^.!?]*$/, '').trim() || text.slice(0, max)
+  if (!links) text = text.replace(/https?:\/\/\S+|www\.\S+/gi, '').trim()
+  return text
+}
+
+/**
+ * A MED lost: the money went back to the payer. Since 01/09/2026 the merchant has 80 days from the return to contest
+ * it with the account (IN BCB 766/2026), so the contest is written right away, with its deadline.
+ */
+export async function writeContest(disputeId: string) {
+  const [d] = await sql`select * from disputes where id = ${disputeId} and kind = 'med' and status = 'lost'`
+  if (!d || d.auto_defense?.contest) return null
+  const ev = await gatherEvidence(d)
+  const until = new Date(Date.now() + 80 * 86400_000).toISOString()
+  let text = ''
+  if (aiReady()) {
+    try { text = tidy((await complete(SYSTEM_CONTEST, `Tamanho: até 1500 caracteres.\n\nDados:\n${JSON.stringify(ev.facts, null, 1)}`)).text, 3000, true) }
+    catch (e) { console.error(`[med contest ${d.id}]`, (e as Error).message) }
+  }
+  if (!text) text = templateDefense(d, ev, 3000).replace(/^(.*?) contesta a solicitação de devolução \(MED\)/, '$1 contesta a devolução feita pelo MED')
+    + ' Pedimos a abertura da contestação junto à instituição do pagador, no prazo de 80 dias da devolução (IN BCB 766/2026).'
+  const [row] = await sql`update disputes set auto_defense = coalesce(auto_defense, '{}'::jsonb) || ${sql.json({ contest: { text, urls: ev.urls, until } })}, updated_at = now() where id = ${d.id} returning *`
+  return row
+}
+
+/** The disputes still without a defense (opened before this existed, or a failed try): the daily cron asks again */
 export async function defendOpenMeds() {
-  if (!aiReady()) return { defended: 0 }
-  const rows = await sql`select id from disputes where kind = 'med' and status in ${sql(OPEN)} and evidence_sent_at is null
+  const rows = await sql`select id from disputes where status in ${sql(OPEN)} and evidence_sent_at is null
     and (auto_defense is null or auto_defense ? 'error' or auto_defense ? 'pending') order by due_at nulls last limit 50`
   let defended = 0
   for (const r of rows) if ((await autoDefend(r.id))?.auto_defense?.sent) defended++
-  return { tried: rows.length, defended }
+  // lost MEDs from before the contest existed
+  const lost = await sql`select id from disputes where kind = 'med' and status = 'lost' and updated_at > now() - interval '80 days' and not coalesce(auto_defense ? 'contest', false) limit 20`
+  for (const r of lost) await writeContest(r.id).catch((e) => console.error(`[med contest ${r.id}]`, (e as Error).message))
+  return { tried: rows.length, defended, contests: lost.length }
+}
+
+/** What the sale proves and what is missing, for the checklist in Contestações */
+export async function disputeProofs(orgId: string, disputeId: string) {
+  const [d] = await sql`select * from disputes where id = ${disputeId} and org_id = ${orgId}`
+  if (!d) throw notFound('Contestação')
+  const ev = await gatherEvidence(d)
+  return { ground: ev.ground, ground_label: GROUND_LABEL[ev.ground], rule: d.kind === 'med' ? MED_RULE[ev.ground] : null, proofs: ev.proofs, dossier_url: dossierUrl(d.id), receipt_code: ev.receipt }
+}
+
+/** The proofs one by one, for the accounts that keep them in their own fields (Stripe) */
+function detailsOf(ev: Evidence): DisputeDetails {
+  const f = ev.fulfillment, c = ev.customer, p = ev.payment
+  return {
+    customerName: c?.name ?? undefined, customerEmail: c?.email ?? undefined, customerIp: ev.client?.ip ?? undefined,
+    productDescription: p?.description ?? undefined, trackingNumber: f?.tracking_code ?? undefined, carrier: f?.carrier ?? undefined,
+    deliveredAt: f?.delivered_at ?? undefined, serviceDate: f?.access_granted_at ?? f?.delivered_at ?? undefined,
+    accessLog: f?.access_log?.map((a) => `${a.at} ${a.what}${a.ip ? ` (${a.ip})` : ''}`).join('\n') || undefined,
+    customerCommunication: f?.customer_contact ?? undefined, receiptCode: ev.receipt ?? undefined,
+  }
+}
+
+/**
+ * The delivery of a sale (rastreio, entrega, acessos, nota): the proof that weighs most when it is contested. A new
+ * report replaces the fields it sends and keeps the others; the access log grows, newest last. An open dispute whose
+ * defense wasn't sent yet gets it written again with the new proof.
+ */
+export async function recordFulfillment(p: any, input: Fulfillment) {
+  const cur = (p.fulfillment ?? {}) as Fulfillment
+  const merged = { ...cur, ...input, ...(input.access_log ? { access_log: [...(cur.access_log ?? []), ...input.access_log].slice(-30) } : {}), updated_at: new Date().toISOString() }
+  const [saved] = await sql`update payments set fulfillment = ${sql.json(merged)}, updated_at = now() where id = ${p.id} returning *`
+  const open = await sql`select id from disputes where payment_id = ${p.id} and status in ${sql(OPEN)} and evidence_sent_at is null and not coalesce((auto_defense->>'sent')::boolean, false)`
+  for (const d of open) {
+    await sql`update disputes set auto_defense = null where id = ${d.id}`
+    await autoDefend(d.id).catch((e) => console.error(`[auto defense ${d.id}]`, (e as Error).message))
+  }
+  return saved
 }

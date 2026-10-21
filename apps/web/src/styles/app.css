@@ -78,8 +78,9 @@
 
 /* page header */
 .page-head { display: flex; flex-direction: column; gap: var(--s4); }
-.page-titles h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.035em; animation: focus-in 600ms var(--ease) both; }
-.page-titles p { animation: focus-in 600ms var(--ease) 80ms both; }
+.page-titles h1 { font-size: var(--fs-2xl); font-weight: 600; letter-spacing: -.035em; }
+/* the title comes out of its line (Rise), the subtitle follows it up a little later */
+.page-titles p { animation: rise 620ms var(--ease) 160ms both; }
 .page-titles p { margin: 6px 0 0; color: var(--text-3); font-size: var(--fs-md); max-width: 620px; }
 .page-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 @media (min-width: 640px) { .page-head { flex-direction: row; align-items: flex-end; justify-content: space-between; } .page-actions { flex-wrap: nowrap; } }
@@ -459,3 +460,21 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 
 /* the apps follow the phone's or computer's theme by themselves (lib/native.ts): no theme button there */
 .is-app .theme-toggle { display: none; }
+
+/* Provas de uma venda contestada (Proofs.tsx): linhas finas, verde só no que está provado */
+.proofs { display: flex; flex-direction: column; gap: var(--s3); }
+.proofs-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.proof-list, .proof-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.proof-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: var(--fs-md); }
+.proof-list li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.proof-list small { color: var(--text-3); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.proof-list li:not(.is-ok) b { color: var(--text-3); font-weight: 500; }
+.proof-ic { display: grid; place-items: center; height: 20px; color: var(--text-4); }
+.proof-ic svg { width: 16px; height: 16px; }
+.proof-list li.is-ok .proof-ic { color: var(--ok); }
+.proof-list li.is-ok .proof-ic svg { animation: proof-in var(--t-slow) var(--ease-emph) both; }
+@keyframes proof-in { from { transform: scale(.4); opacity: 0; } }
+.proof-rule { margin: 0; padding-left: 12px; border-left: 2px solid var(--brand); color: var(--text-2); }
+.proof-lines li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: var(--fs-md); }
+.proof-lines li:first-child { border-top: 0; padding-top: 0; }
+.proof-lines svg { width: 15px; height: 15px; color: var(--ok); flex: none; }

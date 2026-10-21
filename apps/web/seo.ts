@@ -37,6 +37,9 @@ export function webSeo(): Plugin {
       const origin = root ? `https://www.${root}` : null
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots(origin, ['/app', '/pay/', '/login', '/convite/', '/oauth/', '/api/']) })
       if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, ['/', '/marca', '/privacidade', '/termos']) })
+      // AI assistants look for /llms.txt at the site's root: it points to the docs, where the full one lives
+      const docs = `https://docs.${root ?? 'suypay.com'}`
+      this.emitFile({ type: 'asset', fileName: 'llms.txt', source: `# SuyPay\n\n> Orquestrador de pagamentos brasileiro: uma API e um painel para receber por Pix, boleto e cartão em várias contas, com roteamento, Pix Automático, link de pagamento, saques, contestações (MED e chargeback) e webhooks.\n\n- [Documentação para IAs (índice)](${docs}/llms.txt)\n- [Documentação completa num arquivo](${docs}/llms-full.txt)\n- [Use com IA: Claude, Codex, ChatGPT, Lovable, Cursor](${docs}/ai)\n- [API (OpenAPI)](https://api.${root ?? 'suypay.com'}/openapi.json)\n` })
     },
   }
 }

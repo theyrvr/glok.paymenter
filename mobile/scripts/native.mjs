@@ -121,7 +121,15 @@ if (platform === 'android') {
     </style>`
   const st = readFileSync(styles, 'utf8')
   if (!/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/.test(st)) throw new Error('styles.xml: não achei AppTheme.NoActionBarLaunch')
-  writeFileSync(styles, st.replace(/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/, launch))
+  // No title bar, ever. Capacitor's template gives the application theme (AppTheme) an action bar with the app's name;
+  // any window that falls back to it (the activity before its own theme is set, a system dialog of the app) showed
+  // a "SuyPay" bar on top of the panel. The panel draws its own top bar.
+  const noBar = `<style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/suypay_bg</item>
+    </style>`
+  writeFileSync(styles, st.replace(/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/, launch).replace(/<style name="AppTheme" [\s\S]*?<\/style>/, noBar))
   // the sale sound (sounds/venda.mp3): a raw resource, the only place a notification channel can take a sound from
   const raw = at('android/app/src/main/res/raw')
   mkdirSync(raw, { recursive: true })

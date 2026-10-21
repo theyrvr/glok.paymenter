@@ -29,13 +29,50 @@ export const auth = new Hono()
  */
 const APP_RETURN = 'com.suypay.app://auth'
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
-const HANDOFF_TTL = 120
+const HANDOFF_TTL = 300
 type Pending = { redirect: string; app?: string; port?: number }
 const readPending = (raw: string | null): Pending | null => {
   if (!raw) return null
   try { return raw.startsWith('{') ? JSON.parse(raw) : { redirect: raw } } catch { return null }
 }
 const toApp = (params: Record<string, string>, port?: number) => `${port ? `http://127.0.0.1:${port}/auth` : APP_RETURN}?${new URLSearchParams(params)}`
+/** A flow started by an app carries it in its state too, so even a lost or expired one goes back to the app */
+const APP_STATE = 'a.'
+
+/*
+ * Back to the phone app with a page, not a bare redirect. Chrome only follows a jump to an app's scheme by itself
+ * when the person touched something in that chain; when GitHub approves on its own (already authorized), there
+ * was no touch, the jump was dropped and the person stayed in the browser, on the site. So the page tries by
+ * itself (an intent: link on Android, which names the app package) and has a button, which always works.
+ */
+function backToAppPage(c: Context, params: Record<string, string>) {
+  const scheme = toApp(params)
+  const query = new URLSearchParams(params).toString()
+  const android = /Android/i.test(c.req.header('user-agent') ?? '')
+  const target = android ? `intent://auth?${query}#Intent;scheme=com.suypay.app;package=com.suypay.app;end` : scheme
+  const failed = !!params.error
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+  c.header('Cache-Control', 'no-store')
+  c.header('Referrer-Policy', 'no-referrer')
+  return c.html(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><title>Voltar para o app · SuyPay</title>
+<style>
+:root{--bg:#0c0b0d;--text:#f4f1f2;--muted:#a49ca0;--line:#2a2629;--brand:#ff3d7f;--on:#1a0510}
+@media (prefers-color-scheme:light){:root{--bg:#f7f4f2;--text:#17131a;--muted:#6b6268;--line:#e4dde0}}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{min-height:100%;display:grid;place-content:center;gap:20px;padding:32px 24px;text-align:center;max-width:420px;margin:0 auto}
+.mark{width:40px;height:40px;border-radius:10px;background:var(--brand);display:grid;place-items:center;margin:0 auto;animation:in .6s cubic-bezier(.05,.7,.1,1) both}
+h1{font-size:22px;letter-spacing:-.02em;margin:0;animation:rise .7s cubic-bezier(.25,1,.5,1) .08s both}p{margin:0;color:var(--muted);animation:rise .7s cubic-bezier(.25,1,.5,1) .16s both}
+a.btn{display:inline-flex;justify-content:center;align-items:center;height:48px;padding:0 22px;border-radius:12px;background:var(--brand);color:var(--on);font-weight:600;text-decoration:none;animation:rise .7s cubic-bezier(.25,1,.5,1) .24s both}
+hr{border:0;border-top:1px solid var(--line);width:100%;margin:4px 0;transform-origin:left;animation:draw .9s cubic-bezier(.25,1,.5,1) .3s both}
+@keyframes in{from{transform:scale(.6);opacity:0}}@keyframes rise{from{transform:translateY(100%);clip-path:inset(-100% 0 100% 0)}to{clip-path:inset(-20% 0 -20% 0)}}@keyframes draw{from{transform:scaleX(0)}}
+</style></head><body><main>
+<div class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 32 40"><path d="M30 5H13.5a7.5 7.5 0 0 0 0 15h5a7.5 7.5 0 0 1 0 15H2" fill="none" stroke="currentColor" stroke-width="7" style="color:var(--on)"/></svg></div>
+<h1>${failed ? 'Volte para o app' : 'Pronto, volte para o app'}</h1>
+<p>${failed ? 'O login não terminou. O app mostra o que aconteceu.' : 'Se o app SuyPay não abriu sozinho, toque no botão.'}</p>
+<hr><a class="btn" id="go" href="${esc(target)}">Abrir o app SuyPay</a>
+</main><script>setTimeout(function(){location.href=${JSON.stringify(target).replace(/</g, '\\u003c')}},60)</script></body></html>`)
+}
 
 async function startSession(c: Context, userId: string) {
   const token = randomString(48)
@@ -51,15 +88,16 @@ const back = (path: string) => (path.startsWith('/api/') ? `${env.APP_URL}${path
 
 // GitHub OAuth2 is the only way in.
 auth.get('/github', async (c) => {
-  const state = randomString(32)
+  const app = c.req.query('app')
+  const fromApp = !!app && CHALLENGE.test(app)
+  const state = `${fromApp ? APP_STATE : ''}${randomString(32)}`
   // only a path on this site: "//evil.com" and "/\\evil.com" are other sites to a browser
   const wanted = c.req.query('redirect') ?? ''
   const redirect = /^\/(?![\/\\])[^\s]*$/.test(wanted) ? wanted : '/app'
   // the phone app: the SHA-256 of its secret, so the end of this flow goes back to it (see APP_RETURN); the computer
   // app adds the local port it waits on
-  const app = c.req.query('app')
   const port = Number(c.req.query('port'))
-  const pending: Pending = { redirect, ...(app && CHALLENGE.test(app) ? { app, ...(Number.isInteger(port) && port >= 1024 && port <= 65535 ? { port } : {}) } : {}) }
+  const pending: Pending = { redirect, ...(fromApp ? { app: app!, ...(Number.isInteger(port) && port >= 1024 && port <= 65535 ? { port } : {}) } : {}) }
   await redis().set(`oauth:${state}`, JSON.stringify(pending), 'EX', 600)
   setCookie(c, 'suypay_oauth', state, { ...cookieOpts(), maxAge: 600 })
   const url = new URL('https://github.com/login/oauth/authorize')
@@ -76,10 +114,14 @@ auth.get('/github/callback', async (c) => {
   const cookieState = getCookie(c, 'suypay_oauth')
   const pending = readPending(state ? await redis().getdel(`oauth:${state}`) : null)
   deleteCookie(c, 'suypay_oauth', { path: '/', domain: env.COOKIE_DOMAIN })
-  // started by the app: every ending, good or bad, goes back to it
-  const fail = (reason: string) => c.redirect(pending?.app && state === cookieState ? toApp({ error: reason }, pending.port) : env.panelUrl(`/login?error=${encodeURIComponent(reason)}`))
+  // Started by an app: every ending, good or bad, goes back to it. The app's flow doesn't need this browser's cookie:
+  // GitHub may have opened in another browser than the one that started it (the app without its browser tab, a
+  // default browser that isn't Chrome), and the code it gets is worthless without the secret only the app holds.
+  const fromApp = !!state?.startsWith(APP_STATE)
+  const toTheApp = (params: Record<string, string>) => (pending?.port ? c.redirect(toApp(params, pending.port)) : backToAppPage(c, params))
+  const fail = (reason: string) => (fromApp ? toTheApp({ error: reason }) : c.redirect(env.panelUrl(`/login?error=${encodeURIComponent(reason)}`)))
   if (error) return fail(error)
-  if (!code || !state || state !== cookieState || !pending) return fail('invalid_state')
+  if (!code || !state || !pending || (fromApp ? !pending.app : state !== cookieState)) return fail('invalid_state')
   const redirect = pending.redirect
 
   const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -122,13 +164,13 @@ auth.get('/github/callback', async (c) => {
   if (pending.app) {
     const handoff = randomString(43)
     await redis().set(`apphand:${sha256(handoff)}`, JSON.stringify({ user: user.id, challenge: pending.app, redirect }), 'EX', HANDOFF_TTL)
-    return c.redirect(toApp({ code: handoff }, pending.port))
+    return toTheApp({ code: handoff })
   }
   await startSession(c, user.id)
   return c.redirect(back(redirect))
 })
 
-/** The app trades the code from com.suypay.app://auth, plus its secret, for the session (used once, within 2 min) */
+/** The app trades the code from com.suypay.app://auth, plus its secret, for the session (used once, within 5 min) */
 auth.post('/app/exchange', async (c) => {
   const input = await body(c, z.object({ code: z.string().regex(/^[A-Za-z0-9]{43}$/), verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/) }).strict())
   const raw = await redis().getdel(`apphand:${sha256(input.code)}`)

@@ -161,6 +161,21 @@ export interface ProviderDispute {
   dueAt?: string | null
 }
 
+/** The proofs of a contested sale one by one (services/evidence.ts), for the accounts that keep them in their own fields */
+export interface DisputeDetails {
+  customerName?: string
+  customerEmail?: string
+  customerIp?: string
+  productDescription?: string
+  trackingNumber?: string
+  carrier?: string
+  deliveredAt?: string
+  serviceDate?: string
+  accessLog?: string
+  customerCommunication?: string
+  receiptCode?: string
+}
+
 export type AuthorizationStatus = 'pending' | 'active' | 'canceled' | 'refused' | 'expired'
 
 export interface ProviderAuthorization {
@@ -458,8 +473,8 @@ export interface ProviderAdapter {
    * and when someone opens Contestações. Providers with webhooks may have it too, as a safety net.
    */
   listDisputes?(ctx: ProviderContext, since: Date, until: Date): Promise<(ProviderDispute & { endToEndId?: string | null })[]>
-  /** Send a defense for a dispute (text + public document URLs) */
-  submitDisputeEvidence?(ctx: ProviderContext, providerDisputeId: string, evidence: { text: string; urls: string[] }): Promise<void>
+  /** Send a defense for a dispute (text + public document URLs; details: each proof alone, for accounts with fields) */
+  submitDisputeEvidence?(ctx: ProviderContext, providerDisputeId: string, evidence: { text: string; urls: string[]; details?: DisputeDetails }): Promise<void>
   /** Optional: verify credentials when connecting */
   verify?(ctx: ProviderContext): Promise<void>
   create(ctx: ProviderContext, input: CreateInput): Promise<ProviderPayment>

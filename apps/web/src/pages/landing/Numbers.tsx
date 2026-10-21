@@ -1,7 +1,7 @@
 import { API } from '../../lib/api'
 import { useEffect, useRef, useState } from 'react'
 import { I } from '../../components/icons'
-import { CountUp } from '../../ui'
+import { CountUp, Rise } from '../../ui'
 
 type Stats = {
   approved: { count: number; amount: number }
@@ -58,8 +58,8 @@ export function Numbers() {
     <section className="section" id="numeros">
       <div className="site-wrap">
         <header className="sec-head">
-          <span className="kicker">Em números</span>
-          <h2>O que já foi aprovado pela SuyPay.</h2>
+          <span className="kicker sweep on-view">Em números</span>
+          <Rise text="O que já foi aprovado pela SuyPay." view />
         </header>
         <div className="site-numbers" ref={ref}>
           <div className="site-number is-main">

@@ -157,12 +157,17 @@
 /* ── Scroll reveal: pure CSS (scroll-driven animation). Content is visible without it, and browsers that lack
    animation-timeline simply show it. Never JS-gated opacity (see MOTION.md). ── */
 @supports (animation-timeline: view()) {
-  .reveal { animation: focus-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  /* a block comes up through its own lower edge (Atlas): it rises while a clip opens from the bottom */
+  .reveal { animation: block-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+  .sec-head > p { animation: rise linear both; animation-timeline: view(); animation-range: entry 10% entry 60%; }
 }
+@keyframes block-rise { from { opacity: 0; transform: translateY(32px); clip-path: inset(0 0 35% 0); } to { opacity: 1; transform: none; clip-path: inset(-60px); } }
+/* anchors from the menu and the chapter rail land below the sticky bar */
+html:has(.site) { scroll-behavior: smooth; scroll-padding-top: 80px; }
 
 /* ── Promises: three columns split by hairlines, a big number on top (Apple's highlights) ── */
 .statement { margin: 0 0 var(--s16); max-width: 980px; color: var(--text); font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.5rem); font-weight: 600; letter-spacing: -.035em; line-height: 1.2; text-wrap: balance; }
-.statement span { color: var(--text-3); }
+.statement .rise-muted { color: var(--text-3); }
 .promises { display: grid; border-top: 1px solid var(--line); }
 @media (min-width: 940px) { .promises { grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 0; } }
 .promises article { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s8) 0; border-bottom: 1px solid var(--line); }
@@ -365,7 +370,7 @@
 .final-inner { display: flex; flex-direction: column; gap: var(--s8); }
 @media (min-width: 940px) { .final-inner { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
 .final h2 { max-width: 720px; font-size: var(--fs-3xl); font-weight: 650; letter-spacing: -.045em; line-height: 1.06; }
-.final h2 span { color: var(--text-3); }
+.final h2 .rise-muted { color: var(--text-3); }
 .final-ctas { display: flex; flex-wrap: wrap; gap: var(--s3); flex: none; }
 .final-ctas .btn { flex: 1 1 auto; }
 @media (min-width: 640px) { .final-ctas .btn { flex: none; } }
@@ -519,3 +524,20 @@
 .app-get small { text-align: center; }
 .app-steps { margin: 0; padding-left: 20px; display: grid; gap: var(--s2); color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; }
 .app-steps svg { vertical-align: -2px; }
+
+/* ── Chapter rail (landing/Rail.tsx): fixed places, one pink marker, the name swapping beside it, the line filling
+   with the scroll. Only where the page has room beside the content; elsewhere the reading line does the job. ── */
+.rail { display: none; }
+@media (min-width: 1360px) {
+  .rail { position: fixed; z-index: 40; left: 28px; top: 50%; transform: translateY(-50%); display: grid; grid-auto-rows: 30px; width: 40px; animation: rise 700ms var(--ease) 600ms both; }
+  .rail::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--line-2); }
+  .rail-fill { position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--text-3); transform-origin: top; transform: scaleY(0); }
+  @supports (animation-timeline: scroll()) { .rail-fill { animation: rail-fill linear both; animation-timeline: scroll(root block); } }
+  .rail a { position: relative; display: flex; align-items: center; padding-left: 14px; color: var(--text-4); font: 500 11px/1 var(--mono); letter-spacing: .04em; transition: color var(--t) var(--ease); }
+  .rail a::before { content: ''; position: absolute; left: 0; top: 50%; width: 6px; height: 1px; background: currentColor; }
+  .rail a:hover, .rail a.is-active { color: var(--text); }
+  .rail-mark { position: absolute; z-index: 1; left: -1px; top: 0; width: 3px; height: 18px; border-radius: 0 2px 2px 0; background: var(--brand); transform: translateY(calc(var(--at) * 30px + 6px)); transition: transform 560ms var(--ease); }
+  .rail-label { position: absolute; left: 48px; top: 0; height: 30px; display: flex; align-items: center; white-space: nowrap; color: var(--text-2); font-size: var(--fs-xs); font-weight: 550; transform: translateY(calc(var(--at) * 30px)); transition: transform 560ms var(--ease); pointer-events: none; }
+  .site .read-line { display: none; }
+}
+@keyframes rail-fill { to { transform: scaleY(1); } }

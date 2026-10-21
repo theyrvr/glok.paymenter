@@ -394,3 +394,49 @@ details[open] > :not(summary) { animation: rise var(--t-slow) var(--ease-emph); 
 .addr-row .input-uf { width: 100%; }
 .addr-pop .menu-text { white-space: normal; }
 .addr-pop .menu-ic { align-self: flex-start; margin-top: 2px; }
+
+/* ── Line, the second round of motion (design/MOTION.md "Linha", refs: atlasmotion.com and the reference video).
+   Text doesn't fade in: it rises from behind an edge, as if the line it sits on were a slot. Labels are uncovered by a
+   bar that sweeps across them, hairlines draw themselves, and a thin line tracks how far the page was read.
+   All CSS: it runs on the prerendered page and without JavaScript; nothing waits for a script to become visible. ── */
+
+/* Mask rise: the element moves up from 105% of its own height while a clip, fixed where it will land, uncovers it.
+   The clip moves with the opposite offset, so the edge stays still and the text comes out of it. */
+@keyframes line-rise {
+  from { transform: translateY(105%); clip-path: inset(-105% -100vw 105% -100vw); }
+  to { transform: none; clip-path: inset(-.3em -100vw -.3em -100vw); }
+}
+/* Every page's main title rises on arrival (panel screens, docs, checkout, sign-in, legal, 404). A page that has its
+   own entrance for the title says so with a more specific rule; :where keeps this one the weakest. */
+:where(h1) { animation: line-rise 860ms var(--ease) backwards; }
+
+/* Rise, word by word (Rise in ui/motion.tsx): each word in its own slot, a few ms after the previous one, so a
+   title comes out line by line. The whole title is the aria-label; the pieces are aria-hidden. */
+.rw { display: inline-block; vertical-align: top; overflow: clip; overflow-clip-margin: .14em; padding-bottom: .08em; margin-bottom: -.08em; }
+.rw > span { display: inline-block; animation: word-rise 900ms var(--ease) calc(var(--d, 0ms) + var(--i, 0) * 38ms) both; }
+@keyframes word-rise { from { transform: translateY(110%); } }
+.rise-title { animation: none !important; }
+
+/* Label sweep (Atlas): a bar in the text's own color covers the label from the left, then leaves to the right,
+   uncovering it. Only on short labels (kickers, crumbs), once. */
+.sweep { position: relative; display: inline-block; width: fit-content; animation: sweep-text 760ms linear var(--d, 0ms) backwards; }
+.sweep::after { content: ''; position: absolute; inset: -1px -3px; background: currentColor; transform: scaleX(0); transform-origin: left; animation: sweep-bar 760ms var(--ease-io) var(--d, 0ms) both; pointer-events: none; }
+@keyframes sweep-bar { 0% { transform: scaleX(0); transform-origin: left; } 48% { transform: scaleX(1); transform-origin: left; } 52% { transform: scaleX(1); transform-origin: right; } 100% { transform: scaleX(0); transform-origin: right; } }
+@keyframes sweep-text { 0%, 49% { -webkit-text-fill-color: transparent; } 50%, 100% { -webkit-text-fill-color: currentColor; } }
+
+/* Hairline that draws itself from the left (section rules, the receipt's cuts) */
+@keyframes draw-x { from { transform: scaleX(0); } }
+
+/* Below the fold the same pieces wait for the element to scroll in (scroll-driven, no script). Browsers without
+   animation-timeline play them at load, which ends in the same still picture. */
+@supports (animation-timeline: view()) {
+  .on-view, .on-view.sweep::after { animation-timeline: view(); animation-range: entry 5% entry 70%; animation-duration: 1ms; animation-delay: 0s; }
+  .on-view .rw > span { animation-timeline: view(); animation-range: entry calc(5% + var(--i, 0) * 1%) entry calc(65% + var(--i, 0) * 1%); animation-duration: 1ms; animation-delay: 0s; }
+}
+
+/* Reading line: a 2px brand line across the top that grows with the scroll of long pages (docs, legal, landing) */
+.read-line { position: fixed; z-index: 90; inset: 0 0 auto; height: 2px; background: var(--brand); transform-origin: left; transform: scaleX(0); pointer-events: none; display: none; }
+@supports (animation-timeline: scroll()) {
+  .read-line { display: block; animation: read-line linear both; animation-timeline: scroll(root block); }
+}
+@keyframes read-line { to { transform: scaleX(1); } }

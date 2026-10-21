@@ -5,7 +5,7 @@ O app da SuyPay para Android e iPhone abre o mesmo painel do navegador e avisa c
 ## Instalar
 
 1. Instale o app **SuyPay** no Android ou no iPhone.
-2. Toque em **Continuar com GitHub**: o login abre no navegador do celular (Chrome no Android, Safari no iPhone), com as senhas que ele já guarda, e volta sozinho para o app.
+2. Toque em **Continuar com GitHub**: o login abre no navegador do celular (Chrome no Android, Safari no iPhone), com as senhas que ele já guarda, e volta sozinho para o app. Se o navegador não voltar sozinho (acontece quando o GitHub aprova sem você tocar em nada), toque em **Abrir o app SuyPay** na página que aparece.
 3. Quando o app pedir, **permita as notificações**.
 
 Pronto: a próxima venda aprovada aparece no celular.

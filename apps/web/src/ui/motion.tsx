@@ -121,3 +121,23 @@ export function Glide({ selector, axis = 'y', dep }: { selector: string; axis?: 
       style={box ? vars({ '--at': `${box.at}px`, '--size': `${box.size}px` }) : undefined} />
   )
 }
+
+/**
+ * A title that comes out of its line word by word (design/MOTION.md "Linha"): each word rises from behind its own
+ * edge, a few ms after the previous one, so a title of two lines reads as two lines coming out. The heading keeps
+ * the whole text for screen readers and search (aria-label); the moving words are aria-hidden. A string may carry
+ * a second, gray part after " | " ("Cobre pela conta mais barata. | Comece hoje."). `view` waits for the title to
+ * scroll in; `delay` (ms) shifts the whole title.
+ */
+export function Rise({ as: Tag = 'h2', text, className = '', view, delay }: { as?: 'h1' | 'h2' | 'h3' | 'p'; text: string; className?: string; view?: boolean; delay?: number }) {
+  const [main, muted] = text.split(' | ')
+  let i = 0
+  const words = (t: string) => t.split(/\s+/).filter(Boolean).map((w, k, all) => (
+    <span key={k}><span className="rw"><span style={vars({ '--i': i++ })}>{w}</span></span>{k < all.length - 1 ? ' ' : ''}</span>
+  ))
+  return (
+    <Tag className={`rise-title ${view ? 'on-view' : ''} ${className}`} aria-label={text.replace(' | ', ' ')} style={delay ? vars({ '--d': `${delay}ms` }) : undefined}>
+      <span aria-hidden="true">{words(main)}{muted && <> <span className="rise-muted">{words(muted)}</span></>}</span>
+    </Tag>
+  )
+}

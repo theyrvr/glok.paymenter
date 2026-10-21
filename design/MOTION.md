@@ -142,7 +142,8 @@ Fora da landing não há cena que roda sozinha (quem está trabalhando precisa d
 | Cards de números (Início), valor do pagamento, valor no checkout | **Rolo** (`RollNumber`) | Rola de zeros até o valor; rola de novo se o valor muda ao vivo |
 | Situação do pagamento (lista, detalhe) | **Troca** (`Swap` dentro do `Status`) | A palavra velha sobe e sai, a nova entra |
 | Prazo do Pix no checkout ("Vale por 28:04") | **Rolo** (`Roll`) | Os dígitos rolam a cada segundo; nos 2 últimos minutos ficam na cor de aviso |
-| Título de cada tela do painel | **Em foco** (`focus-in`, 600 ms) | O mesmo desfoque → nítido do título da landing, mais curto |
+| Título de cada tela do painel | **Subida** (`Rise`) | Palavra por palavra, saindo de trás da própria linha; o subtítulo vem logo depois |
+| Comprovante no checkout | **Impressão** (`Receipt`) | Uma maquininha térmica imprime o recibo quando o pagamento acontece na tela |
 
 ### Tudo que aparece ou some (`ui/flow.ts`)
 
@@ -160,6 +161,26 @@ Esqueletos: toda lista começa com `SkeletonRows` (linhas na altura das reais), 
 O "Pagamento confirmado" de tela inteira entra (marca cresce, check se desenha) e sai (some com a marca encolhendo) revelando o recibo, que entra com o ícone crescendo. Nada de textos que dizem o óbvio ("atualização automática", "aguardando pagamento"): a página muda sozinha, e é isso que mostra que ela está ouvindo.
 
 Tutoriais das docs continuam texto, passos numerados e exemplos `curl`; imagens do painel, quando houver, são capturas paradas nos dois temas.
+
+## Linha: a segunda rodada (21/10/2026)
+
+O dono pediu para melhorar o movimento em todas as páginas usando um vídeo de referência (um site com capítulos, navegação lateral e títulos que saem de trás de uma linha) e o atlasmotion.com (Atlas Motion Systems: rótulos descobertos por uma faixa, linhas finas que se desenham, imagens que sobem por uma borda). O que entrou, traduzido para o nosso vocabulário (só tipografia e linhas finas, nada de 3D, brilho ou moedas voando, que o vídeo tem e nós não fazemos):
+
+| Peça | O que faz | Onde | Código |
+|---|---|---|---|
+| **Subida** | O texto sai de trás de uma borda parada: ele sobe 105% da própria altura enquanto um recorte, fixo onde ele vai pousar, o descobre. Título longo sai palavra por palavra (38 ms entre palavras), então duas linhas saem como duas linhas | Todo `h1` de qualquer página (`:where(h1)`, fraco de propósito), títulos de seção da landing e das docs, títulos do painel e dos passos do checkout | `line-rise` (bloco), `<Rise text="…" view? />` (palavras; o título inteiro fica no `aria-label`) |
+| **Faixa** | Uma barra da cor do texto cobre o rótulo da esquerda para a direita e sai pela direita, deixando o rótulo à vista (Atlas) | Rótulos curtos: `kicker` da landing e da marca, migalhas e seções das docs, "Cobrança de…" no checkout | `className="sweep"` (+ `on-view`) |
+| **Bloco pela borda** | Figura ou bloco sobe 32px enquanto um recorte abre de baixo para cima | `.reveal` da landing | `block-rise` |
+| **Trilho de capítulos** | À esquerda, em telas a partir de 1360px: um tique e um número por capítulo, o marcador rosa desliza até o capítulo na tela, o nome dele troca no lugar ao lado, e a linha do trilho enche com a rolagem | Landing | `landing/Rail.tsx` |
+| **Linha de leitura** | 2px rosa no topo que cresce com a rolagem | Landing (quando não há trilho), docs | `<i className="read-line" />` |
+| **Impressão** | O papel sai da fenda da impressora com o cabeçalho primeiro, uma linha por passo (`steps(30)`), a máquina vibra de leve, a luz pisca rosa (2,4 por segundo) e fica verde, a borda rasgada sai por último e o papel assenta | Comprovante no checkout | `components/Receipt.tsx` |
+
+Regras:
+
+- **Só CSS.** Tudo roda na página pré-renderizada e sem JavaScript. Abaixo da dobra, `.on-view` usa `animation-timeline: view()`; navegador sem suporte toca na carga e termina no mesmo quadro parado.
+- **Nada some de vez.** `line-rise` usa `backwards`: depois de pousar, o recorte sai, então nada fica cortado (sombra, foco, palavra longa).
+- **Quem já tem entrada própria fica fora:** o valor do checkout (rola do zero), títulos com `Rise` (`.rise-title`).
+- **Uma impressão por pagamento.** Só imprime quando a página viu o pagamento acontecer; quem abre o link já pago vê o papel já fora da máquina. A altura do papel existe desde o começo (recortado), então a página não pula.
 
 ## Como construir uma cena nova
 

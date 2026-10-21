@@ -162,3 +162,14 @@ O dono mandou 80 endereços (fintechs, ferramentas, Apple/Nothing/Teenage Engine
 
 WebGL e 3D (pesa no celular, não explica taxa), rolagem sequestrada (Lenis), tela de carregamento, página escondida até o script, cursor customizado, faixas rolando, título letra por letra, vídeo como explicação. Detalhes e motivos em `MOTION.md`.
 
+
+
+## Quinta rodada (21/10/2026): vídeo de referência e Atlas Motion
+
+O dono mandou um vídeo (1716571126359.mp4, 67 s, um site de NFT com capítulos) e pediu "atlasmontion.com", que não existe; o site certo é **atlasmotion.com** (Atlas Motion Systems, motores para drones). Estudado em quadros (ffmpeg, 1 por segundo) e no navegador sem WebGL (ele derruba o Chromium de processo único).
+
+**Vídeo.** Navegação lateral fixa com um ícone por capítulo e o atual aceso; rótulo "CHAPTER 01: …" acima de cada título; títulos que saem de trás de uma linha (a segunda linha aparece cortada pela borda enquanto sobe); uma ideia por tela. Fica de fora: fundos 3D, brilho, hexágonos, moedas e avatares voando, túnel de luz (tudo na lista "O que não fazemos").
+
+**Atlas.** Tela de entrada com a marca se abrindo (não fazemos tela de carregamento); rótulos descobertos por uma faixa sólida que passa por cima; linhas finas do cabeçalho que se desenham; imagens que crescem de uma borda; quadros com cantos marcados por tiques; títulos grandes no rodapé. CSS com `cubic-bezier(.22,1,.36,1)` e `(.76,0,.24,1)` e transições curtas (120 a 520 ms).
+
+**O que entrou:** subida por máscara (todo `h1`, títulos de seção), faixa nos rótulos, bloco que sobe pela borda, trilho de capítulos na landing, linha de leitura. Regras em MOTION.md, "Linha: a segunda rodada".

@@ -19,7 +19,7 @@ Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio
 
 | Conta | Aviso na SuyPay | Responder pela SuyPay | O que a defesa aceita |
 |---|---|---|---|
-| Stripe | chargeback | sim | texto e links |
+| Stripe | chargeback | sim | texto e links, e cada prova no campo próprio (cliente, IP, rastreio, acessos) |
 | Woovi | MED | sim | texto (até 500) e pelo menos um link |
 | ClownPay | MED | sim | texto (10 a 3.000) e de 1 a 10 links |
 | Wyvi Pay | MED | sim | só texto, de 20 a 1.000 caracteres, **sem links** |
@@ -35,15 +35,68 @@ Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado
 
 > A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A SuyPay confere o tamanho do texto e os links de acordo com a conta antes de mandar.
 
-## Defesa pela IA
+## Defesa automática
 
-Todo MED ganha uma defesa escrita por IA assim que chega, com o que a SuyPay sabe da venda: o que foi vendido, valor, data e hora do pagamento, o identificador do Pix, quem pagou, as compras anteriores dessa pessoa e se pagou na sua página. A IA usa só esses fatos e nunca inventa pedido, nota ou rastreio.
+Toda contestação ganha uma defesa assim que chega, MED ou chargeback, sem você fazer nada. A SuyPay junta as provas da venda, escreve o texto (com IA; se a IA estiver fora do ar, por um modelo com os mesmos fatos) e:
 
-- Nas contas que recebem a defesa pela API (Woovi, ClownPay, Wyvi Pay, Efí), ela é **enviada na hora**, já no tamanho e com os links que a conta aceita. O link da prova é a página da venda, que mostra o pagamento como pago. Na lista aparece **Defesa pela IA**.
-- Nas outras, a defesa fica pronta em **Contestações**: abra o MED, copie e cole no painel da conta.
+- Nas contas que recebem a defesa pela API (Woovi, ClownPay, Wyvi Pay, Efí, Stripe), **envia na hora**, no tamanho e com os links que cada conta aceita. Na lista aparece **Defesa enviada**.
+- Nas outras, a defesa fica pronta em **Contestações**: abra, copie e cole no painel da conta.
 - Se o envio falhar, o texto vem preenchido em **Responder** para você conferir e mandar. A SuyPay também tenta de novo todo dia.
 
-O objeto `dispute` traz isso em `auto_defense` (`text`, `urls`, `sent`, `error`).
+A defesa usa só fatos registrados e nunca inventa pedido, nota ou rastreio.
+
+### O que decide um MED
+
+O MED não é um chargeback. Pelo [Guia do MED do Banco Central](https://www.bcb.gov.br/estabilidadefinanceira/pix), ele só cabe com **fundada suspeita de fraude cometida pelo recebedor** ou com falha operacional de um banco. Não basta o pagador dizer que não reconhece a compra: o banco dele precisa indicar que o vendedor foi quem aplicou o golpe. A defesa responde ao motivo com a regra certa:
+
+| Motivo informado | O que a defesa mostra |
+|---|---|
+| Golpe, fraude, não reconhece | não houve fraude do vendedor; quem pagou foi identificado e pagou na sua página; dinheiro usado para comprar de um terceiro de boa-fé não volta |
+| Não recebeu | a entrega (rastreio, data, acessos, nota). Sem a entrega, este é o caso mais difícil |
+| Atraso, não gostou, diferente do esperado | desacordo comercial não é hipótese de MED; se resolve na Justiça |
+| Pix errado, repetido, arrependimento | erro do pagador não é hipótese de MED |
+| Falha operacional | o Pix foi iniciado pelo pagador e caiu no valor certo |
+
+### Provas que a SuyPay junta
+
+| Prova | De onde vem |
+|---|---|
+| Pagamento confirmado | valor, data e hora, identificador do Pix (E2E) |
+| Comprador identificado | nome, CPF/CNPJ, e-mail e celular da cobrança |
+| Pagou na sua página | aparelho, navegador e IP de quem gerou o Pix ou digitou o cartão na página de pagamento, com a hora |
+| Comprovante aberto | quando o comprador abriu o comprovante depois de pagar |
+| **Entrega comprovada** | o que você registrar: rastreio, entrega, acessos, nota fiscal. **A prova que mais pesa** |
+| Cliente recorrente | compras anteriores pagas e nenhuma outra contestação |
+
+Em **Contestações**, cada uma mostra essa lista, com o que já está provado e o que falta. Pela API: `GET /v1/disputes/:id/proofs`.
+
+### Registre a entrega
+
+Assim que enviar o produto ou liberar o acesso, registre. Se o cliente contestar depois, a prova já está lá. No painel, abra o pagamento e use **Comprovar entrega**. Pela API:
+
+```bash
+curl https://SEU-DOMINIO/api/v1/payments/pay_.../fulfillment \
+  -H "Authorization: Bearer suy_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "digital",
+    "access_granted_at": "2026-10-21T14:30:00-03:00",
+    "access_log": [{ "at": "2026-10-21T15:02:00-03:00", "what": "Assistiu à aula 1", "ip": "189.40.12.34" }],
+    "invoice_number": "1042"
+  }'
+```
+
+`type` é `physical` (produto enviado: `carrier`, `tracking_code`, `tracking_url`, `delivered_at`, `delivered_to`), `digital` (acesso ou arquivo: `access_granted_at`, `access_log`) ou `service`. Também valem `invoice_number`, `invoice_url`, `customer_contact` e até 10 `urls`. Cada envio troca os campos mandados e mantém os outros; `access_log` vai somando (até 30). Se houver uma contestação aberta sem defesa enviada, ela é escrita de novo com a prova nova. Pelo MCP, a ferramenta é `record_fulfillment`.
+
+### Dossiê da venda
+
+O primeiro link de prova de toda defesa é o **dossiê**: uma página com tudo o que a SuyPay sabe da venda, a regra do Banco Central e a lista de provas, com CPF e IP mascarados. Quem analisa no banco lê os fatos, não só o seu texto. O endereço não dá para adivinhar e está em `GET /v1/disputes/:id/proofs` (`dossier_url`).
+
+### Perdeu? Ainda dá para contestar
+
+Desde 01/09/2026 (Instrução Normativa BCB 766/2026), quem recebeu de forma legítima e teve o dinheiro devolvido por um MED pode contestar a devolução em **até 80 dias**. Quando um MED é perdido, a SuyPay já escreve essa contestação: abra o MED em **Contestações**, copie e envie ao atendimento da conta antes do prazo que aparece ali.
+
+O objeto `dispute` traz tudo em `auto_defense`: `text`, `urls`, `sent`, `error`, `ground` (o motivo entendido), `by` (`ai` ou `template`) e, num MED perdido, `contest` (`text`, `urls`, `until`).
 
 ## Responder
 

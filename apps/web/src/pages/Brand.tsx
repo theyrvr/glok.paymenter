@@ -4,7 +4,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { docsUrl, money } from '../lib/format'
 import { panelUrl } from '../lib/router'
 import { Copy, Logo, LOGO_PATHS, LogoSymbol, ProviderLogo } from '../ui'
-import { Roll, Swap, vars } from '../ui/motion'
+import { Rise, Roll, Swap, vars } from '../ui/motion'
 import { LEGAL } from './Legal'
 import { useTicker } from './landing/sim'
 import '../styles/site.css'
@@ -31,7 +31,7 @@ function Sec({ id, kicker, title, lead, children }: { id: string; kicker: string
     <section id={id} className="section bk-sec">
       <div className="site-wrap">
         <header className="sec-head">
-          <div><span className="kicker">{kicker}</span><h2>{title}</h2></div>
+          <div><span className="kicker sweep on-view">{kicker}</span><Rise text={title} view /></div>
           {lead && <p>{lead}</p>}
         </header>
         {children}
@@ -300,8 +300,8 @@ export function Brand() {
 
       <section className="bk-hero">
         <div className="site-wrap">
-          <span className="kicker">Marca</span>
-          <h1>A marca SuyPay.</h1>
+          <span className="kicker sweep">Marca</span>
+          <Rise as="h1" text="A marca SuyPay." />
           <p className="lead">A logo, as cores, a letra e o jeito de falar. Tudo o que você precisa para usar a SuyPay direito, e o que deixa ela de ser ela.</p>
           <div className="hero-ctas">
             <a href={`${FILES}/suypay-lockup-light.svg`} download className="btn btn-primary btn-lg"><I.download />Baixar a logo</a>

@@ -687,3 +687,9 @@ CREATE INDEX IF NOT EXISTS payments_application_fee_app ON payments((application
 -- API, kept as a draft otherwise: {"text","urls","model","at","sent":bool,"error"}
 ALTER TABLE disputes ADD COLUMN IF NOT EXISTS auto_defense jsonb;
 CREATE INDEX IF NOT EXISTS disputes_undefended ON disputes(created_at) WHERE kind = 'med' AND status = 'open' AND evidence_sent_at IS NULL;
+
+-- ── 2026-10-21: provas de entrega e comprovante ──
+
+-- The delivery of the sale told by the merchant (POST /v1/payments/:id/fulfillment): tracking, delivered_at, access
+-- log, invoice. The strongest proof in a MED or chargeback (services/evidence.ts).
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS fulfillment jsonb;

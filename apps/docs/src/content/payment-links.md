@@ -22,7 +22,8 @@ Toda cobrança tem uma página para o cliente pagar e acompanhar a situação, q
 - O nome da sua empresa e a descrição da cobrança.
 - As formas disponíveis e, depois da escolha, o QR Code, a linha do boleto ou o botão para abrir o checkout seguro do cartão.
 - Quanto tempo o Pix ainda vale.
-- **Pagamento confirmado** assim que a conta confirmar.
+- O código de barras do boleto, para o app do banco ler pela câmera, junto da linha digitável.
+- **Pagamento confirmado** assim que a conta confirmar, e o **comprovante** saindo de uma maquininha: valor, data e hora, forma, quem pagou (CPF mascarado), o identificador do Pix e um código de autenticação com QR Code para conferir. O cliente baixa em PDF ou compartilha. Quem abrir o link depois de pago vê o comprovante já impresso.
 
 Para cartão escolhido pelo cliente, a Stripe coleta os dados no Checkout dela. Apple Pay e Google Pay podem aparecer ali quando a Stripe considerar a carteira elegível para a conta, dispositivo e navegador. Cobranças de cartão criadas diretamente pela API continuam usando token da conta. A página da SuyPay não recebe número ou código de segurança do cartão.
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type SVGProps } from 'react'
 import { I } from '../components/icons'
 import { STATUS_LABEL } from '../lib/format'
-import { RollNumber, Swap } from './motion'
+import { Rise, RollNumber, Swap } from './motion'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'light'
 type Size = 'sm' | 'md' | 'lg'
@@ -97,7 +97,7 @@ export function Copy({ text, label, className = '' }: { text: string; label?: Re
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="page-head">
-      <div className="page-titles"><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
+      <div className="page-titles">{typeof title === 'string' ? <Rise as="h1" text={title} /> : <h1>{title}</h1>}{subtitle && <p>{subtitle}</p>}</div>
       {actions && <div className="page-actions">{actions}</div>}
     </div>
   )

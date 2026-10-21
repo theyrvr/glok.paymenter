@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { I } from '../components/icons'
 import { Qr } from '../components/Qr'
+import { Receipt } from '../components/Receipt'
+import { Barcode } from '../components/Barcode'
 import { AddressFields } from '../components/AddressFields'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { date, isValidDocument, maskDocument, maskPhone, money } from '../lib/format'
@@ -186,6 +188,9 @@ export function Pay() {
   const [payer, setPayer] = useState({ document: '', email: '', phone: '', zip: '', street: '', number: '', neighborhood: '', city: '', state: '' })
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [scene, setScene] = useState<'in' | 'out' | null>(null)
+  // the receipt prints when this page saw the payment happen; a link opened already paid shows it printed. The
+  // receipt is keyed by it: it mounts with the payment, a moment before this page knows the payment just happened
+  const [printed, setPrinted] = useState(false)
   const token = params.get('t') ?? ''
   const embed = params.get('embed') === '1'
 
@@ -244,7 +249,7 @@ export function Pay() {
     lastStatus.current = p.status
     if (before !== p.status && id) notifyParent(id, p.status)
     if (!before || !['requires_method', 'pending', 'processing'].includes(before) || !['succeeded', 'partially_refunded'].includes(p.status)) return
-    setScene('in')
+    setScene('in'); setPrinted(true)
     const out = setTimeout(() => setScene('out'), 1900)
     const gone = setTimeout(() => setScene(null), 1900 + 460)
     return () => { clearTimeout(out); clearTimeout(gone) }
@@ -335,8 +340,14 @@ export function Pay() {
   }
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
+  // paid: the receipt is the page; above it only who was paid and that it went through
+  const paidHead = p && <div className="pay-head pay-head-paid">
+    <div className="pay-head-top"><span className="pay-kicker sweep">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
+    <h1 className="pay-paid-title"><span className="pay-paid-check"><I.check /></span>Pagamento confirmado</h1>
+    <span className="pay-label">{p.paid_at ? `Em ${date(p.paid_at)}. ` : ''}{p.merchant} já foi avisado.{p.status === 'partially_refunded' ? ' Parte do valor foi devolvida.' : ''}</span>
+  </div>
   const summary = p && <div className="pay-head">
-    <div className="pay-head-top"><span className="pay-kicker">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
+    <div className="pay-head-top"><span className="pay-kicker sweep">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
     <h1 className="pay-amount"><RollNumber value={p.amount} format={money} /></h1>
     <span className="pay-label">{p.description || `Pagamento para ${p.merchant}`}</span>
   </div>
@@ -349,14 +360,13 @@ export function Pay() {
         {error && !p ? <div className="pay-state" role="alert"><span className="pay-ic is-bad"><I.x /></span><h1>Não conseguimos abrir o link</h1><p>{error}</p><Button variant="secondary" onClick={() => { setError(null); void load().catch((e) => setError(e.message)) }}>Tentar novamente</Button></div>
           : !p ? <PaySkeleton />
           : paid ? (
-            <>{summary}<div className="pay-state" role="status">
-              <span className="pay-ic is-ok"><I.check /></span>
-              <h2>Pagamento confirmado</h2>
-              <p>{p.paid_at ? `Confirmado em ${date(p.paid_at)}.` : 'O pagamento foi confirmado.'} {p.merchant} já foi avisado.</p>
-              {p.status === 'partially_refunded' && <span className="pay-note">Parte do valor foi devolvida.</span>}
-            </div></>
+            <>{paidHead}
+              {p.receipt ? <div className="pay-receipt"><Receipt key={printed ? 'print' : 'still'} r={p.receipt} merchant={p.merchant} logo={p.merchant_logo} description={p.description} print={printed} delay={printed ? 2250 : 0} /></div>
+                : <div className="pay-state" role="status"><span className="pay-ic is-ok"><I.check /></span><h2>Pagamento confirmado</h2></div>}
+            </>
           ) : closed ? (
-            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? 'O valor foi devolvido pela conta que recebeu o pagamento.' : p.failure_message ? `${p.failure_message} Peça um novo link para ${p.merchant}.` : `Peça um novo link para ${p.merchant}.`}</p></div></>
+            <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? 'O valor foi devolvido pela conta que recebeu o pagamento.' : p.failure_message ? `${p.failure_message} Peça um novo link para ${p.merchant}.` : `Peça um novo link para ${p.merchant}.`}</p></div>
+              {p.status === 'refunded' && p.receipt && <div className="pay-receipt"><Receipt r={p.receipt} merchant={p.merchant} logo={p.merchant_logo} description={p.description} print={false} refunded /></div>}</>
           ) : (
             <>
               {summary}
@@ -411,10 +421,16 @@ export function Pay() {
               {p.status === 'pending' && na?.type === 'boleto' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">
                   <h2>Pague o boleto</h2>
-                  {(na.digitable_line || na.barcode) && <><div className="pay-line mono">{na.digitable_line ?? na.barcode}</div>
-                  <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy(na.digitable_line ?? na.barcode)}>{copied ? 'Código copiado' : 'Copiar código do boleto'}</Button></>}
-                  {(na.pdf || na.url) && <Button variant="secondary" size="lg" block iconRight={<I.external />} onClick={() => openBoleto(na.pdf ?? na.url)}>Abrir boleto</Button>}
-                  {na.due_date && <small className="pay-note">Vence em {date(na.due_date, false)}. O banco confirma em até 2 dias úteis depois do pagamento.</small>}
+                  {na.barcode && <div className="pay-barcode"><Barcode digits={na.barcode} /></div>}
+                  {(na.digitable_line || na.barcode) && <><div className="pay-line mono" aria-label="Linha digitável">{na.digitable_line ?? na.barcode}</div>
+                  <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy((na.digitable_line ?? na.barcode).replace(/\D/g, ''))}>{copied ? 'Código copiado' : 'Copiar linha digitável'}</Button></>}
+                  {(na.pdf || na.url) && <Button variant="secondary" size="lg" block iconRight={<I.external />} onClick={() => openBoleto(na.pdf ?? na.url)}>{na.pdf ? 'Baixar boleto em PDF' : 'Abrir boleto'}</Button>}
+                  <ol className="pay-steps">
+                    <li>No app do banco, escolha <b>Pagar boleto</b>.</li>
+                    <li>Aponte a câmera para o código de barras ou cole a <b>linha digitável</b>.</li>
+                    <li>Pague até o vencimento. Esta tela muda quando o banco confirmar.</li>
+                  </ol>
+                  {na.due_date && <small className="pay-note">{new Date(na.due_date).getTime() + 86400_000 < Date.now() ? `Venceu em ${date(na.due_date, false)}. Peça um novo boleto para ${p.merchant}.` : `Vence em ${date(na.due_date, false)}. O banco confirma em até 2 dias úteis depois do pagamento.`}</small>}
                 </div>
               )}
               {p.status === 'pending' && na?.type === 'redirect' && <div className="pay-body"><h2>{p.method === 'card' ? 'Pagar com cartão' : 'Confirme o pagamento'}</h2><p className="pay-instruction">{p.method === 'card' ? 'Os dados do cartão são preenchidos na página segura de pagamento.' : 'Seu banco pediu uma confirmação para concluir o pagamento.'}</p><Button variant="primary" size="lg" block iconRight={<I.external />} onClick={() => openRedirect(na.url)}>{p.method === 'card' ? 'Abrir pagamento seguro' : 'Confirmar no banco'}</Button></div>}

@@ -236,7 +236,7 @@ export async function signInWithBrowser(apiBase: string, redirect: string) {
   await openExternal(`${apiBase}/auth/github?${new URLSearchParams({ redirect, app: challenge, ...(port ? { port } : {}) })}`)
 }
 
-const LOGIN_ERRORS = new Set(['access_denied', 'invalid_state', 'signup_on_site'])
+const LOGIN_ERRORS = new Set(['access_denied', 'invalid_state', 'signup_on_site', 'app_handoff'])
 
 /** Back from the browser tab: close it, trade the code for the session, open the screen that was asked for */
 async function finishSignIn(url: string, apiBase: string) {
@@ -250,11 +250,13 @@ async function finishSignIn(url: string, apiBase: string) {
   let verifier: string | null = null
   try { verifier = localStorage.getItem(VERIFIER_KEY); localStorage.removeItem(VERIFIER_KEY) } catch { /* ignore */ }
   const fail = (e: string) => location.replace(`/login?error=${encodeURIComponent(LOGIN_ERRORS.has(e) ? e : 'app_signin')}`)
-  if (error || !code || !verifier) return fail(error ?? 'invalid_state')
+  if (error) return fail(error)
+  // no secret here: the sign-in started on another phone, or the app was reinstalled in between
+  if (!code || !verifier) return fail('app_handoff')
   try {
     const r = await fetch(`${apiBase}/auth/app/exchange`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, verifier }) })
     const j = await r.json().catch(() => null) as { redirect?: string } | null
-    if (!r.ok || !j?.redirect) return fail('invalid_state')
+    if (!r.ok || !j?.redirect) return fail('app_handoff')
     // only a path of the panel, never another site
     location.replace(/^\/(?![\/\\])/.test(j.redirect) ? j.redirect : '/')
   } catch { fail('app_signin') }

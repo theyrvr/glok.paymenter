@@ -50,6 +50,7 @@ claude mcp add --transport http suypay https://SEU-DOMINIO/mcp \
 | `cancel_pix_automatic` | cancelar um Pix Automático |
 | `list_disputes` | ver MED e chargebacks, com prazo |
 | `submit_dispute_evidence` | responder uma contestação (Stripe e Woovi) |
+| `record_fulfillment` | registrar a entrega de uma venda (rastreio, acessos, nota): a prova que mais pesa numa contestação |
 | `list_providers` | ver as contas conectadas e as taxas |
 | `simulate_routing` | ver por qual conta uma venda passaria |
 | `get_overview` | resumo de vendas, taxas e valor a receber |

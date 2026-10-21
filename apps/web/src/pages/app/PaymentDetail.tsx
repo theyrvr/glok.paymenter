@@ -10,6 +10,7 @@ import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, RollNumber, Skeleton, Status, useConfirm, useToast } from '../../ui'
 import { RISK_FLAG, RISK_LEVEL } from './Protection'
+import { DeliveryCard } from './Proofs'
 
 const EVENT: Record<string, { label: string; tone: string; icon: keyof typeof I }> = {
   'payment.created': { label: 'Cobrança criada', tone: 'brand', icon: 'plus' },
@@ -92,6 +93,7 @@ export function PaymentDetail() {
           {p.mode === 'test' && canSimulate && can('charges.create') && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
           {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'succeeded' && !p.disputes?.length && <Button icon={<I.alert />} loading={busy === 'dsp'} onClick={() => act('dsp', `/v1/payments/${p.id}/simulate-dispute`, {}, p.method === 'pix' ? 'MED aberto (teste)' : 'Chargeback aberto (teste)')}>Simular contestação</Button>}
           {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
+          {['succeeded', 'partially_refunded', 'refunded'].includes(p.status) && p.payment_url && <Button icon={<I.receipt />} onClick={() => openPaymentPage(p.payment_url)}>Comprovante</Button>}
           {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}
           {canCancel && <Button variant="ghost" icon={<I.x />} loading={busy === 'cancel'} onClick={cancel}>Cancelar cobrança</Button>}
         </div>
@@ -147,6 +149,7 @@ export function PaymentDetail() {
           )}
           {na?.type === 'redirect' && <Notice tone="info" action={<Button size="sm" onClick={() => open(na.url, '_blank')}>Abrir</Button>}>O banco do cliente pediu uma confirmação extra do cartão.</Notice>}
 
+          {['succeeded', 'partially_refunded'].includes(p.status) && (can('charges.create') || can('disputes.respond')) && <DeliveryCard payment={p} onSaved={reload} />}
           <Card title="Valores">
             <dl className="kv">
               <div><dt>Valor da venda</dt><dd className="num">{money(p.amount)}</dd></div>

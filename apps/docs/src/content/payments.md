@@ -31,7 +31,9 @@ O boleto precisa do CPF ou CNPJ e do endereço do cliente:
 }
 ```
 
-A linha digitável vem em `next_action.digitable_line`, e o link do boleto em `next_action.url`.
+O boleto vem em `next_action` sempre com os dois números, seja qual for a conta: `digitable_line` (a linha digitável formatada, `34191.79001 01043.510047 91020.150008 1 93460000026035`) e `barcode` (os 44 dígitos do código de barras). Algumas contas só mandam um deles; a SuyPay calcula o outro. Também vêm `url` (a página do boleto), `pdf` quando a conta tem e `due_date`.
+
+A página de pagamento desenha o código de barras para o app do banco ler pela câmera, mostra a linha para copiar e o PDF para baixar.
 
 ## Cartão
 

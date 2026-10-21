@@ -9,6 +9,8 @@ import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer,
 import { serializeDispute, serializeRefund } from '../services/serialize.js'
 import { serializePayment } from '../services/serialize.js'
 import { feeForPayment } from '../services/appfees.js'
+import { recordFulfillment } from '../services/disputes.js'
+import { fulfillmentSchema } from '../services/evidence.js'
 
 export const paymentRoutes = new Hono<AppEnv>()
 
@@ -83,6 +85,12 @@ paymentRoutes.post('/payments/:id/simulate', async (c) => {
   if (c.get('auth').mode !== 'test') throw badRequest('Use uma chave de teste para simular pagamentos.')
   await reachablePayment(c.get('auth'), c.req.param('id'))
   return c.json(await paymentWithCustomer(await simulatePaid(c.get('auth').orgId, c.req.param('id'))))
+})
+
+// The delivery of a sale (rastreio, entrega, acessos, nota): the proof that weighs most when it is contested
+paymentRoutes.post('/payments/:id/fulfillment', async (c) => {
+  const p = await reachablePayment(c.get('auth'), c.req.param('id'))
+  return c.json(await paymentWithCustomer(await recordFulfillment(p, await body(c, fulfillmentSchema))))
 })
 
 paymentRoutes.post('/payments/:id/simulate-dispute', async (c) => {

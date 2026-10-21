@@ -9,7 +9,8 @@ import { Logo, Notice } from '../ui'
 import { Boot } from '../App'
 
 const ERRORS: Record<string, string> = {
-  invalid_state: 'O login demorou demais. Tente de novo.',
+  invalid_state: 'O login expirou antes de terminar. Tente de novo.',
+  app_handoff: 'O app não reconheceu este login: ele começou em outro aparelho ou passou tempo demais. Toque em Continuar com GitHub de novo.',
   access_denied: 'Você cancelou no GitHub.',
   app_signin: 'Não deu para voltar do navegador para o app. Tente de novo.',
   signup_on_site: 'Essa conta do GitHub ainda não tem cadastro na SuyPay. Crie a conta pelo site e depois entre aqui.',

@@ -44,6 +44,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'integrations', title: 'UTMs e integrações', desc: 'Utmify e pixels da Meta e do TikTok: qual anúncio vendeu' },
     { slug: 'bots', title: 'Bots de vendas (Discord)', desc: 'Pix com QR Code em imagem e chave restrita para bots' },
     { slug: 'oauth', title: 'OAuth para apps', desc: 'Seu bot ou plugin autorizado por várias empresas' },
+    { slug: 'ai', title: 'Use com IA', desc: 'Claude, Codex, ChatGPT, Lovable, Cursor e outras: llms.txt, MCP e pedido pronto' },
     { slug: 'mcp', title: 'Usar com IA (MCP)', desc: 'Crie cobranças e veja relatórios conversando' },
   ] },
   { tab: 'guides', section: 'Sua empresa', items: [

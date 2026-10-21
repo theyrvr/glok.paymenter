@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
-import { rateLimit } from '../auth.js'
+import { rateLimit, sessionUser } from '../auth.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { emit } from '../services/events.js'
 import { providers, type Method } from '../providers/index.js'
@@ -11,7 +11,8 @@ import { envForMode, type Mode } from '../services/routing.js'
 import { createCard } from '../services/cards.js'
 import { vaultMerchant, vaultPublicConfig } from '../lib/vault.js'
 import { addressSchema, cleanTracking, customerSchema, deviceSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
-import { payToken } from '../services/serialize.js'
+import { nextAction, payToken } from '../services/serialize.js'
+import { dossierToken, gatherEvidence, GROUND_LABEL, maskDoc, MED_RULE, receiptCode, when } from '../services/evidence.js'
 import { CUSTOMER_MESSAGE, type FailureCode } from '../providers/index.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
@@ -47,6 +48,13 @@ publicRoutes.get('/payments/:id', async (c) => {
   }
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
+  // When the buyer opened the page and, once paid, the receipt: proof in a MED that they saw and paid it themselves.
+  // Only the first time, and never when someone of the company itself is looking (the cookie of the panel).
+  const paidNow = ['succeeded', 'partially_refunded'].includes(p.status)
+  const seen = paidNow ? 'receipt_viewed_at' : ['requires_method', 'pending'].includes(p.status) ? 'viewed_at' : null
+  if (seen && !p.client?.[seen] && !(await isMember(c, p.org_id))) {
+    await sql`update payments set client = coalesce(client, '{}'::jsonb) || jsonb_build_object(${seen}::text, now()) where id = ${p.id} and coalesce(client->>${seen}, '') = ''`.catch(() => null)
+  }
   let methods: Method[] = []
   let requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
@@ -64,7 +72,9 @@ publicRoutes.get('/payments/:id', async (c) => {
   }
   return c.json({
     id: p.id, status: p.status, method: p.method, amount: Number(p.amount), description: p.description, merchant: p.org_name, merchant_logo: publicUrl(p.org_logo),
-    next_action: p.status === 'pending' ? p.next_action : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
+    next_action: p.status === 'pending' ? nextAction(p) : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
+    // the receipt printed on the page once paid: what a bank receipt shows, nothing about the account that received
+    receipt: paidNow || p.status === 'refunded' ? await receiptOf(p) : null,
     can_simulate: canSimulate(p as any),
     test_provider: p.mode === 'test' ? p.provider : null,
     available_methods: methods, method_requirements: requirements, wallets, card_fields: cardFields && { ...cardFields, fingerprints },
@@ -126,7 +136,8 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
   const tracking = cleanTracking({ ...(arrived.success ? arrived.data : {}), ...(row.tracking ?? {}) })
   if (tracking && JSON.stringify(tracking) !== JSON.stringify(row.tracking)) await sql`update payments set tracking = ${sql.json(tracking as any)} where id = ${pid}`
   const buyerIp = c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
-  await sql`update payments set client = ${sql.json({ ip: buyerIp ?? null, user_agent: c.req.header('user-agent')?.slice(0, 400) ?? null })} where id = ${pid}`
+  const session = typeof input?.device?.session_id === 'string' ? input.device.session_id.slice(0, 120) : null
+  await sql`update payments set client = coalesce(client, '{}'::jsonb) || ${sql.json({ ip: buyerIp ?? null, user_agent: c.req.header('user-agent')?.slice(0, 400) ?? null, chosen_at: new Date().toISOString(), session_id: session })} where id = ${pid}`
   const reserved = await sql`update payments set method = ${method}, status = 'processing', updated_at = now()
     where id = ${pid} and status = 'requires_method' returning *`
   if (!reserved.length) return c.json({ error: { message: 'Esta cobrança já está sendo preparada. Atualize a página.' } }, 409)
@@ -230,4 +241,82 @@ publicRoutes.get('/app/:platform', async (c) => {
   }
   c.header('Cache-Control', 'public, max-age=300')
   return c.json(hit.body)
+})
+
+/** Someone of the company itself (signed in to the panel in this browser), not a buyer */
+async function isMember(c: Parameters<typeof sessionUser>[0], orgId: string) {
+  const user = await sessionUser(c).catch(() => null)
+  if (!user) return false
+  const [m] = await sql`select 1 from memberships where user_id = ${user} and org_id = ${orgId}`
+  return !!m
+}
+
+/** What the printed receipt on the payment page shows */
+async function receiptOf(p: any) {
+  const [cu] = p.customer_id ? await sql`select name, document from customers where id = ${p.customer_id}` : []
+  const [card] = p.card_id ? await sql`select brand, last4 from cards where id = ${p.card_id}` : []
+  const na = p.next_action?.type === 'boleto' ? nextAction(p) : null
+  return {
+    code: receiptCode(p.id), amount: Number(p.amount), amount_refunded: Number(p.amount_refunded ?? 0), method: p.method, paid_at: p.paid_at,
+    end_to_end_id: p.method === 'pix' ? p.end_to_end_id ?? null : null,
+    card: card ? { brand: card.brand ?? null, last4: card.last4 } : null,
+    boleto: na ? { digitable_line: na.digitable_line ?? null } : null,
+    payer: cu ? { name: cu.name, document: maskDoc(cu.document) } : null,
+  }
+}
+
+const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/*
+ * The dossier of a contested sale: everything SuyPay can prove, on one printable page. It is the first proof link sent
+ * with every defense (services/disputes.ts), so the analyst at the bank reads the facts, not only the merchant's words.
+ * Unguessable address, no customer data beyond what a receipt shows (CPF masked, IP without its last part).
+ */
+publicRoutes.get('/disputes/:id/dossier', async (c) => {
+  const did = c.req.param('id')
+  if (!safeEqual(c.req.query('t') ?? '', dossierToken(did))) throw notFound('Dossiê')
+  await rateLimit(`dossier:${did}`, 60, 60)
+  const [d] = await sql`select * from disputes where id = ${did}`
+  if (!d) throw notFound('Dossiê')
+  const ev = await gatherEvidence(d)
+  const f = ev.facts as any
+  const row = (k: string, v: unknown) => (v == null || v === '' || v === false ? '' : `<tr><th>${esc(k)}</th><td>${esc(v === true ? 'sim' : v)}</td></tr>`)
+  const table = (title: string, rows: string) => (rows.trim() ? `<section><h2>${esc(title)}</h2><table>${rows}</table></section>` : '')
+  const proofs = ev.proofs.map((x) => `<li class="${x.ok ? 'ok' : 'no'}"><b>${x.ok ? '✓' : '—'}</b><span><strong>${esc(x.label)}</strong>${x.detail ? `<small>${esc(x.detail)}</small>` : ''}</span></li>`).join('')
+  const access = ev.fulfillment?.access_log?.length ? `<section><h2>Acessos registrados</h2><table>${ev.fulfillment.access_log.map((a) => `<tr><th>${esc(when(a.at))}</th><td>${esc(a.what)}${a.ip ? ` · IP ${esc(a.ip.replace(/\.\d+$/, '.•••'))}` : ''}</td></tr>`).join('')}</table></section>` : ''
+  c.header('Cache-Control', 'no-store')
+  c.header('Referrer-Policy', 'no-referrer')
+  c.header('X-Robots-Tag', 'noindex, nofollow')
+  return c.html(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Dossiê da venda · ${esc(ev.org?.name)}</title>
+<style>
+:root{--bg:#f7f4f2;--paper:#fff;--text:#17131a;--muted:#6b6268;--line:#e4dde0;--ok:#16794a;--brand:#d8135c}
+@media (prefers-color-scheme:dark){:root{--bg:#0c0b0d;--paper:#141215;--text:#f4f1f2;--muted:#a49ca0;--line:#2a2629;--ok:#3ccf8e;--brand:#ff3d7f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:820px;margin:0 auto;padding:40px 20px 64px;display:grid;gap:28px}
+header{display:grid;gap:6px;border-bottom:1px solid var(--line);padding-bottom:20px;animation:rise .7s cubic-bezier(.25,1,.5,1) both}
+.kicker{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+h1{margin:0;font-size:28px;letter-spacing:-.02em}h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+section{animation:rise .7s cubic-bezier(.25,1,.5,1) both}section:nth-of-type(2){animation-delay:.06s}section:nth-of-type(3){animation-delay:.12s}section:nth-of-type(n+4){animation-delay:.18s}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:9px 0;border-top:1px solid var(--line)}th{width:38%;font-weight:500;color:var(--muted);padding-right:16px}
+.rule{border-left:2px solid var(--brand);padding:4px 0 4px 14px;margin:0}
+ul{list-style:none;margin:0;padding:0;display:grid}li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line)}li b{color:var(--muted)}li.ok b{color:var(--ok)}
+li span{display:grid}li small{color:var(--muted)}li.no strong{color:var(--muted);font-weight:500}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+a{color:inherit}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@media print{body{background:#fff;color:#000}section,header{animation:none}main{padding:0}}
+</style></head><body><main>
+<header><span class="kicker">Dossiê da venda · ${esc(d.kind === 'med' ? 'MED do Pix' : 'chargeback de cartão')}</span><h1>${esc(ev.org?.name)}</h1>
+<span class="code">Comprovante ${esc(ev.receipt ?? '—')} · gerado em ${esc(when(new Date()))}</span></header>
+${table('Contestação', row('Motivo informado', d.reason ?? 'não informado') + row('Enquadramento', GROUND_LABEL[ev.ground]) + row('Valor', f.contestacao.valor) + row('Aberta em', f.contestacao.aberta_em))}
+${d.kind === 'med' ? `<section><h2>Regra do Banco Central</h2><p class="rule">${esc(MED_RULE[ev.ground])}</p></section>` : ''}
+<section><h2>Provas</h2><ul>${proofs}</ul></section>
+${table('Venda', typeof f.pagamento === 'object' ? row('O que foi vendido', f.pagamento.descricao) + row('Valor', f.pagamento.valor) + row('Forma', f.pagamento.metodo) + row('Cobrança criada em', f.pagamento.criado_em) + row('Pago em', f.pagamento.pago_em) + row('Identificador do Pix (E2E)', f.pagamento.id_pix_end_to_end) + row('Cartão', f.pagamento.cartao) + row('Devolvido', f.pagamento.devolvido) + row('Assinatura', f.pagamento.assinatura) : row('Venda', f.pagamento))}
+${table('Sessão de pagamento', f.sessao_de_pagamento ? row('Aparelho', f.sessao_de_pagamento.aparelho) + row('IP', f.sessao_de_pagamento.ip) + row('Abriu a página em', f.sessao_de_pagamento.abriu_a_pagina_em) + row('Escolheu a forma em', f.sessao_de_pagamento.escolheu_a_forma_em) + row('Abriu o comprovante em', f.sessao_de_pagamento.abriu_o_comprovante_em) : '')}
+${table('Comprador', f.comprador ? row('Nome', f.comprador.nome) + row('CPF/CNPJ', f.comprador.documento) + row('Informou e-mail', f.comprador.informou_email) + row('Informou celular', f.comprador.informou_telefone) + row('Informou endereço', f.comprador.informou_endereco) + row('Compras anteriores pagas', f.comprador.compras_anteriores_pagas) + row('Primeira compra paga', f.comprador.primeira_compra_paga) + row('Outras contestações', String(f.comprador.outras_contestacoes)) : '')}
+${table('Entrega', f.entrega ? row('Tipo', f.entrega.tipo) + row('Transportadora', f.entrega.transportadora) + row('Rastreio', f.entrega.rastreio) + row('Entregue em', f.entrega.entregue_em) + row('Recebido por', f.entrega.recebido_por) + row('Acesso liberado em', f.entrega.acesso_liberado_em) + row('Nota fiscal', f.entrega.nota_fiscal) + row('Contato com o cliente', f.entrega.contato_com_o_cliente) + row('Observações', f.entrega.observacoes) : '')}
+${access}
+<footer>Gerado pela SuyPay a partir dos registros da própria venda, no momento em que foi aberto. Dados pessoais aparecem mascarados; os completos ficam com o vendedor e com a conta que recebeu o pagamento.</footer>
+</main></body></html>`)
 })

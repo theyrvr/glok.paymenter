@@ -159,14 +159,14 @@ const RULES: Rule[] = [
   r('DELETE', '/routing-rules/:id', 'accounts.manage'), r('POST', '/routing/simulate', 'payments.read'),
   r('POST', '/payments', 'charges.create'), r('GET', '/payments', 'payments.read', 'payments.own'), r('GET', '/payments/:id', 'payments.read', 'payments.own'),
   r('POST', '/payments/:id/refund', 'payments.refund'), r('POST', '/payments/:id/(cancel|sync|simulate)', 'charges.create'),
-  r('POST', '/payments/:id/simulate-dispute', 'payments.create'),
+  r('POST', '/payments/:id/simulate-dispute', 'payments.create'), r('POST', '/payments/:id/fulfillment', 'charges.create', 'disputes.respond'),
   // saving a card is part of checkout; charging a saved card without the buyer (card.id, subscriptions) is not
   r('GET', '/cards/config', 'charges.create', 'payments.read'), r('PATCH', '/cards/config', 'developers.manage'), r('POST', '/cards', 'charges.create'), r('GET', '/cards', 'payments.read'),
   r('GET', '/cards/:id', 'payments.read'), r('DELETE', '/cards/:id', 'payments.create'),
   r('GET', '/customers', 'payments.read'), r('GET', '/events', 'developers.read'), r('GET', '/events/:id', 'developers.read'),
   r('GET', '/subscriptions', 'payments.read'), r('POST', '/subscriptions', 'payments.create'), r('GET', '/subscriptions/:id', 'payments.read'),
   r('POST', '/subscriptions/:id/(charge|simulate)', 'payments.create'), r('POST', '/subscriptions/:id/cancel', 'payments.refund'),
-  r('GET', '/disputes', 'payments.read'), r('POST', '/disputes/sync', 'payments.read'), r('GET', '/disputes/:id', 'payments.read'), r('POST', '/disputes/:id/evidence', 'disputes.respond'),
+  r('GET', '/disputes', 'payments.read'), r('POST', '/disputes/sync', 'payments.read'), r('GET', '/disputes/:id', 'payments.read'), r('GET', '/disputes/:id/proofs', 'payments.read'), r('POST', '/disputes/:id/evidence', 'disputes.respond'),
   r('GET', '/balances', 'payouts.read'), r('GET', '/payouts', 'payouts.read'), r('GET', '/payouts/:id', 'payouts.read'), r('POST', '/payouts', 'payouts.create'),
   r('POST', '/payouts/:id/sync', 'payouts.read'), r('GET', '/payout-destinations', 'payouts.read'), r('POST', '/payout-destinations', 'payouts.settings'),
   r('DELETE', '/payout-destinations/:id', 'payouts.settings'), r('GET', '/payout-settings', 'payouts.read'), r('PATCH', '/payout-settings', 'payouts.settings'),
@@ -223,7 +223,7 @@ const TOOL_PERMS: Record<string, Permission[]> = {
   create_payment: ['charges.create'], get_payment: ['payments.read', 'payments.own'], cancel_payment: ['charges.create'], simulate_test_payment: ['charges.create'],
   list_payments: ['payments.read', 'payments.own'], refund_payment: ['payments.refund'], list_subaccounts: ['payouts.read'], list_providers: ['payments.read'],
   simulate_routing: ['payments.read'], list_cards: ['payments.read'], create_pix_automatic: ['payments.create'], list_pix_automatic: ['payments.read'], get_pix_automatic: ['payments.read'],
-  charge_pix_automatic: ['payments.create'], cancel_pix_automatic: ['payments.refund'], list_disputes: ['payments.read'], submit_dispute_evidence: ['disputes.respond'],
+  charge_pix_automatic: ['payments.create'], cancel_pix_automatic: ['payments.refund'], list_disputes: ['payments.read'], submit_dispute_evidence: ['disputes.respond'], record_fulfillment: ['charges.create', 'disputes.respond'],
   get_overview: ['payments.read'], get_balances: ['payouts.read'], list_payouts: ['payouts.read'], run_reconciliation: ['reconciliation.run'],
 }
 export const allowedForScope = (a: AuthCtx, tool: string) => (TOOL_PERMS[tool] ?? []).some((p) => a.perms.has(p))

@@ -162,3 +162,59 @@
 .prose .doc-404-list a:hover { border-color: var(--line-3); }
 .prose .doc-404-list b { color: var(--text); font-weight: 600; }
 .prose .doc-404-list span { color: var(--text-3); font-size: var(--fs-sm); }
+
+/* ── Use com IA (AiTools.tsx) ── logos monochrome in the text color, like the providers' */
+.ai-mark { flex: none; display: block; }
+.home-ai { display: grid; gap: var(--s6); padding-top: var(--s6); border-top: 1px solid var(--line-2); }
+@media (min-width: 940px) { .home-ai { grid-template-columns: minmax(0, .8fr) minmax(0, 2fr); align-items: start; } }
+.home-ai h2 { font-size: var(--fs-lg); }
+.home-ai p { margin: 6px 0 var(--s3); color: var(--text-3); font-size: var(--fs-sm); }
+.home-ai p a, .link-arrow { color: var(--brand-hi); }
+.link-arrow { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 550; }
+.ai-logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+@media (min-width: 640px) { .ai-logos { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.ai-logo { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); color: var(--text-3); font-size: var(--fs-sm); font-weight: 550; transition: color var(--t-fast) var(--ease); }
+.ai-logo:hover { color: var(--text); }
+.ai-logo .ai-mark { transition: transform var(--t) var(--ease-emph); }
+.ai-logo:hover .ai-mark { transform: scale(1.12); }
+
+.ai-tools { margin: var(--s6) 0 var(--s10); display: flex; flex-direction: column; gap: var(--s5); }
+.ai-pick { position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.ai-pick::-webkit-scrollbar { display: none; }
+.ai-pick button { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text-3); font: 550 var(--fs-sm) var(--font); cursor: pointer; transition: color var(--t-fast) var(--ease); }
+.ai-pick button:hover { color: var(--text-2); }
+.ai-pick button.is-active { color: var(--text); }
+.ai-pick .glide-x { top: auto; bottom: -1px; }
+.ai-panel { display: flex; flex-direction: column; gap: var(--s3); animation: ai-in var(--t-slow) var(--ease) both; }
+.ai-panel-head { display: flex; align-items: baseline; gap: 10px; }
+.ai-panel-head b { color: var(--text); font-size: var(--fs-lg); letter-spacing: -.02em; }
+.ai-panel-head small { color: var(--text-3); font-size: var(--fs-sm); }
+.ai-panel p { margin: 0; }
+.ai-panel pre { white-space: pre-wrap; word-break: break-word; }
+@keyframes ai-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* "Copiar página" + the menu to open the page in a chat */
+.page-ai { position: relative; display: inline-flex; }
+.page-ai > .copy-page:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.page-ai-more { margin-left: -1px; padding: 0 7px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.page-ai-more svg { transition: transform var(--t) var(--ease); }
+.page-ai-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.page-ai-menu { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 260px; display: flex; flex-direction: column; padding: 6px; border-radius: var(--r-md); border: 1px solid var(--line-2); background: var(--bg-elev); box-shadow: var(--sh-2); transform-origin: top right; animation: page-ai-in var(--t) var(--ease-emph) both; }
+.page-ai-menu a { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: var(--r-sm); color: var(--text); font-size: var(--fs-sm); font-weight: 550; }
+.page-ai-menu a:hover { background: var(--surface-2); }
+.page-ai-menu a > svg { margin-top: 2px; color: var(--text-2); }
+.page-ai-menu span { display: grid; gap: 1px; }
+.page-ai-menu small { color: var(--text-3); font-weight: 400; font-size: var(--fs-xs); }
+@keyframes page-ai-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+
+/* ── Line (design/MOTION.md): section titles come out of their line as they scroll in; the page title rises on
+   arrival (ui.css :where(h1)) and again on every page change (doc-main is keyed by the page) ── */
+@supports (animation-timeline: view()) {
+  .prose h2 { animation: line-rise linear backwards; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+  .prose .codeblock, .prose .table-wrap, .prose .callout { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+  .home-sec, .home-api, .home-ai { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 50%; }
+}
+.doc-main { animation: page-in var(--t-slow) var(--ease-emph); }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+.home-hero p { animation: rise 700ms var(--ease) 140ms both; }
+.home-search { animation: rise 700ms var(--ease) 220ms both; }

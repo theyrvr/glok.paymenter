@@ -5,10 +5,11 @@ import { AppDownload, useAppOs } from '../components/AppDownload'
 import { docsUrl, money } from '../lib/format'
 import { panelUrl } from '../lib/router'
 import { useSession } from '../lib/session'
-import { Logo, ProviderLogo, Sheet } from '../ui'
+import { Logo, ProviderLogo, Rise, Sheet } from '../ui'
 import { Numbers } from './landing/Numbers'
 import { FailoverScene, HeroBoard, PixAutoScene, ReconcileScene, RoutingScene } from './landing/Scenes'
 import { Tutorial } from './landing/Tutorial'
+import { ChapterRail } from './landing/Rail'
 import { ACCOUNTS, byId, feeOf } from './landing/sim'
 import '../styles/site.css'
 
@@ -97,6 +98,16 @@ const CHAPTERS = [
   { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', fig: ReconcileScene },
 ]
 
+/** The chapters on the side rail, in page order (landing/Rail.tsx) */
+const RAIL = [
+  { id: 'topo', label: 'Início' },
+  ...CHAPTERS.map((c) => ({ id: c.id, label: c.k })),
+  { id: 'como-funciona', label: 'Como funciona' },
+  { id: 'cobrar', label: 'Como cobrar' },
+  { id: 'seguranca', label: 'Segurança' },
+  { id: 'perguntas', label: 'Perguntas' },
+]
+
 const TRUST = [
   { icon: 'wallet' as const, t: 'O dinheiro não passa por nós', d: 'Cada pagamento cai direto na conta que você conectou. A SuyPay decide o caminho e acompanha; nunca segura o seu saldo.' },
   { icon: 'lock' as const, t: 'Chaves guardadas com criptografia', d: 'As credenciais das suas contas ficam cifradas (AES-256) e nunca voltam para a tela depois de salvas.' },
@@ -108,7 +119,7 @@ const TRUST = [
 function SecHead({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
   return (
     <header className="sec-head">
-      <div><span className="kicker">{kicker}</span><h2>{title}</h2></div>
+      <div><span className="kicker sweep on-view">{kicker}</span><Rise text={title} view /></div>
       {children && <p>{children}</p>}
     </header>
   )
@@ -156,10 +167,12 @@ export function Landing() {
       </Sheet>
       {os && <AppDownload os={os} open={getApp} onClose={() => setGetApp(false)} />}
 
-      <section className="hero">
+      <i className="read-line" aria-hidden="true" />
+      <ChapterRail items={RAIL} />
+      <section className="hero" id="topo">
         <div className="site-wrap">
           <div className="hero-copy">
-            <h1>Cada venda pela conta que cobra menos.</h1>
+            <Rise as="h1" text="Cada venda pela conta que cobra menos." />
             <p className="lead">A SuyPay liga as contas onde você já recebe, como Mercado Pago, Asaas e Stripe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
             <div className="hero-ctas">
               <a href={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Começar grátis'}<I.arrow /></a>
@@ -178,7 +191,7 @@ export function Landing() {
 
       <section className="section promises-sec">
         <div className="site-wrap">
-          <p className="statement">A SuyPay fica entre o seu negócio e as contas onde você recebe. <span>Você cria a cobrança uma vez; ela escolhe a conta, desvia de quem está fora do ar e confere tudo de madrugada.</span></p>
+          <Rise as="p" className="statement" view text="A SuyPay fica entre o seu negócio e as contas onde você recebe. | Você cria a cobrança uma vez; ela escolhe a conta, desvia de quem está fora do ar e confere tudo de madrugada." />
           <div className="promises">
             {PROMISES.map((p) => <article key={p.t} className="reveal"><span className="promise-n num">{p.n}</span><span className="promise-u">{p.u}</span><h3>{p.t}</h3><p>{p.d}</p></article>)}
           </div>
@@ -191,7 +204,7 @@ export function Landing() {
         {CHAPTERS.map((c) => (
           <section key={c.id} id={c.id} className="section chapter">
             <div className="site-wrap chapter-inner">
-              <header className="sec-head sec-head-stack"><div><span className="kicker">{c.k}</span><h2>{c.t}</h2></div><p>{c.d}</p></header>
+              <header className="sec-head sec-head-stack"><div><span className="kicker sweep on-view">{c.k}</span><Rise text={c.t} view /></div><p>{c.d}</p></header>
               <div className="reveal"><c.fig /></div>
             </div>
           </section>
@@ -249,16 +262,16 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="perguntas">
         <div className="site-wrap faq-wrap">
-          <header className="sec-head sec-head-stack"><div><span className="kicker">Perguntas</span><h2>Antes de começar.</h2></div><p>Não achou a sua? A <a className="link" href={docsUrl()}>documentação</a> responde o resto.</p></header>
+          <header className="sec-head sec-head-stack"><div><span className="kicker sweep on-view">Perguntas</span><Rise text="Antes de começar." view /></div><p>Não achou a sua? A <a className="link" href={docsUrl()}>documentação</a> responde o resto.</p></header>
           <Faq />
         </div>
       </section>
 
       <section className="final">
         <div className="site-wrap final-inner">
-          <h2>Cobre pela conta mais barata. <span>Comece hoje, com a conta de teste.</span></h2>
+          <Rise text="Cobre pela conta mais barata. | Comece hoje, com a conta de teste." view />
           <div className="final-ctas">
             <a href={cta} className="btn btn-primary btn-lg">{authed ? <>Abrir painel<I.arrow /></> : <><I.github width={18} />Entrar com GitHub</>}</a>
             <a href={docsUrl('/quickstart')} className="btn btn-secondary btn-lg">Ler o guia rápido</a>

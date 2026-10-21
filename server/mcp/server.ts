@@ -2,9 +2,10 @@ import { Hono } from 'hono'
 import { actorOf, allowedForScope, ownOnly, resolveBearer, type AuthCtx } from '../auth.js'
 import { env } from '../env.js'
 import { num, sql } from '../lib/db.js'
-import { ApiError } from '../lib/errors.js'
+import { ApiError, badRequest } from '../lib/errors.js'
 import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer, reachablePayment, refundPayment, simulatePaid, syncPayment } from '../services/payments.js'
-import { evidenceSchema, listDisputes, submitEvidence } from '../services/disputes.js'
+import { evidenceSchema, listDisputes, recordFulfillment, submitEvidence } from '../services/disputes.js'
+import { fulfillmentSchema } from '../services/evidence.js'
 import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
 import { decideRoute } from '../services/routing.js'
@@ -114,6 +115,23 @@ const tools: Tool[] = [
     inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, reason: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true },
     run: (a, { id, amount, reason }) => refundPayment(a.orgId, id, amount, reason),
+  },
+  {
+    name: 'record_fulfillment',
+    title: 'Record delivery',
+    description: 'Record how a paid sale was delivered (shipping tracking, delivered_at, digital access log, invoice). It is the strongest proof if the customer opens a MED (Pix) or chargeback: SuyPay puts it in the defense and the dossier. type: physical | digital | service. Dates in ISO 8601.',
+    inputSchema: obj({
+      id: { type: 'string' }, type: { type: 'string', enum: ['physical', 'digital', 'service'] }, carrier: { type: 'string' }, tracking_code: { type: 'string' }, tracking_url: { type: 'string' },
+      delivered_at: { type: 'string' }, delivered_to: { type: 'string' }, access_granted_at: { type: 'string' },
+      access_log: { type: 'array', items: { type: 'object', properties: { at: { type: 'string' }, what: { type: 'string' }, ip: { type: 'string' } }, required: ['at', 'what'] } },
+      invoice_number: { type: 'string' }, invoice_url: { type: 'string' }, customer_contact: { type: 'string' }, notes: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } },
+    }, ['id', 'type']),
+    run: async (a, { id, ...input }) => {
+      const p = await reachablePayment(a, id)
+      const parsed = fulfillmentSchema.safeParse(input)
+      if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Confira os dados da entrega.')
+      return paymentWithCustomer(await recordFulfillment(p, parsed.data))
+    },
   },
   {
     name: 'cancel_payment',

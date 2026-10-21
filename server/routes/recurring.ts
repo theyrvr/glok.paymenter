@@ -4,7 +4,7 @@ import { redis } from '../lib/redis.js'
 import { sql } from '../lib/db.js'
 import { notFound } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
-import { evidenceSchema, listDisputes, syncDisputes, submitEvidence } from '../services/disputes.js'
+import { disputeProofs, evidenceSchema, listDisputes, syncDisputes, submitEvidence } from '../services/disputes.js'
 import { serializeDispute } from '../services/serialize.js'
 import {
   cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, simulateApproval, subscriptionDetail,
@@ -45,6 +45,9 @@ recurring.get('/disputes/:id', async (c) => {
   if (!d) throw notFound('Contestação')
   return c.json(serializeDispute(d))
 })
+
+// What the sale proves and what is missing, with the dossier sent as the proof link
+recurring.get('/disputes/:id/proofs', async (c) => c.json(await disputeProofs(c.get('auth').orgId, c.req.param('id'))))
 
 recurring.post('/disputes/:id/evidence', async (c) => {
   const input = await body(c, evidenceSchema)

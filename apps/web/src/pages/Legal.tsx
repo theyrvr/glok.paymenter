@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { docsUrl } from '../lib/format'
-import { Logo } from '../ui'
+import { Logo, Rise } from '../ui'
 import '../styles/site.css'
 
 /*
@@ -26,8 +26,8 @@ function LegalFrame({ title, intro, children }: { title: string; intro: ReactNod
     <div className="legal">
       <header className="err-top"><a href="/" aria-label="SuyPay, início"><Logo height={20} /></a></header>
       <main className="legal-body">
-        <span className="kicker">Atualizada em {LEGAL.updated}</span>
-        <h1>{title}</h1>
+        <span className="kicker sweep">Atualizada em {LEGAL.updated}</span>
+        <Rise as="h1" text={title} />
         <p className="legal-intro">{intro}</p>
         {children}
         <nav className="legal-foot" aria-label="Documentos">

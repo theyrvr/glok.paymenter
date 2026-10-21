@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { env } from '../env.js'
 import { num } from '../lib/db.js'
 import { tokenOf } from '../lib/secrets.js'
+import { normalizeBoleto } from '../lib/boleto.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
@@ -9,8 +10,9 @@ export const paymentUrl = (paymentId: string) => `${env.CHECKOUT_URL}/${paymentI
 /** The Pix QR code as an image anyone with the link can open (Discord embeds, e-mails, chats) */
 export const qrImageUrl = (paymentId: string) => `${env.API_URL}/public/payments/${paymentId}/qr?t=${payToken(paymentId)}`
 
-/** next_action as stored, plus the image URL of an open Pix QR code */
-const nextAction = (p: any) => (p.next_action?.type === 'pix_qr' && p.status === 'pending' ? { ...p.next_action, qr_code_url: qrImageUrl(p.id) } : p.next_action)
+/** next_action as stored, plus the image URL of an open Pix QR code; a boleto always with its line and its barcode */
+export const nextAction = (p: any) => (p.next_action?.type === 'pix_qr' && p.status === 'pending' ? { ...p.next_action, qr_code_url: qrImageUrl(p.id) }
+  : p.next_action?.type === 'boleto' ? normalizeBoleto(p.next_action) : p.next_action)
 
 /** What the API shows of an app's fee: its status follows the payment's */
 /** The app's fee (services/appfees.ts) */
@@ -57,6 +59,8 @@ export function serializePayment(p: any, customer?: any) {
     /** a link that offers only these methods; null = every method an account takes */
     payment_methods: p.payment_methods ?? null,
     end_to_end_id: p.end_to_end_id ?? null,
+    /** the delivery the merchant reported (tracking, delivered_at, access_log, invoice): proof for disputes */
+    fulfillment: p.fulfillment ?? null,
     subscription_id: p.subscription_id ?? null,
     card: p.card_id ?? null,
     /** utm_*, src, sck and ad click ids the sale came with */
@@ -183,7 +187,13 @@ export function serializeDispute(d: any) {
     evidence: d.evidence,
     evidence_sent_at: d.evidence_sent_at,
     /** The defense the AI wrote for a MED: sent = it went to the account; otherwise a draft (and error, why) */
-    auto_defense: d.auto_defense && !d.auto_defense.pending ? { text: d.auto_defense.text ?? null, urls: d.auto_defense.urls ?? [], sent: !!d.auto_defense.sent, error: d.auto_defense.error ?? null, note: d.auto_defense.reason ?? null, at: d.auto_defense.at } : null,
+    /** The defense SuyPay wrote (AI, or a template without it): sent = it went to the account; otherwise a draft (and error, why) */
+    auto_defense: d.auto_defense && (!d.auto_defense.pending || d.auto_defense.contest) ? {
+      text: d.auto_defense.text ?? null, urls: d.auto_defense.urls ?? [], sent: !!d.auto_defense.sent, error: d.auto_defense.error ?? null, note: d.auto_defense.reason ?? null,
+      ground: d.auto_defense.ground ?? null, by: d.auto_defense.model === 'template' ? 'template' : d.auto_defense.model ? 'ai' : null, at: d.auto_defense.at,
+      /** a lost MED: the contest to send to the account within 80 days of the return (IN BCB 766/2026) */
+      contest: d.auto_defense.contest ?? null,
+    } : null,
     created_at: d.created_at,
     updated_at: d.updated_at,
   }

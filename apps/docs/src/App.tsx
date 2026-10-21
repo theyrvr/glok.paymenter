@@ -5,11 +5,12 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } fro
 import { I } from '../../web/src/components/icons'
 import { ThemeToggle } from '../../web/src/components/ThemeToggle'
 import { Kbd } from '../../web/src/ui/primitives'
-import { Glide } from '../../web/src/ui/motion'
+import { Glide, Rise } from '../../web/src/ui/motion'
 import { Sheet } from '../../web/src/ui/overlay'
 import { Logo, ProviderLogo } from '../../web/src/ui/brand'
 import { appUrl, dashUrl, FLAT, INDEX, NAV, page, slugify, TABS, tabOf, type Tab } from './nav'
 import { setMeta } from '../../web/src/lib/seo'
+import { AiLogos, AiTools, PageAi } from './AiTools'
 
 /* ── markdown ─────────────────────────────────────────────── */
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -113,7 +114,7 @@ function Home({ onSearch }: { onSearch: () => void }) {
   return (
     <div className="home">
       <section className="home-hero">
-        <h1>Documentação</h1>
+        <Rise as="h1" text="Documentação" />
         <p>Como receber com a SuyPay, do primeiro Pix de teste até a integração com o seu sistema.</p>
         <button className="home-search" onClick={onSearch}><I.search /><span>Buscar na documentação</span><Kbd>⌘K</Kbd></button>
       </section>
@@ -127,7 +128,7 @@ function Home({ onSearch }: { onSearch: () => void }) {
       <section className="home-sections">
         {NAV.filter((s) => s.tab === 'guides').map((s) => (
           <div key={s.section} className="home-sec">
-            <h2>{s.section}</h2>
+            <h2><span className="sweep on-view">{s.section}</span></h2>
             <ul>{s.items.map((i) => <li key={i.slug}><Link to={`/${i.slug}`}><b>{i.title}</b><small>{i.desc}</small></Link></li>)}</ul>
           </div>
         ))}
@@ -138,6 +139,14 @@ function Home({ onSearch }: { onSearch: () => void }) {
           <p>Endereço, autenticação e todas as rotas, recurso por recurso.</p>
         </div>
         <ul>{NAV.filter((s) => s.tab === 'api').flatMap((s) => s.items).map((i) => <li key={i.slug}><Link to={`/${i.slug}`}><b>{i.title}</b><small>{i.desc}</small></Link></li>)}</ul>
+      </section>
+      <section className="home-ai">
+        <div>
+          <h2>Use com IA</h2>
+          <p>Docs em texto puro para assistentes (<a href="/llms.txt">llms.txt</a>), servidor MCP e um pedido pronto para quem cria apps com IA.</p>
+          <Link to="/ai" className="link-arrow">Ver como conectar <I.arrow width={14} /></Link>
+        </div>
+        <AiLogos />
       </section>
       <section className="home-logos">
         <span>Contas que você pode conectar</span>
@@ -177,8 +186,6 @@ function Doc() {
   const tab = tabOf(slug)
   const LIST = FLAT.filter((x) => x.tab === tab)
   const i = LIST.findIndex((x) => x.slug === slug)
-  const [copied, setCopied] = useState(false)
-  const copyPage = () => { navigator.clipboard?.writeText(md ?? ''); setCopied(true); setTimeout(() => setCopied(false), 1400) }
   const [active, setActive] = useState<string | null>(null)
   const article = useRef<HTMLElement>(null)
 
@@ -199,14 +206,12 @@ function Doc() {
   if (!md) return <DocNotFound slug={slug} />
   return (
     <div className="doc">
-      <div className="doc-main">
+      <div className="doc-main" key={slug}>
         <div className="doc-head">
-          <div className="crumbs"><Link to={TABS.find((t) => t.id === tab)!.home}>{TABS.find((t) => t.id === tab)!.label}</Link><I.chevron width={12} style={{ transform: 'rotate(-90deg)' }} /><span>{LIST[i]?.section}</span></div>
-          <button type="button" className="copy-page" onClick={copyPage} title="Copia esta página em Markdown, para colar num assistente de IA">
-            {copied ? <I.check width={14} /> : <I.copy width={14} />}{copied ? 'Copiado' : 'Copiar página'}
-          </button>
+          <div className="crumbs sweep"><Link to={TABS.find((t) => t.id === tab)!.home}>{TABS.find((t) => t.id === tab)!.label}</Link><I.chevron width={12} style={{ transform: 'rotate(-90deg)' }} /><span>{LIST[i]?.section}</span></div>
+          <PageAi slug={slug} md={md} />
         </div>
-        <article ref={article} className="prose" dangerouslySetInnerHTML={{ __html: html }} onClick={(e) => {
+        <article ref={article} className="prose" onClick={(e) => {
           const t = e.target as HTMLElement
           const btn = t.closest('[data-copy]') as HTMLButtonElement | null
           if (btn) {
@@ -217,8 +222,16 @@ function Doc() {
           }
           const a = t.closest('a') as HTMLAnchorElement | null
           const href = a?.getAttribute('href')
-          if (href && href.startsWith('/') && !a!.target && !e.metaKey && !e.ctrlKey) { e.preventDefault(); nav(href) }
-        }} />
+          // the plain-text versions (/llms.txt, /payments.md) are files, not pages of this app
+          if (href && href.startsWith('/') && !/\.(txt|md)$/.test(href) && !a!.target && !e.metaKey && !e.ctrlKey) { e.preventDefault(); nav(href) }
+        }}>
+          {/* "Use com IA": the tool picker sits between the intro and the first section */}
+          {slug === 'ai' ? <>
+            <div dangerouslySetInnerHTML={{ __html: html.slice(0, html.indexOf('<h2')) }} />
+            <AiTools />
+            <div dangerouslySetInnerHTML={{ __html: html.slice(html.indexOf('<h2')) }} />
+          </> : <div dangerouslySetInnerHTML={{ __html: html }} />}
+        </article>
         <nav className="pager">
           {i > 0 ? <Link to={`/${LIST[i - 1].slug}`}><small>Anterior</small><span><I.back width={14} />{LIST[i - 1].title}</span></Link> : <span />}
           {i < LIST.length - 1 && <Link to={`/${LIST[i + 1].slug}`} className="next"><small>Próximo</small><span>{LIST[i + 1].title}<I.arrow width={14} /></span></Link>}
@@ -283,6 +296,7 @@ export function App() {
 
   return (
     <div className="docs">
+      <i className="read-line" aria-hidden="true" />
       <header className="docs-top">
         <button className="icon-btn docs-menu" onClick={() => setMenu(true)} aria-label="Menu"><I.menu /></button>
         <Link to="/" className="docs-brand"><Logo height={20} /><span className="docs-badge">Docs</span></Link>
