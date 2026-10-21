@@ -137,6 +137,14 @@ A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 
 A AbacatePay recebe Pix a partir de R$ 1. No teste, o botão **Simular pagamento** confirma pela API dela. A devolução é sempre do valor inteiro.
 
+## KavroPay
+
+1. Na KavroPay, crie uma chave em **Configurações › Chaves de API**. A `kvk_test_` vai no modo de teste e a `kvk_live_`, no real. Para saques, a chave precisa do escopo `withdrawals:write`.
+2. Cole na SuyPay, no modo certo. A SuyPay recusa uma chave de teste no modo real (e o contrário), para nenhuma cobrança cair no lugar errado.
+3. As cobranças já levam o endereço de avisos. Para saber dos saques, crie em **Webhooks** um webhook com o endereço de avisos e os eventos `withdrawal.completed` e `withdrawal.failed`, e cole o segredo `whsec_` na SuyPay (**Editar › Chaves**).
+
+A KavroPay recebe Pix a partir de R$ 0,05 e pede CPF ou CNPJ. Saques vão para qualquer chave Pix salva na SuyPay, com a taxa da KavroPay somada ao valor. No teste, o botão **Simular pagamento** confirma pela API de sandbox dela. Não há devolução pela API: devolva pelo painel da KavroPay, e a SuyPay marca o pagamento como devolvido quando ela avisar.
+
 ## O que cada conta faz
 
 | Conta | Pix | Boleto | Cartão | Cartão salvo | Pix Automático | Contestações | Parcelas | Saques pela API | Subcontas e split | Página própria |
@@ -158,6 +166,7 @@ A AbacatePay recebe Pix a partir de R$ 1. No teste, o botão **Simular pagamento
 | TriboPay | sim | sim | cartão salvo | sim (1ª cobrança) | | no painel da TriboPay | | conta cadastrada | | |
 | RivooPay | sim | | | | | no painel da RivooPay | | | | sim |
 | AbacatePay | sim | | | | | no painel da AbacatePay | | | | |
+| KavroPay | sim | | | | | no painel da KavroPay | | chave Pix | | |
 
 [Cartão salvo](/cards): o cliente digita o cartão uma vez nos campos da SuyPay e qualquer conta marcada aqui cobra, inclusive em [assinaturas](/card-subscriptions).
 
@@ -175,6 +184,7 @@ Algumas contas não aceitam a venda sem certos dados do cliente. A SuyPay sabe d
 | Appmax | e-mail e celular; CPF ou CNPJ em boleto e cartão |
 | Wyvi Pay | CPF ou CNPJ no cartão |
 | ClownPay, InvictusPay, RivooPay | CPF ou CNPJ, e-mail e celular |
+| KavroPay | CPF ou CNPJ |
 | PagBank | CPF ou CNPJ e e-mail; cartão também pede celular, e boleto, endereço |
 | TriboPay | CPF ou CNPJ, e-mail e celular; boleto também pede endereço |
 

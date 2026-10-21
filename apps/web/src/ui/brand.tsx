@@ -19,6 +19,7 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; mark?: str
   pagmaster: { name: 'Pagmaster', mark: '/logos/pagmaster.png', ratio: 181 / 120, series: 6 },
   pagbank: { name: 'PagBank', mark: '/logos/pagbank.svg', ratio: 1, series: 3 },
   abacatepay: { name: 'AbacatePay', mark: '/logos/abacatepay.svg', ratio: 29.1 / 29.4, series: 4 },
+  kavropay: { name: 'KavroPay', logo: '/logos/kavropay.png', ratio: 1424 / 290, scale: .8, series: 6 },
   sandbox: { name: 'Conta de teste', series: 5 },
 }
 /** A drawn logo (or symbol + name) exists, so it can stand in for the name */

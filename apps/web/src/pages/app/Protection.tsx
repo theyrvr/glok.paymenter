@@ -135,8 +135,8 @@ export function Protection() {
       {data?.suspended && <Notice tone="bad" icon={<I.alert />}>Esta empresa está suspensa na SuyPay{data.suspended.reason ? `: ${data.suspended.reason}` : ''}. Ela não cria cobranças nem saques até a suspensão ser revista. Devoluções e contestações continuam. Fale com o suporte.</Notice>}
 
       <div className="stats">
-        <div className="stat"><span className="stat-label">Vendas marcadas</span><span className="stat-value">{data ? data.flagged.length : <Skeleton h={30} w={48} />}</span><span className="stat-sub">últimos 30 dias</span></div>
-        <div className="stat"><span className="stat-label">Vendas barradas</span><span className="stat-value">{data ? data.blocked_30d : <Skeleton h={30} w={48} />}</span><span className="stat-sub">pelas regras desta página</span></div>
+        <div className="stat"><span className="stat-label">Vendas marcadas</span><span className="stat-value">{data ? data.flagged.length : <Skeleton h="1.2em" w={48} />}</span><span className="stat-sub">últimos 30 dias</span></div>
+        <div className="stat"><span className="stat-label">Vendas barradas</span><span className="stat-value">{data ? data.blocked_30d : <Skeleton h="1.2em" w={48} />}</span><span className="stat-sub">pelas regras desta página</span></div>
       </div>
 
       {data ? <Limits initial={data.settings} manage={manage} /> : <Skeleton h={180} r={16} />}

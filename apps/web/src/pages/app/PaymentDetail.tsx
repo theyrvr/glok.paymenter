@@ -8,7 +8,7 @@ import { api } from '../../lib/api'
 import { date, DISPUTE_STATUS_LABEL, FEE_STATUS, METHOD_LABEL, money } from '../../lib/format'
 import { useCan } from '../../lib/perms'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, RollNumber, Skeleton, Status, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Copy, Dialog, Field, MoneyInput, Notice, RollNumber, Skeleton, Status, useConfirm, useToast, SkeletonDetail } from '../../ui'
 import { RISK_FLAG, RISK_LEVEL } from './Protection'
 import { DeliveryCard } from './Proofs'
 
@@ -58,7 +58,7 @@ export function PaymentDetail() {
   }
 
   if (error) return <Notice tone="bad">{error.message}</Notice>
-  if (!p) return <div className="stack"><Skeleton h={18} w={120} /><Skeleton h={48} w={260} /><Skeleton h={240} /></div>
+  if (!p) return <SkeletonDetail />
 
   const na = p.next_action
   const remaining = p.amount - p.amount_refunded
@@ -89,10 +89,10 @@ export function PaymentDetail() {
           <span>{date(p.created_at)}</span>
           <Copy text={p.id} label={p.id} />
         </div>
-        <div className="row wrap">
+        <div className="btn-row">
           {p.mode === 'test' && canSimulate && can('charges.create') && p.status === 'pending' && <Button variant="primary" icon={<I.check />} loading={busy === 'sim'} onClick={() => act('sim', `/v1/payments/${p.id}/simulate`, {}, 'Pagamento recebido (teste)')}>Simular pagamento</Button>}
           {p.mode === 'test' && p.provider === 'sandbox' && p.status === 'succeeded' && !p.disputes?.length && <Button icon={<I.alert />} loading={busy === 'dsp'} onClick={() => act('dsp', `/v1/payments/${p.id}/simulate-dispute`, {}, p.method === 'pix' ? 'MED aberto (teste)' : 'Chargeback aberto (teste)')}>Simular contestação</Button>}
-          {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar situação</Button>}
+          {p.provider_payment_id && <Button icon={<I.refresh />} loading={busy === 'sync'} onClick={() => act('sync', `/v1/payments/${p.id}/sync`, {}, 'Situação atualizada')}>Atualizar</Button>}
           {['succeeded', 'partially_refunded', 'refunded'].includes(p.status) && p.payment_url && <Button icon={<I.receipt />} onClick={() => openPaymentPage(p.payment_url)}>Comprovante</Button>}
           {canRefund && <Button variant="danger" icon={<I.back />} onClick={() => setRefund(remaining)}>Devolver</Button>}
           {canCancel && <Button variant="danger" icon={<I.x />} loading={busy === 'cancel'} onClick={cancel}>Cancelar cobrança</Button>}
@@ -110,14 +110,14 @@ export function PaymentDetail() {
           <b>{d.kind === 'med' ? 'O cliente pediu o dinheiro de volta pelo MED do Pix.' : 'O cliente contestou a compra no cartão.'}</b> {DISPUTE_STATUS_LABEL[d.status]}{d.due_at ? `, responda até ${date(d.due_at)}` : ''}.
         </Notice>
       ))}
-      {p.subscription_id && <Notice tone="info" action={<Link to={`/app/subscriptions/${p.subscription_id}`} className="btn btn-secondary btn-sm">Ver</Link>}>Cobrança de um Pix Automático.</Notice>}
+      {p.subscription_id && <Notice tone="info" action={<Link to={`/app/subscriptions/${p.subscription_id}`} className="btn btn-secondary btn-sm">Ver</Link>}>Cobrança de uma assinatura.</Notice>}
 
       <div className="grid grid-main">
         <div className="stack">
           {p.payment_url && <Card title="Link de pagamento" subtitle={p.status === 'requires_method' ? (p.payment_methods?.length === 1 ? `Envie este link. O cliente paga por ${(METHOD_LABEL[p.payment_methods[0]] ?? p.payment_methods[0]).toLowerCase()} nessa página.` : 'Envie este link. O cliente escolhe como pagar, e a forma aparece aqui.') : p.method ? `Forma escolhida: ${METHOD_LABEL[p.method] ?? p.method}` : 'Página para acompanhar a cobrança'}>
             <div className="stack" style={{ gap: 12 }}>
               <div className="payload payment-url" aria-label="Link de pagamento">{p.payment_url}</div>
-              <div className="row wrap">
+              <div className="btn-row">
                 <ShareLink url={p.payment_url} />
                 <Button variant="secondary" iconRight={<I.external />} onClick={() => openPaymentPage(p.payment_url)}>Abrir página</Button>
               </div>
@@ -235,12 +235,12 @@ export function PaymentDetail() {
 }
 
 /** The public page the customer opens: QR code, boleto and live status. */
-function ShareLink({ url }: { url: string }) {
+export function ShareLink({ url }: { url: string }) {
   const toast = useToast()
   const share = async () => {
     if (navigator.share) { try { await navigator.share({ title: 'Pagamento', url }); return } catch { /* cancelled */ } }
     try { await navigator.clipboard.writeText(url); toast('Link de pagamento copiado') }
     catch { toast('Não foi possível copiar o link. Selecione o endereço acima.', 'bad') }
   }
-  return <Button variant="ghost" icon={<I.share />} onClick={share}>Enviar link de pagamento</Button>
+  return <Button variant="secondary" icon={<I.share />} onClick={share}>Compartilhar link</Button>
 }

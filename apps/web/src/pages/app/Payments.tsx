@@ -7,7 +7,7 @@ import { api } from '../../lib/api'
 import { date } from '../../lib/format'
 import { useFreshRows } from '../../lib/live'
 import { useApi } from '../../lib/useApi'
-import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Select, Skeleton, Status, useIsMobile, useToast } from '../../ui'
+import { Button, Card, DataList, Empty, Input, PageHeader, Segmented, Select, Skeleton, Status, useIsMobile, useToast, SkeletonRows } from '../../ui'
 
 const FILTERS = [
   { value: '', label: 'Todas' }, { value: 'succeeded', label: 'Pagas' }, { value: 'open', label: 'Em aberto' },
@@ -56,7 +56,7 @@ export function Payments() {
       </div>
       <Card flush>
         {loading && !data ? (
-          <div className="card-body stack">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} h={36} />)}</div>
+          <SkeletonRows n={6} />
         ) : !data?.data.length ? (
           <Empty icon={<I.card />} title={debounced || status ? 'Nada encontrado' : 'Nenhuma cobrança ainda'} text={debounced || status ? 'Tente outro filtro ou outra busca.' : 'Crie a primeira e ela aparece aqui na hora.'}
             action={!debounced && !status && <Button variant="primary" onClick={() => dispatchEvent(new Event('suypay:new-payment'))}>Criar cobrança</Button>} />

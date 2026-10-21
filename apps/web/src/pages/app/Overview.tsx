@@ -1,13 +1,13 @@
 import { useAppNavigate as useNavigate } from '../../lib/router'
 import { PaymentRow, Via } from '../../components/bits'
 import { I } from '../../components/icons'
-import { VolumeChart } from '../../components/VolumeChart'
+import { ChartSkeleton, VolumeChart } from '../../components/VolumeChart'
 import { money, pct } from '../../lib/format'
 import { rangeQuery, useRange } from '../../lib/range'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { useProvidersWith } from '../../lib/accounts'
-import { Button, Card, CountUp, DateRangePicker, Empty, Notice, PageHeader, seriesVar, Skeleton } from '../../ui'
+import { Button, Card, CountUp, DateRangePicker, Empty, Notice, PageHeader, seriesVar, Skeleton, SkeletonRows } from '../../ui'
 
 export function Overview() {
   const s = useSession()
@@ -54,19 +54,19 @@ export function Overview() {
       )}
 
       <div className="stats">
-        <div className="stat stat-hero"><span className="stat-label">Você vendeu</span><span className="stat-value">{t ? <CountUp value={t.gross} format={money} /> : <Skeleton h={30} w={150} />}</span><span className="stat-sub">{t?.paid_count ?? 0} vendas aprovadas</span></div>
-        <div className="stat"><span className="stat-label">Cai na sua conta</span><span className="stat-value">{t ? <CountUp value={t.net} format={money} /> : <Skeleton h={30} w={120} />}</span><span className="stat-sub">já sem taxas e devoluções</span></div>
-        <div className="stat"><span className="stat-label">Aprovação</span><span className="stat-value">{t ? <CountUp value={t.approval_rate} format={pct} /> : <Skeleton h={30} w={70} />}</span><span className="stat-sub">{t?.recovered_by_failover ? `${t.recovered_by_failover} salvas por outra conta` : `${t?.failed_count ?? 0} recusadas`}</span></div>
-        <div className="stat"><span className="stat-label">Esperando pagamento</span><span className="stat-value">{t ? <CountUp value={t.pending} format={money} /> : <Skeleton h={30} w={120} />}</span><span className="stat-sub">Pix e boletos em aberto</span></div>
+        <div className="stat stat-hero"><span className="stat-label">Você vendeu</span><span className="stat-value">{t ? <CountUp value={t.gross} format={money} /> : <Skeleton h="1.2em" w={150} />}</span><span className="stat-sub">{t?.paid_count ?? 0} vendas aprovadas</span></div>
+        <div className="stat"><span className="stat-label">Cai na sua conta</span><span className="stat-value">{t ? <CountUp value={t.net} format={money} /> : <Skeleton h="1.2em" w={120} />}</span><span className="stat-sub">já sem taxas e devoluções</span></div>
+        <div className="stat"><span className="stat-label">Aprovação</span><span className="stat-value">{t ? <CountUp value={t.approval_rate} format={pct} /> : <Skeleton h="1.2em" w={70} />}</span><span className="stat-sub">{t?.recovered_by_failover ? `${t.recovered_by_failover} salvas por outra conta` : `${t?.failed_count ?? 0} recusadas`}</span></div>
+        <div className="stat"><span className="stat-label">Esperando pagamento</span><span className="stat-value">{t ? <CountUp value={t.pending} format={money} /> : <Skeleton h="1.2em" w={120} />}</span><span className="stat-sub">Pix e boletos em aberto</span></div>
       </div>
 
       <Card title="Vendas por dia" subtitle="Separado pela conta que recebeu cada venda">
-        {data ? <VolumeChart data={data.daily} start={range.start} end={range.end} /> : <Skeleton h={220} />}
+        {data ? <VolumeChart data={data.daily} start={range.start} end={range.end} /> : <ChartSkeleton />}
       </Card>
 
       <div className="grid grid-main">
         <Card title="Últimas vendas" actions={<Button size="sm" variant="ghost" iconRight={<I.arrow />} onClick={() => nav('/app/payments')}>Ver todas</Button>} flush>
-          {!recent ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={40} />)}</div>
+          {!recent ? <SkeletonRows n={4} h={56} />
             : !recent.data.length ? <Empty icon={<I.card />} title="Nenhuma venda ainda" text="Suas cobranças aparecem aqui assim que forem criadas." />
             : <ul className="plist">{recent.data.map((p: any) => <li key={p.id}><button type="button" onClick={() => nav(`/app/payments/${p.id}`)}><PaymentRow p={p} /></button></li>)}</ul>}
         </Card>

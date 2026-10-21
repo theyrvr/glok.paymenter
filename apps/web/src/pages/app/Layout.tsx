@@ -205,7 +205,7 @@ export function Layout() {
 
   const commands: Command[] = useMemo(() => [
     ...(sells ? [{ id: 'new', group: 'Ações', label: 'Nova cobrança', icon: <I.plus />, hint: 'Atalho: C', run: () => setNewPay(true), keywords: 'criar pix boleto cartão cobrar' }] : []),
-    { id: 'sub', group: 'Ações', label: 'Novo Pix Automático', icon: <I.repeat />, run: () => nav('/app/subscriptions'), keywords: 'recorrente assinatura mensalidade' },
+    { id: 'sub', group: 'Ações', label: 'Nova assinatura', icon: <I.repeat />, run: () => nav('/app/subscriptions'), keywords: 'recorrente assinatura mensalidade pix automático cartão' },
     { id: 'mode', group: 'Ações', label: s.mode === 'test' ? 'Mudar para dados reais' : 'Mudar para modo de teste', icon: <I.eye />, run: () => s.setMode(s.mode === 'test' ? 'live' : 'test') },
     ...[...MAIN, ...RECEIVING, ...DEV, ...SETTINGS].filter(allowed).map((i) => ({ id: i.to, group: 'Ir para', label: i.label === 'Geral' ? 'Configuração geral' : i.label, icon: <i.icon />, run: () => nav(i.to) })),
     { id: 'docs', group: 'Ajuda', label: 'Abrir documentação', icon: <I.book />, run: () => window.open(docsUrl(), '_blank') },

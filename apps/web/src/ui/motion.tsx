@@ -43,13 +43,14 @@ export function Roll({ value, slots = 0, className = '' }: { value: string; slot
  * A real number in the panel: it rolls up from zeros when it first shows (same shape, so nothing jumps), then rolls
  * to every new value. Screen readers get the plain text.
  */
-export function RollNumber({ value, format, className = '' }: { value: number; format: (n: number) => string; className?: string }) {
+export function RollNumber({ value, format, className = '', hold }: { value: number; format: (n: number) => string; className?: string; /** stay at zeros until false */ hold?: boolean }) {
   const text = format(value)
   const [shown, setShown] = useState(() => text.replace(/\d/g, '0'))
   useEffect(() => {
+    if (hold) return
     const raf = requestAnimationFrame(() => setShown(text))
     return () => cancelAnimationFrame(raf)
-  }, [text])
+  }, [text, hold])
   return (
     <span className={`num ${className}`}>
       <span className="sr-only">{text}</span>

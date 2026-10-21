@@ -6,7 +6,7 @@ import { date, maskDocument, maskPhone, money, relative } from '../../lib/format
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi, usePagedApi } from '../../lib/useApi'
-import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast, type Tone } from '../../ui'
+import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast, type Tone, SkeletonRows } from '../../ui'
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   pending: { label: 'Na fila', tone: 'neutral' }, processing: { label: 'Enviando', tone: 'warn' },
@@ -56,10 +56,10 @@ export function Payouts() {
   return (
     <>
       <PageHeader title="Saques" subtitle="O saldo de cada conta conectada e o dinheiro que sai delas: saque para a sua conta bancária ou Pix para uma chave salva."
-        actions={admin && payable.length > 0 && <Button variant="primary" icon={<I.plus />} onClick={() => setCreating(payable[0].provider_account_id)}>Novo saque</Button>} />
+        actions={admin && (!balances.data || payable.length > 0) && <Button variant="primary" icon={<I.plus />} disabled={!payable.length} onClick={() => setCreating(payable[0].provider_account_id)}>Novo saque</Button>} />
 
       <section className="balances" aria-label="Saldos">
-        {!balances.data ? [1, 2].map((i) => <Card key={i}><Skeleton h={64} /></Card>)
+        {!balances.data ? [1, 2].map((i) => <Card key={i} className="balance-card"><div className="balance-top"><Skeleton h={18} w={110} /><Skeleton h={22} w={96} r={99} /></div><Skeleton h={12} w={70} /><Skeleton h={30} w={150} r={8} /><Skeleton h={12} w={120} /><Skeleton h={32} w={72} r={8} /></Card>)
           : !accounts.length ? <Card><Empty icon={<I.wallet />} title="Nenhuma conta ativa" text="Conecte uma conta para ver o saldo dela aqui." /></Card>
             : accounts.map((a) => (
               <Card key={a.provider_account_id} className="balance-card">
@@ -78,7 +78,7 @@ export function Payouts() {
 
       <Segmented value={status} onChange={setStatus} options={FILTERS} />
       <Card flush title="Histórico">
-        {!payouts.data ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={36} />)}</div>
+        {!payouts.data ? <SkeletonRows n={3} />
           : !payouts.data.data.length ? <Empty icon={<I.wallet />} title="Nenhum saque ainda" text="Os saques feitos pela SuyPay, pelo painel ou pela API, aparecem aqui com a situação de cada um." />
             : <DataList rows={payouts.data.data} rowKey={(p: any) => p.id} onRow={(p: any) => ['pending', 'processing'].includes(p.status) && sync(p)} columns={[
               { key: 'amount', label: 'Valor', render: (p: any) => <Amount cents={p.amount} />, mobile: 'title' },
@@ -93,7 +93,7 @@ export function Payouts() {
 
       <Card title="Chaves Pix salvas" subtitle="Saques para terceiros só vão para estas chaves. Uma chave nova fica liberada 1 hora depois de salva."
         actions={owner && <Button size="sm" icon={<I.plus />} onClick={() => setAddingKey(true)}>Salvar chave</Button>} flush>
-        {!destinations.data ? <div className="card-body"><Skeleton h={36} /></div>
+        {!destinations.data ? <SkeletonRows n={1} />
           : !destinations.data.data.length ? <Empty icon={<I.shield />} title="Nenhuma chave salva" text={owner ? 'Salve a chave Pix de quem vai receber: sua conta pessoal, um sócio, um fornecedor.' : 'Só o dono da empresa salva chaves Pix.'} />
             : <ul className="dest-list">{destinations.data.data.map((d: any) => (
               <li key={d.id}>
@@ -105,7 +105,7 @@ export function Payouts() {
       </Card>
 
       <Card title="Segurança dos saques">
-        {!settings.data ? <Skeleton h={60} /> : <div className="stack">
+        {!settings.data ? <div className="skel-rows">{[1, 2].map((i) => <div key={i} className="skel-row" style={{ minHeight: 64 }}><span className="skel-row-main"><Skeleton h={13} w="34%" /><Skeleton h={10} w="72%" /></span><Skeleton h={24} w={40} r={99} /></div>)}</div> : <div className="stack">
           <div className="setting-row">
             <span><b>Saques pela API</b><small>Desligado, só quem entra no painel faz saques. Ligado, chaves de API completas podem sacar para a conta cadastrada ou para as chaves salvas acima. Chaves restritas nunca sacam.</small></span>
             <Switch checked={settings.data.api_enabled} disabled={!owner} label="Saques pela API" onChange={(v) => saveSettings({ api_enabled: v })} />

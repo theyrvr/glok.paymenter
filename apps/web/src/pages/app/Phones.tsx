@@ -35,7 +35,7 @@ export function PhonesCard() {
   const s = useSession()
   const toast = useToast()
   const confirm = useConfirm()
-  const { data, reload } = useApi<{ data: any[]; events: string[] }>('/v1/me/devices', [], { every: 0 })
+  const { data, reload, setData } = useApi<{ data: any[]; events: string[] }>('/v1/me/devices', [], { every: 0 })
   const [busy, setBusy] = useState<string | null>(null)
   const computer = isDesktopApp()
   const native = isNativeApp() || computer
@@ -54,10 +54,12 @@ export function PhonesCard() {
   const checked = state !== null
   const off = native && checked && !!data && !data.data.some((d) => d.id === here)
 
+  // the list changes at once and the server follows: each switch builds on what is on screen, so quick taps on
+  // several of them never undo each other
   const save = async (d: any, patch: Record<string, unknown>) => {
-    setBusy(d.id)
-    try { await api(`/v1/me/devices/${d.id}`, { method: 'PATCH', body: patch }); reload() }
-    catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(null) }
+    setData((cur) => cur && { ...cur, data: cur.data.map((x) => (x.id === d.id ? { ...x, ...patch } : x)) })
+    try { await api(`/v1/me/devices/${d.id}`, { method: 'PATCH', body: patch }) }
+    catch (e) { toast((e as Error).message, 'bad'); reload() }
   }
   const test = async (d: any) => {
     setBusy(`t:${d.id}`)
@@ -121,7 +123,7 @@ export function PhonesCard() {
                     <div className="nav-h">{title}</div>
                     <div className="phone-events">
                       {shown.map((ev) => (
-                        <Checkbox key={ev} checked={d.prefs.events.includes(ev)} disabled={busy === d.id}
+                        <Checkbox key={ev} checked={d.prefs.events.includes(ev)}
                           onChange={(on) => save(d, { prefs: { ...d.prefs, events: on ? [...d.prefs.events, ev] : d.prefs.events.filter((x: string) => x !== ev) } })}>{EVENT_LABEL[ev] ?? ev}</Checkbox>
                       ))}
                     </div>
@@ -130,11 +132,11 @@ export function PhonesCard() {
               })}
               <div className="row wrap" style={{ gap: 12, justifyContent: 'space-between' }}>
                 <span className="small">Avisar também do modo de teste<small className="xs muted" style={{ display: 'block' }}>Chegam com “Teste” no começo{d.platform === 'desktop' ? '' : ', num canal só delas no celular'}</small></span>
-                <Switch checked={!!d.prefs.test} disabled={busy === d.id} label="Avisar também do modo de teste" onChange={(v) => save(d, { prefs: { ...d.prefs, test: v } })} />
+                <Switch checked={!!d.prefs.test} label="Avisar também do modo de teste" onChange={(v) => save(d, { prefs: { ...d.prefs, test: v } })} />
               </div>
               {s.orgs.length > 1 && <div className="row wrap" style={{ gap: 12, justifyContent: 'space-between' }}>
                 <span className="small">Avisar das vendas de {s.org?.name}</span>
-                <Switch checked={!d.muted_orgs.includes(s.org?.id)} disabled={busy === d.id} label={`Avisar das vendas de ${s.org?.name}`}
+                <Switch checked={!d.muted_orgs.includes(s.org?.id)} label={`Avisar das vendas de ${s.org?.name}`}
                   onChange={(v) => save(d, { muted_orgs: v ? d.muted_orgs.filter((o: string) => o !== s.org?.id) : [...d.muted_orgs, s.org?.id] })} />
               </div>}
             </section>

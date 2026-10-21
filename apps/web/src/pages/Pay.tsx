@@ -127,7 +127,7 @@ const trackingFrom = (params: URLSearchParams) => {
 
 const TEST_PROVIDER: Record<string, string> = {
   woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter', wyvipay: 'Wyvi Pay', rivoopay: 'RivooPay', asaas: 'Asaas',
-  pagarme: 'Pagar.me', pagbank: 'PagBank', tribopay: 'TriboPay', abacatepay: 'AbacatePay',
+  pagarme: 'Pagar.me', pagbank: 'PagBank', tribopay: 'TriboPay', abacatepay: 'AbacatePay', kavropay: 'KavroPay',
 }
 
 const METHOD_NAME: Record<string, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
@@ -250,10 +250,19 @@ export function Pay() {
     lastStatus.current = p.status
     if (before !== p.status && id) notifyParent(id, p.status)
     if (!before || !['requires_method', 'pending', 'processing'].includes(before) || !['succeeded', 'partially_refunded'].includes(p.status)) return
-    setScene('in'); setPrinted(true)
-    const out = setTimeout(() => setScene('out'), 1900)
-    const gone = setTimeout(() => setScene(null), 1900 + 460)
-    return () => { clearTimeout(out); clearTimeout(gone) }
+    // On a phone the buyer pays in the bank's app, with this page in the background: the celebration waits until
+    // they come back to it, instead of playing (and ending) where nobody sees it.
+    let out: ReturnType<typeof setTimeout>, gone: ReturnType<typeof setTimeout>
+    const play = () => {
+      if (document.visibilityState === 'hidden') return
+      document.removeEventListener('visibilitychange', play)
+      setScene('in'); setPrinted(true)
+      out = setTimeout(() => setScene('out'), 1900)
+      gone = setTimeout(() => setScene(null), 1900 + 460)
+    }
+    document.addEventListener('visibilitychange', play)
+    play()
+    return () => { document.removeEventListener('visibilitychange', play); clearTimeout(out); clearTimeout(gone) }
   }, [p?.id, p?.status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // a declined card or a failed attempt comes back as a link to pay again, with what went wrong

@@ -33,7 +33,7 @@ export const createSubscriptionSchema = z.object({
   tracking: trackingSchema.optional(),
 }).refine((s) => s.amount || s.first_amount, { message: 'Informe o valor de cada cobrança (ou ao menos o da primeira).', path: ['amount'] })
   .refine((s) => s.method === 'card' || !!s.customer.document, { message: 'O Pix Automático precisa do CPF ou CNPJ do cliente.', path: ['customer', 'document'] })
-  .refine((s) => (s.method === 'card') === !!s.card_id, { message: 'Assinatura por cartão precisa de card_id (cartão salvo em /v1/cards), e só ela.', path: ['card_id'] })
+  .refine((s) => s.method === 'card' || !s.card_id, { message: 'card_id é só para assinatura por cartão (method: card).', path: ['card_id'] })
 
 export function addPeriod(date: string, f: Frequency, times = 1) {
   const d = new Date(`${date}T12:00:00Z`)
@@ -244,6 +244,8 @@ export async function cancelSubscription(orgId: string, subId: string) {
     }
   }
   const [u] = await sql`update subscriptions set status = 'canceled', canceled_at = now(), updated_at = now() where id = ${s.id} returning *`
+  // a card subscription still waiting for its card: the link where the customer would type it stops working too
+  if (s.method === 'card' && s.status === 'pending') await sql`update payments set status = 'canceled', updated_at = now() where subscription_id = ${s.id} and status = 'requires_method'`
   const out = await withCustomer(u)
   await emit(orgId, 'subscription.canceled', out, { provider: s.provider })
   return out
@@ -321,24 +323,43 @@ const CARD_ATTEMPTS = 4
 
 async function createCardSubscription(orgId: string, mode: Mode, input: z.infer<typeof createSubscriptionSchema>) {
   const { getCard } = await import('./cards.js')
-  const card = await getCard(orgId, mode, input.card_id!)
+  const card = input.card_id ? await getCard(orgId, mode, input.card_id) : null
   const start = input.start_date ?? today()
   if (start < today()) throw badRequest('A data de início não pode estar no passado.', 'start_date')
   if (input.end_date && input.end_date < start) throw badRequest('O fim não pode vir antes do início.', 'end_date')
+  if (!card && start !== today()) throw badRequest('Sem card_id, o cliente cadastra o cartão pagando o primeiro ciclo: a assinatura começa hoje.', 'start_date')
   if (input.provider_account_id) {
     const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId} and environment = ${envForMode(mode)} and enabled`
     if (!a || !getProvider(a.provider).capabilities?.vaultCard) throw badRequest('Essa conta não recebe cartão salvo na SuyPay.', 'provider_account_id')
   }
   const customer = await upsertCustomer(orgId, mode, input.customer)
-  if (card.customer_id && card.customer_id !== customer.id) throw badRequest('Esse cartão é de outro cliente.', 'card_id')
+  if (card?.customer_id && card.customer_id !== customer.id) throw badRequest('Esse cartão é de outro cliente.', 'card_id')
   const chargeNow = start === today()
   const row = {
-    id: id('sub'), org_id: orgId, mode, method: 'card', card_id: card.id, status: chargeNow ? 'pending' : 'active', customer_id: customer.id,
+    id: id('sub'), org_id: orgId, mode, method: 'card', card_id: card?.id ?? null, status: chargeNow ? 'pending' : 'active', customer_id: customer.id,
     description: input.description ?? null, amount: input.amount ?? null, first_amount: input.first_amount ?? input.amount!, frequency: input.frequency,
     start_date: start, end_date: input.end_date ?? null, next_charge_date: chargeNow ? addPeriod(start, input.frequency) : start, retry: input.retry,
     provider: null, provider_account_id: input.provider_account_id ?? null, metadata: input.metadata as any, tracking: cleanTracking(input.tracking) as any,
   }
   const [s] = await sql`insert into subscriptions ${sql(row)} returning *`
+  if (!card) {
+    // No card yet: the customer types it on a card-only payment link (into the vault, never here). Paying the first
+    // cycle saves the card on the subscription (routes/public.ts) and activates it; the next cycles charge it alone.
+    const { createPayment } = await import('./payments.js')
+    try {
+      const link = await createPayment(orgId, mode, {
+        amount: Number(s.first_amount), currency: 'BRL', description: s.description ?? 'Assinatura', metadata: s.metadata ?? {},
+        customer: input.customer, payment_methods: ['card'], provider_account_id: s.provider_account_id ?? undefined, tracking: s.tracking ?? undefined,
+      } as any, `sub:${s.id}:link`, undefined, { subscriptionId: s.id })
+      const [u] = await sql`update subscriptions set approval_url = ${link.payment_url ?? null} where id = ${s.id} returning *`
+      const out = await withCustomer(u)
+      await emit(orgId, 'subscription.created', out)
+      return { ...out, latest_payment: link }
+    } catch (e) {
+      await sql`delete from subscriptions where id = ${s.id}`
+      throw e
+    }
+  }
   await emit(orgId, 'subscription.created', await withCustomer(s))
   if (!chargeNow) {
     await emit(orgId, 'subscription.activated', await withCustomer(s))

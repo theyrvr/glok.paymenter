@@ -57,6 +57,30 @@ export function useExitGhost(ref: React.RefObject<HTMLElement>, ms: number, show
   }, [shown]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/**
+ * Closing by tapping outside only closes. A layer used to close on pointerdown, so the click that followed fell
+ * through to whatever was under it (the button that opened it, a row, a link) and pressed it too. A backdrop now
+ * closes on its own click, started and ended on it; a popover, which has no backdrop, eats the one click that
+ * closed it.
+ */
+export function useBackdrop(onClose: () => void) {
+  const down = useRef(false)
+  return {
+    onPointerDown: (e: React.PointerEvent) => { down.current = e.target === e.currentTarget },
+    onClick: (e: React.MouseEvent) => { if (down.current && e.target === e.currentTarget) onClose(); down.current = false },
+  }
+}
+
+function swallowClick() {
+  const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); off() }
+  const off = () => { document.removeEventListener('click', stop, true); document.removeEventListener('pointerdown', later, true); clearTimeout(t) }
+  // a scroll or drag that never became a click: the next press is a new one
+  const later = () => off()
+  document.addEventListener('click', stop, true)
+  setTimeout(() => document.addEventListener('pointerdown', later, true))
+  const t = setTimeout(off, 800)
+}
+
 /* ── popover (anchored, flips when out of room) ─────────────── */
 type PopoverProps = { anchor: HTMLElement | null; open: boolean; onClose: () => void; children: ReactNode; align?: 'start' | 'end'; width?: number | 'anchor'; className?: string }
 
@@ -88,7 +112,7 @@ function PopoverLayer({ anchor, open, onClose, children, align = 'start', width,
 
   useEffect(() => {
     if (!open) return
-    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose() }
+    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) { swallowClick(); onClose() } }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { onClose(); anchor?.focus() } }
     document.addEventListener('pointerdown', down)
     document.addEventListener('keydown', key)
@@ -202,8 +226,9 @@ function ModalLayer({ open, onClose, title, description, children, footer, size 
   useLockScroll(true)
   useEscape(open, onClose)
   useExitGhost(ref, 220)
+  const backdrop = useBackdrop(onClose)
   return createPortal(
-    <div ref={ref} className="layer" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="layer" {...backdrop}>
       <div className={`modal modal-${size}`} role="dialog" aria-modal>
         {title && (
           <header className="modal-head">
@@ -230,9 +255,10 @@ function SheetLayer({ open, onClose, title, description, children, footer }: Lay
   useLockScroll(true)
   useEscape(open, onClose)
   useExitGhost(ref, 260)
+  const backdrop = useBackdrop(onClose)
   const end = () => { if (drag > 90) onClose(); setDrag(0); start.current = null }
   return createPortal(
-    <div ref={ref} className="layer layer-sheet" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={ref} className="layer layer-sheet" {...backdrop}>
       <div className="sheet" role="dialog" aria-modal style={drag ? { transform: `translateY(${drag}px)`, transition: 'none' } : undefined}>
         <div className="sheet-grab" onPointerDown={(e) => { start.current = e.clientY; (e.target as HTMLElement).setPointerCapture(e.pointerId) }}
           onPointerMove={(e) => start.current != null && setDrag(Math.max(0, e.clientY - start.current))} onPointerUp={end} onPointerCancel={end}>

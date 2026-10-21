@@ -39,7 +39,7 @@ export function DeliveryCard({ payment, onSaved }: { payment: any; onSaved: () =
       <Card title="Entrega" subtitle={f ? 'Vai junto na defesa se o cliente contestar' : 'É a prova que mais pesa se o cliente abrir um MED ou chargeback'}
         actions={<Button size="sm" variant={f ? 'ghost' : 'secondary'} icon={f ? <I.edit /> : <I.plus />} onClick={() => setOpen(true)}>{f ? 'Editar' : 'Comprovar entrega'}</Button>}>
         {f ? <ul className="proof-lines">{lines.map((l) => <li key={l}><I.check />{l}</li>)}</ul>
-          : <p className="muted small" style={{ margin: 0 }}>Registre o rastreio, a data de entrega, os acessos ou a nota fiscal. Pela API: <code>POST /v1/payments/{payment.id}/fulfillment</code>.</p>}
+          : <p className="muted small" style={{ margin: 0 }}>Registre o rastreio, a data de entrega, os acessos ou a nota fiscal.</p>}
       </Card>
       {open && <DeliveryDialog payment={payment} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved() }} />}
     </>
@@ -96,7 +96,7 @@ function DeliveryDialog({ payment, onClose, onSaved }: { payment: any; onClose: 
 /** What the contested sale proves, one line each, with the dossier that goes as the proof link */
 export function ProofList({ disputeId }: { disputeId: string }) {
   const { data } = useApi(`/v1/disputes/${disputeId}/proofs`)
-  if (!data) return <div className="stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={20} />)}</div>
+  if (!data) return <div className="skel-rows" aria-busy="true">{[1, 2, 3, 4].map((i) => <div key={i} className="skel-row" style={{ minHeight: 44, justifyContent: 'flex-start' }}><Skeleton h={18} w={18} r={99} /><span className="skel-row-main"><Skeleton h={12} w={`${30 + i * 9}%`} /></span></div>)}</div>
   const have = data.proofs.filter((p: any) => p.ok).length
   return (
     <div className="proofs" data-flow>

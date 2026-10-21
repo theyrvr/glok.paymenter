@@ -10,6 +10,9 @@ import { runReconciliation } from '../services/reconcile.js'
 import { cancelSubscription, chargeSchema, chargeSubscription, createSubscription, createSubscriptionSchema, listSubscriptions, subscriptionDetail } from '../services/subscriptions.js'
 import { decideRoute } from '../services/routing.js'
 import { listCards } from '../services/cards.js'
+import { disputeProofs } from '../services/disputes.js'
+import { eventPayload } from '../services/events.js'
+import { providers } from '../providers/index.js'
 import { serializeAccount, serializePayment } from '../services/serialize.js'
 import { balances, serializePayout } from '../services/payouts.js'
 import { listOf, pageOf } from '../lib/page.js'
@@ -69,6 +72,26 @@ const tools: Tool[] = [
       const input = createPaymentSchema.parse({ ...rest, card: card_token || card_id ? { token: card_token, id: card_id, installments } : undefined })
       const { feeForPayment } = await import('../services/appfees.js')
       return createPayment(a.orgId, a.mode, input, args.idempotency_key, undefined, { createdBy: actorOf(a), ownOnly: ownOnly(a), applicationFee: await feeForPayment(a, input.amount, input.application_fee_amount) })
+    },
+  },
+  {
+    name: 'create_payment_link',
+    title: 'Create payment link',
+    description: 'Create a payment link: a page (payment_url) where the customer chooses how to pay (Pix, card or boleto, or only the ones in payment_methods) and completes any data the account needs. Send payment_url to the customer. A refused card reopens the link with the reason, so the customer can try again. Amount in cents (BRL).',
+    inputSchema: obj({
+      amount: { type: 'integer', minimum: 1, description: 'Cents. 1990 = R$ 19,90' },
+      description: { type: 'string' },
+      customer: obj({ name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ. If missing, the page asks the customer when the chosen method needs it' }, phone: { type: 'string' } }, ['name']),
+      payment_methods: { type: 'array', items: { type: 'string', enum: ['pix', 'card', 'boleto'] }, description: 'Limit the methods offered. Default: every method a connected account takes' },
+      expires_in_minutes: { type: 'integer', minimum: 5 },
+      metadata: { type: 'object', additionalProperties: { type: 'string' } },
+      idempotency_key: { type: 'string' },
+    }, ['amount', 'customer']),
+    run: async (a, args) => {
+      const { idempotency_key, ...rest } = args
+      const input = createPaymentSchema.parse(rest)
+      const { feeForPayment } = await import('../services/appfees.js')
+      return createPayment(a.orgId, a.mode, input, idempotency_key, undefined, { createdBy: actorOf(a), ownOnly: ownOnly(a), applicationFee: await feeForPayment(a, input.amount, input.application_fee_amount) })
     },
   },
   {
@@ -188,17 +211,20 @@ const tools: Tool[] = [
   {
     name: 'create_pix_automatic',
     title: 'Create subscription (Pix Automático or card)',
-    description: 'Start a subscription. method "pix_automatic" (default): returns approval.qr_code; the customer scans it in the bank app, pays the first cycle and authorizes the next ones (Asaas, Woovi or the test account; CPF/CNPJ required, Woovi also the full address). method "card": charges a card saved in SuyPay (card_id, see list_cards) now and on every cycle, through any account that takes saved cards, with failover; failed cycles are retried 3 times, 2 days apart, then the subscription turns past_due.',
+    description: 'Start a subscription. method "pix_automatic" (default): returns approval.qr_code; the customer scans it in the bank app, pays the first cycle and authorizes the next ones (accounts with Pix Automático, see list_providers; CPF/CNPJ required, some accounts also the full address). method "card" with card_id: charges a card saved in SuyPay (see list_cards) now and on every cycle. method "card" without card_id: returns approval.url, a card-only page where the customer types the card and pays the first cycle; the card is saved and the next cycles are charged by SuyPay. Cards go through any account that takes saved cards, with failover; failed cycles are retried 3 times, 2 days apart, then the subscription turns past_due.',
     inputSchema: obj({
       method: { type: 'string', enum: ['pix_automatic', 'card'] },
-      card_id: { type: 'string', description: 'Required for method "card"' },
+      card_id: { type: 'string', description: 'Optional for method "card": a saved card. Without it the customer types the card on approval.url' },
       customer: obj({ name: { type: 'string' }, document: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, address: { type: 'object' } }, ['name']),
       frequency: { type: 'string', enum: ['weekly', 'monthly', 'quarterly', 'semiannually', 'annually'] },
       amount: { type: 'integer', description: 'Cents per cycle. Omit for a variable amount' },
       first_amount: { type: 'integer', description: 'Cents charged on approval. Defaults to amount' },
       description: { type: 'string' },
       start_date: { type: 'string', description: 'YYYY-MM-DD, defaults to today' },
-      retry: { type: 'boolean', description: 'Let the bank retry a failed cycle (up to 3 times in 7 days)' },
+      end_date: { type: 'string', description: 'YYYY-MM-DD, last cycle. Omit for no end' },
+      retry: { type: 'boolean', description: 'Retry a failed cycle (Pix: the bank, up to 3 times in 7 days; card: 3 times, 2 days apart)' },
+      provider_account_id: { type: 'string', description: 'Force one connected account. Default: the cheapest able one (card: the routing rules)' },
+      metadata: { type: 'object', additionalProperties: { type: 'string' } },
     }, ['customer', 'frequency']),
     run: (a, args) => createSubscription(a.orgId, a.mode, createSubscriptionSchema.parse(args)),
   },
@@ -220,23 +246,23 @@ const tools: Tool[] = [
   },
   {
     name: 'get_pix_automatic',
-    title: 'Get Pix Automático',
-    description: 'One recurring Pix (sub_...) with the cycles charged so far.',
+    title: 'Get subscription',
+    description: 'One subscription (sub_..., Pix Automático or card) with the cycles charged so far and, while pending, approval (QR code or link).',
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { readOnlyHint: true },
     run: (a, { id }) => subscriptionDetail(a.orgId, id),
   },
   {
     name: 'charge_pix_automatic',
-    title: 'Charge a Pix Automático cycle',
-    description: 'Create the next cycle of an active Pix Automático now (accounts where SuyPay creates the cycles, such as Asaas). due_date must be 2 to 10 business days ahead. Fixed-amount authorizations are charged automatically every day by SuyPay; use this for variable amounts.',
+    title: 'Charge a subscription cycle',
+    description: 'Charge a cycle now. Card: the saved card is charged at once (also how a past_due subscription comes back). Pix Automático: creates the next cycle on accounts where SuyPay creates the cycles; due_date must be 2 to 10 business days ahead. Fixed amounts are charged automatically; use this for variable amounts.',
     inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, due_date: { type: 'string', description: 'YYYY-MM-DD' } }, ['id']),
     run: (a, { id, ...rest }) => chargeSubscription(a.orgId, id, chargeSchema.parse(rest)),
   },
   {
     name: 'cancel_pix_automatic',
-    title: 'Cancel Pix Automático',
-    description: 'Cancel a recurring Pix. No further cycles are charged. Confirm with the user first.',
+    title: 'Cancel subscription',
+    description: 'Cancel a subscription (Pix Automático or card). No further cycles are charged; a pending card link stops working. Confirm with the user first.',
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true },
     run: (a, { id }) => cancelSubscription(a.orgId, id),
@@ -252,9 +278,63 @@ const tools: Tool[] = [
   {
     name: 'submit_dispute_evidence',
     title: 'Answer a dispute',
-    description: 'Send the merchant defense for a dispute (dp_...): a short explanation and public links to proof (invoice, delivery, chat). Supported on Stripe and Woovi; other accounts are answered in their own panel. Confirm the text with the user first.',
+    description: 'Send the merchant defense for a dispute (dp_...): a short explanation and public links to proof (invoice, delivery, chat). SuyPay usually sends one by itself when the dispute arrives (auto_defense in list_disputes). Only accounts with dispute_evidence in list_providers take it by API; each has its own text size and link rules, checked before sending. Confirm the text with the user first.',
     inputSchema: obj({ id: { type: 'string' }, text: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } } }, ['id', 'text']),
     run: (a, { id, ...rest }) => submitEvidence(a.orgId, id, evidenceSchema.parse(rest)),
+  },
+  {
+    name: 'get_dispute_proofs',
+    title: 'Proofs of a disputed sale',
+    description: 'What SuyPay can prove for a dispute (dp_...): each proof (paid, buyer identified, page visit, receipt viewed, delivery...) with ok/missing and a tip, the Central Bank rule that applies to the reason, and the public dossier URL sent with the defense. Use record_fulfillment to add a missing delivery.',
+    inputSchema: obj({ id: { type: 'string' } }, ['id']),
+    annotations: { readOnlyHint: true },
+    run: (a, { id }) => disputeProofs(a.orgId, id),
+  },
+  {
+    name: 'list_customers',
+    title: 'List customers',
+    description: 'Customers of the current mode, newest first, with how many payments each made and the total paid (cents). q searches name, e-mail, CPF/CNPJ or id.',
+    inputSchema: obj({ q: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
+    annotations: { readOnlyHint: true },
+    run: async (a, q) => {
+      const pg = mcpPage(q, 20)
+      const search = q.q ? `%${String(q.q).slice(0, 200)}%` : null
+      const rows = await sql`
+        with page as (
+          select * from customers cu where cu.org_id = ${a.orgId} and cu.mode = ${a.mode}
+            ${search ? sql`and (cu.name ilike ${search} or cu.email ilike ${search} or cu.document ilike ${search} or cu.id ilike ${search})` : sql``}
+          order by cu.created_at desc, cu.id desc limit ${pg.limit + 1} offset ${pg.offset})
+        select page.*, t.payments, t.total from page left join lateral (
+          select count(*)::int as payments, coalesce(sum(p.amount) filter (where p.status = 'succeeded'), 0)::bigint as total from payments p where p.customer_id = page.id) t on true
+        order by page.created_at desc, page.id desc`
+      return listOf(rows, pg, (r) => ({ ...r, total: num(r.total), org_id: undefined, provider_refs: undefined }))
+    },
+  },
+  {
+    name: 'list_events',
+    title: 'List events',
+    description: 'The event log (the same objects webhooks deliver), newest first: payment.succeeded, payment.refunded, dispute.created, subscription.activated, payout.paid... Filter by type or payment_id.',
+    inputSchema: obj({ type: { type: 'string' }, payment_id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
+    annotations: { readOnlyHint: true },
+    run: async (a, q) => {
+      const pg = mcpPage(q, 20)
+      const rows = await sql`
+        select * from events where org_id = ${a.orgId} and (mode = ${a.mode} or mode is null)
+          ${q.type ? sql`and type = ${q.type}` : sql``} ${q.payment_id ? sql`and payment_id = ${q.payment_id}` : sql``}
+        order by created_at desc, id desc limit ${pg.limit + 1} offset ${pg.offset}`
+      return listOf(rows, pg, (e) => ({ ...eventPayload(e), provider: e.provider, payment_id: e.payment_id, created_at: e.created_at }))
+    },
+  },
+  {
+    name: 'list_routing_rules',
+    title: 'List routing rules',
+    description: 'The routing rules in order: conditions (method, amount range, metadata), the accounts each sends to, and failover. Payments that match no rule go by the default strategy. Use simulate_routing to see the result for one sale.',
+    inputSchema: obj({}),
+    annotations: { readOnlyHint: true },
+    run: async (a) => {
+      const rows = await sql`select * from routing_rules where org_id = ${a.orgId} order by position, created_at`
+      return { data: rows.map((r) => ({ object: 'routing_rule', ...r, org_id: undefined })) }
+    },
   },
   {
     name: 'get_overview',
@@ -323,8 +403,8 @@ async function handle(msg: any, auth: AuthCtx) {
       return rpc(id, {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'suypay', title: 'SuyPay Payments', version: '1.1.0' },
-        instructions: `SuyPay orchestrates Brazilian payment accounts (Mercado Pago, Asaas, Efí, Stripe, Appmax, Woovi, Inter, EvoPay, Wyvi Pay, Pagmaster, ClownPay, InvictusPay, TriboPay, PagBank, RivooPay). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment and share payment_url with the customer. For recurring Pix use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
+        serverInfo: { name: 'suypay', title: 'SuyPay Payments', version: '1.2.0' },
+        instructions: `SuyPay orchestrates Brazilian payment accounts (${Object.values(providers).filter((p) => p.id !== 'sandbox').map((p) => p.name).join(', ')}). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment (or a payment link, where the customer picks the method) and share payment_url with the customer. For subscriptions (Pix Automático or card) use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
       })
     }
     case 'ping':

@@ -5,11 +5,11 @@ import { Amount, Via, MoreRows } from '../../components/bits'
 import { I } from '../../components/icons'
 import { useAccounts } from '../../lib/accounts'
 import { api } from '../../lib/api'
-import { date, DISPUTE_STATUS_LABEL, money } from '../../lib/format'
+import { date, DISPUTE_STATUS_LABEL, docsUrl, money } from '../../lib/format'
 import { useFreshRows } from '../../lib/live'
 import { useCan } from '../../lib/perms'
 import { useApi, usePagedApi } from '../../lib/useApi'
-import { Badge, Button, Card, DataList, Dialog, Empty, Field, Notice, PageHeader, providerName, Segmented, Skeleton, Textarea, useToast, type Tone } from '../../ui'
+import { Badge, Button, Card, DataList, Dialog, Empty, Field, Notice, PageHeader, providerName, Segmented, Skeleton, Textarea, useToast, type Tone, SkeletonRows } from '../../ui'
 import { ProofList } from './Proofs'
 
 const TONE: Record<string, Tone> = { open: 'bad', under_review: 'warn', won: 'ok', lost: 'neutral', canceled: 'neutral' }
@@ -52,7 +52,6 @@ export function Disputes() {
   const canAnswer = (d: any) => can('disputes.respond') && ['open', 'under_review'].includes(d.status) && !d.evidence_sent_at && !!accountOf(d)?.caps?.dispute_evidence
   // how each connected account deals with MED, so nobody waits for an alert that never comes
   const providersHere = [...new Map(list.map((a: any) => [a.provider, a])).values()].filter((a: any) => a.provider !== 'sandbox')
-  const answerHere = providersHere.filter((a: any) => a.caps?.dispute_evidence).map((a: any) => providerName(a.provider))
   const alertOnly = providersHere.filter((a: any) => a.caps?.disputes && !a.caps?.dispute_evidence)
   const elsewhere = providersHere.filter((a: any) => !a.caps?.disputes && a.caps?.disputes_note)
 
@@ -61,7 +60,7 @@ export function Disputes() {
       <PageHeader title="Contestações" subtitle="Quando um cliente pede o dinheiro de volta: MED no Pix e chargeback no cartão. Toda contestação ganha uma defesa com as provas da venda e as regras do Banco Central, enviada sozinha quando a conta aceita." />
       <Segmented value={status} onChange={setStatus} options={FILTERS} />
       <Card flush>
-        {!data ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={36} />)}</div>
+        {!data ? <SkeletonRows n={3} />
           : !data.data.length ? (
             <Empty icon={<I.shield />} title={status === 'open' ? 'Nenhuma contestação em aberto' : 'Nada aqui'} text="Quando uma conta avisar que um cliente contestou um pagamento, ele aparece aqui com o prazo para responder." />
           ) : (
@@ -76,13 +75,8 @@ export function Disputes() {
           )}
       </Card>
       <MoreRows list={rows} />
-      {providersHere.length > 0 && <Card title="Como cada conta trata contestações">
-        <ul className="dispute-how">
-          {answerHere.length > 0 && <li><Badge tone="ok" dot>Responde aqui</Badge><span>{answerHere.join(', ')}: o aviso chega na hora e a defesa sai daqui da SuyPay.</span></li>}
-          {alertOnly.map((a: any) => <li key={a.provider}><Badge tone="info" dot>Aviso aqui</Badge><span>{a.caps.disputes_note ?? `${providerName(a.provider)} avisa a contestação; a defesa é feita no painel dela.`}</span></li>)}
-          {elsewhere.map((a: any) => <li key={a.provider}><Badge dot>No painel da conta</Badge><span>{a.caps.disputes_note}</span></li>)}
-        </ul>
-      </Card>}
+      {/* provider-neutral on purpose (design/DESIGN.md): which account answers where lives in the docs table */}
+      {elsewhere.length + alertOnly.length > 0 && <p className="muted small" style={{ margin: 0 }}>Algumas contas recebem a defesa só no painel delas: a SuyPay deixa o texto pronto para copiar. <a className="link" href={docsUrl('/disputes')} target="_blank" rel="noreferrer">Como cada conta funciona <I.external /></a></p>}
       {draft && <DraftDialog dispute={draft} provider={providerName(draft.provider)} onClose={() => setDraft(null)} />}
       {answer && <AnswerDialog dispute={answer} rules={accountOf(answer)?.caps?.dispute_evidence} provider={providerName(answer.provider)} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
     </>

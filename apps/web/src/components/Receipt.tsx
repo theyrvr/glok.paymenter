@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { API } from '../lib/api'
 import { date, money } from '../lib/format'
 import { Button, RollNumber, Swap } from '../ui'
@@ -9,9 +9,10 @@ import { Qr } from './Qr'
  * The receipt of a paid sale: it is the payment card itself once paid, written in the card's own lines and type,
  * and the same content as the PDF (server/lib/receipt-pdf.ts) and the printed page.
  *
- * It is generated line by line: a pink marker (the print head) steps down the slip and each line comes out of its
- * own edge as the marker reaches it, one per beat (design/MOTION.md, "Impressão"). It prints when the page saw the
- * payment happen and the first time this browser opens the receipt; after that it is simply there.
+ * It comes out line by line, top to bottom: each line rises out of its own edge a beat after the one above, the
+ * amount rolls up from zeros as its line arrives, and the actions come last (design/MOTION.md, "Impressão"). All
+ * of it is CSS on a timeline that starts once, so nothing steps or jitters. It prints when the page saw the payment
+ * happen and the first time this browser opens the receipt; after that it is simply there.
  *
  * Nothing here can be selected (it is a document, not a form); codes are copied with a tap.
  */
@@ -24,7 +25,8 @@ type ReceiptData = {
 
 const METHOD: Record<string, string> = { pix: 'Pix', card: 'Cartão de crédito', boleto: 'Boleto' }
 const BRAND: Record<string, string> = { visa: 'Visa', mastercard: 'Mastercard', master: 'Mastercard', elo: 'Elo', amex: 'Amex', hipercard: 'Hipercard' }
-const BEAT = 130
+const BEAT = 70
+const LINE = 560
 
 /** True only the first time this browser shows this receipt */
 function firstView(code: string) {
@@ -54,27 +56,16 @@ export function Receipt({ r, paymentId, token, merchant, logo, description, mode
   print: boolean; delay?: number; refunded?: boolean
 }) {
   const [printing] = useState(() => print || firstView(r.code))
-  const slip = useRef<HTMLDivElement>(null)
-  const head = useRef<HTMLElement>(null)
-  // -1: nothing out yet; n: lines 0..n are out; Infinity: all of it
-  const [step, setStep] = useState(printing ? -1 : Infinity)
+  // printing: the lines are out once the last one finished; the amount rolls when its line comes out
+  const [done, setDone] = useState(!printing)
+  const [rolling, setRolling] = useState(!printing)
+  const lines = 4 + (description ? 1 : 0) + (r.card ? 1 : 0) + (r.payer ? 1 : 0) + (r.payer?.document ? 1 : 0) + (r.amount_refunded > 0 ? 1 : 0) + (r.end_to_end_id ? 1 : 0) + (r.boleto?.digitable_line ? 1 : 0)
   useEffect(() => {
     if (!printing) return
-    const n = slip.current?.querySelectorAll('[data-line]').length ?? 0
-    let i = -1, t: ReturnType<typeof setInterval> | undefined
-    const start = setTimeout(() => {
-      t = setInterval(() => { i++; setStep(i); if (i >= n) { clearInterval(t); setTimeout(() => setStep(Infinity), 420) } }, BEAT)
-    }, delay)
-    return () => { clearTimeout(start); clearInterval(t) }
-  }, [printing, delay])
-  // the head sits under the last line out, gliding to the next one each beat
-  useLayoutEffect(() => {
-    const lines = slip.current?.querySelectorAll<HTMLElement>('[data-line]')
-    if (!head.current || !lines) return
-    const at = Math.min(Math.max(step, 0), lines.length - 1)
-    const el = lines[at]
-    head.current.style.transform = `translateY(${step < 0 ? 0 : el.offsetTop + el.offsetHeight}px)`
-  }, [step])
+    const roll = setTimeout(() => setRolling(true), delay + BEAT)
+    const end = setTimeout(() => setDone(true), delay + (lines + 1) * BEAT + LINE + 80)
+    return () => { clearTimeout(roll); clearTimeout(end) }
+  }, [printing, delay, lines])
 
   const pdf = `${API}/public/payments/${encodeURIComponent(paymentId)}/receipt.pdf?t=${encodeURIComponent(token)}`
   const url = typeof location !== 'undefined' ? location.href.replace(/([?&])embed=1&?/, '$1').replace(/[?&]$/, '') : ''
@@ -93,17 +84,15 @@ export function Receipt({ r, paymentId, token, merchant, logo, description, mode
   ]
   let n = 0
   const line = () => ({ 'data-line': '', style: { ['--n' as string]: n++ } })
-  const done = step === Infinity
   return (
-    <article className={`rc ${printing && !done ? 'is-printing' : ''}`} style={{ ['--step' as string]: Number.isFinite(step) ? step : 999 }} aria-label="Comprovante de pagamento">
-      <div className="rc-slip" ref={slip}>
-        {printing && !done && <i className="rc-head" ref={head} aria-hidden="true" />}
+    <article className={`rc ${!done ? 'is-printing' : ''}`} style={{ ['--d0' as string]: `${delay}ms`, ['--beat' as string]: `${BEAT}ms` }} aria-label="Comprovante de pagamento">
+      <div className="rc-slip">
         <header className="rc-top" {...line()}>
           <span className="rc-kicker">{logo && <img className="pay-merchant-logo" src={logo} alt="" width={28} height={28} />}Pago para {merchant}</span>
           <span className={`rc-status ${refunded ? 'is-bad' : 'is-ok'}`}><i />{refunded ? 'Devolvido' : 'Pago'}</span>
           {mode === 'test' && <span className="pay-test">Ambiente de teste</span>}
         </header>
-        <h1 className="rc-amount" {...line()}><RollNumber value={r.amount} format={money} /></h1>
+        <h1 className="rc-amount" {...line()}><RollNumber value={r.amount} format={money} hold={!rolling} /></h1>
         {description && <p className="rc-desc" {...line()}>{description}</p>}
         <dl className="rc-rows">
           {rows.map(([k, v]) => <div key={k} {...line()}><dt>{k}</dt><dd>{v}</dd></div>)}
@@ -119,7 +108,7 @@ export function Receipt({ r, paymentId, token, merchant, logo, description, mode
           </span>
         </div>
       </div>
-      <div className="rc-actions">
+      <div className="rc-actions" style={{ ['--n' as string]: lines }}>
         <a className="btn btn-secondary btn-md" href={pdf} download><I.download />Baixar PDF</a>
         <Button variant="secondary" icon={<I.printer />} onClick={() => window.print()}>Imprimir</Button>
         <Button variant="ghost" icon={<I.share />} onClick={share}>Compartilhar</Button>

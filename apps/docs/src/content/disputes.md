@@ -29,7 +29,7 @@ Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio
 | Appmax | chargeback | não, responda no painel da Appmax | |
 | InvictusPay | MED e chargeback | não, responda no painel da InvictusPay | |
 | Pagar.me | chargeback perdido | não, a defesa é no painel do Pagar.me | |
-| Inter, EvoPay, TriboPay, RivooPay, Pagmaster, PagBank | não avisam pela API | responda no painel da conta | |
+| Inter, EvoPay, TriboPay, RivooPay, Pagmaster, PagBank, KavroPay | não avisam pela API | responda no painel da conta | |
 
 Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections). Na Efí, a aplicação precisa dos escopos `gn.infractions.read` e `gn.infractions.write`; na Wyvi Pay, a chave precisa de `disputa:responder`.
 

@@ -40,22 +40,29 @@ claude mcp add --transport http suypay https://SEU-DOMINIO/mcp \
 | Ferramenta | |
 |---|---|
 | `create_payment` | criar Pix, boleto ou cartão (devolve o link de pagamento) |
+| `create_payment_link` | criar um link em que o cliente escolhe como pagar |
 | `get_payment` | ver uma cobrança e por onde ela passou |
-| `simulate_test_payment` | confirmar uma cobrança de teste nas contas que confirmam pela API (conta de teste da SuyPay, Asaas, Inter, RivooPay, AbacatePay); exige chave de teste |
+| `simulate_test_payment` | confirmar uma cobrança de teste nas contas que confirmam pela API (veja [Testar](/testing)); exige chave de teste |
 | `list_payments` | listar cobranças |
 | `refund_payment` | devolver dinheiro |
-| `create_pix_automatic` | criar um Pix Automático e o QR Code de aprovação |
-| `list_pix_automatic` / `get_pix_automatic` | ver os Pix Automáticos e os ciclos |
-| `charge_pix_automatic` | cobrar um ciclo (valor variável) |
-| `cancel_pix_automatic` | cancelar um Pix Automático |
+| `cancel_payment` | cancelar uma cobrança ainda não paga |
+| `create_pix_automatic` | criar uma assinatura: Pix Automático (QR Code de aprovação) ou cartão (cartão salvo, ou um link em que o cliente digita o cartão) |
+| `list_pix_automatic` / `get_pix_automatic` | ver as assinaturas e os ciclos |
+| `charge_pix_automatic` | cobrar um ciclo agora (valor variável, ou cartão atrasado) |
+| `cancel_pix_automatic` | cancelar uma assinatura |
+| `list_cards` | ver os cartões salvos (nunca o número) |
+| `list_customers` | buscar clientes, com quantas compras e quanto pagaram |
 | `list_disputes` | ver MED e chargebacks, com prazo |
-| `submit_dispute_evidence` | responder uma contestação (Stripe e Woovi) |
+| `get_dispute_proofs` | ver as provas de uma venda contestada e o dossiê |
+| `submit_dispute_evidence` | responder uma contestação, nas contas que recebem a defesa pela API |
 | `record_fulfillment` | registrar a entrega de uma venda (rastreio, acessos, nota): a prova que mais pesa numa contestação |
 | `list_providers` | ver as contas conectadas e as taxas |
-| `simulate_routing` | ver por qual conta uma venda passaria |
+| `list_routing_rules` / `simulate_routing` | ver as regras e por qual conta uma venda passaria |
+| `list_events` | ver o histórico de avisos (os mesmos dos webhooks) |
 | `get_overview` | resumo de vendas, taxas e valor a receber |
+| `get_balances` / `list_payouts` | ver saldos e saques (saques só saem pelo painel ou pela API) |
 | `run_reconciliation` | conferir as vendas com as contas |
 
 Os erros chegam em português, com o código do motivo (por exemplo `[missing_document]`), então o assistente sabe o que pedir para você.
 
-> **Atenção:** com uma chave real, o assistente pode devolver dinheiro, cancelar Pix Automático e responder contestações de verdade. A SuyPay pede para ele confirmar com você antes, mas prefira chaves de teste para explorar.
+> **Atenção:** com uma chave real, o assistente pode devolver dinheiro, cancelar assinaturas e responder contestações de verdade. A SuyPay pede para ele confirmar com você antes, mas prefira chaves de teste para explorar.

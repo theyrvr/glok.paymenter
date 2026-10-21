@@ -228,7 +228,8 @@ export const authorize: MiddlewareHandler<AppEnv> = async (c, next) => {
 
 /** MCP tools, by the permission each needs */
 const TOOL_PERMS: Record<string, Permission[]> = {
-  create_payment: ['charges.create'], get_payment: ['payments.read', 'payments.own'], cancel_payment: ['charges.create'], simulate_test_payment: ['charges.create'],
+  create_payment: ['charges.create'], create_payment_link: ['charges.create'], get_dispute_proofs: ['payments.read', 'disputes.respond'], list_customers: ['payments.read'],
+  list_events: ['payments.read'], list_routing_rules: ['payments.read'], get_payment: ['payments.read', 'payments.own'], cancel_payment: ['charges.create'], simulate_test_payment: ['charges.create'],
   list_payments: ['payments.read', 'payments.own'], refund_payment: ['payments.refund'], list_subaccounts: ['payouts.read'], list_providers: ['payments.read'],
   simulate_routing: ['payments.read'], list_cards: ['payments.read'], create_pix_automatic: ['payments.create'], list_pix_automatic: ['payments.read'], get_pix_automatic: ['payments.read'],
   charge_pix_automatic: ['payments.create'], cancel_pix_automatic: ['payments.refund'], list_disputes: ['payments.read'], submit_dispute_evidence: ['disputes.respond'], record_fulfillment: ['charges.create', 'disputes.respond'],

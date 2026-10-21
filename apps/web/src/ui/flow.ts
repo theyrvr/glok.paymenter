@@ -17,6 +17,9 @@ const CONTAINERS = [
   '.pay-card', '.pay-body', '.pay-payer-fields', '.pay-choose', '.pay-methods', '.conn-form-section', '.auth-card', '.empty',
   // rows added with a button in dialogs: extra info, split parts, installment fees, minimum and maximum fees
   '.meta-edit', '.conn-details', '.conn-installment', '.fee-edit', '.fee-method', '.fee-limit',
+  // the panel's lists and groups of cards: balances, stats, connected accounts, rows of a list or a table, details
+  '.grid', '.balances', '.stats', '.conn-grid', '.kv', '.timeline', '.plist', '.dest-list', '.proof-list', '.proof-lines',
+  '.shares', '.attempts', '.dl-cards', '.btn-row', '.pay-hero', '.phones', '.grid-2', 'tbody',
 ].join(',')
 /* Inside a dialog, any column (a flex column, a one-column grid) is a flow container too, so a field a screen adds
    without one of the classes above still opens instead of popping in. Rows (inline, buttons) are left alone. */
@@ -37,6 +40,8 @@ const px = (v: string) => parseFloat(v) || 0
 
 function axisOf(parent: Element): Axis {
   const cs = getComputedStyle(parent)
+  // table rows can't be squeezed below their content: they only rise
+  if (cs.display.startsWith('table')) return 'none'
   if (cs.display.includes('flex')) {
     if (cs.flexDirection.startsWith('column')) return 'y'
     return cs.flexWrap === 'nowrap' ? 'x' : 'none'

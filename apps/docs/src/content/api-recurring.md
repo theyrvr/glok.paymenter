@@ -18,7 +18,7 @@ Para o passo a passo, veja os guias [Pix Automático](/pix-automatico), [Assinat
 | Campo | | |
 |---|---|---|
 | `method` | | `pix_automatic` (padrão) ou `card` |
-| `card_id` | com `card` | o [cartão salvo](/cards) que paga os ciclos |
+| `card_id` | não | com `card`: o [cartão salvo](/cards) que paga os ciclos. Sem ele, a resposta traz `approval.url`, onde o cliente digita o cartão e paga o primeiro ciclo |
 | `customer` | obrigatório | `name`. No Pix Automático, também `document` (CPF/CNPJ); na Woovi, `address` completo |
 | `frequency` | obrigatório | `weekly`, `monthly`, `quarterly`, `semiannually` ou `annually` |
 | `amount` | | centavos por ciclo. Sem ele, o valor é variável |

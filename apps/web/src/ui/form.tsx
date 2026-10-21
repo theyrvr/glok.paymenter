@@ -1,4 +1,4 @@
-import { forwardRef, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react'
 import { I } from '../components/icons'
 
 export function Field({ label, hint, error, children, optional }: { label: ReactNode; hint?: ReactNode; error?: string | null; children: ReactNode; optional?: boolean }) {
@@ -39,18 +39,42 @@ export function MoneyInput({ value, onChange, autoFocus, size, label }: { value:
   )
 }
 
-export function Checkbox({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children?: ReactNode; disabled?: boolean }) {
+/**
+ * A switch or checkbox moves the moment it is pressed, even when the change is saved on the server: it used to wait
+ * for the answer (and a reload) and then jump, which read as a broken animation. It shows the new value until the
+ * real one arrives; if saving fails (the promise rejects, or the value never comes back), it returns to the truth.
+ */
+function useFlip(checked: boolean, onChange: (v: boolean) => unknown) {
+  const [want, setWant] = useState<boolean | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
+  useEffect(() => { setWant(null); clearTimeout(timer.current) }, [checked])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const shown = want ?? checked
+  const flip = () => {
+    const v = !shown
+    setWant(v)
+    clearTimeout(timer.current)
+    let r: unknown
+    try { r = onChange(v) } catch (e) { setWant(null); throw e }
+    if (r instanceof Promise) r.then(() => { timer.current = setTimeout(() => setWant(null), 4000) }, () => setWant(null))
+  }
+  return [shown, flip] as const
+}
+
+export function Checkbox({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => unknown; children?: ReactNode; disabled?: boolean }) {
+  const [on, flip] = useFlip(checked, onChange)
   return (
-    <button type="button" role="checkbox" aria-checked={checked} disabled={disabled} className={`check ${checked ? 'is-on' : ''}`} onClick={() => onChange(!checked)}>
-      <span className="check-box">{checked && <I.check width={12} height={12} />}</span>
+    <button type="button" role="checkbox" aria-checked={on} disabled={disabled} className={`check ${on ? 'is-on' : ''}`} onClick={flip}>
+      <span className="check-box"><I.check width={12} height={12} /></span>
       {children && <span className="check-label">{children}</span>}
     </button>
   )
 }
 
-export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => unknown; label?: string; disabled?: boolean }) {
+  const [on, flip] = useFlip(checked, onChange)
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={`switch ${checked ? 'is-on' : ''}`} onClick={(e) => { e.stopPropagation(); onChange(!checked) }}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={`switch ${on ? 'is-on' : ''}`} onClick={(e) => { e.stopPropagation(); flip() }}>
       <i />
     </button>
   )

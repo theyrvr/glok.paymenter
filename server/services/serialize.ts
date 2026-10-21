@@ -143,7 +143,8 @@ export function serializeSubscription(s: any, customer?: any) {
     provider_account_id: s.provider_account_id,
     provider_authorization_id: s.provider_authorization_id,
     /** What the customer scans (or opens) to approve the Pix Automático */
-    approval: s.status === 'pending' && s.method !== 'card' ? { qr_code: s.qr_code, qr_code_base64: s.qr_code_base64, url: s.approval_url } : null,
+    /** Card without a card yet: the payment link (card only) where the customer types the card and pays the first cycle */
+    approval: s.status === 'pending' && (s.method !== 'card' || s.approval_url) ? { qr_code: s.qr_code ?? null, qr_code_base64: s.qr_code_base64 ?? null, url: s.approval_url } : null,
     metadata: s.metadata,
     canceled_at: s.canceled_at,
     created_at: s.created_at,

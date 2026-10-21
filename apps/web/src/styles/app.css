@@ -105,6 +105,13 @@
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; }
 .chart { position: relative; touch-action: pan-y; }
+.vc-body { min-width: 0; }
+.vc-table { max-height: 340px; overflow: auto; margin: 0 -4px; overscroll-behavior: contain; }
+.vc-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+/* each day rises from the floor, a few ms after the one before (design/MOTION.md) */
+.vc-col { transform-box: fill-box; transform-origin: 50% 100%; animation: vc-grow 720ms var(--ease-emph) calc(var(--i, 0) * 14ms) backwards; transition: opacity 120ms; }
+@keyframes vc-grow { from { transform: scaleY(0); } }
+.vc-svg line, .vc-svg text { animation: fade-in 500ms var(--ease) backwards; }
 .chart-tip { position: absolute; z-index: 5; top: 0; pointer-events: none; min-width: 170px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); box-shadow: var(--sh-3); font-size: var(--fs-xs); color: var(--text-2); transition: left 80ms linear; }
 .chart-tip b { color: var(--text); }
 .chart-tip .row { justify-content: space-between; }
@@ -143,6 +150,10 @@
 .plist li + li { border-top: 1px solid var(--line); }
 .plist button { display: block; width: 100%; padding: 12px var(--s2); border: 0; border-radius: var(--r-md); background: none; text-align: left; cursor: pointer; color: inherit; transition: background var(--t-fast); }
 .plist button:hover { background: var(--surface-2); }
+/* the latest sales come in one after another, and each account's bar grows from the left (design/MOTION.md) */
+.plist li { animation: rise 520ms var(--ease-emph) backwards; }
+.plist li:nth-child(2) { animation-delay: 50ms; } .plist li:nth-child(3) { animation-delay: 100ms; } .plist li:nth-child(4) { animation-delay: 150ms; }
+.plist li:nth-child(5) { animation-delay: 200ms; } .plist li:nth-child(6) { animation-delay: 250ms; }
 @media (min-width: 640px) { .plist { padding: 0 var(--s4); } }
 
 /* share per account */
@@ -153,7 +164,9 @@
 .share-top, .share-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .share-foot { color: var(--text-3); font-size: var(--fs-xs); }
 .share-bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
-.share-bar i { display: block; height: 100%; border-radius: 99px; transition: width .6s var(--ease-emph); }
+.share-bar i { display: block; height: 100%; border-radius: 99px; transform-origin: left; transition: width .6s var(--ease-emph); animation: share-grow 900ms var(--ease-emph) 120ms backwards; }
+.share + .share .share-bar i { animation-delay: 200ms; }
+@keyframes share-grow { from { transform: scaleX(0); } }
 
 /* payment detail */
 .pay-hero { display: flex; flex-direction: column; gap: var(--s3); }
@@ -345,10 +358,6 @@
 .oauth-org small { display: block; color: var(--text-3); font-size: 12px; }
 .oauth-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-/* Contestações › how each connected account deals with MED */
-.dispute-how { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.dispute-how li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text-2); }
-.dispute-how li .badge { flex: none; }
 .is-bad { color: var(--bad); }
 .perm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .perm-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -356,9 +365,6 @@
 .perm-list li.is-no { color: var(--text-3); }
 .oauth-logo { display: flex; }
 button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
-@media (min-width: 640px) { .dispute-how li { display: grid; grid-template-columns: 150px minmax(0, 1fr); } .dispute-how li .badge { justify-self: start; } }
-@media (max-width: 639px) { .dispute-how li { flex-direction: column; gap: 6px; } }
-
 /* ── Boot: what shows while the session loads (and before JS, see index.html). One calm breath, no spinner. ── */
 .boot { min-height: 100dvh; display: grid; place-items: center; }
 /* it breathes by size only: fading made the symbol read dark on the dark screen. Every mark is pinned to the page's
@@ -384,8 +390,9 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .err-panel p { margin: 0 0 var(--s6); color: var(--text-2); }
 
 /* Configuração › Logo */
-.logo-pick { display: flex; align-items: flex-start; gap: var(--s5); }
-@media (min-width: 640px) { .logo-pick { align-items: center; } }
+.logo-pick { display: flex; align-items: center; gap: var(--s4); }
+.logo-pick-side { display: flex; flex-direction: column; gap: var(--s3); flex: 1; min-width: 0; }
+@media (max-width: 639px) { .logo-pick-side .btn-row > .btn { --h: 36px; padding: 0 12px; font-size: var(--fs-sm); } }
 
 /* Proteção */
 .prot-rows { display: flex; flex-direction: column; }

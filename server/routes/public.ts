@@ -168,14 +168,17 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
     if (method === 'card' && options.cardFields && cardInput.success) {
       const saved = await createCard(row.org_id, row.mode, { vault_token: cardInput.data.vault_token, holder_name: cardInput.data.holder_name, customer_id: row.customer_id, metadata: { source: 'payment_link', payment_id: pid } })
       await sql`update payments set card_id = ${saved.id} where id = ${pid}`
-      card = { id: saved.id, installments: cardInput.data.installments }
+      // the link of a card subscription: this card pays the next cycles (the last one typed, if a first try failed)
+      if (row.subscription_id) await sql`update subscriptions set card_id = ${saved.id}, updated_at = now() where id = ${row.subscription_id} and method = 'card' and status = 'pending'`
+      card = { id: saved.id, installments: row.subscription_id ? 1 : cardInput.data.installments }
     }
     await emit(row.org_id, 'payment.processing', await paymentWithCustomer(reserved[0]), { paymentId: pid })
     result = await processPayment(row.org_id, row.mode, {
       method, amount: Number(row.amount), currency: 'BRL', description: row.description ?? undefined, customer: checked.data, card,
       metadata: row.metadata ?? {}, provider_account_id: row.provider_account_id ?? undefined, tracking: tracking ?? undefined, device,
       expires_in_minutes: row.expires_at ? Math.max(5, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 60000)) : undefined,
-    }, row, ip, { announced: 'processing', reopen: true })
+    }, row, ip, { announced: 'processing', reopen: true, ...(row.subscription_id ? { cardUse: { initiator: 'customer' as const, recurring: true } } : {}) })
+    if (row.subscription_id && method === 'card') await (await import('../services/subscriptions.js')).settleCardCycle({ id: pid, status: result.status, subscription_id: row.subscription_id })
   } catch (e) {
     // Our own failure (database, event log) before any account created the charge: give the link back to the payer.
     // Once an account accepted it, the charge exists there, so the payment stays as is for the sync to settle.

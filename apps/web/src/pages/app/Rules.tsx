@@ -6,7 +6,7 @@ import { METHOD_LABEL, money, STRATEGY_HELP, STRATEGY_LABEL } from '../../lib/fo
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
-import { Badge, Button, Card, Checkbox, Chips, Dialog, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast } from '../../ui'
+import { Badge, Button, Card, Checkbox, Chips, Dialog, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Select, Skeleton, Switch, useConfirm, useToast, SkeletonRows } from '../../ui'
 
 function describe(r: any) {
   const c = r.conditions ?? {}
@@ -36,7 +36,7 @@ export function Rules() {
 
       <div className="grid grid-main">
         <Card flush>
-          {!rules ? <div className="card-body stack">{[1, 2].map((i) => <Skeleton key={i} h={44} />)}</div> : (
+          {!rules ? <SkeletonRows n={2} h={64} /> : (
             <div className="rules">
               {rules.data.map((r: any, i: number) => (
                 <div key={r.id} className={`rule ${r.enabled ? '' : 'is-off'}`} onClick={() => admin && setEdit(r)} role="button" tabIndex={0}>

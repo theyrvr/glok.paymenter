@@ -66,15 +66,15 @@ function LogoCard({ manage }: { manage: boolean }) {
     <Card title="Logo" subtitle="Aparece na lista de empresas e no topo das páginas de pagamento que você envia.">
       <div className="logo-pick">
         <Avatar src={logo} name={s.org?.name} size={72} square />
-        <div className="stack" style={{ gap: 8 }}>
+        <div className="logo-pick-side">
+          <span className="muted small">PNG, JPG ou WebP, de preferência quadrado e com fundo transparente.</span>
           {manage ? (
-            <div className="row wrap" style={{ gap: 8 }}>
+            <div className="btn-row">
               <Button variant="secondary" icon={<I.upload />} loading={busy === 'up'} disabled={!!busy} onClick={() => input.current?.click()}>{logo ? 'Trocar logo' : 'Enviar logo'}</Button>
               {logo && <Button variant="danger" icon={<I.trash />} loading={busy === 'del'} disabled={!!busy} onClick={remove}>Remover</Button>}
               <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />
             </div>
           ) : <span className="muted small">Só a dona e admins trocam o logo.</span>}
-          <span className="muted small">PNG, JPG ou WebP, de preferência quadrado e com fundo transparente.</span>
         </div>
       </div>
       {error && <Notice tone="bad">{error}</Notice>}

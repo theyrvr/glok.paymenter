@@ -151,7 +151,11 @@ import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import androidx.activity.EdgeToEdge;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -159,7 +163,25 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
+        if (getSupportActionBar() != null) getSupportActionBar().hide();
+        keyboardOnce();
         salesChannel();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getSupportActionBar() != null) getSupportActionBar().hide();
+    }
+
+    // SystemBars (Capacitor) already lifts the whole window by the keyboard's height; newer WebViews lifted the page
+    // a second time from the same keyboard inset, leaving an empty band between a dialog and the keyboard. The WebView
+    // gets the insets without the keyboard, so it is lifted once.
+    private void keyboardOnce() {
+        View parent = (View) getBridge().getWebView().getParent();
+        if (parent == null) return;
+        ViewCompat.setOnApplyWindowInsetsListener(parent, (v, insets) ->
+            new WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build());
     }
 
     private void salesChannel() {

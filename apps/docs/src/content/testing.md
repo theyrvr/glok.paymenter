@@ -29,6 +29,7 @@ Nos demais provedores, confirme pelo fluxo de teste da própria conta. A SuyPay 
 | Inter | Botão da SuyPay (confirmação do sandbox do Inter). |
 | RivooPay | Botão da SuyPay (confirmação do ambiente de teste). |
 | AbacatePay | Botão da SuyPay (simulação do modo de desenvolvimento). |
+| KavroPay | Botão da SuyPay (sandbox da KavroPay, com chave `kvk_test_`). |
 | [Woovi](https://developers.openpix.com.br/docs/test-environment/test-account/test-pay-pix) | Simule no detalhe da cobrança na Woovi ou use o fluxo de teste documentado por ela. |
 | [Stripe](https://docs.stripe.com/testing) | Use os cartões e métodos de teste com chaves de teste. |
 | [Mercado Pago](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/integration-test/make-test-purchase) | Faça uma compra com credenciais e dados de teste. |

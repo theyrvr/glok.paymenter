@@ -123,24 +123,23 @@
 .rc-check small { color: var(--text-3); font-size: var(--fs-xs); line-height: 1.45; }
 .rc-actions { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s4) clamp(var(--s5), 5vw, var(--s8)); border-top: 1px solid var(--line); background: var(--bg-elev); }
 .rc-actions > * { flex: 1 1 auto; justify-content: center; }
-/* printing: hidden lines keep their place; the head glides to the next line every beat (BEAT in Receipt.tsx) */
-.rc-head { position: absolute; left: clamp(var(--s5), 5vw, var(--s8)); right: clamp(var(--s5), 5vw, var(--s8)); top: clamp(var(--s5), 5vw, var(--s8)); height: 2px; margin-top: -1px; border-radius: 2px; background: var(--brand); z-index: 1; transition: transform 130ms linear; pointer-events: none; }
-.rc [data-line] { transition: opacity 260ms var(--ease), clip-path 320ms var(--ease), transform 320ms var(--ease); }
-/* --out is 1 once the head passed the line (--step ≥ --n), 0 before: the line opens from its top edge */
-.rc.is-printing [data-line] { --out: max(0, min(1, calc(var(--step) - var(--n) + 1))); opacity: var(--out); clip-path: inset(0 0 calc(100% - var(--out) * 100%) 0); transform: translateY(calc((1 - var(--out)) * -4px)); }
-.rc.is-printing .rc-actions { opacity: 0; transform: translateY(6px); }
-.rc-actions { transition: opacity var(--t-slow) var(--ease), transform var(--t-slow) var(--ease); }
+/* printing: each line rises out of its own edge a beat after the one above (BEAT in Receipt.tsx), on one CSS
+   timeline. Hidden lines keep their place, so the card has its final size from the start and nothing below moves. */
+.rc.is-printing [data-line], .rc.is-printing .rc-actions { animation: rc-line 560ms var(--ease-emph) calc(var(--d0, 0ms) + var(--n, 0) * var(--beat, 70ms)) backwards; }
+.rc.is-printing .rc-actions { animation-name: rc-actions; }
+@keyframes rc-line { from { opacity: 0; transform: translateY(10px); clip-path: inset(-8px -8px 100% -8px); } to { opacity: 1; transform: none; clip-path: inset(-8px); } }
+@keyframes rc-actions { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 380px) { .rc-check { align-items: flex-start; } .rc-check .qr-img { width: 76px; height: 76px; } }
 .pay-receipt { border-top: 1px solid var(--line); }
 /* "Imprimir": the receipt alone, black on white, at the width of the PDF (105 mm) */
 @media print {
   @page { margin: 14mm; }
   html, body { background: #fff !important; }
-  .pay-top, .small-foot, .rc-actions, .rc-head, .pay-success-screen, .theme-toggle { display: none !important; }
+  .pay-top, .small-foot, .rc-actions, .pay-success-screen, .theme-toggle { display: none !important; }
   .pay-page, .pay-main { display: block; min-height: 0; padding: 0; background: #fff; }
   .pay-card { max-width: 105mm; margin: 0 auto; border: 0; box-shadow: none; background: #fff; }
   .rc, .rc * { color: #1c1917 !important; --line: #d9d3c9; --text-3: #6f6a63; --text-4: #6f6a63; }
-  .rc [data-line] { opacity: 1 !important; clip-path: none !important; }
+  .rc [data-line] { opacity: 1 !important; clip-path: none !important; animation: none !important; }
   .rc-slip { padding: 0; }
   .rc-status.is-ok, .rc-status.is-ok * { color: #17874f !important; }
   .rc-code-hint { display: none !important; }

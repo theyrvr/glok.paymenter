@@ -2,7 +2,13 @@
 
 Mensalidades no cartão de crédito. Quem cobra cada ciclo é a SuyPay, no [cartão salvo](/cards) do cliente, pela conta que as suas [regras](/rules) escolherem. Se uma conta falhar, outra assume.
 
-## Criar
+## Criar pelo painel (link)
+
+Em **Assinaturas › Nova assinatura › Cartão**, informe o valor, a frequência e o cliente. A SuyPay gera um link: o cliente abre, digita o cartão nos campos da SuyPay e paga o primeiro ciclo. O cartão fica salvo na assinatura e os próximos ciclos são cobrados sozinhos. Se o cartão for recusado, o link continua aberto com o motivo, para ele tentar outro.
+
+Pela API é o mesmo pedido sem `card_id`: a resposta traz `approval.url`, o link para enviar ao cliente, e a assinatura fica `pending` até o primeiro pagamento.
+
+## Criar com um cartão já salvo
 
 Salve o cartão e crie a assinatura logo em seguida, com o cliente ainda no checkout:
 

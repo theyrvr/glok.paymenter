@@ -143,7 +143,7 @@ Fora da landing não há cena que roda sozinha (quem está trabalhando precisa d
 | Situação do pagamento (lista, detalhe) | **Troca** (`Swap` dentro do `Status`) | A palavra velha sobe e sai, a nova entra |
 | Prazo do Pix no checkout ("Vale por 28:04") | **Rolo** (`Roll`) | Os dígitos rolam a cada segundo; nos 2 últimos minutos ficam na cor de aviso |
 | Título de cada tela do painel | **Subida** (`Rise`) | Palavra por palavra, saindo de trás da própria linha; o subtítulo vem logo depois |
-| Comprovante no checkout | **Impressão** (`Receipt`) | Uma maquininha térmica imprime o recibo quando o pagamento acontece na tela |
+| Comprovante no checkout | **Impressão** (`Receipt`) | O recibo sai linha por linha quando o pagamento acontece na tela |
 
 ### Tudo que aparece ou some (`ui/flow.ts`)
 
@@ -173,7 +173,7 @@ O dono pediu para melhorar o movimento em todas as páginas usando um vídeo de 
 | **Bloco pela borda** | Figura ou bloco sobe 32px enquanto um recorte abre de baixo para cima | `.reveal` da landing | `block-rise` |
 | **Trilho de capítulos** | À esquerda, em telas a partir de 1360px: um tique e um número por capítulo, o marcador rosa desliza até o capítulo na tela, o nome dele troca no lugar ao lado, e a linha do trilho enche com a rolagem | Landing | `landing/Rail.tsx` |
 | **Linha de leitura** | 2px rosa no topo que cresce com a rolagem | Landing (quando não há trilho), docs | `<i className="read-line" />` |
-| **Impressão** | O comprovante é gerado linha por linha: um marcador rosa de 2px (a cabeça de impressão) desce uma linha por batida (130 ms) e cada linha sai da própria borda quando ele passa. A primeira versão (impressora térmica com papel creme) foi recusada em 21/10/2026: não combinava com o resto | Comprovante no checkout | `components/Receipt.tsx` |
+| **Impressão** | O comprovante sai linha por linha, de cima para baixo: cada linha sobe da própria borda uma batida (70 ms) depois da de cima, numa só linha do tempo em CSS; o valor rola do zero quando a linha dele chega e as ações vêm por último. Recusadas em 21/10/2026: a impressora térmica de papel creme e a cabeça de impressão rosa que descia em passos ("quebrada e horrível") | Comprovante no checkout | `components/Receipt.tsx` |
 
 Regras:
 
@@ -181,6 +181,7 @@ Regras:
 - **Nada some de vez.** `line-rise` usa `backwards`: depois de pousar, o recorte sai, então nada fica cortado (sombra, foco, palavra longa).
 - **Quem já tem entrada própria fica fora:** o valor do checkout (rola do zero), títulos com `Rise` (`.rise-title`).
 - **Impressão:** imprime quando a página viu o pagamento acontecer e na primeira vez que o navegador abre aquele comprovante (o dono quer ver a geração); depois aparece pronto. As linhas escondidas guardam a altura, então nada embaixo pula.
+- **Pagamento confirmado** (a tela cheia do checkout): só toca com a página visível. No celular o cliente paga no app do banco com o checkout em segundo plano; a tela espera ele voltar, senão tocava e acabava sem ninguém ver.
 
 ## Como construir uma cena nova
 

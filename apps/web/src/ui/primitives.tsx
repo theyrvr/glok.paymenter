@@ -57,11 +57,46 @@ const STATUS_TONE: Record<string, Tone> = {
 // a status that changes on screen (live updates) swaps in place, like the landing's words
 export const Status = ({ status }: { status: string }) => <Badge tone={STATUS_TONE[status] ?? 'neutral'} dot><Swap k={status}>{STATUS_LABEL[status] ?? status}</Swap></Badge>
 
-export const Skeleton = ({ h = 14, w = '100%', r }: { h?: number; w?: number | string; r?: number }) => <span className="skel" style={{ height: h, width: w, borderRadius: r }} />
+export const Skeleton = ({ h = 14, w = '100%', r }: { h?: number | string; w?: number | string; r?: number }) => <span className="skel" style={{ height: h, width: w, borderRadius: r }} />
 
-/** A list while it loads: rows with the height the real ones will have, so nothing jumps when they arrive */
-export const SkeletonRows = ({ n = 3, h = 36 }: { n?: number; h?: number }) => (
-  <div className="card-body stack" aria-busy="true" aria-label="Carregando">{Array.from({ length: n }, (_, i) => <Skeleton key={i} h={h} />)}</div>
+/**
+ * A list while it loads, drawn like its rows: a line of text on the left, a short value on the right, the same
+ * hairline between rows and about the same height, so the list arrives in the place its outline already held.
+ */
+const ROW_W = [44, 58, 36, 50, 40, 54]
+export const SkeletonRows = ({ n = 3, h = 52 }: { n?: number; h?: number }) => (
+  <div className="card-body skel-rows" aria-busy="true" aria-label="Carregando">
+    {Array.from({ length: n }, (_, i) => (
+      <div key={i} className="skel-row" style={{ minHeight: h }}>
+        <span className="skel-row-main"><Skeleton h={12} w={`${ROW_W[i % ROW_W.length]}%`} />{h >= 48 && <Skeleton h={10} w={`${ROW_W[(i + 3) % ROW_W.length] - 14}%`} />}</span>
+        <Skeleton h={12} w={64} />
+      </div>
+    ))}
+  </div>
+)
+
+/** A card of label/value lines while it loads (details of a payment, a subscription) */
+export const SkeletonCard = ({ rows = 3, wide }: { rows?: number; wide?: boolean }) => (
+  <section className="card" aria-hidden>
+    <header className="card-head"><Skeleton h={14} w={wide ? 160 : 110} /></header>
+    <div className="card-body skel-kv">{Array.from({ length: rows }, (_, i) => <div key={i}><Skeleton h={12} w={70 + (i % 3) * 18} /><Skeleton h={12} w={90 + ((i + 1) % 3) * 24} /></div>)}</div>
+  </section>
+)
+
+/** The page of one payment or subscription while it loads: back link, amount and status, actions, two columns of cards */
+export const SkeletonDetail = () => (
+  <div className="stack" aria-busy="true" aria-label="Carregando">
+    <Skeleton h={14} w={96} />
+    <div className="pay-hero">
+      <div className="row" style={{ gap: 12 }}><Skeleton h={38} w={190} r={10} /><Skeleton h={22} w={74} r={99} /></div>
+      <div className="row" style={{ gap: 14 }}><Skeleton h={12} w={56} /><Skeleton h={12} w={110} /><Skeleton h={12} w={96} /></div>
+      <div className="row" style={{ gap: 8 }}><Skeleton h={40} w={112} r={10} /><Skeleton h={40} w={128} r={10} /></div>
+    </div>
+    <div className="grid grid-main">
+      <div className="stack"><SkeletonCard rows={2} wide /><SkeletonCard rows={4} /></div>
+      <div className="stack"><SkeletonCard rows={4} /><SkeletonCard rows={3} /></div>
+    </div>
+  </div>
 )
 
 export const Spinner = () => <span className="spin" aria-label="Carregando" />

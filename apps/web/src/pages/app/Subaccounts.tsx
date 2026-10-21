@@ -8,7 +8,7 @@ import { date, maskDocument, maskPhone, maskZip, METHOD_LABEL, money, relative }
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi, usePagedApi } from '../../lib/useApi'
-import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, providerName, Segmented, Select, Skeleton, Status, useToast, type Tone } from '../../ui'
+import { Badge, Button, Card, Copy, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, providerName, Segmented, Select, Skeleton, Status, useToast, type Tone, SkeletonRows } from '../../ui'
 import { lookupZip } from '../../components/AddressFields'
 
 export const SUBACCOUNT_STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -44,7 +44,7 @@ export function Subaccounts() {
   return (
     <>
       <PageHeader title="Subcontas" subtitle="Vendedores, parceiros ou filiais que recebem parte das suas vendas. Cada subconta fica dentro de uma conta conectada, e cada pagamento pode dividir o valor com elas."
-        actions={admin && able.length > 0 && <Button variant="primary" icon={<I.plus />} onClick={() => setCreating(true)}>Nova subconta</Button>} />
+        actions={admin && (!ready || able.length > 0) && <Button variant="primary" icon={<I.plus />} disabled={!able.length} onClick={() => setCreating(true)}>Nova subconta</Button>} />
 
       {ready && withSubs.ready && !able.length && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
@@ -57,7 +57,7 @@ export function Subaccounts() {
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, CPF/CNPJ ou e-mail" prefix={<I.search />} style={{ maxWidth: 320 }} />
       </div>
       <Card flush>
-        {!list.data ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={36} />)}</div>
+        {!list.data ? <SkeletonRows n={3} />
           : !list.data.data.length ? <Empty icon={<I.split />} title={q || status ? 'Nenhuma subconta encontrada' : 'Nenhuma subconta ainda'}
             text="Crie uma subconta para cada vendedor ou parceiro. Depois, ao criar uma cobrança, diga quanto vai para cada um: a conta divide sozinha quando o cliente paga." />
             : <DataList rows={list.data.data} rowKey={(r: any) => r.id} onRow={(r: any) => setOpen(r.id)} columns={[
