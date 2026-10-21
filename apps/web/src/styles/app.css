@@ -437,15 +437,6 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .is-app .layer { backdrop-filter: none; }
 .is-app a, .is-app button, .is-app .btn, .is-app .tabbar, .is-app .topbar, .is-app .side, .is-app .sheet-grab, .is-app .more-grid { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .is-app .kbd { display: none; }
-/* The phone app: no top bar. The page starts under the status bar; Teste/Real and Buscar are in the "Mais" sheet,
-   and test mode still shows as the pink line on top (.shell.is-test). */
-.more-app { display: none; }
-@media (max-width: 939px) {
-  .is-app .topbar { display: none; }
-  .is-app .content { padding-top: calc(var(--s6) + var(--inset-top)); }
-  .is-app .more-app { display: flex; align-items: center; gap: var(--s2); }
-  .is-app .more-app .seg { flex: 1; }
-}
 
 /* Safe areas. The Android app (15+ always, older ones too, see mobile/scripts/native.mjs), an iPhone with a notch
    and the PWA draw the page under the status bar and the gesture bar (viewport-fit=cover in index.html). Whatever
