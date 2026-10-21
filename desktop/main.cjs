@@ -60,6 +60,9 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 380, minHeight: 560, show: false, title: 'SuyPay', icon: ICON,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9', autoHideMenuBar: true,
+    // no system title bar on Windows and Linux: preload.cjs draws ours (minimize, maximize, close) in the panel's
+    // colors. Windows keeps its resize borders, snap and shadow; the Mac keeps its own buttons.
+    ...(process.platform === 'darwin' ? {} : { titleBarStyle: 'hidden' }),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, autoplayPolicy: 'no-user-gesture-required' },
   })
   // started with the computer: straight to the tray, notifications on, no window in the way
@@ -87,6 +90,8 @@ function createWindow() {
       if (!settings.toldBackground) { settings.toldBackground = true; save(); notify({ title: 'A SuyPay continua aberta', body: tray ? 'Os avisos de venda seguem chegando. Para sair de vez, use o ícone da SuyPay perto do relógio.' : 'Os avisos de venda seguem chegando. Abra a SuyPay de novo para ver a janela.' }) }
     }
   })
+  // the bar's buttons follow the window: restore icon when maximized, dimmed when another window has the focus
+  for (const ev of ['maximize', 'unmaximize', 'focus', 'blur', 'enter-full-screen', 'leave-full-screen']) win.on(ev, sendFrame)
   win.on('closed', () => { win = null })
   void win.loadURL(DASH)
 }
@@ -243,6 +248,19 @@ function notify(n) {
   note.on('click', () => { show(); win?.webContents.send('notification-click', n.data ?? {}) })
   note.show()
 }
+
+/* ── our title bar (preload.cjs): any page of this window (the panel, the offline page) moves the window ── */
+const frameState = () => ({ maximized: !!win?.isMaximized(), focused: !!win?.isFocused(), fullscreen: !!win?.isFullScreen() })
+function sendFrame() { if (win && !win.isDestroyed()) win.webContents.send('frame', frameState()) }
+const fromWindow = (e) => !!win && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame
+ipcMain.on('frame', (e) => { e.returnValue = fromWindow(e) && process.platform !== 'darwin' ? frameState() : null })
+ipcMain.on('frame-do', (e, what) => {
+  if (!fromWindow(e) || !win) return
+  if (what === 'minimize') win.minimize()
+  else if (what === 'maximize') win.isMaximized() ? win.unmaximize() : win.maximize()
+  // the same as the system's X: to the tray when "background" is on (the close handler above)
+  else if (what === 'close') win.close()
+})
 
 /* ── the bridge (preload.cjs): only the panel may use it ── */
 const fromPanel = (e) => { try { return isOwn(e.senderFrame?.url ?? '') } catch { return false } }

@@ -1,13 +1,13 @@
 /**
- * The sale sound (public/sounds/venda.mp3, the same file the phone app rings with, mobile/sounds/). Plays for real
- * sales only: a test sale never sounds like money. The live stream and a push with the app open can tell the same
- * sale: it rings once.
+ * The sale sound (public/sounds/venda.mp3, the same file the phone app rings with, mobile/sounds/). Test sales ring
+ * too: it is how someone hears what a sale will sound like. The live stream and a push with the app open can tell
+ * the same sale: it rings once.
  */
 const SALE_KINDS = new Set(['payment.succeeded', 'subscription.activated'])
 let audio: HTMLAudioElement | null = null
 let lastAt = 0
 
-export const isSale = (kind?: string | null, mode?: string | null) => !!kind && SALE_KINDS.has(kind) && mode !== 'test'
+export const isSale = (kind?: string | null) => !!kind && SALE_KINDS.has(kind)
 
 export function playSaleSound() {
   if (Date.now() - lastAt < 1500) return

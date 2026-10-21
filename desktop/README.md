@@ -8,6 +8,8 @@ app de computador faz fica em `main.cjs`:
 - **Avisos de venda** do painel viram notificações do sistema quando a janela está em segundo plano. No Windows,
   fechar a janela deixa o app na bandeja e os avisos continuam chegando.
 - **Atualização sozinha** (electron-updater) a partir do R2, onde `.github/workflows/desktop.yml` publica.
+- **Barra de cima própria** (`preload.cjs`): minimizar, maximizar e fechar nas cores do painel, no lugar da barra do
+  Windows/Linux. Aparece em qualquer tela da janela (até a de sem conexão); some em tela cheia (F11).
 - **Status no Discord**: "Jogando SuyPay · Cuidando das vendas · Pagamentos". Mostra só a tela aberta, nunca nome de
   empresa ou valor. Dá para desligar no ícone da bandeja.
 

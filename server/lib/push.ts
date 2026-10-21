@@ -35,18 +35,18 @@ async function accessToken() {
 /**
  * Android notification channels, created by the app (lib/native.ts): sales ring like a sale, alerts are what needs
  * an answer (contestação, saque com erro), activity is the rest, updates is a new build of the app, tests is anything
- * from the test mode (never in the channel of real sales, so a test never sounds like money). Someone can silence one
- * in the phone's settings.
+ * else from the test mode and test_sales its sales (never in the channel of real sales, so either can be silenced
+ * in the phone's settings without touching real money).
  */
-export type PushChannel = 'sales' | 'alerts' | 'activity' | 'updates' | 'tests'
+export type PushChannel = 'sales' | 'alerts' | 'activity' | 'updates' | 'tests' | 'test_sales'
 
 /**
- * Sales ring with the SuyPay sale sound: a sound only goes with a channel made with it, so on the phone it is the
- * "vendas" channel the app makes itself (mobile/scripts/native.mjs). Builds older than it don't have that channel,
- * and FCM then uses their default one ("sales"), with the phone's sound.
+ * Sales ring with the SuyPay sale sound, test sales too: a sound only goes with a channel made with it, so on the
+ * phone they are the "vendas" and "vendas_teste" channels the app makes itself (mobile/scripts/native.mjs). Builds
+ * older than them don't have that channel, and FCM then uses their default one ("vendas", or "sales" before it).
  */
-const ANDROID_CHANNEL: Partial<Record<PushChannel, string>> = { sales: 'vendas' }
-const ANDROID_SOUND: Partial<Record<PushChannel, string>> = { sales: 'suypay_venda' }
+const ANDROID_CHANNEL: Partial<Record<PushChannel, string>> = { sales: 'vendas', test_sales: 'vendas_teste' }
+const ANDROID_SOUND: Partial<Record<PushChannel, string>> = { sales: 'suypay_venda', test_sales: 'suypay_venda' }
 
 export type PushMessage = {
   title: string

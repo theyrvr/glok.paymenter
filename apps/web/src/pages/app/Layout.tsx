@@ -140,7 +140,7 @@ function useNativeApp() {
     const onForeground = (title: string, body: string, data: PushTap) => {
       if (data.kind === 'app.update') return offerUpdate(true)
       if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
-      if (isSale(data.kind, data.mode)) playSaleSound()
+      if (isSale(data.kind)) playSaleSound()
       toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
     }
     const onTap = (t: PushTap) => {

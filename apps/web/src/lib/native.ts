@@ -62,8 +62,9 @@ const CHANNELS = [
   { id: 'alerts', name: 'Avisos importantes', description: 'Contestações, saques com erro, assinaturas atrasadas e cobranças barradas', importance: 5 },
   { id: 'activity', name: 'Movimentações', description: 'Devoluções, saques pagos e assinaturas canceladas', importance: 3 },
   { id: 'updates', name: 'Atualizações do app', description: 'Quando sai uma versão nova do app', importance: 3 },
-  // the test mode never shares a channel with real money: its own sound setting, its own switch in the phone
-  { id: 'tests', name: 'Modo de teste', description: 'Vendas e avisos do modo de teste, quando ligados na Configuração', importance: 3 },
+  // the test mode never shares a channel with real money: its own sound setting, its own switch in the phone (its
+  // sales ring in "vendas_teste", made by the app with the sale sound like "vendas")
+  { id: 'tests', name: 'Modo de teste', description: 'Avisos do modo de teste, quando ligados na Configuração', importance: 3 },
 ]
 
 /**
@@ -429,7 +430,7 @@ export function startDesktopNotifications(apiBase: string, { onTap, onForeground
     const data: PushTap = { url: n.url, org: n.org || undefined, mode: n.mode || undefined, kind: n.kind }
     if (document.hasFocus() && document.visibilityState === 'visible') return onForeground(n.title, n.body, data)
     // a sale rings with the SuyPay sound instead of the system's (builds before it ignore `silent` and ring both)
-    const sale = isSale(n.kind, n.mode)
+    const sale = isSale(n.kind)
     if (sale) playSaleSound()
     if (d.notify) return d.notify({ title: n.title, body: n.body, tag: n.tag, data, silent: sale })
     // an older build: the browser's notification, which Electron shows the same way

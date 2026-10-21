@@ -38,7 +38,7 @@ export function useLiveUpdates() {
         // with the choices made in Configuração); here only the toast, when someone is looking
         if (isDesktopApp() && !(document.hasFocus() && document.visibilityState === 'visible')) return
         toast(noticeToast(n.title, n.body), n.tone)
-        if (isSale(n.kind, session.mode)) playSaleSound()
+        if (isSale(n.kind)) playSaleSound()
       } catch { /* ignore */ }
     })
     es.onerror = () => { live.connected = false }

@@ -152,7 +152,7 @@ if (platform === 'android') {
   // panel (always the newest) runs inside older builds that don't have the sound. The panel only drops the old
   // "sales" channel once this one exists (lib/native.ts).
   const activity = at('android/app/src/main/java/com/suypay/app/MainActivity.java')
-  if (!readFileSync(activity, 'utf8').includes('suypay_venda')) writeFileSync(activity, `package com.suypay.app;
+  if (!readFileSync(activity, 'utf8').includes('vendas_teste')) writeFileSync(activity, `package com.suypay.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -179,7 +179,8 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         hideTitleBars();
         keyboardOnce();
-        salesChannel();
+        salesChannel("vendas", "Vendas", "Vendas aprovadas e assinaturas novas", NotificationManager.IMPORTANCE_HIGH);
+        salesChannel("vendas_teste", "Vendas de teste", "Vendas do modo de teste, com o mesmo som das reais", NotificationManager.IMPORTANCE_DEFAULT);
     }
 
     @Override
@@ -210,12 +211,13 @@ public class MainActivity extends BridgeActivity {
             new WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build());
     }
 
-    private void salesChannel() {
+    // a sale's sound: "vendas" for real money, "vendas_teste" for the test mode (silenced apart in the phone)
+    private void salesChannel(String id, String name, String description, int importance) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm == null || nm.getNotificationChannel("vendas") != null) return;
-        NotificationChannel c = new NotificationChannel("vendas", "Vendas", NotificationManager.IMPORTANCE_HIGH);
-        c.setDescription("Vendas aprovadas e assinaturas novas");
+        if (nm == null || nm.getNotificationChannel(id) != null) return;
+        NotificationChannel c = new NotificationChannel(id, name, importance);
+        c.setDescription(description);
         Uri sound = Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/raw/suypay_venda");
         c.setSound(sound, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
         c.enableVibration(true);

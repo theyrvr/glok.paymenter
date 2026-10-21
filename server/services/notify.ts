@@ -51,12 +51,13 @@ export type Notice = {
 export function notice(type: string, d: any, org?: string): Notice | null {
   const kind = kindOf(type, d)
   if (!kind) return null
-  // the test mode says so first thing (a lock screen may cut the end of the title) and rings in its own channel
+  // the test mode says so first thing (a lock screen may cut the end of the title) and rings in its own channels:
+  // its sales with the sale sound, so the test shows what a real sale will sound like
   const isTest = d?.mode === 'test'
   const tail = org ? ` · ${org}` : ''
   const who = nameOf(d)
   const n = (title: string, body: string, url: string, tone: Notice['tone'], channel: PushChannel): Notice =>
-    ({ kind, title: isTest ? `Teste · ${title}` : title, body: `${body}${tail}`, url, tone, channel: isTest ? 'tests' : channel })
+    ({ kind, title: isTest ? `Teste · ${title}` : title, body: `${body}${tail}`, url, tone, channel: isTest ? (channel === 'sales' ? 'test_sales' : 'tests') : channel })
   switch (kind) {
     case 'payment.succeeded':
       return n(`Venda aprovada: ${brl(d.amount)}`, `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/payments/${d.id}`, 'ok', 'sales')
