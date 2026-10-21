@@ -345,6 +345,20 @@ export async function checkAppUpdate(apiBase: string): Promise<AppUpdate | null>
   } catch { return null }
 }
 
+type AppUpdaterPlugin = { status(): Promise<{ canInstall: boolean; silent: boolean }>; allow(): Promise<void>; install(o: { url: string }): Promise<void> }
+/**
+ * Builds from 2026-10-21 on install their own updates (AppUpdater in mobile/scripts/native.mjs). null: an older
+ * build, where the APK opens in the browser. silent: Android installs without asking (only do it in the background:
+ * installing closes the app).
+ */
+export async function appUpdaterStatus() {
+  const C = (window as unknown as { Capacitor?: { isPluginAvailable?: (n: string) => boolean } }).Capacitor
+  if (nativePlatform() !== 'android' || !C?.isPluginAvailable?.('AppUpdater')) return null
+  try { return await (await plugin<AppUpdaterPlugin>('AppUpdater')).it.status() } catch { return null }
+}
+export const allowAppUpdates = async () => (await plugin<AppUpdaterPlugin>('AppUpdater')).it.allow()
+export const installAppUpdate = async (url: string) => (await plugin<AppUpdaterPlugin>('AppUpdater')).it.install({ url })
+
 /** Screens by the word in their address, for the Discord status of the computer app */
 const SECTION_NAMES: Record<string, string> = {
   '': 'Início', payments: 'Pagamentos', subscriptions: 'Assinaturas', disputes: 'Contestações', payouts: 'Saques',

@@ -7,9 +7,11 @@ app de computador faz fica em `main.cjs`:
   abre só para isso (PKCE, `server/routes/auth.ts`). Uma conta nova não é criada por aqui: o cadastro é pelo site.
 - **Avisos de venda** do painel viram notificações do sistema quando a janela está em segundo plano. No Windows,
   fechar a janela deixa o app na bandeja e os avisos continuam chegando.
-- **Atualização sozinha** (electron-updater) a partir do R2, onde `.github/workflows/desktop.yml` publica.
-- **Barra de cima própria** (`preload.cjs`): minimizar, maximizar e fechar nas cores do painel, no lugar da barra do
-  Windows/Linux. Aparece em qualquer tela da janela (até a de sem conexão); some em tela cheia (F11).
+- **Atualização sozinha** (electron-updater) a partir do R2, onde `.github/workflows/desktop.yml` publica. Procura de
+  hora em hora, baixa sozinha e instala quando a janela fica de lado (na bandeja, minimizada ou atrás de outra por um
+  minuto). Quem está usando recebe a opção de reiniciar já. O .deb só atualiza quando o app fecha (o sistema pede senha).
+- **Barra de cima própria** (`titlebar.html`): minimizar, maximizar e fechar nas cores do painel, no lugar da barra do
+  Windows/Linux. O painel fica numa vista separada logo abaixo dela, então nada do painel passa por baixo da barra.
 - **Status no Discord**: "Jogando SuyPay · Cuidando das vendas · Pagamentos". Mostra só a tela aberta, nunca nome de
   empresa ou valor. Dá para desligar no ícone da bandeja.
 

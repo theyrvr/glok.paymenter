@@ -4,7 +4,7 @@
 //
 // The panel gets only the small bridge in preload.cjs; it never reaches Node. Only the panel and its API open in the
 // window: anything else goes to the system browser.
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, WebContentsView, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
@@ -27,6 +27,9 @@ const ICON = path.join(__dirname, 'assets', 'icon.png')
 // the panel knows it is inside the app before any script of it runs (index.html): no landing, the system's theme
 app.userAgentFallback = `${app.userAgentFallback} SuyPayApp SuyPayDesktop/${app.getVersion()}`
 if (process.platform === 'win32') app.setAppUserModelId('com.suypay.app')
+// Windows 11's Fluent scrollbars are drawn by the system and skip the panel's own (design/tokens.css): the classic
+// ones, which take the panel's style, like in Chrome
+app.commandLine.appendSwitch('disable-features', 'FluentScrollbar,FluentOverlayScrollbar,OverlayScrollbar')
 
 /* ── settings: a small JSON next to the app's data ── */
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
@@ -34,9 +37,23 @@ const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
 // the app again shows the window, even where the tray icon is hidden). login: opens hidden when the computer starts.
 const settings = { discord: true, background: true, login: false, ...(() => { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) } catch { return {} } })() }
 const save = () => { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)) } catch { /* read-only profile */ } }
+// opened by the computer at login, or reopened by an update that installed itself while the window was hidden:
+// straight to the tray
+const startHidden = process.argv.includes('--hidden') || settings.updateHidden === true
+if (settings.updateHidden) { delete settings.updateHidden; save() }
 
 /** @type {BrowserWindow | null} */
 let win = null
+/**
+ * The panel, in its own view under our title bar (titlebar.html, the window's own page). Being a separate view,
+ * nothing of the panel (its top bar, a dialog, the page's scrollbar) ever reaches the bar's strip.
+ * @type {WebContentsView | null}
+ */
+let view = null
+const panel = () => (view && !view.webContents.isDestroyed() ? view.webContents : null)
+/** Windows and Linux: our bar instead of the system's. The Mac keeps its own. */
+const OWN_BAR = process.platform !== 'darwin'
+const BAR = 36
 /** @type {Tray | null} */
 let tray = null
 let quitting = false
@@ -57,17 +74,36 @@ function show() {
 }
 
 function createWindow() {
+  const bg = nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9'
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 380, minHeight: 560, show: false, title: 'SuyPay', icon: ICON,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9', autoHideMenuBar: true,
-    // no system title bar on Windows and Linux: preload.cjs draws ours (minimize, maximize, close) in the panel's
-    // colors. Windows keeps its resize borders, snap and shadow; the Mac keeps its own buttons.
-    ...(process.platform === 'darwin' ? {} : { titleBarStyle: 'hidden' }),
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, autoplayPolicy: 'no-user-gesture-required' },
+    backgroundColor: bg, autoHideMenuBar: true,
+    // no system title bar on Windows and Linux: titlebar.html is ours (minimize, maximize, close) in the panel's
+    // colors. Windows keeps its resize borders, snap and shadow.
+    ...(OWN_BAR ? { titleBarStyle: 'hidden' } : {}),
+    webPreferences: { preload: path.join(__dirname, 'titlebar.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
+  view = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, autoplayPolicy: 'no-user-gesture-required' } })
+  view.setBackgroundColor(bg)
+  win.contentView.addChildView(view)
+  const layout = () => {
+    if (!win || !view) return
+    const [width, height] = win.getContentSize()
+    const top = OWN_BAR && !win.isFullScreen() ? BAR : 0
+    view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) })
+  }
+  layout()
+  // a downloaded update waits for the window to be left alone (self-update below)
+  for (const ev of ['hide', 'blur', 'minimize']) win.on(ev, whenIdle)
+  for (const ev of ['show', 'focus', 'restore']) win.on(ev, () => clearTimeout(idle))
+  for (const ev of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) win.on(ev, layout)
+  // the keyboard goes to the panel, never to the bar
+  win.on('focus', () => panel()?.focus())
+  if (OWN_BAR) void win.loadFile(path.join(__dirname, 'titlebar.html'))
   // started with the computer: straight to the tray, notifications on, no window in the way
-  win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win?.show() })
-  const wc = win.webContents
+  win.once('ready-to-show', () => { if (!startHidden) win?.show() })
+  if (!OWN_BAR) setImmediate(() => { if (!startHidden) win?.show() })
+  const wc = view.webContents
   // links to other sites, window.open, a redirect out (GitHub): the browser, never this window
   wc.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' } })
   const guard = (e, url) => { if (!isOwn(url) && !isOffline(url)) { e.preventDefault(); openExternal(url) } }
@@ -76,7 +112,7 @@ function createWindow() {
   // no internet (or the panel down): a page of our own that tries again
   wc.on('did-fail-load', (_e, code, _desc, url, isMain) => {
     if (!isMain || code === -3 /* aborted: a navigation replaced it */) return
-    void win?.loadFile(OFFLINE, { query: { to: isOwn(url) ? url : DASH } })
+    void panel()?.loadFile(OFFLINE, { query: { to: isOwn(url) ? url : DASH } })
   })
   // hidden in the tray: Discord stops showing the screen
   win.on('show', () => void pushPresence())
@@ -92,8 +128,8 @@ function createWindow() {
   })
   // the bar's buttons follow the window: restore icon when maximized, dimmed when another window has the focus
   for (const ev of ['maximize', 'unmaximize', 'focus', 'blur', 'enter-full-screen', 'leave-full-screen']) win.on(ev, sendFrame)
-  win.on('closed', () => { win = null })
-  void win.loadURL(DASH)
+  win.on('closed', () => { view?.webContents.close?.(); view = null; win = null })
+  void wc.loadURL(DASH)
 }
 
 /* ── sign-in: the browser comes back to a one-time port on 127.0.0.1 (server/routes/auth.ts) ── */
@@ -110,7 +146,7 @@ function authPort() {
       if (u.pathname !== '/auth') { res.writeHead(404).end(); return }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(DONE_PAGE(u.searchParams.has('code')))
       // the same shape as the phone app's link, so the panel finishes both the same way (lib/native.ts)
-      win?.webContents.send('auth-return', `com.suypay.app://auth?${u.searchParams}`)
+      panel()?.send('auth-return', `com.suypay.app://auth?${u.searchParams}`)
       show()
       server.close()
       if (authServer === server) authServer = null
@@ -188,8 +224,31 @@ function createTray() {
   tray.on('click', show)
 }
 
-/* ── self-update: the installer CI put in R2 (.github/workflows/desktop.yml) ── */
+/*
+ * ── self-update: the installer CI put in R2 (.github/workflows/desktop.yml) ──
+ * Downloaded by itself, and installed by itself as soon as nobody is using the window (hidden in the tray, or
+ * another window in front for a minute): the app closes, updates and opens again as it was. Someone at the window
+ * gets the offer to restart now; otherwise it waits for the window to be left alone, or for the app to close.
+ * The .deb is the exception: the system asks for the password, so it only updates when the app closes.
+ */
 let asked = false
+let ready = null
+let idle = null
+const canSilent = process.platform === 'win32' || !!process.env.APPIMAGE
+const inUse = () => !!win && win.isVisible() && !win.isMinimized() && win.isFocused()
+function installNow() {
+  if (!ready) return
+  settings.updateHidden = !win || !win.isVisible() || win.isMinimized()
+  save()
+  quitting = true
+  autoUpdater.quitAndInstall(true, true)
+}
+/** Left alone (hidden, minimized or behind another window): installs in a minute, unless the window comes back */
+function whenIdle() {
+  clearTimeout(idle)
+  if (!ready || !canSilent || inUse()) return
+  idle = setTimeout(() => { if (!inUse()) installNow() }, 60_000)
+}
 function checkUpdates(byHand = false) {
   if (!app.isPackaged) return
   autoUpdater.checkForUpdates().then((r) => {
@@ -201,13 +260,16 @@ function checkUpdates(byHand = false) {
 autoUpdater.autoDownload = true
 autoUpdater.autoInstallOnAppQuit = true
 autoUpdater.on('update-downloaded', async (info) => {
+  ready = info
+  if (!inUse()) return whenIdle()
   if (asked) return
   asked = true
   const { response } = await dialog.showMessageBox({
     type: 'info', buttons: ['Reiniciar agora', 'Depois'], defaultId: 0, cancelId: 1, title: 'SuyPay',
-    message: `A versão ${info.version} está pronta`, detail: 'Reinicie para usar. Se preferir, ela entra sozinha da próxima vez que o app fechar.',
+    message: `A versão ${info.version} está pronta`, detail: canSilent ? 'Reinicie para usar. Se preferir, ela entra sozinha quando você deixar a janela de lado.' : 'Reinicie para usar. Se preferir, ela entra sozinha da próxima vez que o app fechar.',
   })
-  if (response === 0) { quitting = true; autoUpdater.quitAndInstall() }
+  if (response === 0) installNow()
+  else whenIdle()
 })
 
 /* ── open with the computer: Windows through its login items, Linux through ~/.config/autostart (XDG) ── */
@@ -245,15 +307,15 @@ function notify(n) {
   if (n.tag) shown.get(n.tag)?.close()
   const note = new Notification({ title: n.title.slice(0, 120), body: (n.body ?? '').slice(0, 300), icon: ICON, silent: n.silent === true, timeoutType: 'default' })
   if (n.tag) { shown.set(n.tag, note); note.on('close', () => { if (shown.get(n.tag) === note) shown.delete(n.tag) }) }
-  note.on('click', () => { show(); win?.webContents.send('notification-click', n.data ?? {}) })
+  note.on('click', () => { show(); panel()?.send('notification-click', n.data ?? {}) })
   note.show()
 }
 
-/* ── our title bar (preload.cjs): any page of this window (the panel, the offline page) moves the window ── */
+/* ── our title bar (titlebar.html, its bridge in titlebar.cjs): only that page moves the window ── */
 const frameState = () => ({ maximized: !!win?.isMaximized(), focused: !!win?.isFocused(), fullscreen: !!win?.isFullScreen() })
 function sendFrame() { if (win && !win.isDestroyed()) win.webContents.send('frame', frameState()) }
-const fromWindow = (e) => !!win && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame
-ipcMain.on('frame', (e) => { e.returnValue = fromWindow(e) && process.platform !== 'darwin' ? frameState() : null })
+const fromWindow = (e) => !!win && e.sender === win.webContents && e.senderFrame === e.sender.mainFrame && e.senderFrame.url.startsWith(pathToFileURL(path.join(__dirname, 'titlebar.html')).href)
+ipcMain.on('frame', (e) => { e.returnValue = fromWindow(e) ? frameState() : null })
 ipcMain.on('frame-do', (e, what) => {
   if (!fromWindow(e) || !win) return
   if (what === 'minimize') win.minimize()
@@ -292,7 +354,7 @@ else {
     if (settings.login) setLogin(true)
     void connectDiscord()
     checkUpdates()
-    setInterval(checkUpdates, 6 * 3600_000).unref()
+    setInterval(checkUpdates, 3600_000).unref()
   })
   app.on('before-quit', () => { quitting = true })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

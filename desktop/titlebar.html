@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <title>SuyPay</title>
+  <!--
+    Our title bar (Windows and Linux; main.cjs hides the system's). The window's own page, a strip of 36px: the panel
+    is a separate view right under it, so nothing of the panel ever reaches here. Colors from design/tokens.css,
+    following the system's theme like the panel does inside the app.
+  -->
+  <style>
+    :root { color-scheme: dark light; --bg: #0c0b0d; --text: #f7f3f5; --text-3: #877d83; --hover: rgba(255, 255, 255, .07); --bad: #ff6a4d; --brand: #ff3d7f; --ease: cubic-bezier(.25, 1, .5, 1); --ease-emph: cubic-bezier(.05, .7, .1, 1); }
+    @media (prefers-color-scheme: light) { :root { --bg: #f7f4f2; --text: #140f12; --text-3: #73686d; --hover: rgba(30, 10, 20, .06); --bad: #cc3a17; --brand: #d8135c; } }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); user-select: none; cursor: default; }
+    body { display: flex; justify-content: flex-end; align-items: center; gap: 2px; padding: 0 6px; box-sizing: border-box; -webkit-app-region: drag; transition: background-color .2s var(--ease); }
+    button { all: unset; -webkit-app-region: no-drag; display: grid; place-items: center; width: 40px; height: 26px; border-radius: 8px; color: var(--text-3); transition: background-color .18s var(--ease), color .18s var(--ease), transform .18s var(--ease), opacity .18s var(--ease); animation: in .32s var(--ease) both; }
+    button:nth-child(2) { animation-delay: .04s; } button:nth-child(3) { animation-delay: .08s; }
+    @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
+    button:hover { background: var(--hover); color: var(--text); }
+    button:active { transform: scale(.92); }
+    button:focus-visible { box-shadow: 0 0 0 2px var(--brand); }
+    .close:hover { background: var(--bad); color: #fff; }
+    svg { grid-area: 1 / 1; transition: opacity .2s var(--ease), transform .28s var(--ease-emph); }
+    .max .restore, .max.on .maximize { opacity: 0; transform: scale(.6) rotate(-8deg); }
+    .max.on .restore { opacity: 1; transform: none; }
+    body.blur button:not(:hover) { opacity: .5; }
+  </style>
+</head>
+<body>
+  <button class="min" type="button" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12" /></svg></button>
+  <button class="max" type="button">
+    <svg class="maximize" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5.5" y="5.5" width="13" height="13" rx="3.5" /></svg>
+    <svg class="restore" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="4.5" y="8.5" width="11" height="11" rx="3" /><path d="M8.5 5.5H15a3.5 3.5 0 0 1 3.5 3.5v6.5" /></svg>
+  </button>
+  <button class="close" type="button" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>
+  <script>
+    var f = window.frame, max = document.querySelector('.max')
+    document.querySelector('.min').onclick = f.minimize
+    max.onclick = f.maximize
+    document.querySelector('.close').onclick = f.close
+    var apply = function (s) {
+      if (!s) return
+      max.classList.toggle('on', s.maximized)
+      max.title = s.maximized ? 'Restaurar' : 'Maximizar'
+      max.setAttribute('aria-label', max.title)
+      document.body.classList.toggle('blur', !s.focused)
+    }
+    apply(f.state())
+    f.onState(apply)
+  </script>
+</body>
+</html>

@@ -152,7 +152,7 @@ if (platform === 'android') {
   // panel (always the newest) runs inside older builds that don't have the sound. The panel only drops the old
   // "sales" channel once this one exists (lib/native.ts).
   const activity = at('android/app/src/main/java/com/suypay/app/MainActivity.java')
-  if (!readFileSync(activity, 'utf8').includes('vendas_teste')) writeFileSync(activity, `package com.suypay.app;
+  if (!readFileSync(activity, 'utf8').includes('AppUpdater')) writeFileSync(activity, `package com.suypay.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -175,6 +175,7 @@ public class MainActivity extends BridgeActivity {
         // No title bar of any kind: the window's own (Android draws one with the app's name when the window is made
         // under a theme that allows it) and AppCompat's. Both sat over the panel's top bar, leaving only "SuyPay".
         supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        registerPlugin(AppUpdater.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         hideTitleBars();
@@ -228,6 +229,121 @@ public class MainActivity extends BridgeActivity {
     }
 }
 `)
+
+  // The app updates itself (lib/native.ts → AppUpdater): the APK from R2 goes straight into Android's package
+  // installer. The first time Android asks (and asks to allow this source once); from then on this app is the one
+  // that installed itself, and Android 12+ lets it update without asking. The panel only does that with the app in
+  // the background, since installing closes it.
+  const java = at('android/app/src/main/java/com/suypay/app')
+  writeFileSync(join(java, 'AppUpdater.java'), `package com.suypay.app;
+
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+@CapacitorPlugin(name = "AppUpdater")
+public class AppUpdater extends Plugin {
+    private boolean busy = false;
+
+    /** canInstall: this source is allowed; silent: Android won't ask (12+, and this app installed the current build) */
+    @PluginMethod
+    public void status(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        String pkg = getContext().getPackageName();
+        boolean can = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || pm.canRequestPackageInstalls();
+        String installer = null;
+        try {
+            installer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? pm.getInstallSourceInfo(pkg).getInstallingPackageName() : pm.getInstallerPackageName(pkg);
+        } catch (Exception ignored) { }
+        JSObject r = new JSObject();
+        r.put("canInstall", can);
+        r.put("silent", can && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && pkg.equals(installer));
+        call.resolve(r);
+    }
+
+    /** The phone's switch "Permitir desta fonte", for this app */
+    @PluginMethod
+    public void allow(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
+        call.resolve();
+    }
+
+    /** Downloads the APK into an install session and commits it; Android closes the app to install */
+    @PluginMethod
+    public void install(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || !url.startsWith("https://")) { call.reject("bad url"); return; }
+        if (busy) { call.resolve(); return; }
+        busy = true;
+        new Thread(() -> {
+            try {
+                PackageInstaller pi = getContext().getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(getContext().getPackageName());
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                int id = pi.createSession(params);
+                try (PackageInstaller.Session session = pi.openSession(id)) {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+                    try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("suypay.apk", 0, c.getContentLengthLong())) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        session.fsync(out);
+                    }
+                    Intent done = new Intent(getContext(), AppUpdateReceiver.class);
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
+                    session.commit(PendingIntent.getBroadcast(getContext(), id, done, flags).getIntentSender());
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject(e.getMessage() == null ? "install failed" : e.getMessage());
+            } finally {
+                busy = false;
+            }
+        }).start();
+    }
+}
+`)
+  writeFileSync(join(java, 'AppUpdateReceiver.java'), `package com.suypay.app;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+
+/** Android's answer to an install session (AppUpdater): when it wants the person to confirm, its screen opens */
+public class AppUpdateReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE) != PackageInstaller.STATUS_PENDING_USER_ACTION) return;
+        @SuppressWarnings("deprecation") Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+        if (confirm == null) return;
+        confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { context.startActivity(confirm); } catch (Exception ignored) { }
+    }
+}
+`)
+
   const manifest = at('android/app/src/main/AndroidManifest.xml')
   ensure(manifest, 'default_notification_icon', `
         <!-- SuyPay: sale notifications (FCM) -->
@@ -236,6 +352,10 @@ public class MainActivity extends BridgeActivity {
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="vendas" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
     `, /<\/application>/)
+  ensure(manifest, 'AppUpdateReceiver', `
+        <receiver android:name=".AppUpdateReceiver" android:exported="false" />
+    `, /<\/application>/)
+  ensure(manifest, 'REQUEST_INSTALL_PACKAGES', `    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n`, /<\/manifest>/)
   ensure(manifest, 'POST_NOTIFICATIONS', `    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n`, /<\/manifest>/)
   // the GitHub sign-in happens in Chrome and comes back here (com.suypay.app://auth, see server/routes/auth.ts)
   ensure(manifest, 'android:scheme="com.suypay.app"', `

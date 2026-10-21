@@ -11,7 +11,7 @@ import { useSession, type Org } from '../../lib/session'
 import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useConfirm, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
-import { checkAppUpdate, isDesktopApp, isNativeApp, openExternal, scrollPageTop, startDesktopNotifications, startNativeApp, type PushTap } from '../../lib/native'
+import { allowAppUpdates, appUpdaterStatus, checkAppUpdate, installAppUpdate, isDesktopApp, isNativeApp, openExternal, scrollPageTop, startDesktopNotifications, startNativeApp, type AppUpdate, type PushTap } from '../../lib/native'
 import { isSale, playSaleSound } from '../../lib/sound'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
@@ -119,22 +119,48 @@ function useNativeApp() {
   const confirm = useConfirm()
   const latest = useRef(s)
   latest.current = s
-  // a newer app build (Android): the same signature, so it installs over this one and keeps the sign-in. Asked when
-  // the app opens, and again when the "Nova versão do app" notification is tapped (server/routes/releases.ts), even
-  // if "Depois" was chosen before.
+  // a newer app build (Android): the same signature, so it installs over this one and keeps the sign-in. Checked
+  // when the app opens, when it comes back after a while, and when the "Nova versão do app" notification is tapped
+  // (server/routes/releases.ts), even if "Depois" was chosen before. Once Android lets the app update itself
+  // without asking (AppUpdater), nothing is asked: it installs when the app goes to the background.
   const asking = useRef(false)
+  const pending = useRef<AppUpdate | null>(null)
+  const checkedAt = useRef(0)
+  const afterAllow = useRef(false)
   const offerUpdate = (insist = false) => {
     if (asking.current) return
     asking.current = true
+    checkedAt.current = Date.now()
     void checkAppUpdate(API).then(async (u) => {
       if (!u) return
+      const st = await appUpdaterStatus()
+      if (st?.silent) { pending.current = u; return }
       try { if (!insist && sessionStorage.getItem('suypay:update-skip') === u.version) return } catch { /* ignore */ }
-      const ok = await confirm({ title: `Versão ${u.version} do app`, text: u.notes || 'Baixe e toque em Instalar: o app atualiza por cima deste, sem sair da sua conta.', confirm: 'Atualizar', cancel: 'Depois' })
-      if (ok) void openExternal(u.url)
-      else try { sessionStorage.setItem('suypay:update-skip', u.version) } catch { /* ignore */ }
+      const text = !st ? 'Baixe e toque em Instalar: o app atualiza por cima deste, sem sair da sua conta.'
+        : !st.canInstall ? 'Permita que a SuyPay instale as próprias atualizações (só esta vez). Depois as próximas versões entram sozinhas.'
+          : 'O Android confirma esta vez. Depois as próximas versões entram sozinhas, sem sair da sua conta.'
+      const ok = await confirm({ title: `Versão ${u.version} do app`, text: u.notes || text, confirm: 'Atualizar', cancel: 'Depois' })
+      if (!ok) { try { sessionStorage.setItem('suypay:update-skip', u.version) } catch { /* ignore */ } return }
+      if (!st) return void openExternal(u.url)
+      // the phone's switch for this source: back from it, the offer comes again
+      if (!st.canInstall) { afterAllow.current = true; return void allowAppUpdates() }
+      toast('Baixando a versão nova. O app fecha sozinho para atualizar.', 'info')
+      await installAppUpdate(u.url).catch(() => toast('Não deu para baixar a atualização. Tente de novo daqui a pouco.', 'bad'))
     }).finally(() => { asking.current = false })
   }
-  useEffect(() => { if (isNativeApp()) offerUpdate() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!isNativeApp()) return
+    offerUpdate()
+    let sub: { remove(): Promise<void> } | null = null
+    let gone = false
+    void import('@capacitor/app').then(({ App }) => App.addListener('appStateChange', ({ isActive }) => {
+      // in the background: a ready update installs now (Android closes the app, the next open is the new version)
+      if (!isActive) return void (pending.current && installAppUpdate(pending.current.url).then(() => { pending.current = null }, () => null))
+      if (afterAllow.current) { afterAllow.current = false; return offerUpdate(true) }
+      if (Date.now() - checkedAt.current > 30 * 60_000) offerUpdate()
+    })).then((s) => { if (gone) void s.remove(); else sub = s })
+    return () => { gone = true; void sub?.remove() }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!isNativeApp() && !isDesktopApp()) return
     const onForeground = (title: string, body: string, data: PushTap) => {

@@ -29,6 +29,8 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "titlebar.html",
+      "titlebar.cjs",
       "offline.html",
       "assets/**",
       "package.json"
