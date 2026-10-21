@@ -1,5 +1,5 @@
 import { request } from 'node:https'
-import { digits, http, metaPairs, ProviderError, toCents, toReais, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderDispute, type ProviderContext, type ProviderPayment, type RefundStatus } from './types.js'
+import { digits, http, metaPairs, ProviderError, toCents, toReais, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderDispute, type ProviderContext, type ProviderPayment, type RefundStatus, type SplitPart } from './types.js'
 
 // Efí has two APIs: "Cobranças" (boleto/cartão, OAuth basic) and "Pix" (OAuth + mTLS with a .p12 certificate).
 // Provider payment ids are namespaced so we know which API owns them: "charge:<id>" | "pix:<txid>".
@@ -112,6 +112,29 @@ async function normalizeCob(ctx: ProviderContext, c: any): Promise<ProviderPayme
   return out
 }
 
+/**
+ * Split of a Pix charge to other Efí accounts (an OAuth app's fee, services/appfees.ts): a split configuration with
+ * fixed parts, linked to the charge before anyone pays it. The part is "<CPF or CNPJ>:<account number>" of the
+ * receiver. The Efí application needs the gn.split.write scope. Efí can't refund a charge that was split.
+ */
+async function splitCob(ctx: ProviderContext, txid: string, amount: number, parts: SplitPart[]) {
+  const repasses = parts.map((p) => {
+    const [doc, conta] = p.splitRef.split(':')
+    return { tipo: 'fixo', valor: toReais(p.amount), favorecido: { [doc.length > 11 ? 'cnpj' : 'cpf']: doc, conta } }
+  })
+  try {
+    const cfg = await pix(ctx, 'POST', '/v2/gn/split/config', {
+      descricao: `SuyPay ${txid}`.slice(0, 80), lancamento: { imediato: true },
+      split: { divisaoTarifa: 'assumir_total', minhaParte: { tipo: 'fixo', valor: toReais(amount - parts.reduce((t, p) => t + p.amount, 0)) }, repasses },
+    })
+    await pix(ctx, 'PUT', `/v2/gn/split/cob/${txid}/vinculo/${cfg.id}`)
+  } catch (e) {
+    // the charge exists but would pay without the split: never handed to the buyer
+    const forbidden = e instanceof ProviderError && (e.status === 401 || e.status === 403)
+    throw new ProviderError('efi', forbidden ? 'Para dividir o Pix na Efí, ative o escopo gn.split.write na aplicação da API.' : `Split do Pix na Efí: ${(e as Error).message}`, !forbidden && e instanceof ProviderError && e.retriable, e instanceof ProviderError ? e.status : undefined, undefined, forbidden ? 'account_not_enabled' : undefined)
+  }
+}
+
 export const efi: ProviderAdapter = {
   id: 'efi',
   name: 'Efí Bank',
@@ -130,6 +153,9 @@ export const efi: ProviderAdapter = {
     disputes: true, disputeEvidence: { links: 'optional', minText: 20, maxText: 1000 },
   },
 
+  // Pix only, to other Efí accounts: what an OAuth app's fee needs (no subaccounts here)
+  split: { methods: ['pix'], maxParts: 20, external: { label: 'CPF ou CNPJ e número da sua conta Efí', hint: 'Escreva assim: 12345678909:1234567 (CPF ou CNPJ do titular, dois-pontos, número da conta, que fica no app da Efí em Conta › Dados).', pattern: /^(\d{11}|\d{14}):\d{4,12}$/ } },
+
   async verify(ctx) {
     await cobToken(ctx)
   },
@@ -146,6 +172,7 @@ export const efi: ProviderAdapter = {
         solicitacaoPagador: input.description?.slice(0, 140),
         infoAdicionais: [{ nome: 'suypay', valor: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([nome, valor]) => ({ nome, valor }))],
       })
+      if (input.splits?.length) await splitCob(ctx, c.txid, input.amount, input.splits)
       return normalizeCob(ctx, c)
     }
     const customer: Record<string, unknown> = { name: input.customer.name, email: input.customer.email ?? undefined, phone_number: digits(input.customer.phone) || undefined }

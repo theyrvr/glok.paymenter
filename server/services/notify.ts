@@ -21,6 +21,8 @@ export type PushEvent = (typeof PUSH_EVENTS)[number]
 
 /** The choice an event falls under, or null when it is never a notification */
 export function kindOf(type: string, d: any): PushEvent | null {
+  // an OAuth app's fee sent by Pix after each sale (services/appfees.ts) is not a saque someone asked for
+  if (type.startsWith('payout.') && d?.metadata?.app_fee_for) return null
   if (type === 'payment.partially_refunded') return 'payment.refunded'
   if (type === 'payment.failed') return d?.failure_code === 'risk_blocked' ? 'risk.blocked' : null
   return (PUSH_EVENTS as readonly string[]).includes(type) ? type as PushEvent : null

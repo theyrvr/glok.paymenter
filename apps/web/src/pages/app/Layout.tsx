@@ -12,6 +12,7 @@ import { roleLabel, useCan, type Permission } from '../../lib/perms'
 import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd, Logo, Popover, Segmented, Sheet, useConfirm, useIsMobile, useToast, type Command } from '../../ui'
 import { NewPayment } from './NewPayment'
 import { checkAppUpdate, isDesktopApp, isNativeApp, openExternal, scrollPageTop, startDesktopNotifications, startNativeApp, type PushTap } from '../../lib/native'
+import { isSale, playSaleSound } from '../../lib/sound'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
@@ -139,6 +140,7 @@ function useNativeApp() {
     const onForeground = (title: string, body: string, data: PushTap) => {
       if (data.kind === 'app.update') return offerUpdate(true)
       if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
+      if (isSale(data.kind, data.mode)) playSaleSound()
       toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
     }
     const onTap = (t: PushTap) => {

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
-import { date, docsUrl, FEE_STATUS, money, relative } from '../../lib/format'
+import { date, docsUrl, FEE_STATUS, maskDocument, maskPhone, money, relative } from '../../lib/format'
+import { KEY_TYPES } from './Payouts'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
@@ -88,14 +89,16 @@ export function OAuthApps() {
         </div>
       </Card>
 
-      {editing && <AppDialog feeProviders={apps.data?.fee_providers ?? []} app={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(r) => { apps.reload(); setEditing(null); if (r?.client_secret !== undefined) setSecret({ client_id: r.client_id, client_secret: r.client_secret }) }} />}
+      {editing && <AppDialog feeProviders={apps.data?.fee_providers ?? { split: [], pix: [] }} app={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={(r) => { apps.reload(); setEditing(null); if (r?.client_secret !== undefined) setSecret({ client_id: r.client_id, client_secret: r.client_secret }) }} />}
     </>
   )
 }
 
 type FeeProvider = { id: string; name: string; label: string; hint: string }
+/** Providers without a split to you that send the fee as a Pix to your key */
+type FeeProviders = { split: FeeProvider[]; pix: string[] }
 
-function AppDialog({ app, feeProviders, onClose, onSaved }: { app: any | null; feeProviders: FeeProvider[]; onClose: () => void; onSaved: (r?: any) => void }) {
+function AppDialog({ app, feeProviders, onClose, onSaved }: { app: any | null; feeProviders: FeeProviders; onClose: () => void; onSaved: (r?: any) => void }) {
   const toast = useToast()
   const confirm = useConfirm()
   const [f, setF] = useState({
@@ -104,11 +107,12 @@ function AppDialog({ app, feeProviders, onClose, onSaved }: { app: any | null; f
     type: (app?.client_type ?? 'confidential') as 'confidential' | 'public', webhook: app?.webhook_url ?? '',
     charges: !!app?.fee, fixed: (app?.fee?.fixed ?? 0) as number, percent: app?.fee ? String(app.fee.percent).replace('.', ',') : '',
     required: app?.fee?.required ?? true, receivers: (app?.fee?.receivers ?? {}) as Record<string, string>,
+    pixType: (app?.fee?.pix?.key_type ?? 'cpf') as string, pixKey: (app?.fee?.pix?.key ?? '') as string,
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cur, setCur] = useState(app)
-  const set = (k: keyof typeof f, v: any) => setF({ ...f, [k]: v })
+  const set = (k: keyof typeof f, v: any) => setF((cur) => ({ ...cur, [k]: v }))
 
   const save = async () => {
     setBusy(true); setError(null)
@@ -118,6 +122,7 @@ function AppDialog({ app, feeProviders, onClose, onSaved }: { app: any | null; f
       fee: f.charges ? {
         fixed: f.fixed, percent: Number(f.percent.replace(',', '.')) || 0, required: f.required,
         receivers: Object.fromEntries(Object.entries(f.receivers).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)),
+        pix: f.pixKey.trim() ? { key_type: f.pixType, key: f.pixKey.trim() } : null,
       } : null,
       ...(app ? {} : { client_type: f.type }),
     }
@@ -182,16 +187,19 @@ const EXAMPLE = 10_000
 
 /**
  * The app's fee (server/services/appfees.ts): fixed + percent of each sale the app creates, sent by the company's own
- * account to the developer's account at the provider. Shown to the company on the consent page.
+ * account to the developer: split to the developer's account where the provider divides a sale with someone outside
+ * (Asaas, Efí), a Pix to the developer's key after the sale everywhere else that sends Pix by API. Shown to the
+ * company on the consent page.
  */
-function FeeSection({ f, set, providers, changing }: { f: any; set: (k: any, v: any) => void; providers: FeeProvider[]; changing: boolean }) {
+function FeeSection({ f, set, providers, changing }: { f: any; set: (k: any, v: any) => void; providers: FeeProviders; changing: boolean }) {
   const pct = Number(String(f.percent).replace(',', '.')) || 0
   const example = f.fixed + Math.round((EXAMPLE * pct) / 100)
-  const none = f.charges && !Object.values(f.receivers as Record<string, string>).some((v) => v.trim())
+  const none = f.charges && !f.pixKey.trim() && !Object.values(f.receivers as Record<string, string>).some((v) => v.trim())
+  const mask = (v: string) => f.pixType === 'cpf' || f.pixType === 'cnpj' ? maskDocument(v) : f.pixType === 'phone' ? maskPhone(v) : v
   return (
     <section className="fee-edit stack" style={{ gap: 12, borderTop: '1px solid var(--line)', paddingTop: 16 }}>
       <div className="row" style={{ gap: 12, justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <span className="small" style={{ minWidth: 0 }}><b className="strong">Cobrar uma taxa por venda</b><small className="xs muted" style={{ display: 'block' }}>Uma parte de cada venda que o app criar vai direto para a sua conta, dividida pela conta da empresa.</small></span>
+        <span className="small" style={{ minWidth: 0 }}><b className="strong">Cobrar uma taxa por venda</b><small className="xs muted" style={{ display: 'block' }}>Uma parte de cada venda que o app criar vai para você pela conta da empresa: dividida na venda ou por Pix logo depois.</small></span>
         <Switch checked={f.charges} label="Cobrar uma taxa por venda" onChange={(v) => set('charges', v)} />
       </div>
       {f.charges && <>
@@ -200,14 +208,21 @@ function FeeSection({ f, set, providers, changing }: { f: any; set: (k: any, v: 
           <Field label="Percentual" hint="Até 20%."><Input inputMode="decimal" value={f.percent} onChange={(e) => set('percent', e.target.value.replace(/[^\d,]/g, '').slice(0, 5))} placeholder="0" suffix="%" /></Field>
         </div>
         <span className="small muted">Numa venda de {money(EXAMPLE)}, o app recebe <b className="strong">{money(example)}</b>.</span>
-        {providers.map((p) => (
+        {providers.split.map((p) => (
           <Field key={p.id} label={`Onde você recebe · ${p.name}`} optional hint={`${p.label}. ${p.hint}`}>
             <Input value={f.receivers[p.id] ?? ''} onChange={(e) => set('receivers', { ...f.receivers, [p.id]: e.target.value })} placeholder={p.label} className="mono" />
           </Field>
         ))}
+        <Field label="Sua chave Pix · as outras contas" optional
+          hint={`${providers.pix.length ? `${providers.pix.join(', ')}: ` : ''}não dividem a venda com uma conta de fora, então a conta da empresa manda a sua taxa por Pix para esta chave assim que a venda é paga. Aparece nos Saques da empresa.`}>
+          <div className="stack" style={{ gap: 8 }}>
+            <Segmented block size="sm" value={f.pixType} onChange={(v) => { set('pixType', v); set('pixKey', '') }} options={KEY_TYPES.map((k) => ({ value: k.value, label: k.label }))} />
+            <Input value={f.pixKey} onChange={(e) => set('pixKey', mask(e.target.value))} inputMode={['cpf', 'cnpj', 'phone'].includes(f.pixType) ? 'numeric' : undefined} autoComplete="off" className="mono" placeholder={KEY_TYPES.find((k) => k.value === f.pixType)?.label} />
+          </div>
+        </Field>
         {none && <Notice tone="warn">Informe onde você recebe. Sem isso, a taxa só funciona no modo de teste.</Notice>}
         <Checkbox checked={f.required} onChange={(v) => set('required', v)}>
-          <span><b>Só vender por contas que repassam a taxa</b><span className="xs muted" style={{ display: 'block' }}>{f.required ? 'Uma venda do app passa só pelas contas da empresa que dividem com você. Se nenhuma dividir, a cobrança não é criada.' : 'Contas que não dividem cobram a venda normalmente, sem a sua taxa (ela aparece como “não cobrada”).'}</span></span>
+          <span><b>Só vender por contas que repassam a taxa</b><span className="xs muted" style={{ display: 'block' }}>{f.required ? 'Uma venda do app passa só pelas contas da empresa que dividem com você ou mandam a taxa por Pix. Se nenhuma dividir, a cobrança não é criada.' : 'Contas que não dividem cobram a venda normalmente, sem a sua taxa (ela aparece como “não cobrada”).'}</span></span>
         </Checkbox>
         <span className="xs muted">A empresa vê a taxa na hora de autorizar.{changing ? ' Quem já autorizou continua com a taxa que aceitou: um aumento só vale para quem autorizar de novo, uma redução vale na hora.' : ''} Numa venda, o app pode pedir menos com application_fee_amount, nunca mais.</span>
       </>}

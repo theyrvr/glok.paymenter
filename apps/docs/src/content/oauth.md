@@ -117,9 +117,18 @@ O `refresh_token` vale 90 dias sem uso.
 O seu app pode ficar com uma parte de cada venda que ele criar, como numa plataforma: **um valor fixo, um percentual ou os dois** (até 20%). Configure em **Desenvolvedores › OAuth › Seus apps**, em *Cobrar uma taxa por venda*.
 
 - A empresa vê a taxa na página de autorização, antes de aprovar, e em cada pagamento, na parte de valores.
-- A taxa sai da venda pela própria conta da empresa, num **split** direto para a sua conta no mesmo provedor. A SuyPay não segura o dinheiro.
-- Hoje a parte vai para uma **carteira Asaas** (`walletId` da sua conta). No modo de teste, qualquer venda pelo sandbox já registra a taxa, para você testar sem configurar nada.
-- **Só vender por contas que repassam a taxa** (ligado por padrão): a venda do app passa só pelas contas da empresa que conseguem dividir com você; se nenhuma conseguir, a cobrança não é criada. Desligado, ela segue sem a taxa e o pagamento mostra `application_fee.status = "skipped"`.
+- A taxa sai da venda pela própria conta da empresa, para você. A SuyPay não segura o dinheiro. Ela chega de um destes jeitos, conforme a conta que recebeu a venda:
+
+| Conta da empresa | Como a taxa chega | O que você informa |
+|---|---|---|
+| Asaas | **Split** da venda, direto para a sua carteira | `walletId` da sua conta Asaas |
+| Efí (Pix) | **Split** do Pix, direto para a sua conta Efí | CPF ou CNPJ e número da conta: `12345678909:1234567` |
+| WyviPay, Pagmaster, InvictusPay, ClownPay | **Pix** da conta da empresa para a sua chave, assim que a venda é paga | Sua chave Pix |
+
+- O Pix da taxa aparece nos **Saques** da empresa, marcado como taxa do app. Se a conta ainda não tem o dinheiro disponível (cartão que cai depois), a SuyPay tenta de novo uma vez por dia, por até 30 dias. Uma devolução depois do Pix enviado não traz a taxa de volta.
+- A Efí só divide Pix com o escopo `gn.split.write` ligado na aplicação da empresa, e não devolve um Pix que foi dividido.
+- No modo de teste, qualquer venda pelo sandbox já registra a taxa, para você testar sem configurar nada.
+- **Só vender por contas que repassam a taxa** (ligado por padrão): a venda do app passa só pelas contas da empresa que conseguem dividir ou mandar a taxa por Pix; se nenhuma conseguir, a cobrança não é criada. Desligado, ela segue sem a taxa e o pagamento mostra `application_fee.status = "skipped"`.
 - Vendas que a empresa cria no painel ou com a chave dela não pagam a taxa do app.
 
 Quem já autorizou continua com a taxa que aceitou. Se você **aumentar** a taxa, ela só vale para quem autorizar de novo; uma **redução** vale na hora.
@@ -136,10 +145,10 @@ Authorization: Bearer suy_oat_...
 Cada pagamento traz a taxa:
 
 ```json
-"application_fee": { "app": "app_...", "app_name": "Bot de Vendas", "amount": 250, "status": "collected", "provider": "asaas", "skipped_reason": null }
+"application_fee": { "app": "app_...", "app_name": "Bot de Vendas", "amount": 250, "status": "collected", "provider": "asaas", "via": "split", "payout": null, "skipped_reason": null }
 ```
 
-`status`: `pending` (a venda ainda não foi paga), `collected` (paga, a sua parte foi dividida), `refunded` (venda devolvida inteira), `canceled` (venda não concluída) e `skipped` (a conta não dividia). O resumo dos últimos 30 dias, por empresa, fica no próprio app em **Seus apps**.
+`via`: `split` (dividida na venda) ou `pix` (enviada por Pix depois; `payout` é o saque da empresa que levou a taxa). `status`: `pending` (a venda ainda não foi paga, ou o Pix da taxa ainda não saiu), `collected` (a sua parte foi dividida ou o Pix chegou), `refunded` (venda devolvida inteira), `canceled` (venda não concluída) e `skipped` (a conta não dividia). O resumo dos últimos 30 dias, por empresa, fica no próprio app em **Seus apps**.
 
 > Para quem gerencia os próprios vendedores pela API (marketplace com subcontas), a mesma ideia já existe com `splits`: cada vendedor recebe a parte dele e a sua conta fica com o resto. Veja [Subcontas e split](/subaccounts).
 

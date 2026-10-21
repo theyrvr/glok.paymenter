@@ -7,7 +7,7 @@
 //   GOOGLE_SERVICE_INFO_PLIST / native/GoogleService-Info.plist   (iOS)
 // Either the file content itself or its base64.
 import { execSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -67,7 +67,12 @@ if (platform === 'android') {
 
   const values = at('android/app/src/main/res/values')
   mkdirSync(values, { recursive: true })
-  writeFileSync(join(values, 'suypay_colors.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="suypay_brand">${BRAND}</color>\n  <color name="suypay_icon">#FFFF3D7F</color>\n  <color name="suypay_bg">#FF0C0B0D</color>\n</resources>\n`)
+  // suypay_bg is the panel's --bg (design/tokens.css) in the phone's theme, like the panel itself inside the app
+  const colors = (bg) => `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="suypay_brand">${BRAND}</color>\n  <color name="suypay_icon">#FFFF3D7F</color>\n  <color name="suypay_bg">${bg}</color>\n</resources>\n`
+  writeFileSync(join(values, 'suypay_colors.xml'), colors('#FFF7F4F2'))
+  const night = at('android/app/src/main/res/values-night')
+  mkdirSync(night, { recursive: true })
+  writeFileSync(join(night, 'suypay_colors.xml'), colors('#FF0C0B0D'))
 
   // The launcher icon, drawn here instead of capacitor-assets' PNG pair: its adaptive XML insets the background by
   // 16.7%, so the launcher mask showed a black ring around the pink. Solid pink layer + the S as a vector (same
@@ -79,9 +84,18 @@ if (platform === 'android') {
 </vector>
 `
   writeFileSync(join(drawable, 'ic_launcher_s.xml'), S('#FF1A0510'))
-  // the splash icon carries its own pink: some phones skip windowSplashScreenIconBackgroundColor, and the dark S
-  // alone vanished into the dark splash ("logo escura")
-  writeFileSync(join(drawable, 'ic_splash_s.xml'), S('#FF1A0510').replace('>\n  <group', '>\n  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#FFFF3D7F"/>\n  <group'))
+  // The splash mark is the panel's loading mark (Boot in App.tsx, index.html): the 40dp tile with the S, alone in the
+  // middle of the screen. The splash icon is drawn on a 240dp canvas, so a 40dp tile in its center sits exactly where
+  // the panel draws its own, and the hand-off from the phone's splash to the panel doesn't move or change anything.
+  // No icon background: that was a pink circle around a pink square ("um quadrado e a logo").
+  const k = 40 / 48
+  writeFileSync(join(drawable, 'ic_splash_s.xml'), `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="240dp" android:height="240dp" android:viewportWidth="240" android:viewportHeight="240">
+  <path android:pathData="M109.6,100h20.8a9.6,9.6 0,0 1,9.6 9.6v20.8a9.6,9.6 0,0 1,-9.6 9.6h-20.8a9.6,9.6 0,0 1,-9.6 -9.6v-20.8a9.6,9.6 0,0 1,9.6 -9.6z" android:fillColor="#FFFF3D7F"/>
+  <group android:translateX="${(100 + 14.08 * k).toFixed(3)}" android:translateY="${(100 + 11.6 * k).toFixed(3)}" android:scaleX="${(0.62 * k).toFixed(4)}" android:scaleY="${(0.62 * k).toFixed(4)}">
+    <path android:pathData="M30,5H13.5A7.5,7.5 0,0 0,13.5 20H18.5A7.5,7.5 0,0 1,18.5 35H2" android:strokeColor="#FF1A0510" android:strokeWidth="10" android:fillColor="#00000000"/>
+  </group>
+</vector>
+`)
   writeFileSync(join(drawable, 'ic_launcher_s_mono.xml'), S('#FFFFFFFF'))
   const anydpi = at('android/app/src/main/res/mipmap-anydpi-v26')
   mkdirSync(anydpi, { recursive: true })
@@ -95,20 +109,39 @@ if (platform === 'android') {
   writeFileSync(join(anydpi, 'ic_launcher.xml'), adaptive)
   writeFileSync(join(anydpi, 'ic_launcher_round.xml'), adaptive)
 
-  // Android 12+ draws its own splash before the app's: dark like the app, the icon on its pink circle (it used the
-  // system default background, white or grey, before the dark splash of the app took over)
+  // The launch theme, whole: the splash is the phone's background color with the loading mark, on every Android
+  // version (Theme.SplashScreen draws it the same way below 12). Capacitor's template also put the splash PNG as the
+  // window background, which Android stretches to the screen: a second, deformed mark under the first.
   const styles = join(values, 'styles.xml')
-  ensure(styles, 'windowSplashScreenBackground', `
+  const launch = `<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@color/suypay_bg</item>
         <item name="windowSplashScreenBackground">@color/suypay_bg</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/suypay_icon</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_s</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-    `, /<\/style>\s*<\/resources>/)
-  // edge to edge on every Android version, not only 15+ (where the system forces it): the panel's own background is
-  // under the status bar and pads itself (SystemBars in capacitor.config.ts), so the bar always matches the theme
-  const activity = at('android/app/src/main/java/com/suypay/app/MainActivity.java')
-  if (!readFileSync(activity, 'utf8').includes('EdgeToEdge')) writeFileSync(activity, `package com.suypay.app;
+    </style>`
+  const st = readFileSync(styles, 'utf8')
+  if (!/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/.test(st)) throw new Error('styles.xml: não achei AppTheme.NoActionBarLaunch')
+  writeFileSync(styles, st.replace(/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/, launch))
+  // the sale sound (sounds/venda.mp3): a raw resource, the only place a notification channel can take a sound from
+  const raw = at('android/app/src/main/res/raw')
+  mkdirSync(raw, { recursive: true })
+  copyFileSync(at('sounds/venda.mp3'), join(raw, 'suypay_venda.mp3'))
 
+  // Edge to edge on every Android version, not only 15+ (where the system forces it): the panel's own background is
+  // under the status bar and pads itself (SystemBars in capacitor.config.ts), so the bar always matches the theme.
+  // The "vendas" channel is made here, not by the panel: a channel's sound can never change after it exists, and the
+  // panel (always the newest) runs inside older builds that don't have the sound. The panel only drops the old
+  // "sales" channel once this one exists (lib/native.ts).
+  const activity = at('android/app/src/main/java/com/suypay/app/MainActivity.java')
+  if (!readFileSync(activity, 'utf8').includes('suypay_venda')) writeFileSync(activity, `package com.suypay.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.ContentResolver;
+import android.media.AudioAttributes;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
@@ -118,6 +151,22 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
+        salesChannel();
+    }
+
+    private void salesChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null || nm.getNotificationChannel("vendas") != null) return;
+        NotificationChannel c = new NotificationChannel("vendas", "Vendas", NotificationManager.IMPORTANCE_HIGH);
+        c.setDescription("Vendas aprovadas e assinaturas novas");
+        Uri sound = Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + getPackageName() + "/raw/suypay_venda");
+        c.setSound(sound, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        c.enableVibration(true);
+        c.enableLights(true);
+        c.setLightColor(0xFFD8135C);
+        c.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(c);
     }
 }
 `)
@@ -126,7 +175,7 @@ public class MainActivity extends BridgeActivity {
         <!-- SuyPay: sale notifications (FCM) -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_suypay" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/suypay_brand" />
-        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="sales" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="vendas" />
         <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
     `, /<\/application>/)
   ensure(manifest, 'POST_NOTIFICATIONS', `    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n`, /<\/manifest>/)

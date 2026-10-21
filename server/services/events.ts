@@ -44,6 +44,10 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
   // the phone app (sale, dispute, payout): a few seconds at most, never failing the event
   await (await import('./notify.js')).notifyDevices(orgId, type, data, mode).catch((e) => console.error('[push]', (e as Error).message))
   if (PAID_TYPES.has(type)) await countPaid(data)
+  // an OAuth app's fee that goes by Pix leaves the account once the sale is paid (services/appfees.ts)
+  if (type === 'payment.succeeded' && opts.paymentId && (data as any)?.application_fee?.via === 'pix') {
+    await (await import('./appfees.js')).sendFeeByPix(opts.paymentId).catch((e) => console.error('[app fee]', (e as Error).message))
+  }
   // integrations never hold the event up: a slow tool is retried later
   await (await import('./integrations.js')).fanOut(orgId, type, evt.id, opts.paymentId).catch((e) => console.error('[integrations]', (e as Error).message))
   let endpoints: any[] = await sql`select id, only_source from webhook_endpoints where org_id = ${orgId} and enabled and (${type} = any(events) or '*' = any(events))`

@@ -12,6 +12,6 @@ contextBridge.exposeInMainWorld('suypayDesktop', {
   focus: () => ipcRenderer.send('focus'),
   // notifications: this computer's identity for the server, a system notification, and what a click on one opens
   device: () => ipcRenderer.invoke('device'),
-  notify: (n) => ipcRenderer.send('notify', n && { title: String(n.title ?? ''), body: String(n.body ?? ''), tag: n.tag ? String(n.tag) : undefined, data: n.data && typeof n.data === 'object' ? JSON.parse(JSON.stringify(n.data)) : undefined }),
+  notify: (n) => ipcRenderer.send('notify', n && { title: String(n.title ?? ''), body: String(n.body ?? ''), tag: n.tag ? String(n.tag) : undefined, data: n.data && typeof n.data === 'object' ? JSON.parse(JSON.stringify(n.data)) : undefined, silent: n.silent === true }),
   onNotificationClick: (fn) => { ipcRenderer.on('notification-click', (_e, data) => fn(data ?? {})) },
 })

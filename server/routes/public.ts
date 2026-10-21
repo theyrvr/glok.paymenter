@@ -16,6 +16,7 @@ import { CUSTOMER_MESSAGE, type FailureCode } from '../providers/index.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
 import { publicUrl } from '../lib/storage.js'
+import { env } from '../env.js'
 
 /** Test charges whose account confirms payments through its own sandbox endpoint (or the SuyPay test account) */
 const canSimulate = (p: { mode: string; status: string; provider: string | null }) =>
@@ -201,17 +202,26 @@ publicRoutes.get('/payments/:id/qr', async (c) => {
  * (.github/workflows/mobile.yml and desktop.yml). Kept a few minutes in memory: every app start asks.
  */
 const APP_PLATFORMS = new Set(['android', 'windows', 'linux'])
+/**
+ * The builds are public files of the bucket, read from its public address. Not through publicUrl: that one is null
+ * when the API has no R2 keys (only logo uploads need them), and then the site said there was no version at all
+ * although CI had published one.
+ */
+const APP_FILES = () => env.R2?.publicUrl ?? process.env.R2_PUBLIC_URL?.replace(/\/$/, '') ?? 'https://s3.suypay.com'
 const appLatest = new Map<string, { at: number; body: unknown }>()
 /** A release just published (routes/releases.ts): the next ask reads R2 again instead of the kept copy */
 export const forgetAppLatest = (platform: string) => appLatest.delete(platform)
 publicRoutes.get('/app/:platform', async (c) => {
   const platform = c.req.param('platform')
-  const url = APP_PLATFORMS.has(platform) ? publicUrl(`app/${platform}/latest.json`) : null
-  if (!url) throw notFound('Versão publicada')
+  if (!APP_PLATFORMS.has(platform)) throw notFound('Versão publicada')
   let hit = appLatest.get(platform)
   if (!hit || Date.now() - hit.at > 60_000) {
-    const r = await fetch(url, { headers: { 'Cache-Control': 'no-cache' } }).catch(() => null)
-    if (!r?.ok) throw notFound('Versão publicada')
+    const r = await fetch(`${APP_FILES()}/app/${platform}/latest.json`, { headers: { 'Cache-Control': 'no-cache' }, cache: 'no-store', signal: AbortSignal.timeout(5000) })
+      .catch((e) => { console.error(`app/${platform}/latest.json:`, e); return null })
+    if (!r?.ok) {
+      if (r) console.error(`app/${platform}/latest.json: ${r.status}`)
+      throw notFound('Versão publicada')
+    }
     hit = { at: Date.now(), body: await r.json() }
     appLatest.set(platform, hit)
   }

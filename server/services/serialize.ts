@@ -15,13 +15,19 @@ const nextAction = (p: any) => (p.next_action?.type === 'pix_qr' && p.status ===
 /** What the API shows of an app's fee: its status follows the payment's */
 /** The app's fee (services/appfees.ts) */
 export function serializeFee(p: any) {
-  const f = p.application_fee as { app_id: string; app_name: string; amount: number; provider?: string | null; skipped?: string | null } | null
+  const f = p.application_fee as { app_id: string; app_name: string; amount: number; provider?: string | null; skipped?: string | null; via?: 'split' | 'pix' | null; transfer?: { payout_id: string | null; status: string } | null } | null
   if (!f) return null
+  // by Pix, the fee is collected when its Pix is: until then the sale is paid and the fee on its way
+  const sent = f.via !== 'pix' || f.transfer?.status === 'paid'
   const status = f.skipped ? 'skipped'
-    : ['succeeded', 'partially_refunded'].includes(p.status) ? 'collected'
+    : ['succeeded', 'partially_refunded'].includes(p.status) ? (sent ? 'collected' : 'pending')
+      : f.via === 'pix' && f.transfer?.status === 'paid' ? 'collected'
       : p.status === 'refunded' ? 'refunded'
         : ['failed', 'canceled'].includes(p.status) ? 'canceled' : 'pending'
-  return { app: f.app_id, app_name: f.app_name, amount: f.amount, status, provider: f.provider ?? null, skipped_reason: f.skipped ?? null }
+  return {
+    app: f.app_id, app_name: f.app_name, amount: f.amount, status, provider: f.provider ?? null, skipped_reason: f.skipped ?? null,
+    via: f.via ?? (f.provider ? 'split' : null), payout: f.transfer?.payout_id ?? null,
+  }
 }
 
 export function serializePayment(p: any, customer?: any) {

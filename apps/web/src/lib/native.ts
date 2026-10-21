@@ -1,5 +1,6 @@
 import { api } from './api'
 import { panelSection } from './router'
+import { isSale, playSaleSound } from './sound'
 
 /*
  * The SuyPay phone app (mobile/, Capacitor) opens this same panel. Here is the little the panel does differently
@@ -26,6 +27,8 @@ interface FirebaseMessagingPlugin {
   getToken(): Promise<{ token: string }>
   deleteToken(): Promise<void>
   createChannel(c: { id: string; name: string; description?: string; importance?: number; visibility?: number; sound?: string; vibration?: boolean; lights?: boolean; lightColor?: string }): Promise<void>
+  listChannels(): Promise<{ channels: { id: string }[] }>
+  deleteChannel(o: { id: string }): Promise<void>
   addListener(e: 'tokenReceived', fn: (x: { token: string }) => void): Promise<Listener>
   addListener(e: 'notificationReceived', fn: (x: { notification: FcmNotification }) => void): Promise<Listener>
   addListener(e: 'notificationActionPerformed', fn: (x: { notification: FcmNotification }) => void): Promise<Listener>
@@ -49,9 +52,13 @@ export const currentDeviceId = () => { try { return localStorage.getItem(DEVICE_
 /** What a notification carries (server/services/notify.ts): where it leads, the company, the mode and the event */
 export type PushTap = { url?: string; org?: string; mode?: string; type?: string; kind?: string; id?: string }
 
-/** Android channels the server sends to (PushChannel in server/lib/push.ts). Each can be silenced in the phone. */
+/**
+ * Android channels the server sends to (PushChannel in server/lib/push.ts). Each can be silenced in the phone.
+ * Sales ring in "vendas", with the sale sound, which the app makes itself (mobile/scripts/native.mjs): a channel's
+ * sound never changes once made. "sales" is the old one, phone sound, only for builds that don't have "vendas".
+ */
+const LEGACY_SALES = { id: 'sales', name: 'Vendas', description: 'Vendas aprovadas e assinaturas novas', importance: 5 }
 const CHANNELS = [
-  { id: 'sales', name: 'Vendas', description: 'Vendas aprovadas e assinaturas novas', importance: 5 },
   { id: 'alerts', name: 'Avisos importantes', description: 'Contestações, saques com erro, assinaturas atrasadas e cobranças barradas', importance: 5 },
   { id: 'activity', name: 'Movimentações', description: 'Devoluções, saques pagos e assinaturas canceladas', importance: 3 },
   { id: 'updates', name: 'Atualizações do app', description: 'Quando sai uma versão nova do app', importance: 3 },
@@ -73,7 +80,11 @@ export async function startNativeApp({ onTap, onForeground, ask }: { onTap: (t: 
     App.addListener('backButton', ({ canGoBack }) => { if (canGoBack) history.back(); else void App.minimizeApp() }),
   ])
   // Android 8+: the channels the server sends to, with sound; the important ones also pop up over other apps
-  if (nativePlatform() === 'android') await Promise.all(CHANNELS.map((c) => FM.createChannel({ ...c, visibility: 1, sound: 'default', vibration: c.importance >= 4, lights: true, lightColor: '#D8135C' }).catch(() => null)))
+  if (nativePlatform() === 'android') {
+    const has = await FM.listChannels().then((r) => r.channels.some((c) => c.id === 'vendas'), () => false)
+    if (has) await FM.deleteChannel({ id: LEGACY_SALES.id }).catch(() => null)
+    await Promise.all([...CHANNELS, ...(has ? [] : [LEGACY_SALES])].map((c) => FM.createChannel({ ...c, visibility: 1, sound: 'default', vibration: c.importance >= 4, lights: true, lightColor: '#D8135C' }).catch(() => null)))
+  }
   let perm = await FM.checkPermissions()
   if (perm.receive.startsWith('prompt') && ask) perm = await FM.requestPermissions()
   if (perm.receive === 'granted') await fcmToken(FM).then(saveToken, () => null)
@@ -182,7 +193,7 @@ export type DesktopBridge = {
   focus(): void
   /** Builds from 2026-10-21 on (older ones lack them): this computer's secret and name for the server, a system notification, and the click on one */
   device?(): Promise<{ token: string; name: string }>
-  notify?(n: { title: string; body: string; tag?: string; data?: PushTap }): void
+  notify?(n: { title: string; body: string; tag?: string; data?: PushTap; silent?: boolean }): void
   onNotificationClick?(fn: (data: PushTap) => void): void
 }
 const desktop = () => (typeof window !== 'undefined' ? (window as unknown as { suypayDesktop?: DesktopBridge }).suypayDesktop : undefined)
@@ -415,10 +426,13 @@ export function startDesktopNotifications(apiBase: string, { onTap, onForeground
   const show = (n: DeviceNotice) => {
     const data: PushTap = { url: n.url, org: n.org || undefined, mode: n.mode || undefined, kind: n.kind }
     if (document.hasFocus() && document.visibilityState === 'visible') return onForeground(n.title, n.body, data)
-    if (d.notify) return d.notify({ title: n.title, body: n.body, tag: n.tag, data })
+    // a sale rings with the SuyPay sound instead of the system's (builds before it ignore `silent` and ring both)
+    const sale = isSale(n.kind, n.mode)
+    if (sale) playSaleSound()
+    if (d.notify) return d.notify({ title: n.title, body: n.body, tag: n.tag, data, silent: sale })
     // an older build: the browser's notification, which Electron shows the same way
     if (typeof Notification === 'undefined') return
-    const x = new Notification(n.title, { body: n.body, icon: '/app-icon-192.png', tag: n.tag })
+    const x = new Notification(n.title, { body: n.body, icon: '/app-icon-192.png', tag: n.tag, silent: sale })
     x.onclick = () => { d.focus(); onTap(data) }
   }
   const open = () => {

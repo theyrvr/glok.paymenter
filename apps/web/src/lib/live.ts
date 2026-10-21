@@ -3,6 +3,7 @@ import { API, CHANGED, live, session } from './api'
 import { useSession } from './session'
 import { useToast } from '../ui'
 import { isDesktopApp } from './native'
+import { isSale, playSaleSound } from './sound'
 
 /** What the server says about an event worth telling: the same words the phone gets (server/services/notify.ts) */
 export type LiveNotice = { kind: string; title: string; body: string; url: string; tone: 'ok' | 'bad' | 'info' }
@@ -37,6 +38,7 @@ export function useLiveUpdates() {
         // with the choices made in Configuração); here only the toast, when someone is looking
         if (isDesktopApp() && !(document.hasFocus() && document.visibilityState === 'visible')) return
         toast(noticeToast(n.title, n.body), n.tone)
+        if (isSale(n.kind, session.mode)) playSaleSound()
       } catch { /* ignore */ }
     })
     es.onerror = () => { live.connected = false }

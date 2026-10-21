@@ -12,7 +12,7 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   pending: { label: 'Na fila', tone: 'neutral' }, processing: { label: 'Enviando', tone: 'warn' },
   paid: { label: 'Concluído', tone: 'ok' }, failed: { label: 'Falhou', tone: 'bad' }, canceled: { label: 'Cancelado', tone: 'neutral' },
 }
-const KEY_TYPES = [
+export const KEY_TYPES = [
   { value: 'cpf', label: 'CPF' }, { value: 'cnpj', label: 'CNPJ' }, { value: 'email', label: 'E-mail' },
   { value: 'phone', label: 'Celular' }, { value: 'random', label: 'Chave aleatória' },
 ] as const

@@ -17,7 +17,7 @@ import { assertCanCharge, noteCardDecline, screen } from './risk.js'
 import { decideRoute, envForMode, estimateFee, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 import { resolveSplits, splitParts, splitsSchema, type StoredSplit } from './splits.js'
-import { feeAccountOk, feePart, feeReceivers, type StoredAppFee } from './appfees.js'
+import { feeAccountOk, feeByPix, feePart, feeReceivers, type StoredAppFee } from './appfees.js'
 
 // Every text field has a ceiling: these values reach the accounts and the customer record, also from the public page
 export const addressSchema = z.object({
@@ -401,14 +401,16 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       continue
     }
     const appPart = feePart(appFee, receivers, account, input.method)
-    if (appFee?.required && !appPart) {
-      lastError = `${adapter.name} não repassa a taxa de ${appFee.app_name} (o app cobra só por contas que dividem a venda com ele).`
+    // no split to the developer here: the account sends the fee by Pix once the sale is paid (appfees.ts)
+    const appPix = !appPart && feeByPix(appFee, receivers, account)
+    if (appFee?.required && !appPart && !appPix) {
+      lastError = `${adapter.name} não repassa a taxa de ${appFee.app_name} (o app cobra só por contas que dividem a venda com ele ou mandam a taxa por Pix).`
       lastCode = 'account_not_enabled'
       await skip(account, lastError)
       continue
     }
     // the account pays its own fee out of what is left: the app's part can't eat into it
-    if (appPart && appPart.amount + (splits ?? []).reduce((t, x) => t + x.amount, 0) + estimateFee(account, input.method, input.amount, input.card?.installments ?? 1) >= input.amount) {
+    if ((appPart || appPix) && appFee!.amount + (splits ?? []).reduce((t, x) => t + x.amount, 0) + estimateFee(account, input.method, input.amount, input.card?.installments ?? 1) >= input.amount) {
       lastError = `A taxa de ${appFee!.app_name} e a taxa da ${adapter.name} somadas passam do valor da venda.`
       lastCode = 'invalid_data'
       await skip(account, lastError)
@@ -471,7 +473,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
           fee = ${fee}, net = ${input.amount - fee}, rule_id = ${ruleId}, paid_at = ${res.paidAt ? new Date(res.paidAt) : null},
           end_to_end_id = ${res.endToEndId ?? null}, updated_at = now(), failure_reason = null, failure_code = null,
           checkout_url = ${account.checkout === 'provider' && input.method !== 'card' ? res.checkoutUrl ?? null : null},
-          application_fee = ${appFee ? sql.json({ ...appFee, provider: appPart ? account.provider : null, skipped: appPart ? null : `${adapter.name} não divide a venda com o app` } as any) : null}
+          application_fee = ${appFee ? sql.json({ ...appFee, provider: appPart || appPix ? account.provider : null, via: appPart ? 'split' : appPix ? 'pix' : null, transfer: null, skipped: appPart || appPix ? null : `${adapter.name} não divide a venda com o app` } as any) : null}
         where id = ${payment.id} returning *`
       const out = await paymentWithCustomer(updated)
       if (payment.method) await emit(orgId, 'payment.created', out, { paymentId: payment.id, provider: account.provider })

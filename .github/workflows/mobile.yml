@@ -1,6 +1,7 @@
 # The SuyPay app (mobile/): Android and iOS builds.
 #
-# Runs on every change to mobile/, by hand (Actions › Mobile › Run workflow) and on a tag "mobile-v1.2.3", which
+# Runs on every change to mobile/ (the panel inside the app is the live site: web changes need no new build, only
+# native ones: icon, splash, sounds, plugins), by hand (Actions › Mobile › Run workflow) and on a tag "mobile-v1.2.3", which
 # also sends the builds to the stores' test tracks when their secrets exist. Without secrets it still builds:
 # an unsigned debug APK and an iOS simulator build, so a broken change shows up anyway.
 #
@@ -89,10 +90,16 @@ jobs:
         id: sign
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RELEASE: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v') }}
         run: |
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/suypay.keystore"
             echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$RELEASE" = true ]; then
+            # main used to go green with a debug APK nobody could install over the last one, and nothing reached R2
+            # (the site said "no version"): a release without the key is an error, not a quiet test build
+            echo "::error::Sem ANDROID_KEYSTORE_BASE64: o APK não seria assinado com a chave fixa nem publicado no R2"
+            exit 1
           else
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
@@ -136,6 +143,10 @@ jobs:
           aws s3 cp "$RUNNER_TEMP/latest.json" "s3://$BUCKET/app/android/latest.json" --endpoint-url "$R2" \
             --content-type application/json --cache-control no-cache
           echo "APK: ${PUBLIC%/}/$KEY" >> "$GITHUB_STEP_SUMMARY"
+          # what the site's "Baixar o app" and the update prompt will read (GET /public/app/android); the API keeps a
+          # copy for a minute, so it may still show the previous version
+          curl -fsS --retry 3 "${PUBLIC%/}/app/android/latest.json" >/dev/null || { echo "::error::latest.json não abre em ${PUBLIC%/}"; exit 1; }
+          curl -fsS --retry 3 https://api.suypay.com/public/app/android >/dev/null || echo "::warning::A API ainda não acha a versão publicada (GET /public/app/android)"
       # every Android phone with the app gets "Nova versão do app" (server/routes/releases.ts); a re-run rings once
       - name: Avisar os aparelhos
         if: steps.sign.outputs.signed == 'true' && env.HAS_R2 == 'true' && env.HAS_RELEASE_TOKEN == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v'))

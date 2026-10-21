@@ -24,6 +24,7 @@ import { inbound, webhookEndpoints } from './routes/webhooks.js'
 import { retryDueDeliveries } from './services/events.js'
 import { syncPendingRefunds } from './services/payments.js'
 import { syncOpenPayouts } from './services/payouts.js'
+import { retryFeeTransfers } from './services/appfees.js'
 import { syncPendingSubaccounts } from './services/subaccounts.js'
 import { syncDisputes } from './services/disputes.js'
 import { runReconciliation } from './services/reconcile.js'
@@ -72,11 +73,13 @@ cron.get('/reconcile', async (c) => {
   const refunds = await syncPendingRefunds()
   // saques/transferências still open: a webhook may have been lost
   const payouts = await syncOpenPayouts()
+  // OAuth app fees sent by Pix that didn't go through yet (the sale's money wasn't available)
+  const appFees = await retryFeeTransfers()
   // subaccounts waiting for the provider's approval
   const subaccounts = await syncPendingSubaccounts()
   // MED of accounts that only report it on request (Efí)
   const disputes = await syncDisputes()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, subaccounts, disputes })
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes })
 })
 
 export const app = new Hono().basePath('/api')

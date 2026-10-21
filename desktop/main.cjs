@@ -60,7 +60,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 380, minHeight: 560, show: false, title: 'SuyPay', icon: ICON,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9', autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, autoplayPolicy: 'no-user-gesture-required' },
   })
   // started with the computer: straight to the tray, notifications on, no window in the way
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win?.show() })
@@ -236,8 +236,9 @@ function device() {
 const shown = new Map()
 function notify(n) {
   if (!Notification.isSupported() || !n?.title) return
+  // silent = a sale: the panel already rang the SuyPay sale sound (lib/sound.ts), the system's would ring over it
   if (n.tag) shown.get(n.tag)?.close()
-  const note = new Notification({ title: n.title.slice(0, 120), body: (n.body ?? '').slice(0, 300), icon: ICON, silent: false, timeoutType: 'default' })
+  const note = new Notification({ title: n.title.slice(0, 120), body: (n.body ?? '').slice(0, 300), icon: ICON, silent: n.silent === true, timeoutType: 'default' })
   if (n.tag) { shown.set(n.tag, note); note.on('close', () => { if (shown.get(n.tag) === note) shown.delete(n.tag) }) }
   note.on('click', () => { show(); win?.webContents.send('notification-click', n.data ?? {}) })
   note.show()

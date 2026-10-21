@@ -40,6 +40,14 @@ async function accessToken() {
  */
 export type PushChannel = 'sales' | 'alerts' | 'activity' | 'updates' | 'tests'
 
+/**
+ * Sales ring with the SuyPay sale sound: a sound only goes with a channel made with it, so on the phone it is the
+ * "vendas" channel the app makes itself (mobile/scripts/native.mjs). Builds older than it don't have that channel,
+ * and FCM then uses their default one ("sales"), with the phone's sound.
+ */
+const ANDROID_CHANNEL: Partial<Record<PushChannel, string>> = { sales: 'vendas' }
+const ANDROID_SOUND: Partial<Record<PushChannel, string>> = { sales: 'suypay_venda' }
+
 export type PushMessage = {
   title: string
   body: string
@@ -56,6 +64,7 @@ export type PushResult = 'sent' | 'gone' | 'failed'
 export async function sendPush(token: string, m: PushMessage): Promise<PushResult> {
   const fcm = env.FCM
   if (!fcm) return 'failed'
+  const channel = m.channel ?? 'sales'
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${fcm.projectId}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
@@ -64,8 +73,8 @@ export async function sendPush(token: string, m: PushMessage): Promise<PushResul
         token,
         notification: { title: m.title, body: m.body },
         data: m.data ?? {},
-        android: { priority: 'high', notification: { channel_id: m.channel ?? 'sales', sound: 'default', tag: m.tag, color: '#D8135C', icon: 'ic_stat_suypay' } },
-        apns: { headers: { 'apns-priority': '10', ...(m.tag ? { 'apns-collapse-id': m.tag.slice(0, 64) } : {}) }, payload: { aps: { sound: 'default', 'thread-id': m.channel ?? 'sales' } } },
+        android: { priority: 'high', notification: { channel_id: ANDROID_CHANNEL[channel] ?? channel, sound: ANDROID_SOUND[channel] ?? 'default', tag: m.tag, color: '#D8135C', icon: 'ic_stat_suypay' } },
+        apns: { headers: { 'apns-priority': '10', ...(m.tag ? { 'apns-collapse-id': m.tag.slice(0, 64) } : {}) }, payload: { aps: { sound: 'default', 'thread-id': channel } } },
       },
     }),
     signal: AbortSignal.timeout(5000),
