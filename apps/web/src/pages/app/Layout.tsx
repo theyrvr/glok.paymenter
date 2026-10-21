@@ -241,10 +241,9 @@ export function Layout() {
 
       <div className="main">
         <header className="topbar">
-          <div className="topbar-mobile"><Logo height={20} /></div>
           <div className="topbar-mode" data-flow>
             <Segmented size="sm" value={s.mode} onChange={s.setMode} options={[{ value: 'test', label: 'Teste' }, { value: 'live', label: 'Real' }]} />
-            {s.mode === 'test' && <Badge tone="warn">Você está vendo dados de teste</Badge>}
+            {s.mode === 'test' && <Badge tone="warn"><span className="topbar-badge-long">Você está vendo dados de teste</span><span className="topbar-badge-short">Dados de teste</span></Badge>}
           </div>
           <div className="topbar-actions">
             <button className="icon-btn topbar-search" onClick={() => setCmdk(true)} aria-label="Buscar"><I.search /></button>

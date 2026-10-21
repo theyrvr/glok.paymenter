@@ -5,9 +5,10 @@
 .side { display: none; }
 .main { min-width: 0; padding-bottom: calc(76px + var(--inset-bottom)); }
 .topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: var(--s3); height: 60px; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); }
-.topbar-mode { display: flex; align-items: center; gap: var(--s3); margin-left: auto; min-width: 0; }
-.topbar-mode .badge { display: none; }
-.topbar-actions { display: flex; align-items: center; gap: var(--s2); }
+.topbar-mode { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+/* the same bar as the computer's on every width (the logo lives in the menu, never alone up here) */
+.topbar-badge-long { display: none; }
+.topbar-actions { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
 .topbar-new { display: none; }
 .content { width: 100%; max-width: 1240px; margin: 0 auto; padding: var(--s5) var(--gutter) var(--s12); display: flex; flex-direction: column; gap: var(--s5); animation: page-in var(--t-slow) var(--ease-emph); }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
@@ -44,7 +45,7 @@
 .org-btn:active .avatar { transform: scale(.92); }
 
 @media (min-width: 640px) {
-  .topbar-mode .badge { display: inline-flex; }
+  .topbar-badge-long { display: inline; } .topbar-badge-short { display: none; }
   .topbar-new { display: inline-flex; }
   .content { padding-top: var(--s8); gap: var(--s6); }
 }
@@ -70,9 +71,7 @@
   .side-foot .me { margin-top: 8px; border-top: 1px solid var(--line); border-radius: 0; padding: 12px 4px 0; }
   .main { padding-bottom: 0; }
   .topbar { padding: 0 32px; }
-  .topbar-mobile, .topbar-search, .tabbar { display: none; }
-  .topbar-mode { margin-left: 0; }
-  .topbar-actions { margin-left: auto; }
+  .topbar-search, .tabbar { display: none; }
   .content { padding: var(--s8) 32px var(--s16); }
 }
 
