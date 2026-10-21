@@ -35,6 +35,16 @@ Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado
 
 > A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A SuyPay confere o tamanho do texto e os links de acordo com a conta antes de mandar.
 
+## Defesa pela IA
+
+Todo MED ganha uma defesa escrita por IA assim que chega, com o que a SuyPay sabe da venda: o que foi vendido, valor, data e hora do pagamento, o identificador do Pix, quem pagou, as compras anteriores dessa pessoa e se pagou na sua página. A IA usa só esses fatos e nunca inventa pedido, nota ou rastreio.
+
+- Nas contas que recebem a defesa pela API (Woovi, ClownPay, Wyvi Pay, Efí), ela é **enviada na hora**, já no tamanho e com os links que a conta aceita. O link da prova é a página da venda, que mostra o pagamento como pago. Na lista aparece **Defesa pela IA**.
+- Nas outras, a defesa fica pronta em **Contestações**: abra o MED, copie e cole no painel da conta.
+- Se o envio falhar, o texto vem preenchido em **Responder** para você conferir e mandar. A SuyPay também tenta de novo todo dia.
+
+O objeto `dispute` traz isso em `auto_defense` (`text`, `urls`, `sent`, `error`).
+
 ## Responder
 
 Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. Nas contas que aceitam links, junte links públicos das provas: nota fiscal, comprovante de entrega, conversa. Na Wyvi Pay, descreva as provas só no texto: ela recusa qualquer link.

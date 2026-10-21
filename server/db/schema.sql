@@ -682,3 +682,8 @@ ALTER TABLE oauth_apps ADD COLUMN IF NOT EXISTS fee jsonb;
 ALTER TABLE oauth_grants ADD COLUMN IF NOT EXISTS fee jsonb;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS application_fee jsonb;
 CREATE INDEX IF NOT EXISTS payments_application_fee_app ON payments((application_fee->>'app_id'), created_at DESC) WHERE application_fee IS NOT NULL;
+
+-- The defense the AI wrote for a MED (services/disputes.ts → autoDefend), sent by itself when the account takes it by
+-- API, kept as a draft otherwise: {"text","urls","model","at","sent":bool,"error"}
+ALTER TABLE disputes ADD COLUMN IF NOT EXISTS auto_defense jsonb;
+CREATE INDEX IF NOT EXISTS disputes_undefended ON disputes(created_at) WHERE kind = 'med' AND status = 'open' AND evidence_sent_at IS NULL;

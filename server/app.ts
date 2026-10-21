@@ -26,7 +26,7 @@ import { syncPendingRefunds } from './services/payments.js'
 import { syncOpenPayouts } from './services/payouts.js'
 import { retryFeeTransfers } from './services/appfees.js'
 import { syncPendingSubaccounts } from './services/subaccounts.js'
-import { syncDisputes } from './services/disputes.js'
+import { defendOpenMeds, syncDisputes } from './services/disputes.js'
 import { runReconciliation } from './services/reconcile.js'
 import { runDueCycles } from './services/subscriptions.js'
 import { retryDueIntegrations } from './services/integrations.js'
@@ -79,7 +79,9 @@ cron.get('/reconcile', async (c) => {
   const subaccounts = await syncPendingSubaccounts()
   // MED of accounts that only report it on request (Efí)
   const disputes = await syncDisputes()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes })
+  // and every MED still without a defense gets one written by the AI
+  const meds = await defendOpenMeds()
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds })
 })
 
 export const app = new Hono().basePath('/api')

@@ -12,7 +12,7 @@ const hmac = (key: string | Buffer, data: string) => createHmac('sha256', key).u
 
 export const storageReady = () => !!env.R2
 
-async function send(method: 'PUT' | 'DELETE', key: string, body?: Buffer, headers: Record<string, string> = {}) {
+async function send(method: 'GET' | 'PUT' | 'DELETE', key: string, body?: Buffer, headers: Record<string, string> = {}) {
   const r2 = env.R2
   if (!r2) throw new Error('R2 is not configured')
   const host = `${r2.accountId}.r2.cloudflarestorage.com`
@@ -32,7 +32,17 @@ async function send(method: 'PUT' | 'DELETE', key: string, body?: Buffer, header
     headers: { ...sent, authorization: `AWS4-HMAC-SHA256 Credential=${r2.accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}` },
     signal: AbortSignal.timeout(15000),
   })
-  if (!res.ok && !(method === 'DELETE' && res.status === 404)) throw new Error(`R2 ${method} ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  if (!res.ok && !(method !== 'PUT' && res.status === 404)) throw new Error(`R2 ${method} ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  return res
+}
+
+/**
+ * Reads a file of the bucket through the S3 API. The public address sits behind Cloudflare, which answers 403 to
+ * datacenter addresses (Vercel, GitHub runners); the signed API doesn't. Null when the file doesn't exist.
+ */
+export async function getFile(key: string) {
+  const res = await send('GET', key)
+  return res.status === 404 ? null : res
 }
 
 /** Writes a public, never-changing file: a new version always gets a new key, so it can be cached for a year */

@@ -182,6 +182,8 @@ export function serializeDispute(d: any) {
     provider_dispute_id: d.provider_dispute_id,
     evidence: d.evidence,
     evidence_sent_at: d.evidence_sent_at,
+    /** The defense the AI wrote for a MED: sent = it went to the account; otherwise a draft (and error, why) */
+    auto_defense: d.auto_defense && !d.auto_defense.pending ? { text: d.auto_defense.text ?? null, urls: d.auto_defense.urls ?? [], sent: !!d.auto_defense.sent, error: d.auto_defense.error ?? null, note: d.auto_defense.reason ?? null, at: d.auto_defense.at } : null,
     created_at: d.created_at,
     updated_at: d.updated_at,
   }

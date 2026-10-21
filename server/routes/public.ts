@@ -15,7 +15,7 @@ import { payToken } from '../services/serialize.js'
 import { CUSTOMER_MESSAGE, type FailureCode } from '../providers/index.js'
 import qrcode from 'qrcode-generator'
 import { paymentStream } from '../services/live.js'
-import { publicUrl } from '../lib/storage.js'
+import { getFile, publicUrl, storageReady } from '../lib/storage.js'
 import { env } from '../env.js'
 
 /** Test charges whose account confirms payments through its own sandbox endpoint (or the SuyPay test account) */
@@ -216,7 +216,10 @@ publicRoutes.get('/app/:platform', async (c) => {
   if (!APP_PLATFORMS.has(platform)) throw notFound('Versão publicada')
   let hit = appLatest.get(platform)
   if (!hit || Date.now() - hit.at > 60_000) {
-    const r = await fetch(`${APP_FILES()}/app/${platform}/latest.json`, { headers: { 'Cache-Control': 'no-cache' }, cache: 'no-store', signal: AbortSignal.timeout(5000) })
+    // through the S3 API when the API has the keys: Cloudflare answers 403 to Vercel on the public address
+    const r = await (storageReady()
+      ? getFile(`app/${platform}/latest.json`)
+      : fetch(`${APP_FILES()}/app/${platform}/latest.json`, { headers: { 'Cache-Control': 'no-cache' }, cache: 'no-store', signal: AbortSignal.timeout(5000) }))
       .catch((e) => { console.error(`app/${platform}/latest.json:`, e); return null })
     if (!r?.ok) {
       if (r) console.error(`app/${platform}/latest.json: ${r.status}`)

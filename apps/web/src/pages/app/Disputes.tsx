@@ -30,6 +30,7 @@ export function Disputes() {
   const { data, reload } = useApi(`/v1/disputes?limit=100${status ? `&status=${status}` : ''}`)
   const { list } = useAccounts()
   const [answer, setAnswer] = useState<any>(null)
+  const [draft, setDraft] = useState<any>(null)
   const can = useCan()
   const fresh = useFreshRows<any>(data?.data, (d) => d.id, (d) => d.status, status)
   // accounts that report MED only when asked (Efí) are asked as the page opens; the server limits it to once a minute
@@ -55,16 +56,16 @@ export function Disputes() {
 
   return (
     <>
-      <PageHeader title="Contestações" subtitle="Quando um cliente pede o dinheiro de volta: MED no Pix e chargeback no cartão. Responda antes do prazo para não perder a venda." />
+      <PageHeader title="Contestações" subtitle="Quando um cliente pede o dinheiro de volta: MED no Pix e chargeback no cartão. Todo MED ganha uma defesa escrita pela IA com os dados da venda, enviada sozinha quando a conta aceita." />
       <Segmented value={status} onChange={setStatus} options={FILTERS} />
       <Card flush>
         {!data ? <div className="card-body stack">{[1, 2, 3].map((i) => <Skeleton key={i} h={36} />)}</div>
           : !data.data.length ? (
             <Empty icon={<I.shield />} title={status === 'open' ? 'Nenhuma contestação em aberto' : 'Nada aqui'} text="Quando uma conta avisar que um cliente contestou um pagamento, ele aparece aqui com o prazo para responder." />
           ) : (
-            <DataList rows={data.data} rowKey={(d: any) => d.id} fresh={fresh} onRow={(d: any) => (canAnswer(d) ? setAnswer(d) : d.payment && nav(`/app/payments/${d.payment.id}`))} columns={[
+            <DataList rows={data.data} rowKey={(d: any) => d.id} fresh={fresh} onRow={(d: any) => (canAnswer(d) ? setAnswer(d) : d.auto_defense?.text ? setDraft(d) : d.payment && nav(`/app/payments/${d.payment.id}`))} columns={[
               { key: 'amount', label: 'Valor', render: (d: any) => <Amount cents={d.amount ?? d.payment?.amount} />, mobile: 'title' },
-              { key: 'status', label: 'Situação', render: (d: any) => <DisputeStatus status={d.status} />, mobile: 'meta' },
+              { key: 'status', label: 'Situação', render: (d: any) => <span className="row" style={{ gap: 6 }}><DisputeStatus status={d.status} />{d.auto_defense?.sent && <Badge tone="info">Defesa pela IA</Badge>}</span>, mobile: 'meta' },
               { key: 'kind', label: 'Tipo', render: (d: any) => <span className="small">{KIND[d.kind]}</span>, mobile: 'sub' },
               { key: 'customer', label: 'Cliente', render: (d: any) => <span className="ellipsis" style={{ maxWidth: 180, display: 'block' }}>{d.payment?.customer_name ?? '—'}</span>, mobile: 'sub' },
               { key: 'due', label: 'Prazo', render: (d: any) => ['open', 'under_review'].includes(d.status) && d.due_at ? <span className="small">{deadline(d.due_at)}</span> : <span className="muted small">—</span>, mobile: 'sub' },
@@ -79,6 +80,7 @@ export function Disputes() {
           {elsewhere.map((a: any) => <li key={a.provider}><Badge dot>No painel da conta</Badge><span>{a.caps.disputes_note}</span></li>)}
         </ul>
       </Card>}
+      {draft && <DraftDialog dispute={draft} provider={providerName(draft.provider)} onClose={() => setDraft(null)} />}
       {answer && <AnswerDialog dispute={answer} rules={accountOf(answer)?.caps?.dispute_evidence} provider={providerName(answer.provider)} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
     </>
   )
@@ -87,8 +89,9 @@ export function Disputes() {
 function AnswerDialog({ dispute, rules, provider, onClose, onDone }: { dispute: any; rules?: { links: 'required' | 'optional' | 'none'; minText?: number; maxText?: number }; provider: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
   const nav = useNavigate()
-  const [text, setText] = useState('')
-  const [urls, setUrls] = useState('')
+  const ai = dispute.auto_defense
+  const [text, setText] = useState<string>(ai?.text ?? '')
+  const [urls, setUrls] = useState<string>((ai?.urls ?? []).join('\n'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // each account has its own rules; Wyvi and Efí take text only, Woovi and ClownPay need proof links
@@ -110,6 +113,7 @@ function AnswerDialog({ dispute, rules, provider, onClose, onDone }: { dispute: 
       footer={<><Button variant="ghost" onClick={() => dispute.payment && nav(`/app/payments/${dispute.payment.id}`)}>Ver pagamento</Button><Button variant="primary" loading={busy} disabled={!ready} onClick={submit}>Enviar defesa</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       {dispute.due_at && <Notice tone="warn">{deadline(dispute.due_at)} (até {date(dispute.due_at)}).</Notice>}
+      {ai?.text && <Notice tone="info">A IA escreveu esta defesa com os dados da venda{ai.error ? `, mas o envio falhou: ${ai.error}` : ''}. Confira, complete com o que só você sabe e envie.</Notice>}
       <Field label="Por que a venda é legítima" hint={<>Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. <span className={len > max ? 'is-bad' : undefined}>{len}/{max}</span>{len < min && ` · mínimo ${min}`}</>}>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={max + 200} placeholder="Ex.: Plano anual comprado em 12/10 (pedido 4471), acessado 8 vezes. Nota fiscal 1234 enviada ao e-mail do cliente no mesmo dia." style={{ fontFamily: 'var(--font)' }} />
       </Field>
@@ -118,6 +122,23 @@ function AnswerDialog({ dispute, rules, provider, onClose, onDone }: { dispute: 
         : <Field label="Links das provas" optional={links !== 'required'} hint={links === 'required' ? `${provider} pede pelo menos um link público: nota fiscal, comprovante de entrega, conversa. Um por linha.` : 'Nota fiscal, comprovante de entrega, conversa. Um link público por linha.'}>
           <Textarea value={urls} onChange={(e) => setUrls(e.target.value)} placeholder="https://…" style={{ minHeight: 72 }} />
         </Field>}
+    </Dialog>
+  )
+}
+
+/** The AI's defense for an account that only takes it in its own panel: read, copy, paste there */
+function DraftDialog({ dispute, provider, onClose }: { dispute: any; provider: string; onClose: () => void }) {
+  const toast = useToast()
+  const nav = useNavigate()
+  const ai = dispute.auto_defense
+  const copy = () => navigator.clipboard.writeText([ai.text, ...(ai.urls ?? [])].join('\n\n')).then(() => toast('Defesa copiada'))
+  return (
+    <Dialog open onClose={onClose} title="Defesa escrita pela IA" description={`${KIND[dispute.kind]} de ${money(dispute.amount ?? dispute.payment?.amount)}${dispute.reason ? ` · motivo: ${dispute.reason}` : ''}`}
+      footer={<><Button variant="ghost" onClick={() => dispute.payment && nav(`/app/payments/${dispute.payment.id}`)}>Ver pagamento</Button><Button variant="primary" onClick={copy}>Copiar defesa</Button></>}>
+      {ai.sent ? <Notice tone="ok">Enviada para a {provider} em {date(ai.at)}.</Notice>
+        : <Notice tone="warn">{ai.note ?? ai.error ?? `Envie este texto pelo painel da ${provider}.`}{dispute.due_at && ` ${deadline(dispute.due_at)}.`}</Notice>}
+      <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{ai.text}</p>
+      {ai.urls?.length > 0 && <p className="small muted">{ai.urls.join(' · ')}</p>}
     </Dialog>
   )
 }

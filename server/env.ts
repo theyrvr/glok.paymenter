@@ -33,6 +33,15 @@ export const env = {
     if (!projectId || !clientEmail || !key) return null
     return { projectId, clientEmail, privateKey: key.replace(/\\n/g, '\n') }
   },
+  /**
+   * Language model for the MED defenses (services/disputes.ts → autoDefend), any OpenAI-compatible API (chat
+   * completions): AI_BASE_URL, AI_API_KEY, AI_MODEL. Unset: no automatic defense, the merchant answers by hand.
+   */
+  get AI() {
+    const { AI_BASE_URL: baseUrl, AI_API_KEY: apiKey, AI_MODEL: model } = process.env
+    if (!baseUrl || !apiKey || !model) return null
+    return { baseUrl: baseUrl.replace(/\/$/, ''), apiKey, model }
+  },
   /** HERE (Autocomplete API) for address suggestions on the payment page and panel (routes/address.ts). Unset: no suggestions, the CEP still fills in. */
   get HERE_API_KEY() { return process.env.HERE_API_KEY || null },
   get APP_URL() {

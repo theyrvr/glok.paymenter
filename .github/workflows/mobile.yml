@@ -145,7 +145,11 @@ jobs:
           echo "APK: ${PUBLIC%/}/$KEY" >> "$GITHUB_STEP_SUMMARY"
           # what the site's "Baixar o app" and the update prompt will read (GET /public/app/android); the API keeps a
           # copy for a minute, so it may still show the previous version
-          curl -fsS --retry 3 "${PUBLIC%/}/app/android/latest.json" >/dev/null || { echo "::error::latest.json não abre em ${PUBLIC%/}"; exit 1; }
+          # checked through the S3 API: Cloudflare answers 403 to GitHub's machines on the public address (phones and
+          # the API, which reads with the keys, aren't affected)
+          aws s3 cp "s3://$BUCKET/app/android/latest.json" - --endpoint-url "$R2" | jq -e --arg v "$APP_VERSION_NAME" '.version == $v' >/dev/null \
+            || { echo "::error::app/android/latest.json não ficou com a versão $APP_VERSION_NAME"; exit 1; }
+          curl -fsS --retry 3 "${PUBLIC%/}/app/android/latest.json" >/dev/null || echo "::warning::${PUBLIC%/} recusou a máquina do GitHub (normal com a proteção da Cloudflare)"
           curl -fsS --retry 3 https://api.suypay.com/public/app/android >/dev/null || echo "::warning::A API ainda não acha a versão publicada (GET /public/app/android)"
       # every Android phone with the app gets "Nova versão do app" (server/routes/releases.ts); a re-run rings once
       - name: Avisar os aparelhos
