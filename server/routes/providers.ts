@@ -8,7 +8,9 @@ import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id, randomString } from '../lib/ids.js'
 import { accountCredentials, accountToken, credentialsOf } from '../lib/secrets.js'
 import { body } from '../lib/validate.js'
+import { mtlsWebhookBase } from '../lib/webhook-ingress.js'
 import { describeError, providers, ProviderError } from '../providers/index.js'
+import { configureInterWebhook, readInterWebhook } from '../providers/inter.js'
 import { webhookEvents } from '../providers/webhook-events.js'
 import { getHealth } from '../services/health.js'
 import { decideRoute } from '../services/routing.js'
@@ -29,8 +31,14 @@ const fee = z.object({
   pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
   min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
   installments: z.record(z.string().regex(/^(?:[2-9]|1\d|2[01])$/), feeAmount).optional(),
+  with_due: feeAmount.optional(), free_monthly: z.number().int().min(0).max(1_000_000).optional(),
 }).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
 const fees = z.record(method, fee)
+
+function requireInterWebhookIngress(environment: string) {
+  if (environment === 'production' && (!mtlsWebhookBase('inter') || !process.env.WEBHOOK_INGRESS_SECRET))
+    throw new ApiError(503, 'api_error', 'A entrada mTLS do Inter ainda não está configurada. Tente novamente mais tarde.', { code: 'webhook_ingress_unavailable' })
+}
 
 function validateInstallmentFees(provider: string, values: z.infer<typeof fees>) {
   const max = providers[provider]?.capabilities?.maxInstallments ?? 1
@@ -38,6 +46,8 @@ function validateInstallmentFees(provider: string, values: z.infer<typeof fees>)
     throw badRequest(`Esta conta parcela em até ${max}x.`, 'fees.card.installments')
   if (values.pix?.installments || values.boleto?.installments)
     throw badRequest('Taxas de parcelas só podem ser usadas no cartão.', 'fees')
+  if (values.card?.with_due || values.boleto?.with_due || values.card?.free_monthly != null || values.boleto?.free_monthly != null)
+    throw badRequest('Taxa por vencimento e franquia mensal só podem ser usadas no Pix.', 'fees')
 }
 
 // The required fields identify the gateway account; optional webhook tokens do not.
@@ -125,6 +135,7 @@ providerRoutes.post('/provider-accounts', async (c) => {
   if (!adapter) throw badRequest(`Não conhecemos a conta “${input.provider}”.`, 'provider')
   if (adapter.environments && !adapter.environments.includes(input.environment)) throw badRequest(`${adapter.name} não oferece esse ambiente de integração.`, 'environment')
   if (adapter.id === 'sandbox' && input.environment !== 'sandbox') throw badRequest('A conta de teste só funciona no modo de teste.', 'environment')
+  if (adapter.id === 'inter') requireInterWebhookIngress(input.environment)
   for (const f of adapter.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}”.`, `credentials.${f.key}`)
   const methods = (input.methods ?? adapter.methods).filter((m) => adapter.methods.includes(m))
   if (input.fees) validateInstallmentFees(adapter.id, input.fees)
@@ -152,6 +163,14 @@ providerRoutes.post('/provider-accounts', async (c) => {
     await rejectDuplicateCredentials(tx, ref.org_id, adapter.id, input.environment, input.credentials)
     return tx`insert into provider_accounts ${tx(row)} returning *`
   })
+  if (adapter.id === 'inter') {
+    try {
+      await configureInterWebhook({ credentials: input.credentials, environment: input.environment }, serializeAccount(a, env.APP_URL).webhook_url)
+    } catch (e) {
+      await sql`delete from provider_accounts where id = ${a.id} and org_id = ${ref.org_id}`
+      throw new ApiError(422, 'provider_error', `Não conseguimos cadastrar o webhook Pix no Inter. Confira se a integração permite webhook.read e webhook.write e tente novamente. ${e instanceof ProviderError ? e.message : ''}`)
+    }
+  }
   return c.json(serializeAccount(a, env.APP_URL), 201)
 })
 
@@ -205,12 +224,46 @@ providerRoutes.patch('/provider-accounts/:id', async (c) => {
     mergedCredentials = { ...credentialsOf(cur as any), ...Object.fromEntries(Object.entries(input.credentials).filter(([, v]) => v !== '')) }
     patch.credentials = accountCredentials.seal(cur as any, mergedCredentials)
   }
+  if (cur.provider === 'inter' && mergedCredentials) {
+    requireInterWebhookIngress(cur.environment)
+    try {
+      await configureInterWebhook({ credentials: mergedCredentials, environment: cur.environment }, serializeAccount(cur, env.APP_URL).webhook_url)
+    } catch (e) {
+      throw new ApiError(422, 'provider_error', `Não conseguimos atualizar o webhook Pix no Inter. ${e instanceof ProviderError ? e.message : 'Tente novamente.'}`)
+    }
+  }
   if (!Object.keys(patch).length) return c.json(serializeAccount(cur, env.APP_URL))
   const [a] = await sql.begin(async (tx) => {
     if (mergedCredentials) await rejectDuplicateCredentials(tx, cur.org_id, cur.provider, cur.environment, mergedCredentials, cur.id)
     return tx`update provider_accounts set ${tx(patch as any)} where id = ${cur.id} returning *`
   })
   return c.json(serializeAccount(a, env.APP_URL))
+})
+
+providerRoutes.post('/provider-accounts/:id/webhook/sync', async (c) => {
+  const [account] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!account) throw notFound('Conta')
+  if (account.provider !== 'inter') throw badRequest('Esta conta não usa cadastro automático de webhook.', 'provider')
+  requireInterWebhookIngress(account.environment)
+  try {
+    await configureInterWebhook({ credentials: credentialsOf(account as any), environment: account.environment }, serializeAccount(account, env.APP_URL).webhook_url)
+  } catch (e) {
+    throw new ApiError(422, 'provider_error', `Não conseguimos cadastrar o webhook Pix no Inter. ${e instanceof ProviderError ? e.message : 'Tente novamente.'}`)
+  }
+  return c.json({ ok: true })
+})
+
+providerRoutes.get('/provider-accounts/:id/webhook/status', async (c) => {
+  const [account] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!account) throw notFound('Conta')
+  if (account.provider !== 'inter') throw badRequest('Esta conta não usa cadastro automático de webhook.', 'provider')
+  try {
+    const expected = serializeAccount(account, env.APP_URL).webhook_url
+    const registered = await readInterWebhook({ credentials: credentialsOf(account as any), environment: account.environment })
+    return c.json({ ok: registered === expected, registered: !!registered })
+  } catch (e) {
+    throw new ApiError(502, 'provider_error', `Não conseguimos consultar o webhook Pix no Inter. ${e instanceof ProviderError ? e.message : 'Tente novamente.'}`)
+  }
 })
 
 providerRoutes.delete('/provider-accounts/:id', async (c) => {

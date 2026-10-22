@@ -7,9 +7,18 @@ export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'approval' 
 
 export interface AccountRow {
   id: string; org_id: string; provider: string; label: string; environment: 'sandbox' | 'production'
-  credentials: string; methods: Method[]; fees: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null; installments?: Record<string, { pct: number; fixed: number; min?: number | null; max?: number | null }> }>
+  credentials: string; methods: Method[]; fees: Record<string, FeeRule>
   priority: number; enabled: boolean; webhook_secret: string; checkout: 'suypay' | 'provider'
   pix_automatic_status: 'unknown' | 'available' | 'unavailable'; created_at: Date
+}
+
+export interface FeeAmount { pct: number; fixed: number; min?: number | null; max?: number | null }
+export interface FeeRule extends FeeAmount {
+  installments?: Record<string, FeeAmount>
+  /** Pix only. The base rule is immediate; a due-date QR may use another rule. */
+  with_due?: FeeAmount
+  /** Free settled Pix receipts per calendar month, shared by immediate and due-date QR. */
+  free_monthly?: number
 }
 
 export interface RuleRow {
@@ -35,11 +44,24 @@ export interface RouteDecision {
 
 export const envForMode = (mode: Mode) => (mode === 'live' ? 'production' : 'sandbox')
 
-export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, amount: number, installments = 1) {
+export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, amount: number, installments = 1, options: { pixType?: 'immediate' | 'with_due' | 'automatic'; freeUsed?: number } = {}) {
   const base: AccountRow['fees'][string] = account.fees?.[method] ?? getProvider(account.provider).defaultFees[method] ?? { pct: 0, fixed: 0 }
-  const f = method === 'card' && installments > 1 ? { ...base, ...base.installments?.[String(installments)] } : base
+  if (method === 'pix' && options.pixType !== 'automatic' && base.free_monthly != null && options.freeUsed != null && options.freeUsed < base.free_monthly) return 0
+  const f = method === 'card' && installments > 1 ? { ...base, ...base.installments?.[String(installments)] }
+    : method === 'pix' && options.pixType === 'with_due' ? base.with_due ?? base : base
   const calculated = Math.round((amount * Number(f.pct)) / 100) + Number(f.fixed)
   return Math.min(f.max ?? Infinity, Math.max(f.min ?? 0, calculated))
+}
+
+/** Only receipts known to SuyPay count. The provider may have other receipts consuming the same allowance. */
+export async function freePixUsed(accountId: string, at = new Date(), excludePaymentId?: string, db: any = sql): Promise<number> {
+  const [row] = await db`select count(*)::int as used from payments
+    where provider_account_id = ${accountId} and method = 'pix' and subscription_id is null
+      and status in ('succeeded', 'partially_refunded', 'refunded')
+      and paid_at >= date_trunc('month', ${at}::timestamptz at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'
+      and paid_at < (date_trunc('month', ${at}::timestamptz at time zone 'America/Sao_Paulo') + interval '1 month') at time zone 'America/Sao_Paulo'
+      and (${excludePaymentId ?? null}::text is null or id <> ${excludePaymentId ?? null})`
+  return Number(row.used)
 }
 
 function matches(rule: RuleRow, method: Method, amount: number, metadata: Record<string, unknown>) {
@@ -75,7 +97,8 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
   })
 
   const health = await getHealth(pool.map((a) => a.id))
-  let candidates: Candidate[] = pool.map((a) => ({ account: a, estimatedFee: estimateFee(a, method, amount, installments), health: health[a.id] }))
+  const used = method === 'pix' ? await Promise.all(pool.map((a) => a.fees?.pix?.free_monthly != null ? freePixUsed(a.id) : Promise.resolve(undefined))) : []
+  let candidates: Candidate[] = pool.map((a, i) => ({ account: a, estimatedFee: estimateFee(a, method, amount, installments, { freeUsed: used[i] }), health: health[a.id] }))
 
   const byPriority = (x: Candidate, y: Candidate) => x.account.priority - y.account.priority || +new Date(x.account.created_at) - +new Date(y.account.created_at) || x.account.id.localeCompare(y.account.id)
   if (strategy === 'lowest_cost') candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))

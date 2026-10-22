@@ -3,6 +3,7 @@ import { env } from '../env.js'
 import { num } from '../lib/db.js'
 import { tokenOf } from '../lib/secrets.js'
 import { normalizeBoleto } from '../lib/boleto.js'
+import { mtlsWebhookBase } from '../lib/webhook-ingress.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
@@ -114,7 +115,7 @@ export function serializeAccount(a: any, _appUrl?: string) {
     /** Where payment_url sends the customer: "suypay" (SuyPay's page) or "provider" (the account's own page) */
     checkout: a.checkout ?? 'suypay',
     pix_automatic_status: a.pix_automatic_status ?? 'unknown',
-    webhook_url: `${env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
+    webhook_url: `${mtlsWebhookBase(a.provider, a.environment) ?? env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
     created_at: a.created_at,
   }
 }

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AppEnv } from '../auth.js'
 import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
+import { mtlsWebhookBase, verifyWebhookIngress } from '../lib/webhook-ingress.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { id, randomString } from '../lib/ids.js'
 import { endpointSecret, secretOf, tokenOf } from '../lib/secrets.js'
@@ -106,6 +107,12 @@ inbound.post('/:provider/:accountId', async (c) => {
   if (!safeEqual(c.req.query('token') ?? '', token)) return c.json({ error: 'not found' }, 404)
 
   const raw = await c.req.text()
+  if (mtlsWebhookBase(account.provider, account.environment)) {
+    const secret = process.env.WEBHOOK_INGRESS_SECRET
+    const path = new URL(c.req.url).pathname + new URL(c.req.url).search
+    if (!secret || !verifyWebhookIngress(secret, c.req.header('x-suypay-ingress-time'), c.req.header('x-suypay-ingress-signature'), path, raw))
+      return c.json({ error: 'unauthorized ingress' }, 401)
+  }
   const headers: Record<string, string> = {}
   c.req.raw.headers.forEach((v, k) => (headers[k.toLowerCase()] = v))
   const adapter = getProvider(account.provider)

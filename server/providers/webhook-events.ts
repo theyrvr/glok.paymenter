@@ -33,7 +33,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Pix Automático', events: ['PIX_AUTOMATIC_APPROVED', 'PIX_AUTOMATIC_REJECTED', 'PIX_AUTOMATIC_COBR_CREATED', 'PIX_AUTOMATIC_COBR_APPROVED', 'PIX_AUTOMATIC_COBR_REJECTED', 'PIX_AUTOMATIC_COBR_COMPLETED'] },
   ],
   evopay: [{ feature: 'Cobranças Pix', events: [], setup: 'A EvoPay recebe o endereço em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
-  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'Cadastre o endereço de avisos como webhook Pix da chave recebedora no portal Inter. A SuyPay confirma cada aviso consultando a cobrança com certificado e OAuth.' }],
+  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'A SuyPay cadastra o webhook Pix pela API do Inter e confere cada aviso consultando a cobrança na API.' }],
   wyvipay: [
     { feature: 'Cobranças Pix e cartão', events: ['cobranca.paga', 'cobranca.expirada', 'cobranca.cancelada', 'cobranca.estornada'], setup: 'Crie o destino em Webhooks no painel da Wyvi Pay (ou por POST /webhooks) com o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
     { feature: 'Devoluções', events: ['reembolso.solicitado', 'reembolso.falhou'] },

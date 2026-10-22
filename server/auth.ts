@@ -163,6 +163,8 @@ const RULES: Rule[] = [
   r('GET', '/provider-accounts', 'payments.read'), r('POST', '/provider-accounts', 'accounts.manage'), r('PUT', '/provider-accounts/order', 'accounts.manage'),
   r('POST', '/provider-accounts/:id/fees/preview', 'accounts.manage'), r('PATCH', '/provider-accounts/:id', 'accounts.manage'),
   r('DELETE', '/provider-accounts/:id', 'accounts.manage'), r('POST', '/provider-accounts/:id/verify', 'accounts.manage'),
+  r('POST', '/provider-accounts/:id/webhook/sync', 'accounts.manage'),
+  r('GET', '/provider-accounts/:id/webhook/status', 'accounts.manage'),
   r('GET', '/routing-rules', 'payments.read'), r('POST', '/routing-rules', 'accounts.manage'), r('PATCH', '/routing-rules/:id', 'accounts.manage'),
   r('DELETE', '/routing-rules/:id', 'accounts.manage'), r('POST', '/routing/simulate', 'payments.read'),
   r('POST', '/payments', 'charges.create'), r('GET', '/payments', 'payments.read', 'payments.own'), r('GET', '/payments/:id', 'payments.read', 'payments.own'),

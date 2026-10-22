@@ -455,7 +455,7 @@ export interface ProviderAdapter {
   environments?: Environment[]
   credentialFields: CredentialField[]
   /** Default fees (pct as %, fixed in cents) — merchants override per account */
-  defaultFees: Partial<Record<Method, { pct: number; fixed: number }>>
+  defaultFees: Partial<Record<Method, { pct: number; fixed: number; min?: number; max?: number; with_due?: { pct: number; fixed: number; min?: number; max?: number }; free_monthly?: number }>>
   /** Read the authenticated account's contractual fees when the provider exposes them. Never guesses from transaction history. */
   fetchFees?(ctx: ProviderContext): Promise<{ fees: Partial<Record<Method, { pct: number; fixed: number; min?: number; max?: number; installments?: Record<string, { pct: number; fixed: number; min?: number; max?: number }> }>>; notes: string[] }>
   capabilities?: Capabilities

@@ -8,10 +8,11 @@ const HOST: Record<string, string> = {
   sandbox: 'cdpj-sandbox.partners.uatinter.co',
 }
 const tokens = new Map<string, { value: string; until: number }>()
-const scope = 'cob.write cob.read pix.read pix.write'
+const paymentScope = 'cob.write cob.read pix.read pix.write'
+const webhookScope = 'webhook.read webhook.write'
 
-function key(ctx: ProviderContext) {
-  return createHash('sha256').update(JSON.stringify([ctx.environment, ctx.credentials.client_id, ctx.credentials.client_secret, ctx.credentials.certificate, ctx.credentials.private_key])).digest('hex')
+function key(ctx: ProviderContext, scope: string) {
+  return createHash('sha256').update(JSON.stringify([ctx.environment, scope, ctx.credentials.client_id, ctx.credentials.client_secret, ctx.credentials.certificate, ctx.credentials.private_key])).digest('hex')
 }
 
 function call(ctx: ProviderContext, path: string, method: string, body?: string, bearer?: string): Promise<any> {
@@ -48,8 +49,8 @@ function call(ctx: ProviderContext, path: string, method: string, body?: string,
   })
 }
 
-async function token(ctx: ProviderContext) {
-  const cacheKey = key(ctx)
+async function token(ctx: ProviderContext, scope = paymentScope) {
+  const cacheKey = key(ctx, scope)
   const cached = tokens.get(cacheKey)
   if (cached && cached.until > Date.now()) return cached.value
   const form = new URLSearchParams({ client_id: ctx.credentials.client_id, client_secret: ctx.credentials.client_secret,
@@ -60,8 +61,29 @@ async function token(ctx: ProviderContext) {
   return result.access_token as string
 }
 
-async function api(ctx: ProviderContext, path: string, method = 'GET', body?: unknown) {
-  return call(ctx, `/pix/v2${path}`, method, body === undefined ? undefined : JSON.stringify(body), await token(ctx))
+async function api(ctx: ProviderContext, path: string, method = 'GET', body?: unknown, scope = paymentScope) {
+  return call(ctx, `/pix/v2${path}`, method, body === undefined ? undefined : JSON.stringify(body), await token(ctx, scope))
+}
+
+/** One Pix webhook belongs to a Pix key. The same mTLS certificate used for charges registers it. */
+export async function configureInterWebhook(ctx: ProviderContext, url: string) {
+  const pixKey = ctx.credentials.pix_key?.trim()
+  if (!pixKey) throw new ProviderError('inter', 'Informe a chave Pix recebedora.', false, 400, undefined, 'invalid_credentials')
+  const path = `/webhook/${encodeURIComponent(pixKey)}`
+  await api(ctx, path, 'PUT', { webhookUrl: url }, webhookScope)
+  if ((await readInterWebhook(ctx)) !== url) throw new ProviderError('inter', 'O Inter não confirmou o endereço do webhook Pix.', true, 502)
+}
+
+export async function readInterWebhook(ctx: ProviderContext): Promise<string | null> {
+  const pixKey = ctx.credentials.pix_key?.trim()
+  if (!pixKey) throw new ProviderError('inter', 'Informe a chave Pix recebedora.', false, 400, undefined, 'invalid_credentials')
+  try {
+    const registered = await api(ctx, `/webhook/${encodeURIComponent(pixKey)}`, 'GET', undefined, webhookScope)
+    return typeof registered?.webhookUrl === 'string' ? registered.webhookUrl : null
+  } catch (e) {
+    if (e instanceof ProviderError && e.status === 404) return null
+    throw e
+  }
 }
 
 function fromCharge(c: any): ProviderPayment {
@@ -81,12 +103,14 @@ export const inter: ProviderAdapter = {
   credentialFields: [
     { key: 'client_id', label: 'Client ID', secret: true },
     { key: 'client_secret', label: 'Client Secret', secret: true },
-    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true },
-    { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true },
+    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true, help: 'Envie o .crt da integração Inter ou cole o conteúdo PEM. A SuyPay usa esse certificado para acessar a API e cadastrar os avisos.' },
+    { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true, help: 'Envie o .key da mesma integração ou cole o conteúdo PEM.' },
     { key: 'pix_key', label: 'Chave Pix recebedora', help: 'Chave Pix cadastrada na conta Inter.' },
     { key: 'account', label: 'Conta corrente', optional: true, help: 'Só quando a integração está ligada a mais de uma conta: número com dígito, sem zeros à esquerda.' },
   ],
-  defaultFees: { pix: { pct: 0, fixed: 0 } },
+  // Public tariff after the monthly allowance; the account's contract and segment may differ.
+  defaultFees: { pix: { pct: 0.9, fixed: 0, min: 10, max: 150,
+    with_due: { pct: 0.99, fixed: 0, min: 10, max: 199 } } },
   capabilities: {
     partialRefund: true,
     disputesNote: 'O Inter não avisa MED pela API: as notificações chegam no app e no Internet Banking do Inter, onde a defesa é feita.',

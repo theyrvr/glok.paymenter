@@ -14,7 +14,7 @@ import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
 import { assertCanCharge, noteCardDecline, screen } from './risk.js'
-import { decideRoute, envForMode, estimateFee, type AccountRow, type Mode } from './routing.js'
+import { decideRoute, envForMode, estimateFee, freePixUsed, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 import { resolveSplits, splitParts, splitsSchema, type StoredSplit } from './splits.js'
 import { feeAccountOk, feeByPix, feePart, feeReceivers, type StoredAppFee } from './appfees.js'
@@ -235,7 +235,8 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     if (!resolved.account.enabled || resolved.account.environment !== envForMode(mode)) throw badRequest('A conta dessas subcontas não está ativa neste modo.', 'splits')
     if (input.method && !resolved.adapter.split!.methods.includes(input.method)) throw badRequest(`${resolved.adapter.name} só divide pagamentos por ${resolved.adapter.split!.methods.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')}.`, 'method')
     // the main account pays the fee out of what is left: the parts can't eat into it
-    const fee = input.method ? estimateFee(resolved.account, input.method, input.amount, input.card?.installments ?? 1) : 0
+    const fee = input.method ? estimateFee(resolved.account, input.method, input.amount, input.card?.installments ?? 1,
+      { freeUsed: input.method === 'pix' && resolved.account.fees?.pix?.free_monthly != null ? await freePixUsed(resolved.account.id) : undefined }) : 0
     const total = resolved.splits.reduce((t, p) => t + p.amount, 0) + (appFee?.amount ?? 0)
     if (appFee && resolved.whole) throw badRequest(`${resolved.adapter.name} cria a venda inteira dentro da subconta: não sobra parte para a taxa do app.`, 'splits')
     if (appFee?.required && !feeAccountOk(appFee, await feeReceivers(appFee), resolved.account, input.method ?? 'pix')) throw badRequest(`A conta dessas subcontas (${resolved.adapter.name}) não repassa a taxa de ${appFee.app_name}.`, 'splits')
@@ -410,7 +411,8 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       continue
     }
     // the account pays its own fee out of what is left: the app's part can't eat into it
-    if ((appPart || appPix) && appFee!.amount + (splits ?? []).reduce((t, x) => t + x.amount, 0) + estimateFee(account, input.method, input.amount, input.card?.installments ?? 1) >= input.amount) {
+    if ((appPart || appPix) && appFee!.amount + (splits ?? []).reduce((t, x) => t + x.amount, 0) + estimateFee(account, input.method, input.amount, input.card?.installments ?? 1,
+      { freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined }) >= input.amount) {
       lastError = `A taxa de ${appFee!.app_name} e a taxa da ${adapter.name} somadas passam do valor da venda.`
       lastCode = 'invalid_data'
       await skip(account, lastError)
@@ -466,7 +468,8 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       // approved with the CVC: it can't be kept any longer. A pending charge keeps it until it settles or the hour ends.
       if (stored?.cvc && res.status === 'succeeded') await cards!.dropCvc(orgId, mode, stored.row.id, stored.row.vault_token).catch((e) => console.error(`[card ${stored.row.id}] cvc`, (e as Error).message))
       await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'succeeded', latency_ms: latency })}`
-      const fee = res.fee ?? estimateFee(account, input.method, input.amount, input.card?.installments ?? 1)
+      const fee = res.fee ?? estimateFee(account, input.method, input.amount, input.card?.installments ?? 1,
+        { freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined })
       const [updated] = await sql`
         update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
@@ -522,12 +525,22 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
   // should already carry amount_refunded
   payment = await applyRefunds(payment, ev)
   if (!ev.status) return payment
-  const fee = ev.fee ?? payment.fee
   // Lock the row and read its current status inside the update: two copies of the same webhook arriving together
   // then run one after the other, and only the first one sees a change (one event, not two).
   const [updated] = await sql.begin(async (tx): Promise<any[]> => {
-    const [cur] = await tx`select status from payments where id = ${payment.id} for update`
+    const [cur] = await tx`select status, fee, provider_account_id, method, amount from payments where id = ${payment.id} for update`
     const status = settle(cur.status, ev.status!)
+    let fee = ev.fee ?? cur.fee
+    if (ev.fee == null && cur.method === 'pix' && cur.provider_account_id && status === 'succeeded' && cur.status !== 'succeeded') {
+      const [account] = await tx`select provider, fees from provider_accounts where id = ${cur.provider_account_id}`
+      if (account?.fees?.pix?.free_monthly != null) {
+        // Serialize settlements for this account so two simultaneous paid webhooks cannot claim one free receipt.
+        await tx`select pg_advisory_xact_lock(hashtext(${cur.provider_account_id}))`
+        const paidAt = ev.paidAt ? new Date(ev.paidAt) : new Date()
+        const used = await freePixUsed(cur.provider_account_id, paidAt, payment.id, tx)
+        fee = estimateFee(account as unknown as Pick<AccountRow, 'provider' | 'fees'>, 'pix', Number(cur.amount), 1, { freeUsed: used })
+      }
+    }
     const rows = await tx`
       update payments set status = ${status}, fee = ${fee}, net = ${fee != null ? Number(payment.amount) - Number(fee) : payment.net},
         paid_at = coalesce(paid_at, ${ev.paidAt ? new Date(ev.paidAt) : status === 'succeeded' ? new Date() : null}),

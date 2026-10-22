@@ -6,6 +6,8 @@ Cada conta conectada tem um **endereço de avisos**. É por ele que a conta cont
 
 Em contas cujo provedor oferece Pix Automático, informe se **a sua conta** tem o recurso liberado. Se não souber, deixe **Ainda não sei**: a SuyPay tenta usar a conta depois das confirmadas e atualiza a situação quando receber uma resposta clara. Contas marcadas como **Não liberado** não recebem novos Pix Automáticos. A situação não afeta Pix comum, boleto ou cartão.
 
+Em **Taxas**, cada conta pode ter percentual, parte fixa, mínimo e máximo. Para Pix, você também pode guardar uma tarifa de QR com vencimento e uma franquia mensal de recebimentos gratuitos. A franquia acompanha os Pix pagos pela SuyPay, no mês de São Paulo, e serve para estimar o roteamento e o líquido da venda; ajuste seu contrato quando o provedor cobrar de outra forma. Pix Automático não consome essa franquia de QR. Recebimentos feitos diretamente no banco não aparecem nesse contador.
+
 ## Mercado Pago
 
 1. No Mercado Pago, vá em **Suas integrações → Credenciais**.
@@ -69,11 +71,15 @@ A EvoPay recebe o endereço de avisos em cada cobrança Pix e tenta entregar cad
 
 ## Inter
 
-1. No Inter Empresas, crie uma integração com permissões de cobrança Pix e baixe o certificado e a chave privada PEM. Use as credenciais e o certificado do mesmo ambiente que selecionar na SuyPay.
-2. Copie o **Client ID**, o **Client Secret** e a chave Pix recebedora. Cole tudo na SuyPay, mantendo as linhas completas dos arquivos PEM. Se a integração estiver ligada a mais de uma conta corrente, informe também o número da conta.
-3. Configure no Inter o webhook Pix dessa chave com o **endereço de avisos** da conta conectada.
+1. No Inter Empresas, crie uma integração com permissões de cobrança Pix e de webhook (`webhook.read` e `webhook.write`). Baixe o certificado e a chave privada PEM do ambiente que selecionar na SuyPay.
+2. Informe **Client ID**, **Client Secret** e a chave Pix recebedora. Envie os arquivos `.crt` e `.key` nos campos da SuyPay ou cole o conteúdo PEM. Se a integração estiver ligada a mais de uma conta corrente, informe também o número da conta.
+3. Ao conectar, a SuyPay cadastra o webhook Pix dessa chave pela API do Inter e confere o endereço registrado. Em uma conta já conectada, abra a conta para consultar a situação do cadastro e, se necessário, use **Cadastrar novamente no Inter**.
 
-O Inter usa OAuth e certificado mTLS. A SuyPay guarda as credenciais criptografadas, reutiliza o token até perto de expirar e confere os avisos na API antes de atualizar pagamentos. No modo de teste, o botão **Simular pagamento** paga a cobrança pelo sandbox do Inter. O Inter publica Pix Automático, mas a integração SuyPay desta conta ainda não expõe a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
+O `.crt` e o `.key` da integração autenticam a SuyPay **ao chamar a API do Inter**. Para avisos de produção, um receptor separado valida o certificado de cliente do Inter com o `ca.crt` no handshake TLS e encaminha a mensagem assinada à API da SuyPay. A API também consulta a cobrança diretamente no Inter antes de atualizar o pagamento. O endereço privado por conta protege o roteamento; não substitui a validação mTLS. A SuyPay guarda as credenciais criptografadas e reutiliza o token até perto de expirar.
+
+No modo de teste, **Simular pagamento** paga a cobrança pelo sandbox do Inter. O Inter publica Pix Automático, mas esta integração ainda não oferece a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
+
+Em **Taxas**, a SuyPay inicia com a tarifa pública do QR Pix imediato (0,9%, mínimo de R$ 0,10 e máximo de R$ 1,50) e guarda também a tarifa do QR com vencimento (0,99%, mínimo de R$ 0,10 e máximo de R$ 1,99). Selecione o plano da sua conta para aplicar a franquia mensal de 30, 60 ou 100 recebimentos gratuitos. Confirme as condições do seu contrato antes de salvar. A franquia é estimada com os pagamentos confirmados que a SuyPay conhece; cobranças recebidas fora da SuyPay também podem consumi-la. Esta integração emite **somente Pix imediato**; a configuração do QR com vencimento ainda não habilita sua emissão. Consultas e devoluções não usam a tarifa configurada para QR.
 
 ## Wyvi Pay
 

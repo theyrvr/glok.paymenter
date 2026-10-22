@@ -43,7 +43,7 @@ const WEBHOOK_HELP: Record<string, string> = {
   abacatepay: 'Na AbacatePay: Integrações › Webhooks › Criar, versão 2, com os eventos transparent.*. Cole o secret em Editar › Chaves.',
   kavropay: 'As cobranças já levam este endereço. Para saques, na KavroPay: Webhooks › Criar, com withdrawal.completed e withdrawal.failed. Cole o whsec_ em Editar › Chaves.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
-  inter: 'No Inter: configure o webhook Pix da chave recebedora com o endereço desta conta.',
+  inter: 'A SuyPay cadastra o webhook Pix no Inter ao conectar e consulta o cadastro ao abrir esta conta.',
 }
 
 /** Short tags for what an account can do beyond Pix, boleto and card */
@@ -70,7 +70,7 @@ function feeLabel(f: any) {
   const base = `${String(f.pct).replace('.', ',')}%${f.fixed ? ` + ${money(f.fixed)}` : ''}`
   const limits = [f.min != null && `mín. ${money(f.min)}`, f.max != null && `máx. ${money(f.max)}`].filter(Boolean)
   const count = Object.keys(f.installments ?? {}).length
-  return [base, ...limits, count > 0 && `${count} taxa${count > 1 ? 's' : ''} de parcelas`].filter(Boolean).join(' · ')
+  return [base, ...limits, f.free_monthly != null && `${f.free_monthly} Pix grátis/mês`, f.with_due && 'taxa própria com vencimento', count > 0 && `${count} taxa${count > 1 ? 's' : ''} de parcelas`].filter(Boolean).join(' · ')
 }
 
 function moved(ids: string[], from: string, to: string) {
@@ -218,8 +218,8 @@ export function Connections() {
   )
 }
 
-function FeesEditor({ methods, fees, maxInstallments, onChange }: { methods: string[]; fees: any; maxInstallments: number; onChange: (f: any) => void }) {
-  const change = (method: string, key: string, value: number | null) => onChange({ ...fees, [method]: { ...fees[method], [key]: value } })
+function FeesEditor({ methods, fees, maxInstallments, onChange, provider }: { methods: string[]; fees: any; maxInstallments: number; onChange: (f: any) => void; provider?: string }) {
+  const change = (method: string, key: string, value: number | null | undefined) => onChange({ ...fees, [method]: { ...fees[method], [key]: value } })
   const changeInstallment = (count: string, value: { pct: number; fixed: number } | null) => {
     const installments = { ...fees.card?.installments }
     if (value) installments[count] = value
@@ -244,6 +244,21 @@ function FeesEditor({ methods, fees, maxInstallments, onChange }: { methods: str
               <div className="fee-limit"><Checkbox checked={fees[m]?.min != null} onChange={(on) => change(m, 'min', on ? 0 : null)}>Usar taxa mínima</Checkbox>{fees[m]?.min != null && <MoneyInput label={`Taxa mínima de ${METHOD_LABEL[m]}`} value={fees[m].min} onChange={(v) => change(m, 'min', v)} />}</div>
               <div className="fee-limit"><Checkbox checked={fees[m]?.max != null} onChange={(on) => change(m, 'max', on ? (fees[m]?.min ?? 0) : null)}>Usar taxa máxima</Checkbox>{fees[m]?.max != null && <MoneyInput label={`Taxa máxima de ${METHOD_LABEL[m]}`} value={fees[m].max} onChange={(v) => change(m, 'max', v)} />}</div>
             </div>
+            {m === 'pix' && <details className="conn-details conn-installments"><summary>Tipos de QR Pix e franquia mensal</summary>
+              <p className="field-msg">A taxa principal vale para QR imediato. Pix Automático usa a taxa principal sem franquia. A franquia conta recebimentos confirmados neste mês pela SuyPay; recebimentos feitos fora daqui precisam ser conferidos no provedor.</p>
+              {provider === 'inter' && <Select value={String(fees.pix?.free_monthly ?? '')} onChange={(value) => change('pix', 'free_monthly', value === '' ? undefined : Number(value))} label="Plano Inter" options={[
+                { value: '', label: 'Sem franquia configurada' }, { value: '30', label: 'Digital · 30' }, { value: '60', label: 'PJ Pro · 60' }, { value: '100', label: 'Enterprise, Middle, Corporate ou Win · 100' },
+              ]} />}
+              <div className="fee-input-label">Recebimentos grátis por mês<Input aria-label="Recebimentos Pix grátis por mês" inputMode="numeric" value={String(fees.pix?.free_monthly ?? '')} onChange={(e) => change('pix', 'free_monthly', e.target.value === '' ? undefined : Number(e.target.value.replace(/\D/g, '')))} /></div>
+              <Checkbox checked={!!fees.pix?.with_due} onChange={(on) => onChange({ ...fees, pix: { ...fees.pix, with_due: on ? { pct: fees.pix?.pct ?? 0, fixed: fees.pix?.fixed ?? 0 } : undefined } })}>Usar taxa própria para QR com vencimento</Checkbox>
+              {fees.pix?.with_due && <div className="fee-edit-row">
+                <div className="fee-input-label">Percentual com vencimento<Input aria-label="Percentual Pix com vencimento" inputMode="decimal" suffix="%" value={String(fees.pix.with_due.pct).replace('.', ',')} onChange={(e) => onChange({ ...fees, pix: { ...fees.pix, with_due: { ...fees.pix.with_due, pct: Number(e.target.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0 } } })} /></div>
+                <div className="fee-input-label">Valor fixo com vencimento<MoneyInput label="Valor fixo Pix com vencimento" value={fees.pix.with_due.fixed} onChange={(fixed) => onChange({ ...fees, pix: { ...fees.pix, with_due: { ...fees.pix.with_due, fixed } } })} /></div>
+                <div className="fee-input-label">Mínimo com vencimento<MoneyInput label="Mínimo Pix com vencimento" value={fees.pix.with_due.min ?? 0} onChange={(min) => onChange({ ...fees, pix: { ...fees.pix, with_due: { ...fees.pix.with_due, min } } })} /></div>
+                <div className="fee-input-label">Máximo com vencimento<MoneyInput label="Máximo Pix com vencimento" value={fees.pix.with_due.max ?? 0} onChange={(max) => onChange({ ...fees, pix: { ...fees.pix, with_due: { ...fees.pix.with_due, max } } })} /></div>
+              </div>}
+              {provider === 'inter' && <p className="field-msg">A integração Inter da SuyPay emite apenas QR imediato. A tarifa com vencimento fica cadastrada para quando esse tipo de cobrança for disponibilizado.</p>}
+            </details>}
             {m === 'card' && maxInstallments > 1 && <details className="conn-details conn-installments"><summary>Taxas por parcela ({configured.length} configuradas)</summary>
               <p className="field-msg">Cada parcela sem taxa própria usa a taxa de 1x. O mínimo e o máximo acima também valem para ela.</p>
               {configured.map((count) => <div className="conn-installment" key={count}>
@@ -286,13 +301,29 @@ function PixAutomaticField({ value, onChange }: { value: string; onChange: (v: s
   </Field>
 }
 
-function Credentials({ fields, value, onChange, editing }: { fields: any[]; value: Record<string, string>; onChange: (v: Record<string, string>) => void; editing?: boolean }) {
+function Credentials({ fields, value, onChange, editing, interFiles }: { fields: any[]; value: Record<string, string>; onChange: (v: Record<string, string>) => void; editing?: boolean; interFiles?: boolean }) {
+  const toast = useToast()
   return (
     <>
       {fields.map((f) => (
-        <Field key={f.key} label={f.label} optional={f.optional} hint={editing ? 'Deixe vazio para manter o atual' : f.help}>
+        <Field key={f.key} label={f.label} optional={f.optional} hint={[f.help, editing && 'Deixe vazio para manter o atual.'].filter(Boolean).join(' ')}>
           {f.multiline
-            ? <Textarea value={value[f.key] ?? ''} onChange={(e) => onChange({ ...value, [f.key]: e.target.value.trim() })} />
+            ? <div className="stack"><Textarea value={value[f.key] ?? ''} onChange={(e) => onChange({ ...value, [f.key]: e.target.value.trim() })} />
+              {interFiles && (f.key === 'certificate' || f.key === 'private_key') && <label className="btn btn-secondary btn-sm credential-file">Enviar arquivo {f.key === 'certificate' ? '.crt' : '.key'}
+                <input type="file" accept={f.key === 'certificate' ? '.crt,.pem' : '.key,.pem'} onChange={async (e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  try {
+                    if (file.size > 65536) { toast('Arquivo PEM grande demais', 'bad'); return }
+                    const pem = (await file.text()).trim()
+                    const marker = f.key === 'certificate' ? /-----BEGIN CERTIFICATE-----/ : /-----BEGIN (?:RSA )?PRIVATE KEY-----/
+                    if (!marker.test(pem)) { toast('O arquivo não contém um PEM válido', 'bad'); return }
+                    onChange({ ...value, [f.key]: pem })
+                  } catch { toast('Não foi possível ler o arquivo', 'bad') }
+                  finally { e.target.value = '' }
+                }} />
+              </label>}
+            </div>
             : <Input className="mono" type={f.secret ? 'password' : 'text'} autoComplete="off" placeholder={editing ? '••••••••' : undefined} value={value[f.key] ?? ''} onChange={(e) => onChange({ ...value, [f.key]: e.target.value.trim() })} />}
         </Field>
       ))}
@@ -335,7 +366,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
   const [manualFeesOpen, setManualFeesOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const readyForFees = !!p?.credential_fields.every((f: any) => f.optional || !!creds[f.key]?.trim())
-  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('suypay'); setPixAutomaticStatus(p.capabilities?.pix_automatic_always ? 'available' : 'unknown'); setError(null); setFeeNotes([]); setManualFeesOpen(false) } }, [provider]) // eslint-disable-line
+  useEffect(() => { if (p) { setFees(p.default_fees); setLabel(p.id === 'sandbox' ? 'Conta de teste' : p.name); setCreds({}); setCheckout('suypay'); setPixAutomaticStatus(p.capabilities?.pix_automatic_always ? 'available' : 'unknown'); setError(null); setFeeNotes([]); setManualFeesOpen(p.id === 'inter') } }, [provider]) // eslint-disable-line
 
   const fetchFees = async () => {
     if (!p) return
@@ -373,18 +404,18 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
           {error && <Notice tone="bad">{error}</Notice>}
           <section className="conn-form-section"><div className="conn-form-intro"><b>1. Identifique e conecte</b><span>Use um nome fácil de reconhecer e cole as chaves do painel {p.name}.</span></div>
             <Field label="Nome da conta"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-            <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} />
+            <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} interFiles={p.id === 'inter'} />
           </section>
           <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A SuyPay usa esses valores para escolher a conta mais barata.</span></div>
             <div className="fee-actions"><FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} /><Button variant="secondary" className="fee-manual-btn" onClick={() => setManualFeesOpen((open) => !open)} aria-expanded={manualFeesOpen}>{manualFeesOpen ? 'Ocultar taxas' : 'Preencher manualmente'}</Button></div>
             <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-            {manualFeesOpen && <FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} />}
+            {manualFeesOpen && <FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} provider={p.id} />}
           </section>
           {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id] || (p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always)) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Confira os recursos desta conta antes de usar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
             {p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
-            {WEBHOOK_HELP[p.id] && <p className="field-msg">Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.</p>}
+            {WEBHOOK_HELP[p.id] && <p className="field-msg">{p.id === 'inter' ? 'A SuyPay cadastra o webhook Pix no Inter quando você conectar esta conta. A integração precisa permitir webhook.read e webhook.write.' : 'Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.'}</p>}
           </section>}
         </>
       )}
@@ -405,6 +436,17 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   const [feeNotes, setFeeNotes] = useState<string[]>([])
+  const [webhookStatus, setWebhookStatus] = useState<'checking' | 'ok' | 'missing' | 'error'>('checking')
+  const webhookSynced = useRef(false)
+
+  useEffect(() => {
+    if (account.provider !== 'inter') return
+    let active = true
+    api(`/v1/provider-accounts/${account.id}/webhook/status`).then((result) => {
+      if (active && !webhookSynced.current) setWebhookStatus(result.ok ? 'ok' : 'missing')
+    }).catch(() => { if (active && !webhookSynced.current) setWebhookStatus('error') })
+    return () => { active = false }
+  }, [account.id, account.provider])
 
   const fetchFees = async () => {
     setBusy('fees'); setMsg(null)
@@ -429,6 +471,15 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
     setMsg(r.ok ? { tone: 'ok', text: `Conexão funcionando (respondeu em ${r.latency_ms} ms)` } : { tone: 'bad', text: r.error })
     setBusy(null)
   }
+  const syncWebhook = async () => {
+    setBusy('webhook'); setMsg(null)
+    try {
+      await api(`/v1/provider-accounts/${account.id}/webhook/sync`, { method: 'POST' })
+      webhookSynced.current = true
+      setWebhookStatus('ok')
+      setMsg({ tone: 'ok', text: 'Webhook Pix cadastrado no Inter.' })
+    } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
+  }
   const remove = async () => {
     if (!(await confirm({ title: `Desconectar ${account.label}?`, text: 'As vendas antigas continuam no histórico. Novas vendas não passam mais por ela.', confirm: 'Desconectar', danger: true }))) return
     await api(`/v1/provider-accounts/${account.id}`, { method: 'DELETE' })
@@ -446,18 +497,25 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       <section className="conn-form-section"><div className="conn-form-intro"><b>Taxas</b><span>Busque os valores da sua conta ou preencha manualmente.</span></div>
         <FeeLookupButton available={!!p?.fee_lookup} ready loading={busy === 'fees'} onClick={fetchFees} />
         {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} /></details>
+        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} provider={p?.id} /></details>
       </section>
-      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>Copie o endereço abaixo para receber atualizações da conta.</span></div>
+      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{account.provider === 'inter' ? 'A SuyPay cadastra os avisos Pix no Inter.' : 'Copie o endereço abaixo para receber atualizações da conta.'}</span></div>
         {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
         {p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
         {!p?.capabilities?.pix_automatic && <p className="field-msg">Esta conta não oferece Pix Automático.</p>}
         <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
           <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
         </Field>
+        {account.provider === 'inter' && <>
+          {webhookStatus === 'checking' && <p className="field-msg">Conferindo o cadastro no Inter…</p>}
+          {webhookStatus === 'ok' && <Notice tone="ok">Avisos Pix cadastrados no Inter para esta conta.</Notice>}
+          {webhookStatus === 'missing' && <Notice tone="warn">O Inter não tem este endereço cadastrado para a chave Pix. Cadastre novamente para receber os avisos.</Notice>}
+          {webhookStatus === 'error' && <Notice tone="warn">Não foi possível conferir o cadastro no Inter agora. Você pode tentar cadastrá-lo novamente.</Notice>}
+          <Button loading={busy === 'webhook'} disabled={busy !== null && busy !== 'webhook'} onClick={syncWebhook}>Cadastrar novamente no Inter</Button>
+        </>}
         {(p?.webhook_events?.length ?? 0) > 0 && <details className="conn-details"><summary>Quais eventos configurar?</summary><WebhookEvents groups={p?.webhook_events ?? []} /></details>}
       </section>
-      <details className="conn-details" open={showCreds} onToggle={(e) => setShowCreds(e.currentTarget.open)}><summary>Trocar chaves de acesso</summary><Credentials fields={p?.credential_fields ?? []} value={creds} onChange={setCreds} editing /></details>
+      <details className="conn-details" open={showCreds} onToggle={(e) => setShowCreds(e.currentTarget.open)}><summary>Trocar chaves de acesso</summary><Credentials fields={p?.credential_fields ?? []} value={creds} onChange={setCreds} editing interFiles={account.provider === 'inter'} /></details>
     </Dialog>
   )
 }

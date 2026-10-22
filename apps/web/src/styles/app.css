@@ -261,6 +261,9 @@
 .conn-form-intro span { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
 .conn-details { min-width: 0; border-top: 1px solid var(--line); }
 .conn-details summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; padding: var(--s3) 0; }
+.credential-file { width: fit-content; overflow: hidden; }
+.credential-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.credential-file:focus-within { box-shadow: var(--ring); }
 .conn-details[open] { display: grid; gap: var(--s3); padding-bottom: var(--s2); }
 .conn-details > .field, .conn-details > .fee-edit { min-width: 0; }
 .conn-installments { margin-top: var(--s2); }
