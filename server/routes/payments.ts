@@ -46,7 +46,11 @@ paymentRoutes.get('/payments', async (c) => {
 })
 
 paymentRoutes.get('/payments/:id', async (c) => {
-  const p = await reachablePayment(c.get('auth'), c.req.param('id'))
+  let p = await reachablePayment(c.get('auth'), c.req.param('id'))
+  // A merchant polling a webhook-free Inter charge should see the bank's current status.
+  if (p.provider === 'inter' && ['pending', 'processing'].includes(p.status) && Date.now() - new Date(p.updated_at).getTime() > 20_000)
+    p = await syncPayment(p.org_id, p.id).catch(() => p)
+  c.header('Cache-Control', 'no-store')
   const [attempts, refunds, events, disputes] = await Promise.all([
     sql`select id, provider, provider_account_id, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`,
     sql`select * from refunds where payment_id = ${p.id} order by created_at`,

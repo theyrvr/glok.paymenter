@@ -60,20 +60,25 @@ function api(ctx: ProviderContext, path: string, body?: Record<string, unknown>,
 
 function normalize(pi: any): ProviderPayment {
   const na = pi.next_action
+  const pix = na?.pix_display_qr_code
   const charge = typeof pi.latest_charge === 'object' ? pi.latest_charge : null
   let status = STATUS[pi.status] ?? 'pending'
   if (charge?.refunded) status = 'refunded'
   else if (charge?.amount_refunded > 0) status = 'partially_refunded'
+  if (status === 'pending' && pix && !pix.data && !pix.hosted_instructions_url)
+    throw new ProviderError('stripe', 'A Stripe não devolveu as instruções do Pix. Tente novamente.', true, 502, undefined, 'provider_unavailable')
   const refunds = charge?.refunds?.data
   return {
     providerPaymentId: pi.id,
     status,
     fee: charge?.balance_transaction?.fee ?? null,
     paidAt: status === 'succeeded' && charge?.created ? new Date(charge.created * 1000).toISOString() : null,
-    nextAction: na?.pix_display_qr_code
-      ? { type: 'pix_qr', qr_code: na.pix_display_qr_code.data, qr_code_base64: null, expires_at: new Date(na.pix_display_qr_code.expires_at * 1000).toISOString() }
+    nextAction: typeof pix?.data === 'string' && pix.data
+      ? { type: 'pix_qr', qr_code: pix.data, qr_code_base64: null, expires_at: typeof pix.expires_at === 'number' ? new Date(pix.expires_at * 1000).toISOString() : null }
+      : pix?.hosted_instructions_url
+        ? { type: 'redirect', url: pix.hosted_instructions_url }
       : na?.boleto_display_details
-        ? { type: 'boleto', digitable_line: na.boleto_display_details.number, barcode: na.boleto_display_details.number, url: na.boleto_display_details.hosted_voucher_url, pdf: na.boleto_display_details.pdf, due_date: new Date(na.boleto_display_details.expires_at * 1000).toISOString() }
+        ? { type: 'boleto', digitable_line: na.boleto_display_details.number, barcode: na.boleto_display_details.number, url: na.boleto_display_details.hosted_voucher_url, pdf: na.boleto_display_details.pdf, due_date: typeof na.boleto_display_details.expires_at === 'number' ? new Date(na.boleto_display_details.expires_at * 1000).toISOString() : null }
         : na?.redirect_to_url
           ? { type: 'redirect', url: na.redirect_to_url.url }
           : { type: 'none' },

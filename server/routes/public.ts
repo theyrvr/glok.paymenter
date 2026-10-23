@@ -212,8 +212,9 @@ publicRoutes.get('/payments/:id/qr', async (c) => {
   await rateLimit(`pubqr:${pid}`, 60, 60)
   const [p] = await sql`select status, next_action from payments where id = ${pid}`
   const na = p?.next_action
-  if (!p || p.status !== 'pending' || na?.type !== 'pix_qr' || !na.qr_code) throw notFound('QR Code em aberto')
-  c.header('Cache-Control', 'private, max-age=300')
+  if (!p || p.status !== 'pending' || na?.type !== 'pix_qr' || !na.qr_code ||
+    (na.expires_at && new Date(na.expires_at).getTime() <= Date.now())) throw notFound('QR Code em aberto')
+  c.header('Cache-Control', 'private, no-store')
   c.header('Referrer-Policy', 'no-referrer')
   c.header('X-Content-Type-Options', 'nosniff')
   if (na.qr_code_base64 && /^[A-Za-z0-9+/=]+$/.test(na.qr_code_base64)) {

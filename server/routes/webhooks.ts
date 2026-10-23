@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { AppEnv } from '../auth.js'
 import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
-import { mtlsWebhookBase, verifyWebhookIngress } from '../lib/webhook-ingress.js'
+import { mtlsWebhookBase, verifyWebhookIngress, webhookMode } from '../lib/webhook-ingress.js'
 import { badRequest, notFound } from '../lib/errors.js'
 import { id, randomString } from '../lib/ids.js'
 import { endpointSecret, secretOf, tokenOf } from '../lib/secrets.js'
@@ -105,6 +105,11 @@ inbound.post('/:provider/:accountId', async (c) => {
   if (!account) return c.json({ error: 'not found' }, 404)
   const token = tokenOf(account)
   if (!safeEqual(c.req.query('token') ?? '', token)) return c.json({ error: 'not found' }, 404)
+
+  // Production Pix notifications require client-certificate verification at the TLS edge.
+  // In polling mode no Inter webhook is registered, including legacy direct URLs.
+  if (webhookMode(account.provider, account.environment) === 'polling')
+    return c.json({ error: 'webhook unavailable; payment is checked with Inter directly' }, 404)
 
   const raw = await c.req.text()
   if (mtlsWebhookBase(account.provider, account.environment)) {

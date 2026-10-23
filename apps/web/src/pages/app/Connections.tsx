@@ -188,7 +188,7 @@ export function Connections() {
                     {admin && <div className="conn-actions">
                       <Menu trigger={({ onClick, ref }) => <button ref={ref} className="icon-btn" onClick={onClick} aria-label="Opções"><I.more /></button>} items={[
                         { label: 'Editar', icon: <I.gear />, onSelect: () => setEdit(a) },
-                        { label: 'Copiar endereço de avisos', icon: <I.link />, onSelect: () => { navigator.clipboard.writeText(a.webhook_url); toast('Endereço copiado') } },
+                        ...(a.webhook_url ? [{ label: 'Copiar endereço de avisos', icon: <I.link />, onSelect: () => { navigator.clipboard.writeText(a.webhook_url); toast('Endereço copiado') } }] : []),
                       ]} />
                       <Switch checked={a.enabled} onChange={(v) => toggle(a, v)} label={a.enabled ? 'Recebendo' : 'Pausada'} />
                     </div>}
@@ -415,7 +415,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
           {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id] || (p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always)) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Confira os recursos desta conta antes de usar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
             {p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
-            {WEBHOOK_HELP[p.id] && <p className="field-msg">{p.id === 'inter' ? 'A SuyPay cadastra o webhook Pix no Inter quando você conectar esta conta. A integração precisa permitir webhook.read e webhook.write.' : 'Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.'}</p>}
+            {WEBHOOK_HELP[p.id] && <p className="field-msg">{p.id === 'inter' ? 'A SuyPay consulta as cobranças diretamente no Inter. Quando houver recebimento seguro de avisos disponível, também cadastra o webhook Pix. O certificado e a chave desta conta servem para acessar a API do Inter.' : 'Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.'}</p>}
           </section>}
         </>
       )}
@@ -436,14 +436,14 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   const [feeNotes, setFeeNotes] = useState<string[]>([])
-  const [webhookStatus, setWebhookStatus] = useState<'checking' | 'ok' | 'missing' | 'error'>('checking')
+  const [webhookStatus, setWebhookStatus] = useState<'checking' | 'ok' | 'missing' | 'error' | 'polling'>(account.webhook_mode === 'polling' ? 'polling' : 'checking')
   const webhookSynced = useRef(false)
 
   useEffect(() => {
     if (account.provider !== 'inter') return
     let active = true
     api(`/v1/provider-accounts/${account.id}/webhook/status`).then((result) => {
-      if (active && !webhookSynced.current) setWebhookStatus(result.ok ? 'ok' : 'missing')
+      if (active && !webhookSynced.current) setWebhookStatus(result.mode === 'polling' ? 'polling' : result.ok ? 'ok' : 'missing')
     }).catch(() => { if (active && !webhookSynced.current) setWebhookStatus('error') })
     return () => { active = false }
   }, [account.id, account.provider])
@@ -499,19 +499,20 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
         {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
         <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} provider={p?.id} /></details>
       </section>
-      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{account.provider === 'inter' ? 'A SuyPay cadastra os avisos Pix no Inter.' : 'Copie o endereço abaixo para receber atualizações da conta.'}</span></div>
+      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{account.provider === 'inter' && account.webhook_mode === 'polling' ? 'A SuyPay consulta as cobranças no Inter para confirmar pagamentos.' : account.provider === 'inter' ? 'A SuyPay cadastra os avisos Pix no Inter.' : 'Copie o endereço abaixo para receber atualizações da conta.'}</span></div>
         {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
         {p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
         {!p?.capabilities?.pix_automatic && <p className="field-msg">Esta conta não oferece Pix Automático.</p>}
-        <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
+        {account.webhook_url && <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
           <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
-        </Field>
+        </Field>}
         {account.provider === 'inter' && <>
+          {webhookStatus === 'polling' && <Notice tone="warn">Os pagamentos são confirmados por consulta ao Inter quando a página de pagamento ou a cobrança é consultada; a conciliação automática roda diariamente. Se ninguém consultar a cobrança, a confirmação pode demorar até a próxima conciliação.</Notice>}
           {webhookStatus === 'checking' && <p className="field-msg">Conferindo o cadastro no Inter…</p>}
           {webhookStatus === 'ok' && <Notice tone="ok">Avisos Pix cadastrados no Inter para esta conta.</Notice>}
           {webhookStatus === 'missing' && <Notice tone="warn">O Inter não tem este endereço cadastrado para a chave Pix. Cadastre novamente para receber os avisos.</Notice>}
           {webhookStatus === 'error' && <Notice tone="warn">Não foi possível conferir o cadastro no Inter agora. Você pode tentar cadastrá-lo novamente.</Notice>}
-          <Button loading={busy === 'webhook'} disabled={busy !== null && busy !== 'webhook'} onClick={syncWebhook}>Cadastrar novamente no Inter</Button>
+          {webhookStatus !== 'polling' && <Button loading={busy === 'webhook'} disabled={busy !== null && busy !== 'webhook'} onClick={syncWebhook}>Cadastrar novamente no Inter</Button>}
         </>}
         {(p?.webhook_events?.length ?? 0) > 0 && <details className="conn-details"><summary>Quais eventos configurar?</summary><WebhookEvents groups={p?.webhook_events ?? []} /></details>}
       </section>

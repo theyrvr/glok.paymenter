@@ -9,11 +9,12 @@ import { join } from 'node:path'
 import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
 
-test('Inter webhook uses scoped OAuth and the Pix v2 PUT/GET contracts', async () => {
+test('Inter webhook uses scoped OAuth and expired Pix is not offered for payment', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'inter-webhook-'))
   const original = https.request
   const calls: any[] = []
   let registered = ''
+  let charge: any = null
   try {
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(dir, 'client.key'), '-out', join(dir, 'client.crt'), '-days', '1', '-subj', '/CN=inter-test'], { stdio: 'ignore' })
     https.request = ((options: any, callback: any) => {
@@ -23,6 +24,7 @@ test('Inter webhook uses scoped OAuth and the Pix v2 PUT/GET contracts', async (
         let statusCode = 200
         let result: any = null
         if (options.path === '/oauth/v2/token') result = { access_token: 'webhook-token', expires_in: 3600 }
+        else if (options.path.startsWith('/pix/v2/cob/')) result = charge
         else if (options.method === 'PUT') { registered = JSON.parse(body).webhookUrl; statusCode = 204 }
         else if (options.method === 'GET' && registered) result = { webhookUrl: registered }
         else statusCode = 404
@@ -37,7 +39,7 @@ test('Inter webhook uses scoped OAuth and the Pix v2 PUT/GET contracts', async (
       return req
     }) as any
     syncBuiltinESMExports()
-    const { configureInterWebhook, readInterWebhook } = await import('../server/providers/inter.js')
+    const { configureInterWebhook, readInterWebhook, inter } = await import('../server/providers/inter.js')
     const ctx = { environment: 'sandbox', credentials: { client_id: 'id', client_secret: 'secret', certificate: readFileSync(join(dir, 'client.crt'), 'utf8'), private_key: readFileSync(join(dir, 'client.key'), 'utf8'), pix_key: '+5511999999999', account: '123-4' } }
     assert.equal(await readInterWebhook(ctx), null)
     const url = 'https://hooks.example/webhooks/inter/pa_abc?token=private'
@@ -50,6 +52,13 @@ test('Inter webhook uses scoped OAuth and the Pix v2 PUT/GET contracts', async (
     assert.ok(calls.filter((c) => c.options.method !== 'POST').every((c) => c.options.headers.Authorization === 'Bearer webhook-token'))
     assert.ok(calls.filter((c) => c.options.method !== 'POST').every((c) => c.options.headers['x-conta-corrente'] === '1234'))
     assert.ok(calls.some((c) => c.options.path === '/pix/v2/webhook/%2B5511999999999' && c.options.method === 'PUT' && JSON.parse(c.body).webhookUrl === url))
+    charge = { txid: 'A'.repeat(32), status: 'ATIVA', pixCopiaECola: '000201...',
+      calendario: { criacao: new Date(Date.now() - 2 * 3600_000).toISOString(), expiracao: 3600 } }
+    const expired = await inter.retrieve(ctx, charge.txid)
+    assert.equal(expired.status, 'canceled')
+    assert.deepEqual(expired.nextAction, { type: 'none' })
+    charge.status = 'CONCLUIDA'
+    assert.equal((await inter.retrieve(ctx, charge.txid)).status, 'succeeded')
   } finally {
     https.request = original
     syncBuiltinESMExports()

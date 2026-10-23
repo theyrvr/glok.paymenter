@@ -164,6 +164,24 @@ function ExpiresIn({ at, onEnd }: { at: string; onEnd: () => void }) {
   </small>
 }
 
+function PixDetails({ action, merchant, copied, onCopy, onRefresh }: { action: { qr_code: string; qr_code_base64?: string | null; expires_at?: string | null }; merchant: string; copied: boolean; onCopy: () => void; onRefresh: () => void }) {
+  const [expired, setExpired] = useState(() => !!action.expires_at && new Date(action.expires_at).getTime() <= Date.now())
+  const expire = () => { setExpired(true); onRefresh() }
+  if (expired) return <div className="pay-body pay-state"><h2>Este código Pix venceu</h2><p>Peça uma nova cobrança para {merchant}.</p></div>
+  return <div className="pay-body">
+    <h2>Pague com Pix</h2>
+    <Qr value={action.qr_code} image={action.qr_code_base64} size={220} />
+    <div className="pay-line pay-pix-code mono" aria-label="Código Pix copia e cola">{action.qr_code}</div>
+    <ol className="pay-steps">
+      <li>Abra o app do seu banco e escolha <b>Pix</b>.</li>
+      <li>Escaneie o QR Code ou use o <b>Pix copia e cola</b>.</li>
+      <li>Confirme no app.</li>
+    </ol>
+    <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={onCopy}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
+    {action.expires_at && <ExpiresIn at={action.expires_at} onEnd={expire} />}
+  </div>
+}
+
 /** Tells the page that opened this one in a frame (checkout.js) how the payment is going. Status only, nothing about the buyer. */
 function notifyParent(id: string, status: string) {
   if (window.parent === window) return
@@ -409,18 +427,7 @@ export function Pay() {
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
               {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando o pagamento</h2><p>{p.method === 'card' ? 'O banco está analisando o cartão. Leva poucos segundos.' : 'Leva poucos segundos.'}</p></div>}
               {p.status === 'pending' && na?.type === 'pix_qr' && p.test_provider !== 'sandbox' && (
-                <div className="pay-body">
-                  <h2>Pague com Pix</h2>
-                  <Qr value={na.qr_code} image={na.qr_code_base64} size={220} />
-                  <div className="pay-line pay-pix-code mono" aria-label="Código Pix copia e cola">{na.qr_code}</div>
-                  <ol className="pay-steps">
-                    <li>Abra o app do seu banco e escolha <b>Pix</b>.</li>
-                    <li>Escaneie o QR Code ou use o <b>Pix copia e cola</b>.</li>
-                    <li>Confirme no app.</li>
-                  </ol>
-                  <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={() => copy(na.qr_code)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
-                  {na.expires_at && <ExpiresIn at={na.expires_at} onEnd={() => void load().catch(() => null)} />}
-                </div>
+                <PixDetails key={`${na.qr_code}:${na.expires_at ?? ''}`} action={na} merchant={p.merchant} copied={copied} onCopy={() => void copy(na.qr_code)} onRefresh={() => void load().catch(() => null)} />
               )}
               {p.status === 'pending' && na?.type === 'boleto' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">

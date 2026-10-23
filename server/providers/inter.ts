@@ -88,14 +88,18 @@ export async function readInterWebhook(ctx: ProviderContext): Promise<string | n
 
 function fromCharge(c: any): ProviderPayment {
   if (!c?.txid || !c.status) throw new ProviderError('inter', 'Resposta incompleta do Inter.', true, 502, undefined, 'provider_unavailable')
-  const status: PaymentStatus = c.status === 'CONCLUIDA' ? 'succeeded' : c.status?.startsWith('REMOVIDA') ? 'canceled' : 'pending'
+  const expiryTime = c.calendario?.expiracao && c.calendario?.criacao
+    ? new Date(c.calendario.criacao).getTime() + Number(c.calendario.expiracao) * 1000 : NaN
+  const expiry = Number.isFinite(expiryTime) ? new Date(expiryTime) : null
+  const expired = expiry !== null && expiry.getTime() <= Date.now()
+  const status: PaymentStatus = c.status === 'CONCLUIDA' ? 'succeeded' : c.status?.startsWith('REMOVIDA') || (c.status === 'ATIVA' && expired) ? 'canceled' : 'pending'
   const pix = c.pix?.[0]
   const refunds: ProviderRefundState[] = (pix?.devolucoes ?? []).map((r: any) => ({ providerRefundId: String(r.id),
     amount: toCents(r.valor ?? 0), status: r.status === 'DEVOLVIDO' ? 'succeeded' : r.status === 'NAO_REALIZADO' ? 'failed' : 'pending' }))
   return { providerPaymentId: c.txid, status, paidAt: pix?.horario ?? null, endToEndId: pix?.endToEndId ?? null,
     refunds,
     nextAction: status === 'pending' && c.pixCopiaECola ? { type: 'pix_qr', qr_code: c.pixCopiaECola,
-      expires_at: c.calendario?.expiracao && c.calendario?.criacao ? new Date(new Date(c.calendario.criacao).getTime() + Number(c.calendario.expiracao) * 1000).toISOString() : null } : { type: 'none' }, raw: c }
+      expires_at: expiry?.toISOString() ?? null } : { type: 'none' }, raw: c }
 }
 
 export const inter: ProviderAdapter = {
@@ -103,9 +107,9 @@ export const inter: ProviderAdapter = {
   credentialFields: [
     { key: 'client_id', label: 'Client ID', secret: true },
     { key: 'client_secret', label: 'Client Secret', secret: true },
-    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true, help: 'Envie o .crt da integração Inter ou cole o conteúdo PEM. A SuyPay usa esse certificado para acessar a API e cadastrar os avisos.' },
+    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true, help: 'Envie o .crt da integração Inter ou cole o conteúdo PEM. A SuyPay usa esse certificado para acessar a API e consultar as cobranças.' },
     { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true, help: 'Envie o .key da mesma integração ou cole o conteúdo PEM.' },
-    { key: 'pix_key', label: 'Chave Pix recebedora', help: 'Chave Pix cadastrada na conta Inter.' },
+    { key: 'pix_key', label: 'Chave Pix recebedora', help: 'Copie uma chave Pix ativa da mesma conta Inter usada nesta integração. Se a chave foi excluída ou pertence a outra conta, o pagador não consegue pagar.' },
     { key: 'account', label: 'Conta corrente', optional: true, help: 'Só quando a integração está ligada a mais de uma conta: número com dígito, sem zeros à esquerda.' },
   ],
   // Public tariff after the monthly allowance; the account's contract and segment may differ.
@@ -124,6 +128,8 @@ export const inter: ProviderAdapter = {
       devedor, valor: { original: toReais(input.amount) }, chave: ctx.credentials.pix_key,
       solicitacaoPagador: input.description?.slice(0, 140) || undefined })
     const charge = result?.pixCopiaECola ? result : await api(ctx, `/cob/${txid}`)
+    if (charge?.status === 'ATIVA' && !charge.pixCopiaECola)
+      throw new ProviderError('inter', 'O Inter criou a cobrança sem devolver o código Pix. Tente novamente.', true, 502, undefined, 'provider_unavailable')
     return fromCharge(charge)
   },
   async retrieve(ctx, txid) { return fromCharge(await api(ctx, `/cob/${encodeURIComponent(txid)}`)) },

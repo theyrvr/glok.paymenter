@@ -10,6 +10,11 @@ export function mtlsWebhookBase(provider: string, environment = 'production'): s
   return url.origin
 }
 
+export function webhookMode(provider: string, environment: string): 'push' | 'polling' {
+  return provider === 'inter' && environment === 'production' && !(mtlsWebhookBase(provider, environment) && (process.env.WEBHOOK_INGRESS_SECRET?.length ?? 0) >= 32)
+    ? 'polling' : 'push'
+}
+
 export function webhookIngressSignature(secret: string, timestamp: string, path: string, body: string): string {
   return createHmac('sha256', secret).update(`${timestamp}\n${path}\n${body}`).digest('hex')
 }

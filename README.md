@@ -18,7 +18,7 @@ Um único projeto Vercel com **services** (`vercel.json`):
 | `docs` | `apps/docs` | host `docs.*` |
 | `web` | `apps/web` | `www.*` (site, pré-renderizado no build), `dash.*` (painel) e `checkout.*` (páginas de pagamento; `pay.*` continua abrindo links antigos). O domínio sem `www` redireciona (308) para `www`; `www/app/*`, `/login` e `/convite/*` redirecionam para `dash` |
 
-O navegador fala direto com `api.<domínio>` (CORS com credenciais só para origens do próprio domínio; cookie de sessão em `.<domínio>`). O receptor mTLS de webhooks encaminha avisos à API por HTTPS com assinatura HMAC; não há bindings entre os serviços da Vercel.
+O navegador fala direto com `api.<domínio>` (CORS com credenciais só para origens do próprio domínio; cookie de sessão em `.<domínio>`). Os gateways que usam webhooks enviam avisos à API; cobranças Pix do Inter podem ser confirmadas por consulta direta à API do banco.
 
 ## Rodando local
 
@@ -45,24 +45,13 @@ npm run dev            # um único processo, uma porta
 4. No GitHub OAuth App, o callback é `https://api.suypay.com/auth/github/callback` (antes era `www.suypay.com/api/...`: atualize no GitHub ao publicar esta versão, ou defina `GITHUB_CALLBACK_URL` com o antigo)
 5. `vercel --prod`
 
-### Entrada mTLS dos webhooks Pix do Inter
+### Confirmação Pix do Inter na Vercel
 
-O Inter exige validação do certificado apresentado ao **receber** o webhook; o `.crt` e o `.key` enviados no painel servem para **chamar** a API. A Vercel não oferece mTLS na entrada. Antes de conectar contas Inter de produção, hospede `scripts/webhook-mtls-ingress.mjs` em um servidor/container com TCP 443 público direto (sem CDN ou balanceador que encerre TLS antes dele). O código é independente do gateway: uma instância por gateway e CA. A Efí poderá usar outra instância quando seu cadastro Pix for integrado; seu `.p12` atual continua sendo usado apenas nas chamadas de saída à API Pix.
+Conecte contas Inter de produção com as credenciais da própria conta. A SuyPay usa o `.crt` e o `.key` para chamar a API do Inter, criar e consultar cobranças. Nenhum endereço exclusivo ou segredo de encaminhamento é necessário para essa operação. Sem receptor mTLS, a SuyPay não cadastra um webhook de produção no Inter e não mostra um endereço de avisos para essa conta.
 
-1. Obtenha no Inter o `ca.crt` **do webhook** e, para o domínio do receptor, um certificado TLS público com cadeia completa e chave privada. Guarde os três arquivos fora do repositório, montados somente para leitura. Confirme que a CA pertence ao ambiente usado e acompanhe a validade/rotação.
-2. Execute `docker build -f scripts/Dockerfile.webhook-mtls -t suypay-webhook-ingress .` e publique o container com `-p 443:8443`, montando os arquivos acima. Defina `WEBHOOK_PROVIDER=inter`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `WEBHOOK_CLIENT_CA_FILE`, `WEBHOOK_UPSTREAM_URL=https://api.suypay.com` e `WEBHOOK_INGRESS_SECRET` (32 caracteres ou mais). O domínio, por exemplo `hooks-inter.suypay.com`, deve apontar diretamente para esse servidor. Restrinja o acesso aos arquivos e mantenha o processo reiniciando automaticamente.
+Enquanto a página de pagamento está aberta, ela consulta a cobrança no Inter em intervalos de pelo menos 20 segundos. `GET /v1/payments/:id` também atualiza cobranças Inter pendentes; `POST /v1/payments/:id/sync` força a consulta. A conciliação automática existente verifica até 300 pagamentos recentes por organização uma vez ao dia. Se ninguém consultar a cobrança, a confirmação pode esperar até a próxima conciliação. Acima desse limite ou após a janela de dois dias, consulte a cobrança diretamente para atualizá-la. A [Vercel limita crons no plano Hobby a uma execução diária](https://vercel.com/docs/cron-jobs/usage-and-pricing); para confirmação automática rápida sem página aberta, seria preciso um agendador mais frequente no plano Pro ou um receptor mTLS fora da Vercel.
 
-   ```bash
-   docker run -d --name suypay-inter-webhooks --restart unless-stopped \
-     --env-file /secure/suypay-inter-ingress.env \
-     -v /secure/suypay-inter-certs:/certs:ro -p 443:8443 suypay-webhook-ingress
-   ```
-
-   Nesse arquivo de ambiente, use `TLS_CERT_FILE=/certs/fullchain.pem`, `TLS_KEY_FILE=/certs/domain.key` e `WEBHOOK_CLIENT_CA_FILE=/certs/inter-webhook-ca.crt`. O certificado do domínio deve ser público e válido; o `ca.crt` valida o certificado apresentado pelo Inter.
-3. Na API/Vercel, configure o **mesmo** `WEBHOOK_INGRESS_SECRET` e `WEBHOOK_MTLS_URL_INTER=https://hooks-inter.suypay.com`. A URL exibida e cadastrada para o Inter em **produção** passará a usar esse domínio; o sandbox continua com sua URL atual. Sem essas variáveis, novas conexões Inter de produção e o recadastro respondem 503; contas já existentes devem ser recadastradas depois da ativação.
-4. Antes do recadastro, teste que uma conexão **sem** certificado de cliente falha no handshake e que outra com um certificado autorizado chega à API. Depois, use **Cadastrar novamente no Inter** e confira **status** no painel. Faça um Pix real de valor baixo e confira o evento e a conciliação. O teste automático cobre a validação TLS e a assinatura entre receptor e API, mas não substitui a homologação com credenciais Inter.
-
-O receptor limita o corpo a 1 MiB, aceita somente a rota da conta e encaminha à API com HMAC e janela de cinco minutos. Quando `WEBHOOK_MTLS_URL_INTER` está configurada, a API recusa avisos Inter diretos sem essa assinatura. Mantenha o `WEBHOOK_INGRESS_SECRET` exclusivo desse canal e troque-o de forma coordenada nos dois serviços.
+O Pix copia e cola vem da resposta do Inter. Se o banco pagador disser que a chave não existe, confira a chave Pix ativa na mesma conta Inter vinculada à integração e crie outra cobrança após corrigir a configuração.
 
 Para testar a configuração de services localmente: `vercel dev -L`.
 

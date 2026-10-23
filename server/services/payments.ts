@@ -461,6 +461,11 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
         await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'failed', error: `[saved_card] ${e.message}: tentando de novo com o cartão do cofre`, latency_ms: Date.now() - started })}`
         res = await request(undefined, `${payment.id}:${account.id}:vault`)
       }
+      if (input.method === 'pix' && res.status === 'pending' &&
+        ((res.nextAction?.type === 'pix_qr' && (typeof res.nextAction.qr_code !== 'string' || !res.nextAction.qr_code.trim())) ||
+          ((!res.nextAction || res.nextAction.type === 'none') && !(account.checkout === 'provider' && res.checkoutUrl)))) {
+        throw new ProviderError(account.provider, 'A conta não devolveu instruções para pagar este Pix.', true, 502, undefined, 'provider_unavailable')
+      }
       const latency = Date.now() - started
       await recordSuccess(account.id, latency)
       // what the account kept of the card: the next charges on it no longer need the CVC

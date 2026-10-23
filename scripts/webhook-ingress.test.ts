@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mtlsWebhookBase, verifyWebhookIngress, webhookIngressSignature } from '../server/lib/webhook-ingress.js'
+import { mtlsWebhookBase, verifyWebhookIngress, webhookIngressSignature, webhookMode } from '../server/lib/webhook-ingress.js'
 
 test('forwarded webhook signature binds time, route, query and original body', () => {
   const secret = 'b'.repeat(64)
@@ -29,5 +29,28 @@ test('mTLS address is scoped to a configured gateway in production', () => {
   } finally {
     if (old === undefined) delete process.env.WEBHOOK_MTLS_URL_INTER
     else process.env.WEBHOOK_MTLS_URL_INTER = old
+  }
+})
+
+test('Inter production uses bank queries unless a verified webhook receiver is complete', () => {
+  const oldUrl = process.env.WEBHOOK_MTLS_URL_INTER
+  const oldSecret = process.env.WEBHOOK_INGRESS_SECRET
+  try {
+    delete process.env.WEBHOOK_MTLS_URL_INTER
+    delete process.env.WEBHOOK_INGRESS_SECRET
+    assert.equal(webhookMode('inter', 'production'), 'polling')
+    assert.equal(webhookMode('inter', 'sandbox'), 'push')
+    assert.equal(webhookMode('stripe', 'production'), 'push')
+    process.env.WEBHOOK_MTLS_URL_INTER = 'https://hooks.example'
+    assert.equal(webhookMode('inter', 'production'), 'polling')
+    process.env.WEBHOOK_INGRESS_SECRET = 'too-short'
+    assert.equal(webhookMode('inter', 'production'), 'polling')
+    process.env.WEBHOOK_INGRESS_SECRET = 'x'.repeat(32)
+    assert.equal(webhookMode('inter', 'production'), 'push')
+  } finally {
+    if (oldUrl === undefined) delete process.env.WEBHOOK_MTLS_URL_INTER
+    else process.env.WEBHOOK_MTLS_URL_INTER = oldUrl
+    if (oldSecret === undefined) delete process.env.WEBHOOK_INGRESS_SECRET
+    else process.env.WEBHOOK_INGRESS_SECRET = oldSecret
   }
 })
