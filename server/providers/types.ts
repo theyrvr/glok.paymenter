@@ -413,6 +413,8 @@ export interface Capabilities {
   pixAutomatic?: boolean
   /** The provider account can create Pix charges with due dates (COBV), in addition to immediate charges (COB). */
   pixDueDate?: boolean
+  /** Smallest charge the provider accepts, in cents, per payment method. */
+  minimumAmount?: Partial<Record<Method, number>>
   /** Extra customer fields required only when creating a Pix charge with a due date. */
   pixDueDateRequires?: ('document' | 'email' | 'phone' | 'address')[]
   /** Test-mode confirmation is implemented for due-date Pix charges. */
@@ -502,7 +504,7 @@ export interface ProviderAdapter {
  */
 export type FailureCode =
   | 'card_declined' | 'insufficient_funds' | 'card_expired' | 'invalid_card' | 'fraud_suspected'
-  | 'invalid_document' | 'missing_document' | 'missing_email' | 'missing_phone' | 'invalid_data'
+  | 'invalid_document' | 'missing_document' | 'missing_email' | 'missing_phone' | 'invalid_data' | 'amount_too_small'
   | 'invalid_credentials' | 'account_not_enabled' | 'provider_unavailable' | 'rate_limited' | 'timeout'
   | 'already_paid' | 'not_refundable' | 'not_cancelable' | 'not_found'
   | 'insufficient_balance' | 'invalid_pix_key' | 'payout_blocked' | 'limit_exceeded' | 'missing_scope' | 'risk_blocked' | 'charge_unconfirmed' | 'unknown'
@@ -524,6 +526,7 @@ export class ProviderError extends Error {
 }
 
 const PATTERNS: [RegExp, FailureCode][] = [
+  [/valor.{0,80}(?:n[aã]o pode ser menor|abaixo do m[ií]nimo)|(?:minimum|minimal).{0,30}(?:amount|charge|payment|valor)|amount.{0,40}(?:below|less than).{0,20}(?:minimum|min)/i, 'amount_too_small'],
   // the account's own balance (payouts, refunds) before the buyer's card limit
   [/saldo_insuficiente|insufficient_available_balance|insufficient balance|saldo dispon[ií]vel insuficiente|balance_insufficient/i, 'insufficient_balance'],
   [/chave.{0,20}(inv[aá]lid|n[aã]o (encontrad|confere))|invalid.{0,10}pix.?key|tipo_chave|chave_nao_confere|key_type|pix_key/i, 'invalid_pix_key'],
@@ -565,6 +568,7 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   missing_email: 'Essa conta precisa do e-mail do cliente.',
   missing_phone: 'Essa conta precisa do celular do cliente com DDD.',
   invalid_data: 'A conta recusou os dados da cobrança. Confira os campos do cliente.',
+  amount_too_small: 'O valor está abaixo do mínimo aceito por esta conta. Aumente o valor ou escolha uma conta compatível.',
   invalid_credentials: 'As chaves dessa conta não funcionam mais. Atualize em Contas conectadas.',
   account_not_enabled: 'Esse recurso não está liberado na sua conta. Peça a liberação para a empresa da conta.',
   provider_unavailable: 'A conta está fora do ar agora. Tente de novo em instantes.',
@@ -599,6 +603,7 @@ export const CUSTOMER_MESSAGE: Record<FailureCode, string> = {
   missing_email: 'Falta o e-mail para esta forma de pagamento.',
   missing_phone: 'Falta o celular com DDD para esta forma de pagamento.',
   invalid_data: 'Algum dado não foi aceito. Confira e tente de novo, ou escolha outra forma.',
+  amount_too_small: 'O valor desta cobrança está abaixo do mínimo aceito para essa forma. Peça um novo link com valor maior ou escolha outra forma.',
   invalid_credentials: 'Esta forma de pagamento está indisponível agora. Escolha outra.',
   account_not_enabled: 'Esta forma de pagamento está indisponível agora. Escolha outra.',
   provider_unavailable: 'O sistema de pagamento está instável agora. Tente de novo em instantes ou escolha outra forma.',
@@ -679,7 +684,9 @@ export async function http(provider: string, url: string, init: RequestInit & { 
     const retriable = res.status >= 500 || res.status === 429 || res.status === 401 || res.status === 403 || res.status === 408
     // the provider's stable error code ("saldo_insuficiente", "kyc_required"...) says more than its message
     const code = extractCode(body)
-    throw new ProviderError(provider, msg, retriable, res.status, body, classify(res.status, code ? `${msg} ${code}` : msg, retriable))
+    const failure = classify(res.status, code ? `${msg} ${code}` : msg, retriable)
+    // A minimum amount belongs to this account, not to the buyer's data. Another routed account may accept it.
+    throw new ProviderError(provider, msg, retriable || failure === 'amount_too_small', res.status, body, failure)
   }
   return body
 }

@@ -17,12 +17,33 @@ export function useIsMobile(q = '(max-width: 639px)') {
 
 let scrollLocks = 0
 let previousBodyOverflow = ''
+let previousBodyPaddingRight = ''
 function useLockScroll(on: boolean) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!on) return
-    if (scrollLocks++ === 0) previousBodyOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { if (--scrollLocks === 0) document.body.style.overflow = previousBodyOverflow }
+    const body = document.body
+    if (scrollLocks++ === 0) {
+      previousBodyOverflow = body.style.overflow
+      previousBodyPaddingRight = body.style.paddingRight
+      // Hiding a classic scrollbar widens the page. Preserve that space while the dialog is open so
+      // centered app content does not jump sideways on pages tall enough to scroll.
+      const gutter = Math.max(
+        0,
+        window.innerWidth - document.documentElement.clientWidth,
+        body.offsetWidth - body.clientWidth,
+      )
+      if (gutter) {
+        const padding = Number.parseFloat(getComputedStyle(body).paddingRight) || 0
+        body.style.paddingRight = `${padding + gutter}px`
+      }
+    }
+    body.style.overflow = 'hidden'
+    return () => {
+      if (--scrollLocks === 0) {
+        body.style.overflow = previousBodyOverflow
+        body.style.paddingRight = previousBodyPaddingRight
+      }
+    }
   }, [on])
 }
 

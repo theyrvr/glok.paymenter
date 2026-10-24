@@ -56,6 +56,7 @@ publicRoutes.get('/payments/:id', async (c) => {
     await sql`update payments set client = coalesce(client, '{}'::jsonb) || jsonb_build_object(${seen}::text, now()) where id = ${p.id} and coalesce(client->>${seen}, '') = ''`.catch(() => null)
   }
   let methods: Method[] = []
+  let unavailable: Partial<Record<Method, string>> = {}
   let requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
   let cardFields: Awaited<ReturnType<typeof vaultPublicConfig>> = null
@@ -63,13 +64,14 @@ publicRoutes.get('/payments/:id', async (c) => {
   if (p.status === 'requires_method' && (!p.expires_at || new Date(p.expires_at).getTime() > Date.now())) {
     const [customer] = await sql<any[]>`select * from customers where id = ${p.customer_id}`
     const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id, splits: p.splits, payment_methods: p.payment_methods, pix_due_date: p.pix_due_date, application_fee: p.application_fee }, customer)
-    methods = options.methods; requirements = options.requirements; wallets = options.wallets; fingerprints = options.fingerprints
+    methods = options.methods; unavailable = options.unavailable; requirements = options.requirements; wallets = options.wallets; fingerprints = options.fingerprints
     // the buyer types the card into SuyPay's vault frame on this page; the number never comes here
     // a vault that refuses SuyPay (keys of the two projects out of step) hides card from every link: say so in the logs
     if (options.cardFields) cardFields = await vaultPublicConfig(envForMode(p.mode as Mode), vaultMerchant(p.org_id, p.mode as Mode))
       .catch((e) => { console.error(`[vault] ${p.mode} card fields unavailable, card hidden on ${p.id}:`, (e as Error).message); return null })
     if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
   }
+  const minimumUnavailable = !methods.length && Object.keys(unavailable).length > 0
   return c.json({
     id: p.id, status: p.status, method: p.method, amount: Number(p.amount), pix_due_date: p.pix_due_date ?? null, description: p.description, merchant: p.org_name, merchant_logo: publicUrl(p.org_logo),
     next_action: p.status === 'pending' ? nextAction(p) : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
@@ -77,9 +79,15 @@ publicRoutes.get('/payments/:id', async (c) => {
     receipt: paidNow || p.status === 'refunded' ? await receiptOf(p) : null,
     can_simulate: canSimulate(p as any),
     test_provider: p.mode === 'test' ? p.provider : null,
-    available_methods: methods, method_requirements: requirements, wallets, card_fields: cardFields && { ...cardFields, fingerprints },
+    available_methods: methods, unavailable_methods: unavailable, method_requirements: requirements, wallets, card_fields: cardFields && { ...cardFields, fingerprints },
     // the buyer's side of what went wrong: never the account's own text
-    last_error: p.status === 'requires_method' && p.last_error ? { method: p.last_error.method, message: p.last_error.message, at: p.last_error.at } : null,
+    last_error: p.status === 'requires_method' && p.last_error ? {
+      method: p.last_error.method,
+      message: minimumUnavailable
+        ? `O valor da cobrança está abaixo do mínimo aceito. ${unavailable[p.last_error.method as Method] ?? Object.values(unavailable)[0]}`
+        : p.last_error.message,
+      at: p.last_error.at,
+    } : null,
     failure_message: p.status === 'failed' && p.failure_code ? CUSTOMER_MESSAGE[p.failure_code as FailureCode] ?? null : null,
   })
 })
@@ -139,7 +147,7 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
   const options = await publicMethodOptions(row, checked.data)
   const cardInput = z.object({ vault_token: z.string().regex(/^tok_[A-Za-z0-9]{10,40}$/), holder_name: z.string().trim().min(2).max(120), installments: z.number().int().min(1).max(12).optional() }).strict().safeParse(input?.card)
   if (method === 'card' && options.cardFields && !cardInput.success) throw badRequest('Preencha os dados do cartão.', 'card')
-  if (!options.methods.includes(method)) return c.json({ error: { message: 'Esta forma não está disponível para a cobrança. Escolha outra.' } }, 422)
+  if (!options.methods.includes(method)) return c.json({ error: { message: options.unavailable[method as Method] ?? 'Esta forma não está disponível para a cobrança. Escolha outra.' } }, 422)
   if (options.requirements[method as Method]?.length) return c.json({ error: { message: 'Complete os dados necessários para esta forma de pagamento.' } }, 422)
   // a suspended company's links stay as they are, unpaid, until it is lifted
   const [org] = await sql`select suspended_at from organizations where id = ${row.org_id}`
@@ -188,7 +196,11 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
     throw e
   }
   c.header('Cache-Control', 'no-store')
-  return c.json({ status: result.status })
+  // The payer can render a recoverable failure straight from this response, even if the follow-up GET is slow.
+  const lastError = result.status === 'requires_method' && result.last_error ? {
+    method: result.last_error.method, message: result.last_error.message, at: result.last_error.at,
+  } : null
+  return c.json({ status: result.status, last_error: lastError })
 })
 
 publicRoutes.post('/payments/:id/simulate', async (c) => {

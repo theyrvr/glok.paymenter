@@ -144,6 +144,7 @@ const FINGERPRINTS = ['mercadopago']
 export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null; application_fee?: StoredAppFee | null; pix_due_date?: string | Date | null }, customer: Customer) {
   const methods: Method[] = []
   const requirements: Partial<Record<Method, string[]>> = {}
+  const unavailable: Partial<Record<Method, string>> = {}
   let wallets = false
   // card: SuyPay's own card fields (vault) when an account takes vault cards; otherwise the account's hosted page
   let cardFields = false
@@ -153,13 +154,30 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   const receivers = await feeReceivers(payment.application_fee)
   const requestedMethods = payment.pix_due_date ? ['pix'] : ['pix', 'card', 'boleto']
   for (const method of (requestedMethods as Method[]).filter((m) => !payment.payment_methods?.length || payment.payment_methods.includes(m))) {
-    const candidates = payment.provider_account_id
-      ? await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
-      : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {}, 1, payment.pix_due_date ? 'with_due' : 'immediate')).candidates.map((c) => c.account)
+    let candidates: AccountRow[]
+    let minimums: number[] = []
+    if (payment.provider_account_id) {
+      const accounts = await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
+      minimums = accounts.flatMap((account) => {
+        const minimum = getProvider(account.provider).capabilities?.minimumAmount?.[method]
+        return minimum != null && payment.amount < minimum ? [minimum] : []
+      })
+      candidates = accounts.filter((account) => {
+        const minimum = getProvider(account.provider).capabilities?.minimumAmount?.[method]
+        return minimum == null || payment.amount >= minimum
+      })
+    } else {
+      const route = await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {}, 1, payment.pix_due_date ? 'with_due' : 'immediate')
+      candidates = route.candidates.map((c) => c.account)
+      minimums = route.excluded.flatMap((account) => account.minimum_amount != null ? [account.minimum_amount] : [])
+    }
     const splitOk = (account: AccountRow) => (!payment.pix_due_date || !!getProvider(account.provider).capabilities?.pixDueDate) && (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)) && feeAccountOk(payment.application_fee, receivers, account, method)
     const vaulted = method === 'card' && vaultOn ? candidates.filter((a) => getProvider(a.provider).capabilities?.vaultCard && splitOk(a)) : []
     const capable = vaulted.length ? vaulted : candidates.filter((account) => (method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout) && splitOk(account))
-    if (!capable.length) continue
+    if (!capable.length) {
+      if (minimums.length) unavailable[method] = minimumAmountMessage(method, Math.min(...minimums))
+      continue
+    }
     methods.push(method)
     const needed = capable.map((account) => {
       const adapter = getProvider(account.provider)
@@ -175,7 +193,7 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
       if (cardFields) fingerprints = [...new Set(vaulted.map((a) => a.provider).filter((p) => FINGERPRINTS.includes(p)))]
     }
   }
-  return { methods, requirements, wallets, cardFields, fingerprints }
+  return { methods, requirements, unavailable, wallets, cardFields, fingerprints }
 }
 
 /**
@@ -199,6 +217,8 @@ export async function fillCustomer(orgId: string, customerId: string, c: Custome
 }
 
 const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular', address: 'endereço' } as const
+const METHOD_LABEL: Record<Method, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
+const minimumAmountMessage = (method: Method, minimum: number) => `O valor mínimo para ${METHOD_LABEL[method]} é R$ ${(minimum / 100).toFixed(2).replace('.', ',')}.`
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
 export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret'>) =>
@@ -282,6 +302,13 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   }
   // suspension and the company's ceiling per charge are known before any buyer shows up
   await assertCanCharge(orgId, input.amount)
+  if (input.method && input.provider_account_id) {
+    const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
+    if (!account || !account.enabled || account.environment !== envForMode(mode) || !account.methods.includes(input.method))
+      throw badRequest('Essa conta não está disponível para esta cobrança.', 'provider_account_id')
+    const minimum = getProvider(account.provider).capabilities?.minimumAmount?.[input.method]
+    if (minimum != null && input.amount < minimum) throw badRequest(minimumAmountMessage(input.method, minimum), 'amount')
+  }
   if (!input.method && input.provider_account_id) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
@@ -297,10 +324,13 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     if (account && !(input.method ? [input.method] : ['pix', 'card', 'boleto']).some((m) => feeAccountOk(appFee, receivers, account, m))) throw badRequest(`Essa conta (${getProvider(account.provider).name}) não repassa a taxa de ${appFee.app_name}.`, 'provider_account_id')
   }
   if (input.method && input.payment_methods) throw badRequest('payment_methods é para links (sem method). Com method, a cobrança já vai por essa forma.', 'payment_methods')
-  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.pix_due_date ? ['pix'] : input.payment_methods, pix_due_date: input.pix_due_date, application_fee: appFee }, input.customer)).methods.length) {
+  const methodOptions = !input.method ? await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.pix_due_date ? ['pix'] : input.payment_methods, pix_due_date: input.pix_due_date, application_fee: appFee }, input.customer) : null
+  if (methodOptions && !methodOptions.methods.length) {
     const only = input.payment_methods?.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')
+    const minimum = Object.values(methodOptions.unavailable)[0]
     throw badRequest(only
-      ? `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} recebe ${only} pelo link. Conecte uma conta que aceite ${only} ou confira as regras de roteamento.`
+      ? minimum ? `${minimum} Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} pode receber ${only} com este valor.` : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} recebe ${only} pelo link. Conecte uma conta que aceite ${only} ou confira as regras de roteamento.`
+      : minimum ? `${minimum} Nenhuma forma conectada aceita este valor. Aumente o valor ou conecte outra conta.`
       : 'Nenhuma conta conectada aceita pagamentos por este link. Confira as contas e as regras de roteamento.', input.payment_methods ? 'payment_methods' : 'provider_account_id')
   }
 
@@ -373,7 +403,7 @@ type ChargeOpts = {
 /** What the buyer can do something about: the link reopens for another try. Not the company's own blocks. */
 const REOPENS: FailureCode[] = [
   'card_declined', 'insufficient_funds', 'card_expired', 'invalid_card', 'fraud_suspected', 'invalid_document', 'missing_document', 'missing_email',
-  'missing_phone', 'invalid_data', 'provider_unavailable', 'rate_limited', 'timeout', 'account_not_enabled', 'unknown',
+  'missing_phone', 'invalid_data', 'amount_too_small', 'provider_unavailable', 'rate_limited', 'timeout', 'account_not_enabled', 'unknown',
 ]
 
 /** Card answers that count as a declined card for card-testing protection (not our own or the account's outages) */
@@ -391,6 +421,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
 
   let candidates: AccountRow[]
   let ruleId: string | null = null
+  let excludedMinimums: number[] = []
   if (input.provider_account_id) {
     const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!a) throw notFound('Conta')
@@ -400,17 +431,27 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
   } else {
     const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata, input.card?.installments ?? 1, input.pix_due_date ? 'with_due' : 'immediate')
     candidates = route.candidates.map((c) => c.account)
+    excludedMinimums = route.excluded.flatMap((account) => account.minimum_amount != null ? [account.minimum_amount] : [])
     ruleId = route.rule?.id ?? null
   }
 
   const METHOD = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }[input.method]
-  let lastError = candidates.length ? 'Nenhuma conta conseguiu processar.' : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} aceita ${METHOD}. Conecte uma em Contas conectadas.`
-  let lastCode: FailureCode = candidates.length ? 'unknown' : 'account_not_enabled'
+  let lastError = candidates.length ? 'Nenhuma conta conseguiu processar.' : excludedMinimums.length
+    ? minimumAmountMessage(input.method, Math.min(...excludedMinimums))
+    : `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} aceita ${METHOD}. Conecte uma em Contas conectadas.`
+  let lastCode: FailureCode = candidates.length ? 'unknown' : excludedMinimums.length ? 'amount_too_small' : 'account_not_enabled'
   const skip = async (account: AccountRow, reason: string) =>
     sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'skipped', error: reason, latency_ms: 0 })}`
 
   for (const account of candidates) {
     const adapter = getProvider(account.provider)
+    const minimum = adapter.capabilities?.minimumAmount?.[input.method]
+    if (minimum != null && input.amount < minimum) {
+      lastError = minimumAmountMessage(input.method, minimum)
+      lastCode = 'amount_too_small'
+      await skip(account, lastError)
+      continue
+    }
     if (stored) {
       // a vault card: the account must take vault cards, and the first time on it some accounts need the CVC
       const vc = adapter.capabilities?.vaultCard

@@ -39,7 +39,7 @@ export interface RouteDecision {
   strategy: Strategy
   failover: boolean
   candidates: Candidate[]
-  excluded: { account_id: string; label: string; reason: string }[]
+  excluded: { account_id: string; label: string; reason: string; minimum_amount?: number }[]
 }
 
 export const envForMode = (mode: Mode) => (mode === 'live' ? 'production' : 'sandbox')
@@ -92,11 +92,13 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
   const excluded: RouteDecision['excluded'] = []
   let pool = accounts.filter((a) => {
     const adapter = getProvider(a.provider)
+    const minimum = adapter.capabilities?.minimumAmount?.[method]
     const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}`
-      : method === 'pix' && pixType === 'with_due' && !adapter.capabilities?.pixDueDate ? 'does not support Pix with due date'
-        : method === 'card' && installments > (adapter.capabilities?.maxInstallments ?? 1) ? `supports up to ${adapter.capabilities?.maxInstallments ?? 1} installments`
-          : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"` : null
-    if (reason) excluded.push({ account_id: a.id, label: a.label, reason })
+      : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"`
+        : method === 'pix' && pixType === 'with_due' && !adapter.capabilities?.pixDueDate ? 'does not support Pix with due date'
+          : method === 'card' && installments > (adapter.capabilities?.maxInstallments ?? 1) ? `supports up to ${adapter.capabilities?.maxInstallments ?? 1} installments`
+            : minimum != null && amount < minimum ? `minimum amount is ${minimum} cents` : null
+    if (reason) excluded.push({ account_id: a.id, label: a.label, reason, ...(reason.startsWith('minimum amount') ? { minimum_amount: minimum } : {}) })
     return !reason
   })
 

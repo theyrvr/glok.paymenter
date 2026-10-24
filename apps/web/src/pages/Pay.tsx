@@ -308,7 +308,15 @@ export function Pay() {
         const result = await r.json().catch(() => null)
         throw new Error(result?.error?.message ?? (r.status === 429 ? 'Muitas tentativas seguidas. Espere um minuto e tente de novo.' : 'Não conseguimos preparar essa forma. Tente novamente.'))
       }
-      await load(); setCollecting(null); setCardStep(false)
+      const result = await r.json().catch(() => null)
+      if (result?.status === 'requires_method' && result.last_error) {
+        // A recoverable gateway rejection is already in this response; render it without waiting for a second GET.
+        setP((current: any) => current ? { ...current, status: 'requires_method', method: null, last_error: result.last_error } : current)
+        setCollecting(null); setCardStep(false)
+        void load().catch(() => null) // refresh available methods in the background; the failure is already visible
+      } else {
+        await load(); setCollecting(null); setCardStep(false)
+      }
     } catch (e) { setActionError((e as Error).message); void load().catch(() => null) }
     finally { setSelecting(null) }
   }
@@ -369,6 +377,7 @@ export function Pay() {
   }
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
+  const unavailableMessage = Object.values(p?.unavailable_methods ?? {})[0] as string | undefined
   const summary = p && <div className="pay-head">
     <div className="pay-head-top"><span className="pay-kicker sweep">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
     <h1 className="pay-amount"><RollNumber value={p.amount} format={money} /></h1>
@@ -423,7 +432,9 @@ export function Pay() {
                     <span><b>{m === 'pix' ? 'Pix' : m === 'card' ? 'Cartão' : 'Boleto'}</b><small>{m === 'pix' ? 'Aprovação na hora' : m === 'card' ? (p.wallets ? 'Crédito, Apple Pay ou Google Pay' : 'Crédito') : 'Compensa em até 2 dias úteis'}</small></span>
                     {selecting === m ? <Spinner /> : <I.arrow />}
                   </button>)}
-                </div> : <p className="pay-instruction">Este link não tem formas de pagamento disponíveis agora. Avise {p.merchant}.</p>}
+                </div> : <p className="pay-instruction">{unavailableMessage
+                  ? p.last_error ? `Nenhuma forma está disponível para este valor. Peça a ${p.merchant} um novo link.` : `${unavailableMessage} Peça a ${p.merchant} um novo link com um valor aceito.`
+                  : `Este link não tem formas de pagamento disponíveis agora. Avise ${p.merchant}.`}</p>}
               </div>}
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
               {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando o pagamento</h2><p>{p.method === 'card' ? 'O banco está analisando o cartão. Leva poucos segundos.' : 'Leva poucos segundos.'}</p></div>}
