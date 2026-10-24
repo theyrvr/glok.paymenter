@@ -111,7 +111,8 @@ export const stripe: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Segredo do webhook', secret: true, optional: true, help: 'Em Desenvolvedores › Webhooks. Começa com whsec_.' },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.99, fixed: 39 }, boleto: { pct: 0, fixed: 345 } },
-  capabilities: { publicCardCheckout: true, disputes: true, disputeEvidence: { links: 'optional', maxText: 20000 }, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
+  // docs.stripe.com/currencies (R$ 0,50 for any BRL charge) and docs.stripe.com/payments/boleto (R$ 5,00 per boleto)
+  capabilities: { minimumAmount: { card: 50, pix: 50, boleto: 500 }, publicCardCheckout: true, disputes: true, disputeEvidence: { links: 'optional', maxText: 20000 }, partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { boleto: ['document', 'email', 'address'] } },
 
   async verify(ctx) {
     await api(ctx, '/balance')

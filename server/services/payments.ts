@@ -15,7 +15,7 @@ import { sandboxMarkPaid } from '../providers/sandbox.js'
 import { emit, type EventType } from './events.js'
 import { recordFailure, recordSuccess } from './health.js'
 import { assertCanCharge, noteCardDecline, screen } from './risk.js'
-import { decideRoute, envForMode, estimateFee, freePixUsed, type AccountRow, type Mode } from './routing.js'
+import { decideRoute, envForMode, estimateFee, freePixUsed, minimumAmount, neverAccepts, type AccountRow, type Mode } from './routing.js'
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 import { resolveSplits, splitParts, splitsSchema, type StoredSplit } from './splits.js'
 import { feeAccountOk, feeByPix, feePart, feeReceivers, type StoredAppFee } from './appfees.js'
@@ -158,14 +158,10 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
     let minimums: number[] = []
     if (payment.provider_account_id) {
       const accounts = await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
-      minimums = accounts.flatMap((account) => {
-        const minimum = getProvider(account.provider).capabilities?.minimumAmount?.[method]
-        return minimum != null && payment.amount < minimum ? [minimum] : []
-      })
-      candidates = accounts.filter((account) => {
-        const minimum = getProvider(account.provider).capabilities?.minimumAmount?.[method]
-        return minimum == null || payment.amount >= minimum
-      })
+      const pixType = payment.pix_due_date ? 'with_due' : 'immediate'
+      const below = accounts.map((account) => minimumAmount(account, method, 1, { pixType: method === 'pix' ? pixType : undefined }))
+      minimums = below.flatMap((m) => payment.amount < m.amount && !neverAccepts(m) ? [m.amount] : [])
+      candidates = accounts.filter((_, i) => payment.amount >= below[i].amount)
     } else {
       const route = await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {}, 1, payment.pix_due_date ? 'with_due' : 'immediate')
       candidates = route.candidates.map((c) => c.account)
@@ -218,7 +214,14 @@ export async function fillCustomer(orgId: string, customerId: string, c: Custome
 
 const FIELD_LABEL = { document: 'CPF ou CNPJ', email: 'e-mail', phone: 'celular', address: 'endereço' } as const
 const METHOD_LABEL: Record<Method, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
-const minimumAmountMessage = (method: Method, minimum: number) => `O valor mínimo para ${METHOD_LABEL[method]} é R$ ${(minimum / 100).toFixed(2).replace('.', ',')}.`
+const brl = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`
+const minimumAmountMessage = (method: Method, minimum: number) => `O valor mínimo para ${METHOD_LABEL[method]} é ${brl(minimum)}.`
+/** One account's minimum, saying why: the provider's rule, the account's contract, the installments or the fee */
+const minimumMessage = (method: Method, m: ReturnType<typeof minimumAmount>, name: string) =>
+  neverAccepts(m) ? `A taxa de ${METHOD_LABEL[method]} em ${name} consome todo o valor da cobrança. Confira as taxas da conta.`
+    : m.source === 'fee' ? `Em ${name}, a taxa de ${METHOD_LABEL[method]} consome todo o valor abaixo de ${brl(m.amount)}. O valor mínimo é ${brl(m.amount)}.`
+      : m.source === 'installment' ? `Em ${name}, cada parcela precisa de um valor mínimo: para esse parcelamento, o total mínimo é ${brl(m.amount)}.`
+        : `${minimumAmountMessage(method, m.amount)} (${name})`
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
 export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret'>) =>
@@ -306,8 +309,14 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode) || !account.methods.includes(input.method))
       throw badRequest('Essa conta não está disponível para esta cobrança.', 'provider_account_id')
-    const minimum = getProvider(account.provider).capabilities?.minimumAmount?.[input.method]
-    if (minimum != null && input.amount < minimum) throw badRequest(minimumAmountMessage(input.method, minimum), 'amount')
+    const minimum = minimumAmount(account, input.method, input.card?.installments ?? 1, { pixType: input.method === 'pix' ? input.pix_due_date ? 'with_due' : 'immediate' : undefined })
+    if (input.amount < minimum.amount) throw badRequest(minimumMessage(input.method, minimum, getProvider(account.provider).name), 'amount')
+  }
+  // Routed charge: when no account takes this amount, say so now, before a payment that can only fail is stored
+  if (input.method && !input.provider_account_id && !opts.subscriptionId) {
+    const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata, input.card?.installments ?? 1, input.pix_due_date ? 'with_due' : 'immediate')
+    const minimums = route.excluded.flatMap((a) => a.minimum_amount != null ? [a.minimum_amount] : [])
+    if (!route.candidates.length && minimums.length) throw badRequest(`${minimumAmountMessage(input.method, Math.min(...minimums))} Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} recebe um valor menor.`, 'amount')
   }
   if (!input.method && input.provider_account_id) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
@@ -445,9 +454,9 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
 
   for (const account of candidates) {
     const adapter = getProvider(account.provider)
-    const minimum = adapter.capabilities?.minimumAmount?.[input.method]
-    if (minimum != null && input.amount < minimum) {
-      lastError = minimumAmountMessage(input.method, minimum)
+    const minimum = minimumAmount(account, input.method, input.card?.installments ?? 1, { pixType: input.method === 'pix' ? input.pix_due_date ? 'with_due' : 'immediate' : undefined })
+    if (input.amount < minimum.amount) {
+      lastError = minimumMessage(input.method, minimum, adapter.name)
       lastCode = 'amount_too_small'
       await skip(account, lastError)
       continue

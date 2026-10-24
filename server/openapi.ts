@@ -204,6 +204,7 @@ export const openapi = {
         responses: { 201: ok(ref('Payout'), 'Created') },
       },
     },
+    '/routing/minimums': { get: { summary: 'Smallest amount some account takes per method, and from which amount failover has a second account', responses: { 200: ok({ type: 'object' }) } } },
     '/routing/simulate': { post: { summary: 'Dry-run routing for a method/amount', requestBody: json({ type: 'object', required: ['method', 'amount'], properties: { method: { type: 'string' }, amount: { type: 'integer' }, metadata: { type: 'object' } } }), responses: { 200: ok({ type: 'object' }) } } },
     '/providers': { get: { summary: 'Supported providers and their credential fields', responses: { 200: ok({ type: 'object' }) } } },
     '/provider-accounts': { get: { summary: 'Connected gateway accounts', responses: { 200: ok({ type: 'object' }) } }, post: { summary: 'Connect a gateway account', requestBody: json({ type: 'object' }), responses: { 201: ok({ type: 'object' }) } } },

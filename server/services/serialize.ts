@@ -4,6 +4,7 @@ import { num } from '../lib/db.js'
 import { tokenOf } from '../lib/secrets.js'
 import { normalizeBoleto } from '../lib/boleto.js'
 import { mtlsWebhookBase, webhookMode } from '../lib/webhook-ingress.js'
+import { minimumAmount, neverAccepts } from './routing.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
@@ -120,6 +121,11 @@ export function serializeAccount(a: any, _appUrl?: string) {
     environment: a.environment,
     methods: a.methods,
     fees: a.fees,
+    /** Smallest charge per method this account takes now (provider rule, contract, or fee floor); null: the fee takes any amount */
+    minimum_amounts: Object.fromEntries((a.methods ?? []).map((m: 'pix' | 'card' | 'boleto') => {
+      const min = minimumAmount(a, m)
+      return [m, neverAccepts(min) ? { amount: null, source: min.source } : min]
+    })),
     priority: a.priority,
     enabled: a.enabled,
     /** Where payment_url sends the customer: "suypay" (SuyPay's page) or "provider" (the account's own page) */

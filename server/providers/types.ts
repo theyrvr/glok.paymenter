@@ -413,8 +413,13 @@ export interface Capabilities {
   pixAutomatic?: boolean
   /** The provider account can create Pix charges with due dates (COBV), in addition to immediate charges (COB). */
   pixDueDate?: boolean
-  /** Smallest charge the provider accepts, in cents, per payment method. */
+  /**
+   * Smallest charge the provider accepts, in cents, per payment method, from its documentation. An account can
+   * replace it (fees[method].minimum_amount) when its contract says otherwise; routing also adds the fee floor.
+   */
   minimumAmount?: Partial<Record<Method, number>>
+  /** Smallest card installment, in cents: a charge in N installments needs at least N times this. */
+  minimumInstallment?: number
   /** Extra customer fields required only when creating a Pix charge with a due date. */
   pixDueDateRequires?: ('document' | 'email' | 'phone' | 'address')[]
   /** Test-mode confirmation is implemented for due-date Pix charges. */

@@ -107,8 +107,8 @@ export const asaas: ProviderAdapter = {
   defaultFees: { pix: { pct: 0, fixed: 199 }, card: { pct: 2.99, fixed: 49 }, boleto: { pct: 0, fixed: 199 } },
   capabilities: {
     pixAutomatic: true, pixDueDate: true, disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] },
-    // Asaas rejects charge creation below R$ 5,00 (500 cents) for Pix, card and boleto.
-    minimumAmount: { pix: 500, card: 500, boleto: 500 },
+    // Asaas rejects charge creation below R$ 5,00 (500 cents) for Pix, card and boleto, and installments below R$ 5,00 each.
+    minimumAmount: { pix: 500, card: 500, boleto: 500 }, minimumInstallment: 500,
     vaultCard: { cvcRequired: true, requires: ['document', 'email', 'phone', 'address'] },
   },
 

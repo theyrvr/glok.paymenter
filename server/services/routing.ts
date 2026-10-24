@@ -19,6 +19,11 @@ export interface FeeRule extends FeeAmount {
   with_due?: FeeAmount
   /** Free settled Pix receipts per calendar month, shared by immediate and due-date QR. */
   free_monthly?: number
+  /**
+   * Smallest charge this account takes for the method, in cents, when the contract differs from the provider's
+   * published minimum (a negotiated plan, a raised floor). Replaces the provider's figure; the fee floor still applies.
+   */
+  minimum_amount?: number | null
 }
 
 export interface RuleRow {
@@ -40,6 +45,50 @@ export interface RouteDecision {
   failover: boolean
   candidates: Candidate[]
   excluded: { account_id: string; label: string; reason: string; minimum_amount?: number }[]
+}
+
+/** Where an account's minimum comes from: the provider's rule, the merchant's contract, or a fee that would eat the whole charge. */
+export type MinimumSource = 'provider' | 'account' | 'installment' | 'fee'
+export interface Minimum { amount: number; source: MinimumSource }
+
+/** Beyond this the fee always takes the whole charge (pct of 100% or more): the account can't take the method at all. */
+const NEVER = 100_000_000_00
+
+/** Smallest amount whose estimated fee leaves at least one cent to the merchant. amount - fee never decreases with the amount. */
+function feeFloor(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, installments: number, options: Parameters<typeof estimateFee>[4]) {
+  const leaves = (amount: number) => amount - estimateFee(account, method, amount, installments, options) >= 1
+  if (leaves(1)) return 1
+  if (!leaves(NEVER)) return NEVER
+  let lo = 1, hi = NEVER
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (leaves(mid)) hi = mid; else lo = mid }
+  return hi
+}
+
+/**
+ * The smallest amount this account takes for a method, known before any charge is sent:
+ * - the provider's published minimum (capabilities.minimumAmount), or the account's own figure (fees[method].minimum_amount)
+ * - card in installments: the provider's minimum installment times the number of installments
+ * - the fee floor: a fee as large as the charge leaves nothing, and the providers refuse it or the merchant loses money.
+ *   Fees are the account's (fetched or typed), so a fee change moves this minimum at once.
+ * Without `options.freeUsed` the Pix monthly allowance is ignored: the floor is the one that holds after it runs out.
+ */
+export function minimumAmount(account: Pick<AccountRow, 'provider' | 'fees'>, method: Method, installments = 1, options: Parameters<typeof estimateFee>[4] = {}): Minimum {
+  const caps = getProvider(account.provider).capabilities
+  const own = account.fees?.[method]?.minimum_amount
+  const rules: Minimum[] = [
+    own != null ? { amount: Number(own), source: 'account' } : { amount: caps?.minimumAmount?.[method] ?? 1, source: 'provider' },
+    { amount: method === 'card' && installments > 1 && caps?.minimumInstallment ? caps.minimumInstallment * installments : 1, source: 'installment' },
+    { amount: feeFloor(account, method, installments, options), source: 'fee' },
+  ]
+  return rules.reduce((a, b) => (b.amount > a.amount ? b : a))
+}
+
+export const neverAccepts = (m: Minimum) => m.amount >= NEVER
+
+/** Why an account can't take an amount below its minimum, in the words of `excluded[].reason` */
+export function minimumReason(m: Minimum) {
+  if (neverAccepts(m)) return 'fee takes the whole amount at any value'
+  return m.source === 'fee' ? `fee leaves nothing below ${m.amount} cents` : m.source === 'installment' ? `minimum for these installments is ${m.amount} cents` : `minimum amount is ${m.amount} cents`
 }
 
 export const envForMode = (mode: Mode) => (mode === 'live' ? 'production' : 'sandbox')
@@ -92,13 +141,15 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
   const excluded: RouteDecision['excluded'] = []
   let pool = accounts.filter((a) => {
     const adapter = getProvider(a.provider)
-    const minimum = adapter.capabilities?.minimumAmount?.[method]
+    const minimum = minimumAmount(a, method, installments, { pixType: method === 'pix' ? pixType : undefined })
     const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}`
       : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"`
         : method === 'pix' && pixType === 'with_due' && !adapter.capabilities?.pixDueDate ? 'does not support Pix with due date'
           : method === 'card' && installments > (adapter.capabilities?.maxInstallments ?? 1) ? `supports up to ${adapter.capabilities?.maxInstallments ?? 1} installments`
-            : minimum != null && amount < minimum ? `minimum amount is ${minimum} cents` : null
-    if (reason) excluded.push({ account_id: a.id, label: a.label, reason, ...(reason.startsWith('minimum amount') ? { minimum_amount: minimum } : {}) })
+            : amount < minimum.amount ? minimumReason(minimum) : null
+    // minimum_amount tells the caller the amount that would have worked here
+    const belowMinimum = reason === minimumReason(minimum) && !neverAccepts(minimum)
+    if (reason) excluded.push({ account_id: a.id, label: a.label, reason, ...(belowMinimum ? { minimum_amount: minimum.amount } : {}) })
     return !reason
   })
 
@@ -125,4 +176,49 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
   if (!failover) candidates = candidates.slice(0, 1)
 
   return { rule: rule && { id: rule.id, name: rule.name, strategy: rule.strategy, failover: rule.failover }, strategy, failover, candidates, excluded }
+}
+
+export interface MethodCoverage {
+  /** Smallest amount some enabled account takes: below it SuyPay has nowhere to send the charge. Null without any account. */
+  minimum: number | null
+  /** From this amount on, at least two accounts take the charge, so a failure still has somewhere to go. */
+  failover_from: number | null
+  accounts: { account_id: string; label: string; provider: string; minimum: number | null; source: MinimumSource }[]
+}
+
+/**
+ * What the company can charge per method right now, from the accounts' minimums and fees. The dashboard shows it
+ * next to the accounts, and a fee or account change that raises it is reported when it is saved, not when a sale fails.
+ */
+export function coverage(accounts: Pick<AccountRow, 'id' | 'label' | 'provider' | 'fees' | 'methods' | 'enabled'>[]): Record<Method, MethodCoverage> {
+  const out = {} as Record<Method, MethodCoverage>
+  for (const method of ['pix', 'card', 'boleto'] as Method[]) {
+    const list = accounts.filter((a) => a.enabled && a.methods.includes(method)).map((a) => {
+      const m = minimumAmount(a, method)
+      return { account_id: a.id, label: a.label, provider: a.provider, minimum: neverAccepts(m) ? null : m.amount, source: m.source }
+    })
+    const amounts = list.flatMap((a) => (a.minimum != null ? [a.minimum] : [])).sort((x, y) => x - y)
+    out[method] = { minimum: amounts[0] ?? null, failover_from: amounts[1] ?? null, accounts: list }
+  }
+  return out
+}
+
+/** Methods whose smallest chargeable amount went up (or vanished) between two coverages, in words for the dashboard */
+export function coverageWarnings(before: Record<Method, MethodCoverage>, after: Record<Method, MethodCoverage>) {
+  const label: Record<Method, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
+  const brl = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`
+  const warnings: string[] = []
+  for (const method of ['pix', 'card', 'boleto'] as Method[]) {
+    const was = before[method].minimum, now = after[method].minimum
+    if (was == null) continue
+    if (now == null) warnings.push(`Nenhuma conta ativa recebe ${label[method]} agora.`)
+    else if (now > was) warnings.push(`Com essa mudança, ${label[method]} abaixo de ${brl(now)} não tem conta para receber (antes: a partir de ${brl(was)}).`)
+    else {
+      const wasF = before[method].failover_from, nowF = after[method].failover_from
+      if (wasF != null && (nowF == null || nowF > wasF)) warnings.push(nowF == null
+        ? `${label[method]} ficou com uma conta só: se ela falhar, não há outra para tentar.`
+        : `${label[method]} abaixo de ${brl(nowF)} agora só tem uma conta: se ela falhar, não há outra para tentar.`)
+    }
+  }
+  return warnings
 }

@@ -81,6 +81,9 @@ export const pagbank: ProviderAdapter = {
   capabilities: {
     // the first charge sends the card with its CVC and asks PagBank to store it; the cycles use the stored card id
     vaultCard: { cvcRequired: true, requires: ['document', 'email', 'phone'] },
+    // Orders API: boleto from R$ 0,20; card from R$ 1,00 on Visa (R$ 0,20 on other brands, unknown when routing),
+    // each installment from R$ 5,00
+    minimumAmount: { boleto: 20, card: 100 }, minimumInstallment: 500,
     maxInstallments: 12, partialRefund: true, refundBoleto: false,
     requires: { pix: ['document', 'email'], boleto: ['document', 'email', 'address'], card: ['document', 'email', 'phone'] },
     disputesNote: 'O PagBank não avisa MED nem chargeback pela API. Responda no painel do PagBank; se o dinheiro voltar ao cliente, a SuyPay marca o pagamento como devolvido.',

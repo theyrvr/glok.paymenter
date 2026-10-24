@@ -60,6 +60,64 @@ function feeLabel(f: any) {
   return [base, ...limits, f.free_monthly != null && `${f.free_monthly} Pix grátis/mês`, f.with_due && 'taxa própria com vencimento', count > 0 && `${count} taxa${count > 1 ? 's' : ''} de parcelas`].filter(Boolean).join(' · ')
 }
 
+const MIN_SOURCE: Record<string, string> = {
+  provider: 'valor mínimo do provedor', account: 'valor mínimo da sua conta', installment: 'mínimo por parcela', fee: 'abaixo disso a taxa consome a venda inteira',
+}
+
+/** "a partir de R$ 5,00": the smallest charge this account takes for the method, worked out by the API */
+function minimumLabel(m: any) {
+  if (!m) return null
+  return m.amount == null ? 'a taxa consome qualquer valor' : m.amount > 1 ? `a partir de ${money(m.amount)}` : null
+}
+
+/** Same rule as the API (services/routing.ts minimumAmount), for the preview while the fees are typed */
+function previewMinimum(f: any, providerMinimum: number | undefined) {
+  const fee = (amount: number) => Math.min(f?.max ?? Infinity, Math.max(f?.min ?? 0, Math.round(amount * Number(f?.pct ?? 0) / 100) + Number(f?.fixed ?? 0)))
+  const leaves = (amount: number) => amount - fee(amount) >= 1
+  const NEVER = 10_000_000_000
+  let floor = 1
+  if (!leaves(1)) {
+    if (!leaves(NEVER)) return { amount: null, source: 'fee' }
+    let lo = 1, hi = NEVER
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (leaves(mid)) hi = mid; else lo = mid }
+    floor = hi
+  }
+  const base = f?.minimum_amount != null ? { amount: f.minimum_amount, source: 'account' } : { amount: providerMinimum ?? 1, source: 'provider' }
+  return floor > base.amount ? { amount: floor, source: 'fee' } : base
+}
+
+/** Fees read from the provider replace the rates, never what only the merchant knows (contract minimum, allowance, due-date rate) */
+function mergeFetched(current: any, fetched: any) {
+  const out = { ...current }
+  for (const [m, f] of Object.entries<any>(fetched ?? {})) {
+    const keep = Object.fromEntries(['minimum_amount', 'free_monthly', 'with_due'].filter((k) => current?.[m]?.[k] != null).map((k) => [k, current[m][k]]))
+    out[m] = { ...f, ...keep }
+  }
+  return out
+}
+
+/** What a change left uncovered (API `warnings`), or the default message */
+const doneMessage = (result: any, fallback: string) => result?.warnings?.length ? `${fallback}. Atenção: ${result.warnings.join(' ')}` : fallback
+
+/** The smallest amount the company can charge per method, and from where a failure still has another account */
+function Coverage({ version }: { version: unknown }) {
+  const { data } = useApi('/v1/routing/minimums', [version])
+  const rows = Object.entries<any>(data?.methods ?? {}).filter(([, c]) => c.accounts.length)
+  if (!rows.length) return null
+  return (
+    <div className="card conn-coverage">
+      <b>Valores que você consegue cobrar</b>
+      <span className="small muted">A SuyPay só envia a venda para contas que aceitam o valor. Conta com valor mínimo maior fica de fora, sem esperar o erro.</span>
+      <div className="fees">
+        {rows.map(([m, c]) => (
+          <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span>{c.minimum == null ? 'nenhuma conta aceita: confira as taxas'
+            : `a partir de ${money(c.minimum)}${c.failover_from == null ? ' · uma conta só, sem reserva' : c.failover_from > c.minimum ? ` · com conta reserva a partir de ${money(c.failover_from)}` : ''}`}</span></div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function moved(ids: string[], from: string, to: string) {
   const next = [...ids]
   const fromIndex = next.indexOf(from)
@@ -142,8 +200,8 @@ export function Connections() {
   useEffect(() => () => stopRevealTimer(), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = async (a: any, enabled: boolean) => {
-    await api(`/v1/provider-accounts/${a.id}`, { method: 'PATCH', body: { enabled } })
-    reload(); toast(enabled ? `${a.label} voltou a receber` : `${a.label} pausada`)
+    const result = await api(`/v1/provider-accounts/${a.id}`, { method: 'PATCH', body: { enabled } })
+    reload(); toast(doneMessage(result, enabled ? `${a.label} voltou a receber` : `${a.label} pausada`))
   }
 
   return (
@@ -156,6 +214,7 @@ export function Connections() {
           <div className="card"><Empty icon={<I.wallet />} title="Nenhuma conta conectada" text={s.mode === 'test' ? 'Comece pela conta de teste: não precisa de cadastro.' : 'Conecte a conta onde você quer receber.'} action={admin && <Button variant="primary" onClick={() => setConnect(true)}>Conectar conta</Button>} /></div>
         ) : (
           <div>
+            <Coverage version={data} />
             {admin && accounts.length > 1 && <p className="small muted conn-order-help">Arraste pela alça para mudar a preferência. No celular, toque e segure a conta para mostrá-la.</p>}
           <div className="conn-grid">
             {accounts.map((a: any, index: number) => {
@@ -187,7 +246,7 @@ export function Connections() {
                   {tags.length > 0 && <div className="row wrap" style={{ gap: 6 }}>{tags.map((t) => <Badge key={t} tone="neutral">{t}</Badge>)}</div>}
                   <div className="fees">
                     {a.methods.map((m: string) => (
-                      <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span>{feeLabel(a.fees?.[m])}</span></div>
+                      <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span title={a.minimum_amounts?.[m] ? MIN_SOURCE[a.minimum_amounts[m].source] : undefined}>{[feeLabel(a.fees?.[m]), minimumLabel(a.minimum_amounts?.[m])].filter(Boolean).join(' · ')}</span></div>
                     ))}
                   </div>
                 </article>
@@ -205,7 +264,7 @@ export function Connections() {
   )
 }
 
-function FeesEditor({ methods, fees, maxInstallments, onChange, provider }: { methods: string[]; fees: any; maxInstallments: number; onChange: (f: any) => void; provider?: string }) {
+function FeesEditor({ methods, fees, maxInstallments, onChange, provider, minimums = {} }: { methods: string[]; fees: any; maxInstallments: number; onChange: (f: any) => void; provider?: string; minimums?: Record<string, number> }) {
   const change = (method: string, key: string, value: number | null | undefined) => onChange({ ...fees, [method]: { ...fees[method], [key]: value } })
   const changeInstallment = (count: string, value: { pct: number; fixed: number } | null) => {
     const installments = { ...fees.card?.installments }
@@ -231,6 +290,16 @@ function FeesEditor({ methods, fees, maxInstallments, onChange, provider }: { me
               <div className="fee-limit"><Checkbox checked={fees[m]?.min != null} onChange={(on) => change(m, 'min', on ? 0 : null)}>Usar taxa mínima</Checkbox>{fees[m]?.min != null && <MoneyInput label={`Taxa mínima de ${METHOD_LABEL[m]}`} value={fees[m].min} onChange={(v) => change(m, 'min', v)} />}</div>
               <div className="fee-limit"><Checkbox checked={fees[m]?.max != null} onChange={(on) => change(m, 'max', on ? (fees[m]?.min ?? 0) : null)}>Usar taxa máxima</Checkbox>{fees[m]?.max != null && <MoneyInput label={`Taxa máxima de ${METHOD_LABEL[m]}`} value={fees[m].max} onChange={(v) => change(m, 'max', v)} />}</div>
             </div>
+            {(() => {
+              const min = previewMinimum(fees[m], minimums[m])
+              return <div className="fee-limit">
+                <Checkbox checked={fees[m]?.minimum_amount != null} onChange={(on) => change(m, 'minimum_amount', on ? minimums[m] ?? 100 : undefined)}>Minha conta tem outro valor mínimo de cobrança</Checkbox>
+                {fees[m]?.minimum_amount != null && <MoneyInput label={`Valor mínimo de cobrança por ${METHOD_LABEL[m]}`} value={fees[m].minimum_amount} onChange={(v) => change(m, 'minimum_amount', Math.max(1, v))} />}
+                <span className="field-msg">{min.amount == null ? `Com essas taxas, a taxa consome qualquer valor: a SuyPay não envia ${METHOD_LABEL[m]} para esta conta.`
+                  : min.amount > 1 ? `Recebe ${METHOD_LABEL[m]} a partir de ${money(min.amount)} (${MIN_SOURCE[min.source]}). Valores menores vão para outra conta.`
+                    : `Sem valor mínimo conhecido para ${METHOD_LABEL[m]}.`}</span>
+              </div>
+            })()}
             {m === 'pix' && <details className="conn-details conn-installments"><summary>Tipos de QR Pix e franquia mensal</summary>
               <p className="field-msg">A taxa principal vale para QR imediato. Pix Automático usa a taxa principal sem franquia. A franquia conta recebimentos confirmados neste mês pela SuyPay; recebimentos feitos fora daqui precisam ser conferidos no provedor.</p>
               {provider === 'inter' && <Select value={String(fees.pix?.free_monthly ?? '')} onChange={(value) => change('pix', 'free_monthly', value === '' ? undefined : Number(value))} label="Plano Inter" options={[
@@ -359,7 +428,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
     setFetchingFees(true); setError(null)
     try {
       const result = await api(`/v1/providers/${p.id}/fees/preview`, { body: { environment: env, credentials: creds } })
-      setFees((current: any) => ({ ...current, ...result.fees }))
+      setFees((current: any) => mergeFetched(current, result.fees))
       setFeeNotes(['Taxas encontradas. Confira os valores antes de conectar.', ...(result.notes ?? [])])
       setManualFeesOpen(true)
     } catch (e) { setError((e as Error).message) } finally { setFetchingFees(false) }
@@ -396,7 +465,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             <div className="fee-actions"><FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} /><Button variant="secondary" className="fee-manual-btn" onClick={() => setManualFeesOpen((open) => !open)} aria-expanded={manualFeesOpen}>{manualFeesOpen ? 'Ocultar taxas' : 'Preencher manualmente'}</Button></div>
             <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-            {manualFeesOpen && <FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} provider={p.id} />}
+            {manualFeesOpen && <FeesEditor methods={p.methods} fees={fees} maxInstallments={p.capabilities?.max_installments ?? 1} onChange={setFees} provider={p.id} minimums={p.capabilities?.minimum_amount} />}
           </section>
           {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id] || (p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always)) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Confira os recursos desta conta antes de usar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
@@ -442,7 +511,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
     setBusy('fees'); setMsg(null)
     try {
       const result = await api(`/v1/provider-accounts/${account.id}/fees/preview`, { body: {} })
-      setFees((current: any) => ({ ...current, ...result.fees }))
+      setFees((current: any) => mergeFetched(current, result.fees))
       setFeeNotes(result.notes ?? [])
       setMsg({ tone: 'ok', text: 'Taxas preenchidas. Confira e salve para aplicar.' })
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
@@ -451,8 +520,8 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const save = async () => {
     setBusy('save')
     try {
-      await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, pix_automatic_status: p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always ? pixAutomaticStatus : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
-      onDone('Alterações salvas')
+      const result = await api(`/v1/provider-accounts/${account.id}`, { method: 'PATCH', body: { label, fees, methods, checkout: p?.capabilities?.hosted_checkout ? checkout : undefined, pix_automatic_status: p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always ? pixAutomaticStatus : undefined, credentials: Object.values(creds).some(Boolean) ? creds : undefined } })
+      onDone(doneMessage(result, 'Alterações salvas'))
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
   }
   const test = async () => {
@@ -472,8 +541,8 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   }
   const remove = async () => {
     if (!(await confirm({ title: `Desconectar ${account.label}?`, text: 'As vendas antigas continuam no histórico. Novas vendas não passam mais por ela.', confirm: 'Desconectar', danger: true }))) return
-    await api(`/v1/provider-accounts/${account.id}`, { method: 'DELETE' })
-    onDone(`${account.label} desconectada`)
+    const result = await api(`/v1/provider-accounts/${account.id}`, { method: 'DELETE' })
+    onDone(doneMessage(result, `${account.label} desconectada`))
   }
 
   return (
@@ -487,7 +556,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       <section className="conn-form-section"><div className="conn-form-intro"><b>Taxas</b><span>Busque os valores da sua conta ou preencha manualmente.</span></div>
         <FeeLookupButton available={!!p?.fee_lookup} ready loading={busy === 'fees'} onClick={fetchFees} />
         {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
-        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} provider={p?.id} /></details>
+        <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} provider={p?.id} minimums={p?.capabilities?.minimum_amount} /></details>
       </section>
       <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{['inter', 'efi'].includes(account.provider) && account.webhook_mode === 'polling'
         ? `A SuyPay consulta o Pix no ${providerName(account.provider)} até que o receptor mTLS esteja configurado.`

@@ -82,7 +82,8 @@ export const woovi: ProviderAdapter = {
     { key: 'app_id', label: 'AppID', secret: true, help: 'Na Woovi: API/Plugins › Nova API. No modo de teste, crie a chave em app.woovi-sandbox.com.' },
     { key: 'webhook_secret', label: 'Chave HMAC do webhook', secret: true, optional: true, help: 'Opcional. Os avisos já vêm assinados pela Woovi; com esta chave conferimos também o seu webhook.' },
   ],
-  defaultFees: { pix: { pct: 0.8, fixed: 0 } },
+  // woovi.com/planos-e-precos: 0,80% per Pix, at least R$ 0,50 and at most R$ 5,00
+  defaultFees: { pix: { pct: 0.8, fixed: 0, min: 50, max: 500 } },
   capabilities: { pixAutomatic: true, pixAutomaticRequires: ['address'], pixDueDate: true, pixDueDateRequires: ['document', 'address'], disputes: true, disputeEvidence: { links: 'required', maxText: 500 }, partialRefund: true, hostedCheckout: true },
 
   async verify(ctx) {
