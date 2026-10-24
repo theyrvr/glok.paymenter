@@ -205,6 +205,10 @@
             {
               "key": "Access-Control-Allow-Origin",
               "value": "*"
+            },
+            {
+              "key": "X-Robots-Tag",
+              "value": "noindex, nofollow"
             }
           ]
         }
@@ -222,6 +226,50 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/robots.txt",
+      "has": [
+        {
+          "type": "host",
+          "value": { "pre": "dash." }
+        }
+      ],
+      "destination": "/robots-private.txt",
+      "permanent": false
+    },
+    {
+      "source": "/robots.txt",
+      "has": [
+        {
+          "type": "host",
+          "value": { "pre": "oauth." }
+        }
+      ],
+      "destination": "/robots-private.txt",
+      "permanent": false
+    },
+    {
+      "source": "/robots.txt",
+      "has": [
+        {
+          "type": "host",
+          "value": { "pre": "checkout." }
+        }
+      ],
+      "destination": "/robots-private.txt",
+      "permanent": false
+    },
+    {
+      "source": "/robots.txt",
+      "has": [
+        {
+          "type": "host",
+          "value": { "pre": "pay." }
+        }
+      ],
+      "destination": "/robots-private.txt",
+      "permanent": false
+    },
     {
       "source": "/:path*",
       "has": [

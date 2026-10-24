@@ -103,7 +103,15 @@ export function serializeCustomer(c: any) {
 }
 
 export function serializeAccount(a: any, _appUrl?: string) {
-  const interPolling = webhookMode(a.provider, a.environment) === 'polling'
+  const efiPix = a.provider === 'efi' && a.methods?.includes('pix')
+  const mode = a.provider === 'efi' && !efiPix ? 'push' : webhookMode(a.provider, a.environment)
+  const relay = mtlsWebhookBase(a.provider, a.environment)
+  const token = encodeURIComponent(tokenOf(a))
+  const webhookUrl = a.provider === 'efi'
+    ? efiPix ? mode === 'push' && relay ? `${relay}/webhooks/efi/${a.id}/pix?token=${token}&ignorar=` : null
+      : `${env.API_URL}/webhooks/efi/${a.id}?token=${token}`
+    : a.provider === 'inter' && a.environment === 'production' && mode === 'polling' ? null
+      : `${relay ?? env.API_URL}/webhooks/${a.provider}/${a.id}?token=${token}`
   return {
     id: a.id,
     object: 'provider_account',
@@ -117,8 +125,8 @@ export function serializeAccount(a: any, _appUrl?: string) {
     /** Where payment_url sends the customer: "suypay" (SuyPay's page) or "provider" (the account's own page) */
     checkout: a.checkout ?? 'suypay',
     pix_automatic_status: a.pix_automatic_status ?? 'unknown',
-    webhook_url: interPolling ? null : `${mtlsWebhookBase(a.provider, a.environment) ?? env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`,
-    webhook_mode: interPolling ? 'polling' : 'push',
+    webhook_url: webhookUrl,
+    webhook_mode: mode,
     created_at: a.created_at,
   }
 }

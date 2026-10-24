@@ -2,7 +2,7 @@
 
 Em **Contas conectadas → Conectar conta**, escolha onde você recebe, dê um nome à conta e cole as chaves de acesso. A SuyPay testa a conexão na hora e guarda as chaves com criptografia. Elas nunca voltam para a tela. Se as mesmas chaves já estiverem conectadas a outra conta do mesmo provedor e ambiente na sua organização, a SuyPay impede o cadastro. A comparação usa uma assinatura criptográfica das chaves de autenticação; chaves diferentes da mesma conta no provedor ainda podem passar.
 
-As contas que recebem avisos por webhook têm um **endereço de avisos**. É por ele que o gateway conta à SuyPay quando o cliente paga. No Inter em produção hospedado na Vercel, a SuyPay confirma por consulta à API do banco e não mostra esse endereço.
+As contas que recebem avisos por webhook têm um **endereço de avisos**. Efí Pix e Inter em produção exigem um receptor mTLS fora da Vercel; quando ele está configurado, a SuyPay cadastra e confere os avisos no banco. Sem o receptor, essas contas ficam sinalizadas em modo de consulta, com confirmação menos imediata.
 
 Em contas cujo provedor oferece Pix Automático, informe se **a sua conta** tem o recurso liberado. Se não souber, deixe **Ainda não sei**: a SuyPay tenta usar a conta depois das confirmadas e atualiza a situação quando receber uma resposta clara. Contas marcadas como **Não liberado** não recebem novos Pix Automáticos. A situação não afeta Pix comum, boleto ou cartão.
 
@@ -30,8 +30,9 @@ O Asaas aceita Pix com vencimento pela cobrança Pix com `dueDate`. O QR dinâmi
 
 1. Na Efí, vá em **API → Aplicações** e copie o **Client ID** e o **Client Secret**.
 2. Para receber Pix, adicione também a sua **chave Pix** e o **certificado** (.p12, em API → Meus certificados).
+3. Na aplicação, habilite `cob.write` e `cob.read`; para Pix com vencimento, `cobv.write` e `cobv.read`; e `webhook.write` e `webhook.read` para os avisos Pix. Para MED, habilite `gn.infractions.read` e `gn.infractions.write`.
 
-Boleto e cartão avisam a SuyPay sozinhos. Para o Pix, cadastre o endereço de avisos no webhook da sua chave Pix, no painel da Efí.
+Com o receptor mTLS da instalação ativo, a SuyPay cadastra o webhook da chave Pix automaticamente. Os callbacks de COB e COBV passam pelo mesmo endereço mTLS e a SuyPay consulta a cobrança na API Efí antes de mudar o status. Boleto e cartão usam os avisos próprios da API Cobranças.
 
 Para Pix com vencimento, habilite `cobv.write` e `cobv.read` na aplicação. A cobrança deixa de aceitar pagamento no vencimento, sem dias adicionais.
 
@@ -72,9 +73,9 @@ Também aceita Pix com vencimento. Para essa modalidade, informe CPF ou CNPJ e o
 
 1. No Inter Empresas, crie uma integração com permissões de cobrança Pix, Pix com vencimento (`cobv.read` e `cobv.write`) e webhook (`webhook.read` e `webhook.write`). Baixe o certificado e a chave privada PEM do ambiente que selecionar na SuyPay.
 2. Informe **Client ID**, **Client Secret** e a chave Pix recebedora. Envie os arquivos `.crt` e `.key` nos campos da SuyPay ou cole o conteúdo PEM. Se a integração estiver ligada a mais de uma conta corrente, informe também o número da conta.
-3. Ao conectar, a SuyPay testa o acesso à API do Inter. As cobranças são consultadas diretamente no banco para confirmar o pagamento. Se a instalação tiver um receptor mTLS para avisos Pix, a SuyPay também cadastra e confere o webhook dessa chave.
+3. Ao conectar, a SuyPay testa o acesso à API do Inter e, quando o receptor mTLS da instalação está ativo, cadastra e confere o webhook da chave Pix.
 
-O `.crt` e o `.key` da integração autenticam a SuyPay **ao chamar a API do Inter**. Na Vercel, a SuyPay não recebe os avisos Pix mTLS do Inter: a página de pagamento consulta a cobrança enquanto estiver aberta, a consulta autenticada da cobrança atualiza seu estado e a conciliação automática roda diariamente. Sem uma dessas consultas, a confirmação pode esperar até a próxima conciliação. As credenciais ficam criptografadas e o token de acesso é reutilizado até perto de expirar.
+O `.crt` e o `.key` da integração autenticam a SuyPay **ao chamar a API do Inter**. Como a Vercel termina o TLS antes da função, o certificado mTLS que o Inter envia não chega ao código da API. O receptor externo valida esse certificado e encaminha o corpo assinado para a SuyPay. Sem esse receptor, a página e a consulta autenticada ainda atualizam cobranças pendentes, e a conciliação roda diariamente; a confirmação pode demorar. As credenciais ficam criptografadas e o token de acesso é reutilizado até perto de expirar.
 
 Se o app do pagador disser que a chave Pix não existe, confira no Inter se a **chave recebedora está ativa na mesma conta** da integração. A SuyPay envia essa chave ao Inter ao criar a cobrança; o QR Code é devolvido pelo banco. Depois de corrigir a chave, crie uma nova cobrança: o código anterior continua apontando para a chave antiga. O certificado da API e o recebimento mTLS dos avisos são configurações separadas e não alteram a chave Pix do QR Code.
 

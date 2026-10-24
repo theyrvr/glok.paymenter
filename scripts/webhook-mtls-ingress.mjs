@@ -8,7 +8,7 @@ const provider = process.env.WEBHOOK_PROVIDER
 const upstream = process.env.WEBHOOK_UPSTREAM_URL
 const secret = process.env.WEBHOOK_INGRESS_SECRET
 const port = Number(process.env.PORT ?? 8443)
-if (!provider || !/^[a-z0-9_]+$/.test(provider) || !upstream || !secret || secret.length < 32 || !Number.isInteger(port) || port < 1 || port > 65535)
+if (!provider || !['inter', 'efi'].includes(provider) || !upstream || !secret || secret.length < 32 || !Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('Set WEBHOOK_PROVIDER, WEBHOOK_UPSTREAM_URL, WEBHOOK_INGRESS_SECRET (32+ chars), and a valid PORT')
 const targetBase = new URL(upstream)
 if (targetBase.protocol !== 'https:' && !(targetBase.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(targetBase.hostname)))
@@ -26,7 +26,10 @@ createServer(tls, async (req, res) => {
   const fail = (code) => { res.writeHead(code); res.end() }
   if (!req.socket.authorized) return fail(401)
   const path = new URL(req.url ?? '/', 'https://ingress.invalid')
-  if (req.method !== 'POST' || !new RegExp(`^/webhooks/${provider}/pa_[a-zA-Z0-9_-]+$`).test(path.pathname) || !path.searchParams.get('token')) return fail(404)
+  const allowedPath = provider === 'efi'
+    ? /^\/webhooks\/efi\/pa_[a-zA-Z0-9_-]+\/pix$/
+    : /^\/webhooks\/inter\/pa_[a-zA-Z0-9_-]+$/
+  if (req.method !== 'POST' || !allowedPath.test(path.pathname) || !path.searchParams.get('token')) return fail(404)
   const chunks = []
   let size = 0
   try {

@@ -8,6 +8,10 @@ import { mcp } from './mcp/server.js'
 import { metadata } from './services/oauth.js'
 
 const root = new Hono()
+root.use('*', async (c, next) => {
+  c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  await next()
+})
 // RFC 8414: where OAuth clients (and MCP clients) discover the authorization server
 root.get('/.well-known/oauth-authorization-server', (c) => c.json(metadata()))
 root.route('/', mcp)

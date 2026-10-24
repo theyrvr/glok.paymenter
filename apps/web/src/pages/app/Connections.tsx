@@ -21,7 +21,7 @@ const BLURB: Record<string, string> = {
   sandbox: 'Para testar tudo sem cadastro e sem dinheiro de verdade.',
 }
 
-// Where the merchant pastes the notification address. Mercado Pago and Efí get it with each charge.
+// Where the merchant pastes the notification address for gateways that require manual setup.
 const WEBHOOK_HELP: Record<string, string> = {
   asaas: 'No Asaas: Integrações › Webhooks › Adicionar.',
   pagarme: 'Na Pagar.me: Configurações › Webhooks › Criar webhook, com este endereço.',
@@ -29,7 +29,8 @@ const WEBHOOK_HELP: Record<string, string> = {
   appmax: 'Na Appmax: API › Webhooks. Escolha a loja.',
   abacatepay: 'Na AbacatePay: Integrações › Webhooks › Criar, versão 2, com os eventos transparent.*. Cole o secret em Editar › Chaves.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
-  inter: 'A SuyPay cadastra o webhook Pix no Inter ao conectar e consulta o cadastro ao abrir esta conta.',
+  efi: 'A SuyPay cadastra os avisos Pix da Efí quando o receptor mTLS está configurado. Os avisos COBV usam o mesmo webhook Pix.',
+  inter: 'A SuyPay cadastra o webhook Pix no Inter ao conectar e confere o cadastro nesta tela.',
 }
 
 /** Short tags for what an account can do beyond Pix, boleto and card */
@@ -400,7 +401,11 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
           {(p.capabilities?.hosted_checkout || WEBHOOK_HELP[p.id] || (p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always)) && <section className="conn-form-section"><div className="conn-form-intro"><b>3. Finalize a conta</b><span>Confira os recursos desta conta antes de usar.</span></div>
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
             {p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
-            {WEBHOOK_HELP[p.id] && <p className="field-msg">{p.id === 'inter' ? 'A SuyPay consulta as cobranças diretamente no Inter. Quando houver recebimento seguro de avisos disponível, também cadastra o webhook Pix. O certificado e a chave desta conta servem para acessar a API do Inter.' : 'Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.'}</p>}
+            {WEBHOOK_HELP[p.id] && <p className="field-msg">{p.id === 'inter'
+              ? 'A SuyPay usa o certificado desta conta para acessar a API do Inter. Com o receptor mTLS da instalação, também cadastra os avisos Pix automaticamente.'
+              : p.id === 'efi'
+                ? 'O certificado .p12 desta conta autentica as chamadas à API Pix da Efí. Os callbacks de Pix exigem também o receptor mTLS da instalação.'
+                : 'Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.'}</p>}
           </section>}
         </>
       )}
@@ -425,7 +430,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
   const webhookSynced = useRef(false)
 
   useEffect(() => {
-    if (account.provider !== 'inter') return
+    if (!['inter', 'efi'].includes(account.provider) || account.provider === 'efi' && !account.methods?.includes('pix')) return
     let active = true
     api(`/v1/provider-accounts/${account.id}/webhook/status`).then((result) => {
       if (active && !webhookSynced.current) setWebhookStatus(result.mode === 'polling' ? 'polling' : result.ok ? 'ok' : 'missing')
@@ -462,7 +467,7 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
       await api(`/v1/provider-accounts/${account.id}/webhook/sync`, { method: 'POST' })
       webhookSynced.current = true
       setWebhookStatus('ok')
-      setMsg({ tone: 'ok', text: 'Webhook Pix cadastrado no Inter.' })
+      setMsg({ tone: 'ok', text: `Webhook Pix cadastrado no ${providerName(account.provider)}.` })
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(null) }
   }
   const remove = async () => {
@@ -484,20 +489,23 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
         {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
         <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} provider={p?.id} /></details>
       </section>
-      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{account.provider === 'inter' && account.webhook_mode === 'polling' ? 'A SuyPay consulta as cobranças no Inter para confirmar pagamentos.' : account.provider === 'inter' ? 'A SuyPay cadastra os avisos Pix no Inter.' : 'Copie o endereço abaixo para receber atualizações da conta.'}</span></div>
+      <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{['inter', 'efi'].includes(account.provider) && account.webhook_mode === 'polling'
+        ? `A SuyPay consulta o Pix no ${providerName(account.provider)} até que o receptor mTLS esteja configurado.`
+        : ['inter', 'efi'].includes(account.provider) ? `A SuyPay cadastra e confere os avisos Pix no ${providerName(account.provider)}.`
+          : 'Copie o endereço abaixo para receber atualizações da conta.'}</span></div>
         {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
         {p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
         {!p?.capabilities?.pix_automatic && <p className="field-msg">Esta conta não oferece Pix Automático.</p>}
         {account.webhook_url && <Field label="Endereço de avisos" hint={WEBHOOK_HELP[account.provider] ?? 'Essa conta recebe o endereço junto com cada cobrança. Não precisa configurar nada.'}>
           <div className="secret"><span>{account.webhook_url}</span><Copy text={account.webhook_url} /></div>
         </Field>}
-        {account.provider === 'inter' && <>
-          {webhookStatus === 'polling' && <Notice tone="warn">Os pagamentos são confirmados por consulta ao Inter quando a página de pagamento ou a cobrança é consultada; a conciliação automática roda diariamente. Se ninguém consultar a cobrança, a confirmação pode demorar até a próxima conciliação.</Notice>}
-          {webhookStatus === 'checking' && <p className="field-msg">Conferindo o cadastro no Inter…</p>}
-          {webhookStatus === 'ok' && <Notice tone="ok">Avisos Pix cadastrados no Inter para esta conta.</Notice>}
-          {webhookStatus === 'missing' && <Notice tone="warn">O Inter não tem este endereço cadastrado para a chave Pix. Cadastre novamente para receber os avisos.</Notice>}
-          {webhookStatus === 'error' && <Notice tone="warn">Não foi possível conferir o cadastro no Inter agora. Você pode tentar cadastrá-lo novamente.</Notice>}
-          {webhookStatus !== 'polling' && <Button loading={busy === 'webhook'} disabled={busy !== null && busy !== 'webhook'} onClick={syncWebhook}>Cadastrar novamente no Inter</Button>}
+        {['inter', 'efi'].includes(account.provider) && (account.provider !== 'efi' || account.methods?.includes('pix')) && <>
+          {webhookStatus === 'polling' && <Notice tone="warn">Os pagamentos Pix são confirmados por consulta ao banco quando a página de pagamento ou a cobrança é consultada; a conciliação automática roda diariamente. Sem o receptor mTLS, a confirmação pode demorar.</Notice>}
+          {webhookStatus === 'checking' && <p className="field-msg">Conferindo o cadastro no {providerName(account.provider)}…</p>}
+          {webhookStatus === 'ok' && <Notice tone="ok">Avisos Pix cadastrados no {providerName(account.provider)} para esta conta.</Notice>}
+          {webhookStatus === 'missing' && <Notice tone="warn">O {providerName(account.provider)} não tem este endereço cadastrado para a chave Pix. Cadastre novamente para receber os avisos.</Notice>}
+          {webhookStatus === 'error' && <Notice tone="warn">Não foi possível conferir o cadastro no {providerName(account.provider)} agora. Você pode tentar novamente.</Notice>}
+          {webhookStatus !== 'polling' && <Button loading={busy === 'webhook'} disabled={busy !== null && busy !== 'webhook'} onClick={syncWebhook}>Cadastrar novamente no {providerName(account.provider)}</Button>}
         </>}
         {(p?.webhook_events?.length ?? 0) > 0 && <details className="conn-details"><summary>Quais eventos configurar?</summary><WebhookEvents groups={p?.webhook_events ?? []} /></details>}
       </section>

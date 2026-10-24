@@ -18,7 +18,7 @@ Um único projeto Vercel com **services** (`vercel.json`):
 | `docs` | `apps/docs` | host `docs.*` |
 | `web` | `apps/web` | `www.*` (site, pré-renderizado no build), `dash.*` (painel) e `checkout.*` (páginas de pagamento; `pay.*` continua abrindo links antigos). O domínio sem `www` redireciona (308) para `www`; `www/app/*`, `/login` e `/convite/*` redirecionam para `dash` |
 
-O navegador fala direto com `api.<domínio>` (CORS com credenciais só para origens do próprio domínio; cookie de sessão em `.<domínio>`). Os gateways que usam webhooks enviam avisos à API; cobranças Pix do Inter podem ser confirmadas por consulta direta à API do banco.
+O navegador fala direto com `api.<domínio>` (CORS com credenciais só para origens do próprio domínio; cookie de sessão em `.<domínio>`). Os gateways que usam webhooks enviam avisos à API. As telas privadas e a API começam com `noindex`; o sitemap do site lista só a página inicial, marca, privacidade e termos. A documentação é pública e continua disponível para indexação e assistentes de IA.
 
 ## Rodando local
 
@@ -45,13 +45,43 @@ npm run dev            # um único processo, uma porta
 4. No GitHub OAuth App, o callback é `https://api.suypay.com/auth/github/callback` (antes era `www.suypay.com/api/...`: atualize no GitHub ao publicar esta versão, ou defina `GITHUB_CALLBACK_URL` com o antigo)
 5. `vercel --prod`
 
-### Confirmação Pix do Inter na Vercel
+### Webhooks Pix com mTLS na Vercel
 
-Conecte contas Inter de produção com as credenciais da própria conta. A SuyPay usa o `.crt` e o `.key` para chamar a API do Inter, criar e consultar cobranças. Nenhum endereço exclusivo ou segredo de encaminhamento é necessário para essa operação. Sem receptor mTLS, a SuyPay não cadastra um webhook de produção no Inter e não mostra um endereço de avisos para essa conta.
+Há dois caminhos diferentes. As chamadas **de saída** da SuyPay para a API Pix da Efí e do Inter apresentam o certificado da conta usando `node:https`; isso funciona no runtime Node.js das Vercel Functions. Nos callbacks **de entrada**, a Vercel termina o TLS no edge e não entrega o certificado cliente do banco à função. Por isso, os webhooks Pix mTLS passam por um pequeno receptor externo, incluído em `scripts/webhook-mtls-ingress.mjs`.
 
-Enquanto a página de pagamento está aberta, ela consulta a cobrança no Inter em intervalos de pelo menos 20 segundos. `GET /v1/payments/:id` também atualiza cobranças Inter pendentes; `POST /v1/payments/:id/sync` força a consulta. A conciliação automática existente verifica até 300 pagamentos recentes por organização uma vez ao dia. Se ninguém consultar a cobrança, a confirmação pode esperar até a próxima conciliação. Acima desse limite ou após a janela de dois dias, consulte a cobrança diretamente para atualizá-la. A [Vercel limita crons no plano Hobby a uma execução diária](https://vercel.com/docs/cron-jobs/usage-and-pricing); para confirmação automática rápida sem página aberta, seria preciso um agendador mais frequente no plano Pro ou um receptor mTLS fora da Vercel.
+Rode um receptor por provedor e por cadeia de confiança. O domínio público do receptor precisa apontar direto para esse serviço, ou passar por um proxy TCP com TLS passthrough; não termine o TLS antes dele. Ele valida o certificado cliente do banco, limita o corpo a 1 MiB e encaminha o corpo à API com HMAC, timestamp e rota assinados. A API rejeita callbacks mTLS encaminhados sem assinatura. O token aleatório por conta continua obrigatório.
 
-O Pix copia e cola vem da resposta do Inter. Se o banco pagador disser que a chave não existe, confira a chave Pix ativa na mesma conta Inter vinculada à integração e crie outra cobrança após corrigir a configuração.
+Exemplo de build do contêiner:
+
+```sh
+docker build -f scripts/Dockerfile.webhook-mtls -t suypay-webhook-mtls .
+```
+
+Inicie um serviço separado para Efí e outro para Inter. Monte no contêiner o certificado TLS público do domínio, a chave correspondente e o CA do cliente fornecido pelo banco. Exemplo para Efí produção:
+
+```sh
+docker run -d --name efi-webhook-mtls -p 443:8443 \
+  -e WEBHOOK_PROVIDER=efi \
+  -e WEBHOOK_UPSTREAM_URL=https://api.suypay.com \
+  -e WEBHOOK_INGRESS_SECRET='<mesmo segredo WEBHOOK_INGRESS_SECRET_EFI da Vercel>' \
+  -e TLS_CERT_FILE=/run/secrets/server.crt \
+  -e TLS_KEY_FILE=/run/secrets/server.key \
+  -e WEBHOOK_CLIENT_CA_FILE=/run/secrets/efi-client-ca.crt \
+  -v /caminho/seguro:/run/secrets:ro \
+  suypay-webhook-mtls
+```
+
+Use uma chave aleatória distinta para cada receptor, por exemplo `openssl rand -hex 32`, e guarde-a como variável sensível tanto no serviço externo (`WEBHOOK_INGRESS_SECRET`) quanto na Vercel (`WEBHOOK_INGRESS_SECRET_EFI`, `WEBHOOK_INGRESS_SECRET_INTER` ou `WEBHOOK_INGRESS_SECRET_EFI_SANDBOX`). Configure também na Vercel a origem pública de cada receptor: `WEBHOOK_MTLS_URL_EFI`, `WEBHOOK_MTLS_URL_INTER` e, se usar o sandbox Efí, `WEBHOOK_MTLS_URL_EFI_SANDBOX`. São origens HTTPS sem caminho. Para Efí, baixe o CA oficial correspondente ao ambiente: [produção](https://certificados.efipay.com.br/webhooks/certificate-chain-prod.crt) ou [homologação](https://certificados.efipay.com.br/webhooks/certificate-chain-homolog.crt). Para Inter, use a cadeia de cliente indicada na documentação de integração do Inter.
+
+Na Efí, habilite `webhook.read` e `webhook.write`; para COBV, também `cobv.read` e `cobv.write`. Ao conectar ou editar uma conta Pix, a SuyPay cadastra e confere o webhook da chave. A URL termina em `/pix` e usa `ignorar=` para a Efí não acrescentar outro `/pix`. No Inter, habilite `webhook.read` e `webhook.write`. Depois do deploy e da configuração das variáveis, abra **Contas conectadas** e confira se os avisos aparecem como cadastrados; a tela permite cadastrar novamente.
+
+Enquanto o receptor mTLS não estiver configurado, a conta aparece em modo de consulta. A página e a consulta autenticada da cobrança podem atualizar pagamentos pendentes, e a conciliação diária continua como salvaguarda. Esse modo de contingência não dá confirmação imediata; o caminho normal de produção é o callback mTLS cadastrado e verificado.
+
+As credenciais `.crt`/`.key` do Inter e `.p12` da Efí autenticam a SuyPay **nas chamadas de saída** ao banco. Elas são diferentes do certificado TLS do servidor externo, que autentica o domínio da SuyPay perante o banco nos callbacks.
+
+### Indexação e robôs
+
+O `robots.txt` do site pede a robôs comuns e assistentes de IA que não leiam `/app`, `/pay`, `/login`, `/convite`, `/oauth`, `/api` e `/.well-known`. O `sitemap.xml` contém apenas quatro páginas públicas. A página web SPA começa com `noindex`; só páginas públicas pré-renderizadas mudam para `index, follow`. `api.<domínio>/robots.txt` bloqueia o host inteiro, e respostas da API enviam `X-Robots-Tag: noindex`. A documentação é pública por decisão do produto (`llms.txt`, `llms-full.txt` e páginas de guias/API). Essas regras orientam robôs que as respeitam; autenticação, tokens de pagamento e autorização da API continuam sendo os controles de acesso.
 
 Para testar a configuração de services localmente: `vercel dev -L`.
 

@@ -19,17 +19,25 @@ const DEVOLUCAO: Record<string, RefundStatus> = { DEVOLVIDO: 'succeeded', NAO_RE
 
 const tokens = new Map<string, { token: string; exp: number }>()
 
+function tokenKey(kind: string, ctx: ProviderContext) {
+  return `${kind}:${createHash('sha256').update(JSON.stringify([
+    ctx.environment, ctx.credentials.client_id, ctx.credentials.client_secret,
+    ctx.credentials.certificate, ctx.credentials.certificate_password,
+  ])).digest('hex')}`
+}
+
 function basic(ctx: ProviderContext) {
   return 'Basic ' + Buffer.from(`${ctx.credentials.client_id}:${ctx.credentials.client_secret}`).toString('base64')
 }
 
 async function cobToken(ctx: ProviderContext) {
-  const k = `cob:${ctx.credentials.client_id}:${ctx.environment}`
+  const k = tokenKey('cob', ctx)
   const c = tokens.get(k)
   if (c && c.exp > Date.now()) return c.token
   const r = await http('efi', `${COB(ctx.environment)}/v1/authorize`, {
     method: 'POST', headers: { Authorization: basic(ctx), 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: 'client_credentials' }),
   })
+  if (!r?.access_token) throw new ProviderError('efi', 'A Efí não retornou um token de acesso.', true, 502, undefined, 'provider_unavailable')
   tokens.set(k, { token: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 })
   return r.access_token as string
 }
@@ -41,19 +49,26 @@ async function cob(ctx: ProviderContext, path: string, init: RequestInit = {}) {
   return r.data ?? r
 }
 
-/** mTLS request to the Pix API (fetch can't present a client certificate) */
+/** Outbound mTLS to the Pix API. Vercel Node.js Functions support Node's https client APIs. */
 function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<any> {
   if (!ctx.credentials.certificate) return Promise.reject(new ProviderError('efi', 'Para receber Pix pela Efí, adicione o certificado na conta conectada.', true, 400, undefined, 'account_not_enabled'))
   const payload = body === undefined ? undefined : JSON.stringify(body)
   return new Promise((resolve, reject) => {
     const req = request({
-      host: PIX(ctx.environment), path, method, timeout: 15_000,
+      host: PIX(ctx.environment), path, method, timeout: 15_000, minVersion: 'TLSv1.2', rejectUnauthorized: true,
       pfx: Buffer.from(ctx.credentials.certificate, 'base64'), passphrase: ctx.credentials.certificate_password || '',
       headers: { 'Content-Type': 'application/json', ...headers, ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}) },
     }, (res) => {
       let data = ''
-      res.on('data', (c) => (data += c))
+      let size = 0
+      let tooLarge = false
+      res.on('data', (c: Buffer) => {
+        size += c.length
+        if (size > 2 * 1024 * 1024) tooLarge = true
+        else if (!tooLarge) data += c
+      })
       res.on('end', () => {
+        if (tooLarge) { reject(new ProviderError('efi', 'A resposta da API Pix da Efí excedeu o limite esperado.', true, 502, undefined, 'provider_unavailable')); return }
         let json: any = data
         try { json = data ? JSON.parse(data) : null } catch { /* text */ }
         const s = res.statusCode ?? 500
@@ -66,7 +81,7 @@ function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Rec
       })
     })
     req.on('timeout', () => req.destroy(new Error('timeout')))
-    req.on('error', (e) => reject(e instanceof ProviderError ? e : new ProviderError('efi', `network error: ${e.message}`, true)))
+    req.on('error', (e) => reject(e instanceof ProviderError ? e : new ProviderError('efi', /timeout/i.test(e.message) ? 'Tempo limite ao acessar a API Pix da Efí.' : 'Falha de conexão mTLS com a API Pix da Efí.', true, undefined, undefined, /timeout/i.test(e.message) ? 'timeout' : 'provider_unavailable')))
     if (payload) req.write(payload)
     req.end()
   })
@@ -75,15 +90,49 @@ function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Rec
 // MED as the Pix arrangement calls it: ACEITA means the payer's bank won (money goes back)
 const INFRACTION: Record<string, DisputeStatus> = { ABERTA: 'open', EM_DEFESA: 'under_review', ACEITA: 'lost', REJEITADA: 'won', CANCELADA_EFI: 'canceled', CANCELADA: 'canceled' }
 
-async function pix(ctx: ProviderContext, method: string, path: string, body?: unknown) {
-  const k = `pix:${ctx.credentials.client_id}:${ctx.environment}`
+async function pixToken(ctx: ProviderContext) {
+  const k = tokenKey('pix', ctx)
   let c = tokens.get(k)
   if (!c || c.exp < Date.now()) {
     const r = await pixRaw(ctx, 'POST', '/oauth/token', { Authorization: basic(ctx) }, { grant_type: 'client_credentials' })
+    if (!r?.access_token) throw new ProviderError('efi', 'A Efí não retornou um token de acesso para a API Pix.', true, 502, undefined, 'provider_unavailable')
     c = { token: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 }
     tokens.set(k, c)
   }
-  return pixRaw(ctx, method, path, { Authorization: `Bearer ${c.token}` }, body)
+  return c.token
+}
+
+async function pix(ctx: ProviderContext, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+  return pixRaw(ctx, method, path, { Authorization: `Bearer ${await pixToken(ctx)}`, ...headers }, body)
+}
+
+export function sameEfiWebhookUrl(left: string | null, right: string) {
+  if (!left) return false
+  try {
+    const a = new URL(left), b = new URL(right)
+    const query = (url: URL) => [...url.searchParams.entries()].sort(([ak, av], [bk, bv]) => ak.localeCompare(bk) || av.localeCompare(bv)).map(([k, v]) => `${k}=${v}`).join('&')
+    return a.origin === b.origin && a.pathname.replace(/\/$/, '') === b.pathname.replace(/\/$/, '') && query(a) === query(b)
+  } catch { return false }
+}
+
+/** Efí accepts one Pix notification URL per Pix key; use the mTLS ingress, never skip its certificate check. */
+export async function configureEfiWebhook(ctx: ProviderContext, url: string) {
+  const pixKey = ctx.credentials.pix_key?.trim()
+  if (!pixKey) throw new ProviderError('efi', 'Informe a chave Pix recebedora.', false, 400, undefined, 'invalid_credentials')
+  await pix(ctx, 'PUT', `/v2/webhook/${encodeURIComponent(pixKey)}`, { webhookUrl: url }, { 'x-skip-mtls-checking': 'false' })
+  if (!sameEfiWebhookUrl(await readEfiWebhook(ctx), url)) throw new ProviderError('efi', 'A Efí não confirmou o endereço do webhook Pix.', true, 502)
+}
+
+export async function readEfiWebhook(ctx: ProviderContext): Promise<string | null> {
+  const pixKey = ctx.credentials.pix_key?.trim()
+  if (!pixKey) throw new ProviderError('efi', 'Informe a chave Pix recebedora.', false, 400, undefined, 'invalid_credentials')
+  try {
+    const registered = await pix(ctx, 'GET', `/v2/webhook/${encodeURIComponent(pixKey)}`)
+    return typeof registered?.webhookUrl === 'string' ? registered.webhookUrl : null
+  } catch (error) {
+    if (error instanceof ProviderError && error.status === 404) return null
+    throw error
+  }
 }
 
 function normalizeCharge(d: any): ProviderPayment {
@@ -207,10 +256,10 @@ export const efi: ProviderAdapter = {
   name: 'Efí Bank',
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [
-    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Ative cobv.write e cobv.read para Pix com vencimento; para a SuyPay acompanhar e responder MED, ative também gn.infractions.read e gn.infractions.write.' },
+    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Ative cobv.write e cobv.read para Pix com vencimento; webhook.read e webhook.write para avisos Pix; gn.infractions.read e gn.infractions.write para acompanhar e responder MED.' },
     { key: 'client_secret', label: 'Client Secret', secret: true },
     { key: 'pix_key', label: 'Chave Pix', optional: true, help: 'Necessária para receber por Pix.' },
-    { key: 'certificate', label: 'Certificado (.p12 em base64)', secret: true, optional: true, multiline: true, help: 'Necessário para Pix. Baixe na Efí em API › Meus certificados.' },
+    { key: 'certificate', label: 'Certificado (.p12 em base64)', secret: true, optional: true, multiline: true, help: 'Necessário para Pix e chamadas mTLS. Baixe na Efí em API › Meus certificados e envie em base64.' },
     { key: 'certificate_password', label: 'Senha do certificado', secret: true, optional: true },
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.49, fixed: 29 }, boleto: { pct: 0, fixed: 345 } },
@@ -225,6 +274,7 @@ export const efi: ProviderAdapter = {
 
   async verify(ctx) {
     await cobToken(ctx)
+    if (ctx.credentials.pix_key && ctx.credentials.certificate) await pixToken(ctx)
   },
 
   async create(ctx, input) {

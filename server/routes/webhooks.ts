@@ -1,11 +1,13 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import type { AppEnv } from '../auth.js'
 import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
-import { mtlsWebhookBase, verifyWebhookIngress, webhookMode } from '../lib/webhook-ingress.js'
+import { mtlsWebhookBase, verifyWebhookIngress, webhookIngressSecret, webhookMode } from '../lib/webhook-ingress.js'
 import { badRequest, notFound } from '../lib/errors.js'
-import { id, randomString } from '../lib/ids.js'
+import { id, randomString, sha256 } from '../lib/ids.js'
+import { redis } from '../lib/redis.js'
 import { endpointSecret, secretOf, tokenOf } from '../lib/secrets.js'
 import { body } from '../lib/validate.js'
 import { getProvider, logLine, ProviderError } from '../providers/index.js'
@@ -99,27 +101,41 @@ webhookEndpoints.post('/webhook-deliveries/:id/retry', async (c) => {
 // ── Inbound: gateways → SuyPay ──────────────────────────────────
 export const inbound = new Hono()
 
-inbound.post('/:provider/:accountId', async (c) => {
-  const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${c.req.param('accountId')} and provider = ${c.req.param('provider')}`
+inbound.use('*', bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: 'payload too large' }, 413) }))
+
+async function receiveProviderWebhook(c: any, efiPix = false) {
+  const provider = efiPix ? 'efi' : c.req.param('provider')
+  const accountId = c.req.param('accountId')
+  const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${accountId} and provider = ${provider}`
   // Unknown account / bad token: 404 so the gateway stops retrying a URL that will never work
   if (!account) return c.json({ error: 'not found' }, 404)
   const token = tokenOf(account)
   if (!safeEqual(c.req.query('token') ?? '', token)) return c.json({ error: 'not found' }, 404)
 
-  // Production Pix notifications require client-certificate verification at the TLS edge.
-  // In polling mode no Inter webhook is registered, including legacy direct URLs.
-  if (webhookMode(account.provider, account.environment) === 'polling')
+  // Inter callbacks use mTLS on production. Efí Pix callbacks have a separate /pix route because
+  // Efí also sends non-mTLS billing notifications to the normal per-charge URL.
+  if (!efiPix && account.provider === 'inter' && webhookMode(account.provider, account.environment) === 'polling')
     return c.json({ error: 'webhook unavailable; payment is checked with Inter directly' }, 404)
+  if (efiPix && (account.provider !== 'efi' || webhookMode('efi', account.environment) === 'polling' || !mtlsWebhookBase('efi', account.environment)))
+    return c.json({ error: 'mTLS Pix webhook unavailable' }, 404)
 
   const raw = await c.req.text()
-  if (mtlsWebhookBase(account.provider, account.environment)) {
-    const secret = process.env.WEBHOOK_INGRESS_SECRET
+  let parsed: any = null
+  try { parsed = JSON.parse(raw) } catch { /* provider parser below handles form or malformed payloads */ }
+  if (!efiPix && account.provider === 'efi' && Array.isArray(parsed?.pix))
+    return c.json({ error: 'Efí Pix callbacks require the mTLS endpoint' }, 404)
+  const signedIngress = efiPix || account.provider === 'inter' && !!mtlsWebhookBase(account.provider, account.environment)
+  if (signedIngress) {
+    const secret = webhookIngressSecret(account.provider, account.environment)
     const path = new URL(c.req.url).pathname + new URL(c.req.url).search
-    if (!secret || !verifyWebhookIngress(secret, c.req.header('x-suypay-ingress-time'), c.req.header('x-suypay-ingress-signature'), path, raw))
+    const signature = c.req.header('x-suypay-ingress-signature')
+    if (!secret || !verifyWebhookIngress(secret, c.req.header('x-suypay-ingress-time'), signature, path, raw))
       return c.json({ error: 'unauthorized ingress' }, 401)
+    if (!signature || await redis().set(`webhook:ingress:${sha256(signature)}`, '1', 'EX', 600, 'NX') !== 'OK')
+      return c.json({ error: 'replayed ingress' }, 401)
   }
   const headers: Record<string, string> = {}
-  c.req.raw.headers.forEach((v, k) => (headers[k.toLowerCase()] = v))
+  c.req.raw.headers.forEach((v: string, k: string) => (headers[k.toLowerCase()] = v))
   const adapter = getProvider(account.provider)
   const ctx = contextFor(account)
   try {
@@ -144,4 +160,7 @@ inbound.post('/:provider/:accountId', async (c) => {
     console.error(`[webhook ${account.provider} ${account.id}]`, logLine(e))
     return c.json({ error: 'processing failed' }, 500) // 5xx → gateway retries later
   }
-})
+}
+
+inbound.post('/efi/:accountId/pix', (c) => receiveProviderWebhook(c, true))
+inbound.post('/:provider/:accountId', (c) => receiveProviderWebhook(c))

@@ -34,6 +34,7 @@ import { Protection } from './pages/app/Protection'
 import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
 import { Subaccounts } from './pages/app/Subaccounts'
+import { PUBLIC_WEB_PAGES, SITE_DESCRIPTION, SITE_TITLE } from '../seo'
 
 /**
  * The breathing of every loading mark starts at the page's own start, not when each one is drawn: when one mark
@@ -124,19 +125,14 @@ function OrgRedirect({ to }: { to: string }) {
   return <Navigate to={withOrg(to, s.org?.slug) as string} replace />
 }
 
-export const SITE_TITLE = 'SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento'
-export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A SuyPay escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
-
 /** Only the public site is indexed; the panel, payment links and invites are private by nature */
 function useRouteMeta() {
   const { pathname } = useLocation()
   useEffect(() => {
     const pay = onCheckoutHost() || pathname.startsWith('/pay/')
     const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
-    if (pathname === '/' && !pay) return setMeta({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' })
-    if (pathname === '/privacidade') return setMeta({ title: 'Política de privacidade · SuyPay', description: 'Como a SuyPay trata dados pessoais de lojistas e compradores, segundo a LGPD.', path: '/privacidade' })
-    if (pathname === '/marca') return setMeta({ title: 'Marca · SuyPay', description: 'A logo, as cores, a tipografia e o jeito de falar da SuyPay: como usar e o que não fazer. Arquivos em SVG para baixar.', path: '/marca' })
-    if (pathname === '/termos') return setMeta({ title: 'Termos de uso · SuyPay', description: 'As regras para usar a SuyPay: painel, API, página de pagamento e cofre de cartões.', path: '/termos' })
+    const publicPage = PUBLIC_WEB_PAGES.find((page) => page.path === pathname)
+    if (publicPage && !pay && !oauth) return setMeta({ ...publicPage, noindex: false })
     setMeta({
       title: pay ? 'Pagamento · SuyPay' : oauth ? 'Autorizar app · SuyPay' : pathname.startsWith('/login') ? 'Entrar · SuyPay' : pathname.startsWith('/convite') ? 'Convite · SuyPay' : 'Painel · SuyPay',
       description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta SuyPay.' : SITE_DESCRIPTION,

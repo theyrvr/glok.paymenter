@@ -24,13 +24,20 @@ function call(ctx: ProviderContext, path: string, method: string, body?: string,
   try { createSecureContext({ cert, key: privateKey }) }
   catch { throw new ProviderError('inter', 'O certificado e a chave privada não formam um par PEM válido.', false, 400, undefined, 'invalid_credentials') }
   return new Promise((resolve, reject) => {
-    const req = request({ hostname: HOST[ctx.environment], path, method, cert, key: privateKey,
+    const req = request({ hostname: HOST[ctx.environment], path, method, cert, key: privateKey, minVersion: 'TLSv1.2', rejectUnauthorized: true,
       headers: { Accept: 'application/json', ...(body ? { 'Content-Type': bearer ? 'application/json' : 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body) } : {}),
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
         ...(bearer && digits(ctx.credentials.account) ? { 'x-conta-corrente': digits(ctx.credentials.account).replace(/^0+/, '') } : {}) }, timeout: 15000 }, (res) => {
       const chunks: Buffer[] = []
-      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      let size = 0
+      let tooLarge = false
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > 2 * 1024 * 1024) tooLarge = true
+        else if (!tooLarge) chunks.push(chunk)
+      })
       res.on('end', () => {
+        if (tooLarge) { reject(new ProviderError('inter', 'A resposta da API do Inter excedeu o limite esperado.', true, 502, undefined, 'provider_unavailable')); return }
         const raw = Buffer.concat(chunks).toString('utf8')
         let parsed: any
         try { parsed = raw ? JSON.parse(raw) : null } catch { parsed = null }

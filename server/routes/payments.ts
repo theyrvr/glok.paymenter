@@ -5,7 +5,7 @@ import { actorOf, ownOnly, type AppEnv } from '../auth.js'
 import { num, sql } from '../lib/db.js'
 import { body } from '../lib/validate.js'
 import { eventPayload } from '../services/events.js'
-import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer, reachablePayment, refundPayment, simulateDispute, simulatePaid, syncPayment } from '../services/payments.js'
+import { cancelPayment, createPayment, createPaymentSchema, paymentWithCustomer, reachablePayment, refundPayment, simulateDispute, simulatePaid, syncPayment, syncPendingMtlPixIfStale } from '../services/payments.js'
 import { serializeDispute, serializeRefund } from '../services/serialize.js'
 import { serializePayment } from '../services/serialize.js'
 import { feeForPayment } from '../services/appfees.js'
@@ -47,9 +47,7 @@ paymentRoutes.get('/payments', async (c) => {
 
 paymentRoutes.get('/payments/:id', async (c) => {
   let p = await reachablePayment(c.get('auth'), c.req.param('id'))
-  // A merchant polling a webhook-free Inter charge should see the bank's current status.
-  if (p.provider === 'inter' && ['pending', 'processing'].includes(p.status) && Date.now() - new Date(p.updated_at).getTime() > 20_000)
-    p = await syncPayment(p.org_id, p.id).catch(() => p)
+  p = await syncPendingMtlPixIfStale(p).catch(() => p)
   c.header('Cache-Control', 'no-store')
   const [attempts, refunds, events, disputes] = await Promise.all([
     sql`select id, provider, provider_account_id, status, error, latency_ms, created_at from payment_attempts where payment_id = ${p.id} order by created_at`,

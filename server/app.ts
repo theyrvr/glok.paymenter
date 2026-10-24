@@ -88,6 +88,10 @@ export const app = new Hono().basePath('/api')
 
 app.use('*', logger())
 app.use('*', secureHeaders())
+app.use('*', async (c, next) => {
+  c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  await next()
+})
 // The site (www.), panel (dash.) and payment page (checkout.) call api.<domain> from the browser. Only our own origins
 // get the session cookie; anyone else can still call /v1 with an API key in Authorization (no cookie).
 const allowHeaders = ['Authorization', 'Content-Type', 'Idempotency-Key', 'SuyPay-Org', 'SuyPay-Mode', 'x-payment-token']
@@ -103,6 +107,7 @@ app.get('/health', async (c) => {
   await sql`select 1`
   return c.json({ ok: true, service: 'suypay-api', db_ms: Date.now() - started })
 })
+app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n', 200, { 'Content-Type': 'text/plain; charset=utf-8' }))
 app.get('/openapi.json', (c) => c.json(openapi))
 app.route('/auth', auth)
 app.route('/invites', invites)

@@ -1,17 +1,31 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export function mtlsWebhookBase(provider: string, environment = 'production'): string | null {
-  if (environment !== 'production' || !/^[a-z0-9_]+$/.test(provider)) return null
-  const value = process.env[`WEBHOOK_MTLS_URL_${provider.toUpperCase()}`]
+  if (!/^[a-z0-9_]+$/.test(provider)) return null
+  if (provider === 'inter' && environment !== 'production') return null
+  if (provider !== 'inter' && provider !== 'efi') return null
+  const key = provider === 'efi' && environment === 'sandbox'
+    ? 'WEBHOOK_MTLS_URL_EFI_SANDBOX'
+    : `WEBHOOK_MTLS_URL_${provider.toUpperCase()}`
+  const value = process.env[key]
   if (!value) return null
   const url = new URL(value)
   if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || url.username || url.password)
-    throw new Error(`WEBHOOK_MTLS_URL_${provider.toUpperCase()} must be an HTTPS origin`)
+    throw new Error(`${key} must be an HTTPS origin`)
   return url.origin
 }
 
+export function webhookIngressSecret(provider: string, environment = 'production'): string | null {
+  if (!/^[a-z0-9_]+$/.test(provider)) return null
+  const scoped = provider === 'efi' && environment === 'sandbox'
+    ? 'WEBHOOK_INGRESS_SECRET_EFI_SANDBOX'
+    : `WEBHOOK_INGRESS_SECRET_${provider.toUpperCase()}`
+  return process.env[scoped] || process.env.WEBHOOK_INGRESS_SECRET || null
+}
+
 export function webhookMode(provider: string, environment: string): 'push' | 'polling' {
-  return provider === 'inter' && environment === 'production' && !(mtlsWebhookBase(provider, environment) && (process.env.WEBHOOK_INGRESS_SECRET?.length ?? 0) >= 32)
+  const requiresMtlIngress = provider === 'efi' || provider === 'inter' && environment === 'production'
+  return requiresMtlIngress && !(mtlsWebhookBase(provider, environment) && (webhookIngressSecret(provider, environment)?.length ?? 0) >= 32)
     ? 'polling' : 'push'
 }
 

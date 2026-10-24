@@ -7,6 +7,7 @@ import { isValidDocument, isValidPhone } from '../lib/br.js'
 import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
+import { webhookMode } from '../lib/webhook-ingress.js'
 import { credentialsOf, tokenOf } from '../lib/secrets.js'
 import { vaultConfigured, vaultMerchant } from '../lib/vault.js'
 import { CUSTOMER_MESSAGE, describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus, TRACKING_KEYS, type Tracking } from '../providers/index.js'
@@ -680,6 +681,19 @@ export async function syncPayment(orgId: string, paymentId: string) {
     if (e instanceof ProviderError) throw new ApiError(502, 'provider_error', describeError(e, getProvider(a.provider).name), { code: e.code })
     throw e
   }
+}
+
+/** Limited polling fallback for mTLS Pix while this deployment has no configured ingress. */
+export async function syncPendingMtlPixIfStale(payment: any) {
+  const providerEnvironment = payment.mode === 'live' ? 'production' : 'sandbox'
+  const needsPolling = (payment.provider === 'inter' || payment.provider === 'efi' && payment.method === 'pix')
+    && webhookMode(payment.provider, providerEnvironment) === 'polling'
+  if (!needsPolling || !['pending', 'processing'].includes(payment.status)
+    || Date.now() - new Date(payment.updated_at).getTime() <= 20_000) return payment
+  // Public checkout and authenticated clients can poll at once; let only one serverless request query the bank.
+  const lock = await redis().set(`provider-poll:${payment.id}`, '1', 'EX', 25, 'NX')
+  if (lock !== 'OK') return payment
+  return syncPayment(payment.org_id, payment.id)
 }
 
 /** Refunds the account hasn't confirmed yet: asked again until they settle (runs from the daily cron) */

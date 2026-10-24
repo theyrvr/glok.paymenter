@@ -34,7 +34,7 @@ Com isso, o seu site fica no **SAQ A**, o nível mais simples do PCI DSS: você 
 ## Avisos
 
 - **O que a SuyPay manda para você** vem com o cabeçalho `SuyPay-Signature`, um HMAC-SHA256 com o segredo do endereço e a hora do envio. Confira antes de confiar ([Webhooks](/webhooks)).
-- **O que as contas mandam para a SuyPay** chega num endereço com um token só daquela conta, e a SuyPay sempre lê a cobrança de volta na API da conta antes de mudar qualquer coisa. Um aviso falso não marca nada como pago.
+- **O que as contas mandam para a SuyPay** chega num endereço com um token só daquela conta. Para Pix mTLS da Efí e do Inter, um receptor externo valida o certificado do banco e encaminha o corpo com HMAC e prazo curto; a rota da API rejeita avisos Pix diretos sem essa assinatura. A SuyPay lê a cobrança de volta na API autenticada antes de mudar o status.
 
 ## Painel e equipe
 

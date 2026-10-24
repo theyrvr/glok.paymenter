@@ -29,9 +29,9 @@ const tree = (
   </StrictMode>
 )
 
-// The landing is prerendered at build (src/prerender.tsx): pick up that HTML instead of drawing it again,
+// Public pages are prerendered at build (src/prerender.tsx): pick up that HTML instead of drawing it again,
 // so nothing blinks or replays when the script arrives. Every other screen starts empty and renders here.
-if (root.dataset.prerendered === '/' && location.pathname === '/') hydrateRoot(root, tree)
+if (root.dataset.prerendered === location.pathname) hydrateRoot(root, tree)
 else createRoot(root).render(tree)
 
 // From the first frame on, whatever appears or leaves the screen animates (ui/flow.ts). Started after the first

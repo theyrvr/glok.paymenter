@@ -10,7 +10,7 @@ import { providers, type Method } from '../providers/index.js'
 import { envForMode, type Mode } from '../services/routing.js'
 import { createCard } from '../services/cards.js'
 import { vaultMerchant, vaultPublicConfig } from '../lib/vault.js'
-import { addressSchema, cleanTracking, customerSchema, deviceSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment } from '../services/payments.js'
+import { addressSchema, cleanTracking, customerSchema, deviceSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment, syncPendingMtlPixIfStale } from '../services/payments.js'
 import { nextAction, paymentUrl, payToken } from '../services/serialize.js'
 import { receiptPdf } from '../lib/receipt-pdf.js'
 import { dossierToken, gatherEvidence, GROUND_LABEL, maskDoc, MED_RULE, receiptCode, when } from '../services/evidence.js'
@@ -45,10 +45,7 @@ publicRoutes.get('/payments/:id', async (c) => {
       p = { ...expired, org_name: p.org_name }
     } else [p] = await sql`select p.*, o.name as org_name, o.logo_key as org_logo from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
   }
-  // the page polls while open: refresh from the account at most every 20s if no webhook arrived yet
-  if (['pending', 'processing'].includes(p.status) && p.provider_account_id && Date.now() - new Date(p.updated_at).getTime() > 20_000) {
-    try { p = { ...(await syncPayment(p.org_id, p.id)), org_name: p.org_name } } catch { /* keep what we have */ }
-  }
+  try { p = { ...(await syncPendingMtlPixIfStale(p)), org_name: p.org_name } } catch { /* keep what we have */ }
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
   // When the buyer opened the page and, once paid, the receipt: proof in a MED that they saw and paid it themselves.
