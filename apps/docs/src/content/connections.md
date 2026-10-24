@@ -140,6 +140,27 @@ No cartão, a taxa principal vale para **1x**. Abra **Taxas por parcela** para a
 
 No Asaas, depois de informar a chave de API, toque em **Buscar taxas da conta**. O botão indica **Configure primeiro** enquanto faltarem chaves. A SuyPay usa a [consulta autenticada do Asaas](https://docs.asaas.com/reference/recuperar-taxas-da-conta) para preencher Pix, boleto, cartão à vista e as faixas de parcelamento que a API devolver. Confira antes de conectar ou salvar: franquias mensais gratuitas de Pix não entram na estimativa, e parcelas sem faixa devolvida pela API continuam usando a taxa de 1x. Se a API devolver um desconto com prazo, a tela avisa para buscar as taxas novamente depois do vencimento. O botão também aparece nos outros provedores, mas indica quando a consulta da **taxa contratual da loja** não está disponível; nesses casos, preencha as taxas conforme seu contrato. As rotas de [parcelas da Appmax](https://docs.appmax.com.br/guides/calculo-parcelas) e da [Efí](https://dev.efipay.com.br/docs/api-cobrancas/cartao/) calculam valores e juros do parcelamento, que podem ser cobrados do cliente; esses valores não devem ser confundidos com a taxa cobrada da loja. Uma transação isolada também não representa necessariamente as taxas da conta.
 
+## Valor mínimo de cobrança
+
+Você não escolhe a conta ao criar uma cobrança, então a SuyPay precisa saber antes quanto cada conta aceita. Para cada forma de pagamento, o valor mínimo de uma conta é o maior entre:
+
+- **O mínimo do provedor**, conforme a documentação dele. A SuyPay já conhece estes:
+
+| Provedor | Pix | Cartão | Boleto |
+|---|---|---|---|
+| Asaas | R$ 5,00 | R$ 5,00 (R$ 5,00 por parcela) | R$ 5,00 |
+| Efí Bank | sem mínimo | R$ 5,00 | R$ 5,00 |
+| Stripe | R$ 0,50 | R$ 0,50 | R$ 5,00 |
+| PagBank | sem mínimo publicado | R$ 1,00 (R$ 5,00 por parcela) | R$ 0,20 |
+| AbacatePay | R$ 1,00 | — | — |
+
+- **O mínimo do seu contrato**, quando for outro. Em **Taxas**, marque **Minha conta tem outro valor mínimo de cobrança** e informe o valor; ele substitui o do provedor.
+- **O ponto em que a taxa deixa de consumir a venda inteira.** Com taxa fixa de R$ 3,49, por exemplo, a conta só recebe a partir de R$ 3,50. Com 0,8% e taxa mínima de R$ 0,50, a partir de R$ 0,51. Como esse ponto sai das taxas da conta, ele muda na hora em que você busca ou edita as taxas.
+
+Cada conta mostra **a partir de R$ …** ao lado das taxas, e o formulário de taxas mostra o novo mínimo enquanto você digita. No topo de **Contas conectadas**, **Valores que você consegue cobrar** mostra, por forma de pagamento, o menor valor que alguma conta aceita e a partir de quanto existe uma segunda conta para o failover.
+
+No roteamento, uma conta com mínimo maior que o valor fica de fora antes de qualquer tentativa, e a venda vai para a próxima conta que aceita. Se nenhuma conta aceitar, a cobrança é recusada na criação com o menor valor possível, por exemplo `O valor mínimo para Pix é R$ 5,00.`, em vez de falhar depois. Links de pagamento só mostram as formas que aceitam o valor. Ao salvar taxas, pausar ou desconectar uma conta, a SuyPay avisa se algum valor ficou sem conta, ou sem conta reserva.
+
 Em **Contas conectadas**, passe o mouse sobre a conta ou toque e segure para revelar a alça dentro da borda esquerda. Arraste por ela para mudar a preferência. A conta no topo vem primeiro na regra **Minha preferência** e serve de desempate quando duas contas têm o mesmo custo. Pelo teclado, use as setas para cima e para baixo com a alça selecionada.
 
 ## Eventos do webhook

@@ -57,6 +57,8 @@ export const abacatepay: ProviderAdapter = {
   ],
   defaultFees: { pix: { pct: 0, fixed: 80 } },
   capabilities: {
+    // abacatepay.com/pricing: a Pix charge starts at R$ 1,00
+    minimumAmount: { pix: 100 },
     disputesNote: 'A AbacatePay avisa disputas no painel dela; a SuyPay mostra a cobrança como paga até o resultado.',
     partialRefund: false,
   },

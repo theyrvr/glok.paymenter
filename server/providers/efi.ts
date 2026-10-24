@@ -264,6 +264,8 @@ export const efi: ProviderAdapter = {
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.49, fixed: 29 }, boleto: { pct: 0, fixed: 345 } },
   capabilities: {
+    // The Cobranças API (boleto and card) refuses a charge below R$ 5,00; the Pix API has no minimum
+    minimumAmount: { card: 500, boleto: 500 },
     partialRefund: true, pixDueDate: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] },
     // MED by API in production only; the application needs the gn.infractions.read/write scopes
     disputes: true, disputeEvidence: { links: 'optional', minText: 20, maxText: 1000 },

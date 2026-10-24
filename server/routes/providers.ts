@@ -15,7 +15,7 @@ import { configureInterWebhook, readInterWebhook } from '../providers/inter.js'
 import { configureEfiWebhook, readEfiWebhook, sameEfiWebhookUrl } from '../providers/efi.js'
 import { webhookEvents } from '../providers/webhook-events.js'
 import { getHealth } from '../services/health.js'
-import { decideRoute } from '../services/routing.js'
+import { coverage, coverageWarnings, decideRoute, type AccountRow } from '../services/routing.js'
 import { serializeAccount } from '../services/serialize.js'
 
 export const providerRoutes = new Hono<AppEnv>()
@@ -34,6 +34,7 @@ const fee = z.object({
   min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
   installments: z.record(z.string().regex(/^(?:[2-9]|1\d|2[01])$/), feeAmount).optional(),
   with_due: feeAmount.optional(), free_monthly: z.number().int().min(0).max(1_000_000).optional(),
+  minimum_amount: z.number().int().min(1).max(100_000_000).nullable().optional(),
 }).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
 const fees = z.record(method, fee)
 
@@ -120,6 +121,7 @@ providerRoutes.get('/providers', (c) =>
         partial_refund: p.capabilities?.partialRefund !== false, refund_boleto: !!p.capabilities?.refundBoleto, hosted_checkout: !!p.capabilities?.hostedCheckout,
         public_card_checkout: !!p.capabilities?.publicCardCheckout, vault_card: !!p.capabilities?.vaultCard, simulate_payment: p.id === 'sandbox' || !!p.simulatePayment,
         max_installments: p.capabilities?.maxInstallments ?? 1, requires: p.capabilities?.requires ?? {},
+        minimum_amount: p.capabilities?.minimumAmount ?? {}, minimum_installment: p.capabilities?.minimumInstallment ?? null,
         payouts: p.payouts ? { destinations: p.payouts.destinations, min_amount: p.payouts.minAmount ?? null, fee_mode: p.payouts.feeMode } : null,
         balance: !!p.balance,
         split: p.split ? { methods: p.split.methods, max_parts: p.split.maxParts, whole: !!p.split.whole } : null,
@@ -138,6 +140,15 @@ providerRoutes.post('/providers/:provider/fees/preview', async (c) => {
   if (!provider?.fetchFees) throw badRequest('Essa conta não oferece consulta de taxas pela API.', 'provider')
   for (const f of provider.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}” antes de buscar as taxas.`, `credentials.${f.key}`)
   return c.json(await provider.fetchFees({ environment: input.environment, credentials: input.credentials }))
+})
+
+/** The company's accounts in one environment, for coverage before and after a change */
+const accountsOf = (orgId: string, environment: string) => sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId} and environment = ${environment}`
+
+/** Smallest chargeable amount per method, in this mode, and from which amount a failure still has another account */
+providerRoutes.get('/routing/minimums', async (c) => {
+  const { orgId, mode } = c.get('auth')
+  return c.json({ object: 'routing_minimums', mode, methods: coverage(await accountsOf(orgId, mode === 'live' ? 'production' : 'sandbox')) })
 })
 
 providerRoutes.get('/provider-accounts', async (c) => {
@@ -274,11 +285,14 @@ providerRoutes.patch('/provider-accounts/:id', async (c) => {
     }
   }
   if (!Object.keys(patch).length) return c.json(serializeAccount(cur, env.APP_URL))
+  const before = coverage(await accountsOf(cur.org_id, cur.environment))
   const [a] = await sql.begin(async (tx) => {
     if (mergedCredentials) await rejectDuplicateCredentials(tx, cur.org_id, cur.provider, cur.environment, mergedCredentials, cur.id)
     return tx`update provider_accounts set ${tx(patch as any)} where id = ${cur.id} returning *`
   })
-  return c.json(serializeAccount(a, env.APP_URL))
+  // a fee, method or on/off change can leave small amounts with no account (or with no second one): said now, not at the first failed sale
+  const warnings = coverageWarnings(before, coverage(await accountsOf(cur.org_id, cur.environment)))
+  return c.json({ ...serializeAccount(a, env.APP_URL), warnings })
 })
 
 providerRoutes.post('/provider-accounts/:id/webhook/sync', async (c) => {
@@ -314,9 +328,12 @@ providerRoutes.get('/provider-accounts/:id/webhook/status', async (c) => {
 })
 
 providerRoutes.delete('/provider-accounts/:id', async (c) => {
+  const [cur] = await sql`select org_id, environment from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
+  if (!cur) throw notFound('Conta')
+  const before = coverage(await accountsOf(cur.org_id, cur.environment))
   const r = await sql`delete from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
   if (!r.count) throw notFound('Conta')
-  return c.json({ deleted: true })
+  return c.json({ deleted: true, warnings: coverageWarnings(before, coverage(await accountsOf(cur.org_id, cur.environment))) })
 })
 
 providerRoutes.post('/provider-accounts/:id/verify', async (c) => {
