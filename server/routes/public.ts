@@ -21,8 +21,10 @@ import { getFile, publicUrl, storageReady } from '../lib/storage.js'
 import { env } from '../env.js'
 
 /** Test charges whose account confirms payments through its own sandbox endpoint (or the SuyPay test account) */
-const canSimulate = (p: { mode: string; status: string; provider: string | null }) =>
-  p.mode === 'test' && p.status === 'pending' && !!p.provider && (p.provider === 'sandbox' || !!providers[p.provider]?.simulatePayment)
+const canSimulate = (p: { mode: string; status: string; provider: string | null; pix_due_date?: string | Date | null }) => {
+  const adapter = p.provider ? providers[p.provider] : null
+  return p.mode === 'test' && p.status === 'pending' && !!adapter && (!p.pix_due_date || !!adapter.capabilities?.simulatePixDueDate) && (p.provider === 'sandbox' || !!adapter.simulatePayment)
+}
 
 // Counted on the bytes actually read, so a body sent without Content-Length can't get past it
 const smallBody = bodyLimit({ maxSize: 8192, onError: (c) => c.json({ error: { message: 'Pedido grande demais.' } }, 413) })
@@ -63,7 +65,7 @@ publicRoutes.get('/payments/:id', async (c) => {
   let fingerprints: string[] = []
   if (p.status === 'requires_method' && (!p.expires_at || new Date(p.expires_at).getTime() > Date.now())) {
     const [customer] = await sql<any[]>`select * from customers where id = ${p.customer_id}`
-    const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id, splits: p.splits, payment_methods: p.payment_methods, application_fee: p.application_fee }, customer)
+    const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id, splits: p.splits, payment_methods: p.payment_methods, pix_due_date: p.pix_due_date, application_fee: p.application_fee }, customer)
     methods = options.methods; requirements = options.requirements; wallets = options.wallets; fingerprints = options.fingerprints
     // the buyer types the card into SuyPay's vault frame on this page; the number never comes here
     // a vault that refuses SuyPay (keys of the two projects out of step) hides card from every link: say so in the logs
@@ -72,7 +74,7 @@ publicRoutes.get('/payments/:id', async (c) => {
     if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
   }
   return c.json({
-    id: p.id, status: p.status, method: p.method, amount: Number(p.amount), description: p.description, merchant: p.org_name, merchant_logo: publicUrl(p.org_logo),
+    id: p.id, status: p.status, method: p.method, amount: Number(p.amount), pix_due_date: p.pix_due_date ?? null, description: p.description, merchant: p.org_name, merchant_logo: publicUrl(p.org_logo),
     next_action: p.status === 'pending' ? nextAction(p) : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
     // the receipt printed on the page once paid: what a bank receipt shows, nothing about the account that received
     receipt: paidNow || p.status === 'refunded' ? await receiptOf(p) : null,
@@ -177,6 +179,7 @@ publicRoutes.post('/payments/:id/select-method', smallBody, async (c) => {
       method, amount: Number(row.amount), currency: 'BRL', description: row.description ?? undefined, customer: checked.data, card,
       metadata: row.metadata ?? {}, provider_account_id: row.provider_account_id ?? undefined, tracking: tracking ?? undefined, device,
       expires_in_minutes: row.expires_at ? Math.max(5, Math.ceil((new Date(row.expires_at).getTime() - Date.now()) / 60000)) : undefined,
+      pix_due_date: row.pix_due_date ? String(row.pix_due_date).slice(0, 10) : undefined,
     }, row, ip, { announced: 'processing', reopen: true, ...(row.subscription_id ? { cardUse: { initiator: 'customer' as const, recurring: true } } : {}) })
     if (row.subscription_id && method === 'card') await (await import('../services/subscriptions.js')).settleCardCycle({ id: pid, status: result.status, subscription_id: row.subscription_id })
   } catch (e) {
@@ -195,7 +198,7 @@ publicRoutes.post('/payments/:id/simulate', async (c) => {
   const pid = c.req.param('id')
   if (!safeEqual(c.req.header('x-payment-token') ?? '', payToken(pid))) throw notFound('Cobrança')
   await rateLimit(`pubsim:${pid}`, 6, 60)
-  const [p] = await sql`select org_id, mode, status, provider from payments where id = ${pid}`
+  const [p] = await sql`select org_id, mode, status, provider, pix_due_date from payments where id = ${pid}`
   if (!p || !canSimulate(p as any)) throw notFound('Cobrança')
   const updated = await simulatePaid(p.org_id, pid)
   c.header('Cache-Control', 'no-store')

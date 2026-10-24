@@ -5,10 +5,25 @@ export const money = (cents: number | null | undefined) => (cents == null ? '—
 export const moneyCompact = (cents: number) => `R$ ${compact.format(cents / 100)}`
 export const pct = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1).replace('.', ',')}%`)
 
+function brazilCalendarDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
 export function date(v: string | Date | null | undefined, withTime = true) {
   if (!v) return '—'
-  const d = new Date(v)
-  return d.toLocaleString('pt-BR', withTime ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'short', year: 'numeric' })
+  const calendarDate = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  const d = calendarDate ? new Date(`${v}T12:00:00.000Z`) : new Date(v)
+  const options: Intl.DateTimeFormatOptions = withTime
+    ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }
+    : { day: '2-digit', month: 'short', year: 'numeric' }
+  if (calendarDate) options.timeZone = 'America/Sao_Paulo'
+  return d.toLocaleString('pt-BR', options)
+}
+
+export function isPastCalendarDate(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value < brazilCalendarDate() : new Date(value).getTime() < Date.now()
 }
 
 export function relative(v: string | Date) {

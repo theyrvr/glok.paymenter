@@ -106,10 +106,8 @@ Por isso, cobre a primeira vez **logo depois** de salvar, enquanto o cliente est
 | Mercado Pago | sim | com CVV | sem CVV, com "Pagamentos automáticos" liberado na conta | CPF/CNPJ, e-mail |
 | Appmax | sim | com CVV | sem CVV (token da Appmax) | CPF/CNPJ, e-mail, celular |
 | PagBank | sim | com CVV | sem CVV (o PagBank guarda o cartão) | CPF/CNPJ, e-mail, celular |
-| TriboPay | sim | com CVV | só enquanto houver CVV | CPF/CNPJ, e-mail, celular |
 | Conta de teste | sim | | | |
 | Stripe, Efí | não: use o token do formulário delas (`card.token`) | | | |
-| Wyvi Pay, Pagmaster | não: o cartão é pago na página delas | | | |
 
 ### Quando a conta esquece o cartão
 

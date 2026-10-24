@@ -15,17 +15,9 @@ const BLURB: Record<string, string> = {
   stripe: 'Cartão, Pix e boleto.',
   appmax: 'Cartão, Pix e boleto, com antifraude incluído.',
   woovi: 'Pix com taxa baixa, Pix Automático e MED.',
-  evopay: 'Pix imediato com confirmação automática.',
   inter: 'Pix imediato com certificado da conta Inter.',
-  wyvipay: 'Pix e cartão em página segura, com saques por Pix.',
-  pagmaster: 'Pix e cartão em página segura, com saques automáticos.',
-  clownpay: 'Pix com MED e saques para a sua conta ou terceiros.',
-  invictuspay: 'Pix e boleto, com saques por chave Pix.',
-  tribopay: 'Pix e boleto, com saque para a conta cadastrada.',
   pagbank: 'Pix, boleto e cartão salvo no cofre, com teste no sandbox.',
-  rivoopay: 'Pix com página própria e modo de teste.',
   abacatepay: 'Pix com cadastro rápido, taxa fixa baixa e modo de teste.',
-  kavropay: 'Pix com saque na hora para qualquer chave e modo de teste.',
   sandbox: 'Para testar tudo sem cadastro e sem dinheiro de verdade.',
 }
 
@@ -35,13 +27,7 @@ const WEBHOOK_HELP: Record<string, string> = {
   pagarme: 'Na Pagar.me: Configurações › Webhooks › Criar webhook, com este endereço.',
   stripe: 'No Stripe: Desenvolvedores › Webhooks › Adicionar destino.',
   appmax: 'Na Appmax: API › Webhooks. Escolha a loja.',
-  wyvipay: 'Na Wyvi Pay: Webhooks › Novo destino. Cole o segredo whsec_ em Editar › Chaves.',
-  pagmaster: 'Na Pagmaster: Integrações › Webhooks. Cole o segredo whsec_ em Editar › Chaves.',
-  clownpay: 'Na ClownPay: Integrações › Webhooks › Criar webhook. Cole o segredo em Editar › Chaves.',
-  invictuspay: 'A SuyPay manda o endereço em cada cobrança. Para saques, cadastre-o também em Webhooks com o evento de saque.',
-  rivoopay: 'Na RivooPay: Webhooks › Novo webhook, com os eventos de cobrança.',
   abacatepay: 'Na AbacatePay: Integrações › Webhooks › Criar, versão 2, com os eventos transparent.*. Cole o secret em Editar › Chaves.',
-  kavropay: 'As cobranças já levam este endereço. Para saques, na KavroPay: Webhooks › Criar, com withdrawal.completed e withdrawal.failed. Cole o whsec_ em Editar › Chaves.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
   inter: 'A SuyPay cadastra o webhook Pix no Inter ao conectar e consulta o cadastro ao abrir esta conta.',
 }
@@ -55,7 +41,7 @@ function capTags(c: any, a: any) {
         : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
   const disputes = c.dispute_evidence ? 'Contestações: responde pela SuyPay' : c.disputes ? 'Contestações: aviso na SuyPay' : c.disputes_note ? 'Contestações no painel da conta' : null
   const subs = c.subaccounts ? (c.split?.whole ? 'Subcontas (venda inteira)' : c.split ? 'Subcontas e split' : 'Subcontas') : null
-  return [recurring, disputes, c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', subs].filter(Boolean) as string[]
+  return [recurring, c.pix_due_date && 'Pix com vencimento', disputes, c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', subs].filter(Boolean) as string[]
 }
 
 function health(h: any): { tone: string; label: string } {
@@ -257,7 +243,6 @@ function FeesEditor({ methods, fees, maxInstallments, onChange, provider }: { me
                 <div className="fee-input-label">Mínimo com vencimento<MoneyInput label="Mínimo Pix com vencimento" value={fees.pix.with_due.min ?? 0} onChange={(min) => onChange({ ...fees, pix: { ...fees.pix, with_due: { ...fees.pix.with_due, min } } })} /></div>
                 <div className="fee-input-label">Máximo com vencimento<MoneyInput label="Máximo Pix com vencimento" value={fees.pix.with_due.max ?? 0} onChange={(max) => onChange({ ...fees, pix: { ...fees.pix, with_due: { ...fees.pix.with_due, max } } })} /></div>
               </div>}
-              {provider === 'inter' && <p className="field-msg">A integração Inter da SuyPay emite apenas QR imediato. A tarifa com vencimento fica cadastrada para quando esse tipo de cobrança for disponibilizado.</p>}
             </details>}
             {m === 'card' && maxInstallments > 1 && <details className="conn-details conn-installments"><summary>Taxas por parcela ({configured.length} configuradas)</summary>
               <p className="field-msg">Cada parcela sem taxa própria usa a taxa de 1x. O mínimo e o máximo acima também valem para ela.</p>

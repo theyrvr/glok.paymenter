@@ -9,17 +9,9 @@ export const PROVIDERS: Record<string, { name: string; logo?: string; mark?: str
   pagarme: { name: 'Pagar.me', logo: '/logos/pagarme.svg', ratio: 1129.27 / 306.1, scale: .8, series: 5 },
   appmax: { name: 'Appmax', logo: '/logos/appmax.svg', ratio: 156 / 28, scale: .7, series: 6 },
   woovi: { name: 'Woovi', logo: '/logos/woovi.svg', ratio: 356 / 107, scale: .78, series: 7 },
-  evopay: { name: 'EvoPay', logo: '/logos/evopay.png', ratio: 785 / 179, scale: .86, series: 1 },
   inter: { name: 'Inter', logo: '/logos/inter.svg', ratio: 1720 / 450, scale: .78, series: 2 },
-  wyvipay: { name: 'Wyvi Pay', logo: '/logos/wyvipay.png', ratio: 900 / 151, scale: .8, series: 3 },
-  clownpay: { name: 'ClownPay', logo: '/logos/clownpay.png', ratio: 2172 / 724, scale: 1.7, series: 4 },
-  invictuspay: { name: 'InvictusPay', logo: '/logos/invictuspay.png', ratio: 334 / 72, scale: .78, series: 7 },
-  tribopay: { name: 'TriboPay', logo: '/logos/tribopay.svg', ratio: 125 / 35, scale: .9, series: 1 },
-  rivoopay: { name: 'RivooPay', logo: '/logos/rivoopay.png', ratio: 238 / 80, scale: .8, series: 2 },
-  pagmaster: { name: 'Pagmaster', mark: '/logos/pagmaster.png', ratio: 181 / 120, series: 6 },
   pagbank: { name: 'PagBank', mark: '/logos/pagbank.svg', ratio: 1, series: 3 },
   abacatepay: { name: 'AbacatePay', mark: '/logos/abacatepay.svg', ratio: 29.1 / 29.4, series: 4 },
-  kavropay: { name: 'KavroPay', logo: '/logos/kavropay.png', ratio: 1424 / 290, scale: .8, series: 6 },
   sandbox: { name: 'Conta de teste', series: 5 },
 }
 /** A drawn logo (or symbol + name) exists, so it can stand in for the name */

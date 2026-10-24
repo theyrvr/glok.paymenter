@@ -91,7 +91,7 @@ function AnswerDialog({ dispute, rules, provider, onClose, onDone }: { dispute: 
   const [urls, setUrls] = useState<string>((ai?.urls ?? []).join('\n'))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // each account has its own rules; Wyvi and Efí take text only, Woovi and ClownPay need proof links
+  // Each account has its own evidence rules; Woovi requires proof links.
   const min = Math.max(10, rules?.minText ?? 10)
   const max = rules?.maxText ?? 5000
   const links = rules?.links ?? 'optional'

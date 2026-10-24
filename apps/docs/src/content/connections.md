@@ -24,12 +24,16 @@ Os avisos são configurados sozinhos, então não precisa fazer mais nada.
 
 > **Dica:** o Asaas sempre pede o CPF ou CNPJ do cliente.
 
+O Asaas aceita Pix com vencimento pela cobrança Pix com `dueDate`. O QR dinâmico continua válido por até 12 meses depois do vencimento, conforme a [documentação do Asaas](https://docs.asaas.com/docs/cobrancas-via-pix).
+
 ## Efí Bank
 
 1. Na Efí, vá em **API → Aplicações** e copie o **Client ID** e o **Client Secret**.
 2. Para receber Pix, adicione também a sua **chave Pix** e o **certificado** (.p12, em API → Meus certificados).
 
 Boleto e cartão avisam a SuyPay sozinhos. Para o Pix, cadastre o endereço de avisos no webhook da sua chave Pix, no painel da Efí.
+
+Para Pix com vencimento, habilite `cobv.write` e `cobv.read` na aplicação. A cobrança deixa de aceitar pagamento no vencimento, sem dias adicionais.
 
 ## Stripe
 
@@ -62,16 +66,11 @@ A Pagar.me pede CPF ou CNPJ e e-mail do cliente; Pix também pede celular, e bol
 
 A Woovi recebe só Pix, mas faz [Pix Automático](/pix-automatico) e avisa os [MED](/disputes).
 
-## EvoPay
-
-1. Na EvoPay, abra **Configurações → Token** e copie o token API da conta.
-2. Conecte a conta em **produção** e confira as taxas do seu contrato. A API publicada pela EvoPay não oferece ambiente de testes.
-
-A EvoPay recebe o endereço de avisos em cada cobrança Pix e tenta entregar cada aviso uma vez só. A SuyPay consulta a API da EvoPay antes de aceitar um aviso e confere as cobranças em aberto na conciliação, então um aviso perdido não deixa a venda para trás. A API não faz estorno nem Pix Automático: devolva pelo painel da EvoPay e a SuyPay registra a devolução.
+Também aceita Pix com vencimento. Para essa modalidade, informe CPF ou CNPJ e o endereço completo do cliente; a integração não exige esses dados para Pix imediato. O QR permanece pagável até a data de vencimento, sem dias adicionais.
 
 ## Inter
 
-1. No Inter Empresas, crie uma integração com permissões de cobrança Pix e de webhook (`webhook.read` e `webhook.write`). Baixe o certificado e a chave privada PEM do ambiente que selecionar na SuyPay.
+1. No Inter Empresas, crie uma integração com permissões de cobrança Pix, Pix com vencimento (`cobv.read` e `cobv.write`) e webhook (`webhook.read` e `webhook.write`). Baixe o certificado e a chave privada PEM do ambiente que selecionar na SuyPay.
 2. Informe **Client ID**, **Client Secret** e a chave Pix recebedora. Envie os arquivos `.crt` e `.key` nos campos da SuyPay ou cole o conteúdo PEM. Se a integração estiver ligada a mais de uma conta corrente, informe também o número da conta.
 3. Ao conectar, a SuyPay testa o acesso à API do Inter. As cobranças são consultadas diretamente no banco para confirmar o pagamento. Se a instalação tiver um receptor mTLS para avisos Pix, a SuyPay também cadastra e confere o webhook dessa chave.
 
@@ -79,48 +78,9 @@ O `.crt` e o `.key` da integração autenticam a SuyPay **ao chamar a API do Int
 
 Se o app do pagador disser que a chave Pix não existe, confira no Inter se a **chave recebedora está ativa na mesma conta** da integração. A SuyPay envia essa chave ao Inter ao criar a cobrança; o QR Code é devolvido pelo banco. Depois de corrigir a chave, crie uma nova cobrança: o código anterior continua apontando para a chave antiga. O certificado da API e o recebimento mTLS dos avisos são configurações separadas e não alteram a chave Pix do QR Code.
 
-No modo de teste, **Simular pagamento** paga a cobrança pelo sandbox do Inter. O Inter publica Pix Automático, mas esta integração ainda não oferece a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
+No modo de teste, **Simular pagamento** paga a cobrança pelo sandbox do Inter. A integração cria Pix imediato e Pix com vencimento quando a aplicação tem os escopos COBV. O Inter publica Pix Automático, mas esta integração ainda não oferece a jornada de recorrência; mantenha assinaturas em uma conta que já suporte o fluxo completo.
 
-Em **Taxas**, a SuyPay inicia com a tarifa pública do QR Pix imediato (0,9%, mínimo de R$ 0,10 e máximo de R$ 1,50) e guarda também a tarifa do QR com vencimento (0,99%, mínimo de R$ 0,10 e máximo de R$ 1,99). Selecione o plano da sua conta para aplicar a franquia mensal de 30, 60 ou 100 recebimentos gratuitos. Confirme as condições do seu contrato antes de salvar. A franquia é estimada com os pagamentos confirmados que a SuyPay conhece; cobranças recebidas fora da SuyPay também podem consumi-la. Esta integração emite **somente Pix imediato**; a configuração do QR com vencimento ainda não habilita sua emissão. Consultas e devoluções não usam a tarifa configurada para QR.
-
-## Wyvi Pay
-
-1. No painel da Wyvi Pay, abra **Chaves de API** e crie uma chave. Use `wy_test_…` no modo de teste e `wy_live_…` no modo real (o endereço da API é o mesmo; a chave decide o ambiente). Para fazer [saques](/payouts), marque o escopo `transferencia:criar`; para [subcontas](/subaccounts), `subconta:criar` e `subconta:ler`; para responder [MED](/disputes), `disputa:responder`.
-2. Cole na SuyPay.
-3. Em **Webhooks**, crie um destino com o **endereço de avisos** e os eventos `cobranca.*`, `reembolso.*` e `transferencia.*`. Copie o segredo `whsec_…` (ele aparece uma vez só) e cole em **Editar → Chaves**.
-
-A Wyvi Pay recebe Pix e cartão. O cartão abre a página segura da Wyvi Pay, não existe no modo de teste e não é devolvido pela API. Pix pode ser devolvido no todo ou em parte. Para receber avisos de MED e de subcontas, assine também os eventos `med.*` e `subconta.*` no webhook da Wyvi Pay.
-
-## Pagmaster
-
-1. Na Pagmaster, abra **Integrações → Keys** e crie uma chave `mk_live_…` com as permissões `read` e `charges` (e `transfers`, para [saques](/payouts); `subaccounts`, para [subcontas](/subaccounts)).
-2. Cole na SuyPay. Se quiser receber por uma subconta, informe o UUID dela.
-3. Em **Integrações → Webhooks**, cadastre o endereço de avisos e cole o segredo `whsec_…` na SuyPay.
-
-A Pagmaster recebe Pix de R$ 2 a R$ 2.000 e cartão de R$ 5 a R$ 2.000 numa página segura. Não publica ambiente de testes nem devolução pela API, e trata MED no painel dela.
-
-## ClownPay
-
-1. Na ClownPay, com o KYC aprovado, abra **Integrações → Credenciais** e copie a credencial `cp_live_…`.
-2. Cole na SuyPay.
-3. Em **Integrações → Webhooks**, crie o webhook com o endereço de avisos, marque os eventos de pagamento, saque e MED e cole o segredo mostrado na SuyPay.
-
-A ClownPay pede **nome, CPF/CNPJ, celular e e-mail** em toda cobrança. As chaves `cp_test_` só consultam dados, então a conta funciona no modo real. MED aparece em [Contestações](/disputes) e pode ser respondido pela SuyPay.
-
-## InvictusPay
-
-1. Na InvictusPay, abra **Configurações → Credenciais de API** e gere uma chave (ela aparece uma vez só).
-2. Cole na SuyPay.
-
-A SuyPay manda o endereço de avisos em cada cobrança. Para acompanhar [saques](/payouts), cadastre o mesmo endereço em **Webhooks** com o evento de saque. A InvictusPay recebe Pix e boleto pela SuyPay e pede nome, e-mail, CPF/CNPJ e celular. O cartão dela ainda não tem a API publicada; quando tiver, entra pelo [cartão salvo](/cards).
-
-## TriboPay
-
-1. Na TriboPay, abra **Configurações → API** e copie o token.
-2. A TriboPay só vende por uma **oferta**: crie um produto e uma oferta no painel e copie os hashes dos dois. O valor de cada cobrança vem da SuyPay, não do preço cadastrado.
-3. Cole o token e os dois hashes na SuyPay.
-
-A TriboPay recebe o endereço de avisos em cada cobrança. Recebe Pix e boleto (boleto pede endereço) e saca para a conta bancária cadastrada no painel dela.
+Em **Taxas**, a SuyPay inicia com a tarifa pública do QR Pix imediato (0,9%, mínimo de R$ 0,10 e máximo de R$ 1,50) e permite guardar também uma tarifa própria para o QR com vencimento. Selecione o plano da sua conta para aplicar a franquia mensal de 30, 60 ou 100 recebimentos gratuitos. Confirme as condições do seu contrato antes de salvar. A franquia é estimada com os pagamentos confirmados que a SuyPay conhece; cobranças recebidas fora da SuyPay também podem consumi-la. O Pix com vencimento deixa de ser pagável no vencimento. Consultas e devoluções não usam a tarifa configurada para QR.
 
 ## PagBank
 
@@ -129,14 +89,6 @@ A TriboPay recebe o endereço de avisos em cada cobrança. Recebe Pix e boleto (
 
 O PagBank recebe o endereço de avisos em cada pedido, então não há nada para cadastrar no painel dele. Cada aviso é conferido lendo o pedido de volta na API. Recebe Pix, boleto (pede endereço) e o [cartão salvo](/cards): a primeira cobrança vai com o CVV e o PagBank guarda o cartão para as próximas, inclusive em [assinaturas](/card-subscriptions). MED e chargeback são tratados no painel do PagBank.
 
-## RivooPay
-
-1. Copie a chave de API no painel da RivooPay.
-2. Cole na SuyPay. A mesma chave serve aos dois modos: no modo de teste a SuyPay cria as cobranças como teste (`devMode`) e o botão **Simular pagamento** confirma pela API da RivooPay.
-3. Em **Webhooks**, cadastre o endereço de avisos com os eventos de cobrança.
-
-A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
-
 ## AbacatePay
 
 1. Na AbacatePay, crie uma chave em **Integrações › Chaves de API** com as permissões `TRANSPARENT:CREATE` e `TRANSPARENT:READ`. A chave do modo dev vai no ambiente de teste; a de produção, no real.
@@ -144,14 +96,6 @@ A RivooPay recebe Pix a partir de R$ 5 e pede CPF/CNPJ, e-mail e celular.
 3. Em **Webhooks**, crie um webhook versão 2 com o endereço de avisos e os eventos `transparent.completed`, `transparent.refunded`, `transparent.disputed` e `transparent.lost`. Escolha um secret e cole também na SuyPay (**Editar › Chaves**).
 
 A AbacatePay recebe Pix a partir de R$ 1. No teste, o botão **Simular pagamento** confirma pela API dela. A devolução é sempre do valor inteiro.
-
-## KavroPay
-
-1. Na KavroPay, crie uma chave em **Configurações › Chaves de API**. A `kvk_test_` vai no modo de teste e a `kvk_live_`, no real. Para saques, a chave precisa do escopo `withdrawals:write`.
-2. Cole na SuyPay, no modo certo. A SuyPay recusa uma chave de teste no modo real (e o contrário), para nenhuma cobrança cair no lugar errado.
-3. As cobranças já levam o endereço de avisos. Para saber dos saques, crie em **Webhooks** um webhook com o endereço de avisos e os eventos `withdrawal.completed` e `withdrawal.failed`, e cole o segredo `whsec_` na SuyPay (**Editar › Chaves**).
-
-A KavroPay recebe Pix a partir de R$ 0,05 e pede CPF ou CNPJ. Saques vão para qualquer chave Pix salva na SuyPay, com a taxa da KavroPay somada ao valor. No teste, o botão **Simular pagamento** confirma pela API de sandbox dela. Não há devolução pela API: devolva pelo painel da KavroPay, e a SuyPay marca o pagamento como devolvido quando ela avisar.
 
 ## O que cada conta faz
 
@@ -164,17 +108,9 @@ A KavroPay recebe Pix a partir de R$ 0,05 e pede CPF ou CNPJ. Saques vão para q
 | Pagar.me | sim | sim | sim | sim | | chargeback perdido | até 12x | conta bancária cadastrada | sim | |
 | Appmax | sim | sim | sim | sim | | aviso | até 12x | | | |
 | Woovi | sim | | | | sim | aviso e resposta | | | sim (Pix) | sim |
-| EvoPay | sim | | | | | no painel da EvoPay | | | | |
 | Inter | sim | | | | | no app do Inter | | | | |
-| Wyvi Pay | sim | | página segura | | | MED: aviso e resposta (só texto) | | chave Pix | sim (Pix, pessoa física) | sim |
-| Pagmaster | sim | | página segura | | | no painel da Pagmaster | | chave Pix | subcontas (venda inteira) | |
-| ClownPay | sim | | | | | aviso e resposta | | conta cadastrada e chave Pix | | |
-| InvictusPay | sim | sim | | | | aviso | | chave Pix | | |
 | PagBank | sim | sim | cartão salvo | sim | | no painel do PagBank | até 12x | | | |
-| TriboPay | sim | sim | cartão salvo | sim (1ª cobrança) | | no painel da TriboPay | | conta cadastrada | | |
-| RivooPay | sim | | | | | no painel da RivooPay | | | | sim |
 | AbacatePay | sim | | | | | no painel da AbacatePay | | | | |
-| KavroPay | sim | | | | | no painel da KavroPay | | chave Pix | | |
 
 [Cartão salvo](/cards): o cliente digita o cartão uma vez nos campos da SuyPay e qualquer conta marcada aqui cobra, inclusive em [assinaturas](/card-subscriptions).
 
@@ -187,14 +123,11 @@ Algumas contas não aceitam a venda sem certos dados do cliente. A SuyPay sabe d
 | Mercado Pago | e-mail; boleto também pede CPF/CNPJ e endereço |
 | Asaas | CPF ou CNPJ |
 | Efí | CPF ou CNPJ em boleto e cartão; no cartão, e-mail e celular |
+| Woovi | no Pix com vencimento, CPF/CNPJ e endereço completo |
 | Stripe | no boleto, CPF/CNPJ, e-mail e endereço |
 | Pagar.me | CPF ou CNPJ e e-mail; Pix também pede celular, e boleto, endereço |
 | Appmax | e-mail e celular; CPF ou CNPJ em boleto e cartão |
-| Wyvi Pay | CPF ou CNPJ no cartão |
-| ClownPay, InvictusPay, RivooPay | CPF ou CNPJ, e-mail e celular |
-| KavroPay | CPF ou CNPJ |
 | PagBank | CPF ou CNPJ e e-mail; cartão também pede celular, e boleto, endereço |
-| TriboPay | CPF ou CNPJ, e-mail e celular; boleto também pede endereço |
 
 ## Taxas
 

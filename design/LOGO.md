@@ -54,12 +54,12 @@ Tudo cabe numa grade de 10 unidades:
 
 Valem para a logo da SuyPay, para produtos novos (um ícone de recurso, uma sub-marca) e para redesenhar a atual. Saíram de olhar as logos das contas que conectamos e das nossas referências (ver `RESEARCH.md`).
 
-1. **Comece pelo nome em minúsculas.** Woovi, Efí, Pagar.me, Appmax, Stripe, Rivoo e TriboPay escrevem o nome em caixa-baixa; é o que soa como produto, não como banco. Maiúsculas só se o nome pedir.
+1. **Comece pelo nome em minúsculas.** Woovi, Pagar.me, Appmax e Stripe usam caixa-baixa; é o que soa como produto, não como banco. Maiúsculas só se o nome pedir.
 2. **Uma grade, um traço.** Defina altura-x, espessura e raio antes de desenhar e não abra exceção por letra. Se uma letra precisa de outra regra, simplifique a letra, não a regra.
 3. **Só primitivas.** Retas, círculos e arcos de 90° ou 180°. Se não dá para descrever a letra em uma linha de `path` (M, H, V, A), está complicada demais.
 4. **Ache o módulo.** Procure a forma que se repete nas letras (para nós, a curva em U) e construa o resto a partir dela. É isso que faz a logo parecer uma família e não letras soltas.
-5. **O símbolo sai da palavra.** Nada de ícone inventado do lado (cofre, raio, escudo): use uma letra da própria logo, como a TriboPay ("tp") e a Appmax. Teste em 16px antes de aprovar.
-6. **Uma cor carrega a marca.** O nome vai na cor do texto; a cor da marca fica no símbolo. Pintar "pay" de outra cor é o clichê do setor (TriboPay, dezenas de gateways) e não vamos repetir.
-7. **Distância das contas.** A logo não pode lembrar a de uma conta que conectamos: compare lado a lado com a grade de logos do site antes de aprovar. Cor de marca também: azul (Asaas, Mercado Pago), verde (Pagar.me, Woovi, TriboPay), laranja (Efí, Inter) e violeta (Stripe, Appmax) já têm dono.
+5. **O símbolo sai da palavra.** Nada de ícone inventado do lado (cofre, raio, escudo): use uma letra da própria logo, como a Appmax. Teste em 16px antes de aprovar.
+6. **Uma cor carrega a marca.** O nome vai na cor do texto; a cor da marca fica no símbolo. Pintar "pay" de outra cor é um clichê comum do setor.
+7. **Distância das contas.** A logo não pode lembrar a de uma conta que conectamos: compare lado a lado com a grade de logos do site antes de aprovar. Cor de marca também: azul (Asaas, Mercado Pago), verde (Pagar.me, Woovi), laranja (Efí, Inter) e violeta (Stripe, Appmax) já têm dono.
 8. **O arquivo é código.** A logo sai de `design/logo/build.mjs`, com a grade escrita em números. Quem mudar a logo muda o script, roda e confere os SVGs gerados; nunca edita o SVG à mão.
 9. **Teste nos dois temas, em 16, 24, 32 e 96px,** e ao lado dos logos das contas (que são monocromáticos). Use o mesmo Chromium dos screenshots (regra do processo único em `MOTION.md`).

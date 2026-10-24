@@ -38,7 +38,7 @@ export async function resolveSplits(orgId: string, mode: Mode, amount: number, p
   const adapter = getProvider(account.provider)
   if (!adapter.split) throw badRequest(`${adapter.name} não divide pagamentos.`, 'splits')
   if (adapter.split.whole) {
-    // Pagmaster-style: the whole sale is created inside one subaccount
+    // Some providers create the whole sale inside one subaccount rather than splitting it.
     if (stored.length !== 1) throw badRequest(`${adapter.name} não divide uma venda: ela cria a cobrança inteira dentro de uma subconta. Envie uma subconta só, sem amount.`, 'splits')
     if (parts[0].amount != null && parts[0].amount !== amount) throw badRequest(`Na ${adapter.name} a subconta recebe o valor inteiro: envie a parte sem amount (ou com o valor total).`, 'splits')
     if (parts[0].percentage != null) throw badRequest(`Na ${adapter.name} a subconta recebe o valor inteiro: não envie percentage.`, 'splits')

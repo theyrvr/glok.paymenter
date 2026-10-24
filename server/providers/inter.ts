@@ -9,6 +9,7 @@ const HOST: Record<string, string> = {
 }
 const tokens = new Map<string, { value: string; until: number }>()
 const paymentScope = 'cob.write cob.read pix.read pix.write'
+const duePaymentScope = 'cobv.write cobv.read'
 const webhookScope = 'webhook.read webhook.write'
 
 function key(ctx: ProviderContext, scope: string) {
@@ -39,7 +40,7 @@ function call(ctx: ProviderContext, path: string, method: string, body?: string,
           const detail = violation?.razao ?? violation?.mensagem ?? violation?.message
           const message = String(detail ?? parsed?.detail ?? parsed?.title ?? parsed?.message ?? `HTTP ${status}`).slice(0, 300)
           reject(new ProviderError('inter', message, status >= 500 || status === 429 || status === 408, status, undefined,
-            status === 403 && /scope|permiss|habilitad|autorizad/i.test(message) ? 'account_not_enabled' : undefined))
+            (status === 400 || status === 403) && /scope|escopo|permiss|habilitad|autorizad/i.test(message) ? 'missing_scope' : status === 403 ? 'account_not_enabled' : undefined))
         } else resolve(parsed)
       })
     })
@@ -86,9 +87,9 @@ export async function readInterWebhook(ctx: ProviderContext): Promise<string | n
   }
 }
 
-function fromCharge(c: any): ProviderPayment {
+function fromCharge(c: any, cobv = false): ProviderPayment {
   if (!c?.txid || !c.status) throw new ProviderError('inter', 'Resposta incompleta do Inter.', true, 502, undefined, 'provider_unavailable')
-  const expiryTime = c.calendario?.expiracao && c.calendario?.criacao
+  const expiryTime = !cobv && c.calendario?.expiracao && c.calendario?.criacao
     ? new Date(c.calendario.criacao).getTime() + Number(c.calendario.expiracao) * 1000 : NaN
   const expiry = Number.isFinite(expiryTime) ? new Date(expiryTime) : null
   const expired = expiry !== null && expiry.getTime() <= Date.now()
@@ -96,16 +97,38 @@ function fromCharge(c: any): ProviderPayment {
   const pix = c.pix?.[0]
   const refunds: ProviderRefundState[] = (pix?.devolucoes ?? []).map((r: any) => ({ providerRefundId: String(r.id),
     amount: toCents(r.valor ?? 0), status: r.status === 'DEVOLVIDO' ? 'succeeded' : r.status === 'NAO_REALIZADO' ? 'failed' : 'pending' }))
-  return { providerPaymentId: c.txid, status, paidAt: pix?.horario ?? null, endToEndId: pix?.endToEndId ?? null,
+  return { providerPaymentId: `${cobv ? 'cobv:' : ''}${c.txid}`, status, paidAt: pix?.horario ?? null, endToEndId: pix?.endToEndId ?? null,
     refunds,
     nextAction: status === 'pending' && c.pixCopiaECola ? { type: 'pix_qr', qr_code: c.pixCopiaECola,
-      expires_at: expiry?.toISOString() ?? null } : { type: 'none' }, raw: c }
+      expires_at: expiry?.toISOString() ?? null, ...(cobv ? { due_date: c.calendario?.dataDeVencimento ?? null } : {}) } : { type: 'none' }, raw: c }
+}
+
+function chargeRef(providerPaymentId: string) {
+  const cobv = providerPaymentId.startsWith('cobv:')
+  return { cobv, txid: cobv ? providerPaymentId.slice('cobv:'.length) : providerPaymentId }
+}
+
+async function retrieveWebhookCharge(ctx: ProviderContext, txid: string) {
+  try {
+    return fromCharge(await api(ctx, `/cob/${encodeURIComponent(txid)}`), false)
+  } catch (error) {
+    if (!(error instanceof ProviderError) || error.status !== 404) throw error
+    return fromCharge(await api(ctx, `/cobv/${encodeURIComponent(txid)}`, 'GET', undefined, duePaymentScope), true)
+  }
+}
+
+async function cancelIncompleteCharge(ctx: ProviderContext, path: string, txid: string, scope: string) {
+  try {
+    await api(ctx, path, 'PATCH', { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' }, scope)
+  } catch {
+    throw new ProviderError('inter', `O Inter criou a cobrança ${txid}, mas ela ficou sem instruções de pagamento e o cancelamento não foi confirmado. Verifique e cancele-a no painel do Inter antes de cobrar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+  }
 }
 
 export const inter: ProviderAdapter = {
   id: 'inter', name: 'Inter', methods: ['pix'],
   credentialFields: [
-    { key: 'client_id', label: 'Client ID', secret: true },
+    { key: 'client_id', label: 'Client ID', secret: true, help: 'Mantenha cob.write, cob.read, pix.read e pix.write para Pix imediato/devoluções; habilite também cobv.write e cobv.read para gerar e acompanhar Pix com vencimento.' },
     { key: 'client_secret', label: 'Client Secret', secret: true },
     { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true, help: 'Envie o .crt da integração Inter ou cole o conteúdo PEM. A SuyPay usa esse certificado para acessar a API e consultar as cobranças.' },
     { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true, help: 'Envie o .key da mesma integração ou cole o conteúdo PEM.' },
@@ -113,10 +136,10 @@ export const inter: ProviderAdapter = {
     { key: 'account', label: 'Conta corrente', optional: true, help: 'Só quando a integração está ligada a mais de uma conta: número com dígito, sem zeros à esquerda.' },
   ],
   // Public tariff after the monthly allowance; the account's contract and segment may differ.
-  defaultFees: { pix: { pct: 0.9, fixed: 0, min: 10, max: 150,
-    with_due: { pct: 0.99, fixed: 0, min: 10, max: 199 } } },
+  defaultFees: { pix: { pct: 0.9, fixed: 0, min: 10, max: 150 } },
   capabilities: {
     partialRefund: true,
+    pixDueDate: true,
     disputesNote: 'O Inter não avisa MED pela API: as notificações chegam no app e no Internet Banking do Inter, onde a defesa é feita.',
   },
   async verify(ctx) { await token(ctx) },
@@ -124,19 +147,56 @@ export const inter: ProviderAdapter = {
     const txid = createHash('sha256').update(input.reference).digest('hex').slice(0, 32)
     const document = digits(input.customer.document)
     const devedor = document && input.customer.name ? { [document.length === 14 ? 'cnpj' : 'cpf']: document, nome: input.customer.name } : undefined
-    const result = await api(ctx, `/cob/${txid}`, 'PUT', { calendario: { expiracao: (input.expires_in_minutes ?? 1440) * 60 },
-      devedor, valor: { original: toReais(input.amount) }, chave: ctx.credentials.pix_key,
-      solicitacaoPagador: input.description?.slice(0, 140) || undefined })
-    const charge = result?.pixCopiaECola ? result : await api(ctx, `/cob/${txid}`)
-    if (charge?.status === 'ATIVA' && !charge.pixCopiaECola)
-      throw new ProviderError('inter', 'O Inter criou a cobrança sem devolver o código Pix. Tente novamente.', true, 502, undefined, 'provider_unavailable')
-    return fromCharge(charge)
+    const cobv = !!input.pix_due_date
+    const path = `/${cobv ? 'cobv' : 'cob'}/${txid}`
+    let result
+    try {
+      result = await api(ctx, path, 'PUT', { calendario: cobv
+        ? { dataDeVencimento: input.pix_due_date, validadeAposVencimento: 0 }
+        : { expiracao: (input.expires_in_minutes ?? 1440) * 60 },
+        devedor, valor: { original: toReais(input.amount) }, chave: ctx.credentials.pix_key,
+        solicitacaoPagador: input.description?.slice(0, 140) || undefined }, cobv ? duePaymentScope : paymentScope)
+    } catch (error) {
+      if (!(error instanceof ProviderError) || !error.retriable) throw error
+      try {
+        result = await api(ctx, path, 'GET', undefined, cobv ? duePaymentScope : paymentScope)
+      } catch (lookupError) {
+        if (lookupError instanceof ProviderError && lookupError.status === 404) throw error
+        throw new ProviderError('inter', `Não foi possível confirmar se o Inter criou a cobrança ${txid}. Verifique o TXID no painel do Inter antes de tentar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+      }
+    }
+    let charge = result
+    if (!charge?.pixCopiaECola) {
+      try {
+        charge = await api(ctx, path, 'GET', undefined, cobv ? duePaymentScope : paymentScope)
+      } catch (error) {
+        await cancelIncompleteCharge(ctx, path, txid, cobv ? duePaymentScope : paymentScope)
+        throw error
+      }
+    }
+    let payment: ProviderPayment
+    try {
+      payment = fromCharge(charge, cobv)
+    } catch (error) {
+      await cancelIncompleteCharge(ctx, path, txid, cobv ? duePaymentScope : paymentScope)
+      throw error
+    }
+    if (charge?.status === 'ATIVA' && !charge.pixCopiaECola) {
+      await cancelIncompleteCharge(ctx, path, txid, cobv ? duePaymentScope : paymentScope)
+      throw new ProviderError('inter', 'O Inter criou a cobrança sem devolver o código Pix e ela foi cancelada para evitar cobrança sem instruções de pagamento. Tente novamente.', true, 502, undefined, 'provider_unavailable')
+    }
+    return payment
   },
-  async retrieve(ctx, txid) { return fromCharge(await api(ctx, `/cob/${encodeURIComponent(txid)}`)) },
+  async retrieve(ctx, providerPaymentId) {
+    const { cobv, txid } = chargeRef(providerPaymentId)
+    return fromCharge(await api(ctx, `/${cobv ? 'cobv' : 'cob'}/${encodeURIComponent(txid)}`, 'GET', undefined, cobv ? duePaymentScope : paymentScope), cobv)
+  },
   async simulatePayment(ctx, txid) {
     if (ctx.environment !== 'sandbox') throw new ProviderError('inter', 'Simulação disponível apenas no sandbox.', false, 400)
-    const charge = await api(ctx, `/cob/${encodeURIComponent(txid)}`)
-    await api(ctx, `/cob/pagar/${encodeURIComponent(txid)}`, 'POST', { valor: Number(charge?.valor?.original) })
+    const ref = chargeRef(txid)
+    if (ref.cobv) throw new ProviderError('inter', 'A API do Inter não oferece simulação de pagamento para Pix com vencimento.', false, 400)
+    const charge = await api(ctx, `/cob/${encodeURIComponent(ref.txid)}`)
+    await api(ctx, `/cob/pagar/${encodeURIComponent(ref.txid)}`, 'POST', { valor: Number(charge?.valor?.original) })
   },
   async refund(ctx, txid, amount) {
     const p = await this.retrieve(ctx, txid)
@@ -145,14 +205,17 @@ export const inter: ProviderAdapter = {
     const result = await api(ctx, `/pix/${encodeURIComponent(p.endToEndId)}/devolucao/${id}`, 'PUT', { valor: toReais(amount) })
     return { providerRefundId: result?.id ?? id, status: result?.status === 'DEVOLVIDO' ? 'succeeded' : result?.status === 'NAO_REALIZADO' ? 'failed' : 'pending' }
   },
-  async cancel(ctx, txid) { await api(ctx, `/cob/${encodeURIComponent(txid)}`, 'PATCH', { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' }) },
+  async cancel(ctx, providerPaymentId) {
+    const { cobv, txid } = chargeRef(providerPaymentId)
+    await api(ctx, `/${cobv ? 'cobv' : 'cob'}/${encodeURIComponent(txid)}`, 'PATCH', { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' }, cobv ? duePaymentScope : paymentScope)
+  },
   async parseWebhook(ctx, wh) {
     let body: any
     try { body = JSON.parse(wh.body) } catch { throw new ProviderError('inter', 'Aviso inválido.', false, 400, undefined, 'invalid_data') }
     const txid = body?.pix?.[0]?.txid
     if (!txid || !/^[a-zA-Z0-9]{26,35}$/.test(txid)) return null
     // The private per-account URL is checked at the route. Confirm the event with mTLS + OAuth.
-    const p = await this.retrieve(ctx, txid)
+    const p = await retrieveWebhookCharge(ctx, txid)
     return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, endToEndId: p.endToEndId, refunds: p.refunds, raw: p.raw }
   },
 }

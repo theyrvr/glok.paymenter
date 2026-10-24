@@ -42,6 +42,5 @@ const DEFAULT_PROXY_HOSTS = [
   'api.pagar.me',
   'api.mercadopago.com',
   'api.appmax.com.br', 'api.sandboxappmax.com.br',
-  'api.tribopay.com.br',
   'api.pagseguro.com', 'sandbox.api.pagseguro.com',
 ]

@@ -123,7 +123,6 @@ O seu app pode ficar com uma parte de cada venda que ele criar, como numa plataf
 |---|---|---|
 | Asaas | **Split** da venda, direto para a sua carteira | `walletId` da sua conta Asaas |
 | Efí (Pix) | **Split** do Pix, direto para a sua conta Efí | CPF ou CNPJ e número da conta: `12345678909:1234567` |
-| WyviPay, Pagmaster, InvictusPay, ClownPay | **Pix** da conta da empresa para a sua chave, assim que a venda é paga | Sua chave Pix |
 
 - O Pix da taxa aparece nos **Saques** da empresa, marcado como taxa do app. Se a conta ainda não tem o dinheiro disponível (cartão que cai depois), a SuyPay tenta de novo uma vez por dia, por até 30 dias. Uma devolução depois do Pix enviado não traz a taxa de volta.
 - A Efí só divide Pix com o escopo `gn.split.write` ligado na aplicação da empresa, e não devolve um Pix que foi dividido.

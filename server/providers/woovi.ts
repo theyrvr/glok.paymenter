@@ -43,14 +43,16 @@ function customer(c: Customer, withAddress = false) {
   }
 }
 
-function fromCharge(ch: any): ProviderPayment {
+function fromCharge(ch: any, dueDate?: string): ProviderPayment {
   const status = CHARGE[ch.status] ?? 'pending'
+  const cobvDate = dueDate ?? (typeof ch.dueDate === 'string' ? ch.dueDate.slice(0, 10) : null)
+  const cobv = !!dueDate || ch.type === 'OVERDUE' || !!ch.dueDate
   return {
     providerPaymentId: ch.correlationID,
     status,
     fee: ch.paymentMethods?.pix?.fee ?? null,
     paidAt: status === 'succeeded' ? ch.paidAt ?? ch.updatedAt ?? null : null,
-    nextAction: status === 'pending' && ch.brCode ? { type: 'pix_qr', qr_code: ch.brCode, qr_code_base64: null, expires_at: ch.expiresDate ?? null } : { type: 'none' },
+    nextAction: status === 'pending' && ch.brCode ? { type: 'pix_qr', qr_code: ch.brCode, qr_code_base64: null, expires_at: ch.expiresDate ?? null, ...(cobv ? { due_date: cobvDate } : {}) } : { type: 'none' },
     checkoutUrl: ch.paymentLinkUrl ?? null,
     raw: ch,
   }
@@ -81,24 +83,32 @@ export const woovi: ProviderAdapter = {
     { key: 'webhook_secret', label: 'Chave HMAC do webhook', secret: true, optional: true, help: 'Opcional. Os avisos já vêm assinados pela Woovi; com esta chave conferimos também o seu webhook.' },
   ],
   defaultFees: { pix: { pct: 0.8, fixed: 0 } },
-  capabilities: { pixAutomatic: true, pixAutomaticRequires: ['address'], disputes: true, disputeEvidence: { links: 'required', maxText: 500 }, partialRefund: true, hostedCheckout: true },
+  capabilities: { pixAutomatic: true, pixAutomaticRequires: ['address'], pixDueDate: true, pixDueDateRequires: ['document', 'address'], disputes: true, disputeEvidence: { links: 'required', maxText: 500 }, partialRefund: true, hostedCheckout: true },
 
   async verify(ctx) {
     await api(ctx, '/api/v1/charge?limit=1')
   },
 
   async create(ctx, input) {
+    const cobv = !!input.pix_due_date
+    if (cobv && !digits(input.customer.document)) throw new ProviderError('woovi', 'Para Pix com vencimento, a Woovi precisa do CPF ou CNPJ do cliente.', false, 400, undefined, 'missing_document')
+    const a = input.customer.address
+    if (cobv && !(a?.zip && a.street && a.number && a.city && a.state)) throw new ProviderError('woovi', 'Para Pix com vencimento, a Woovi precisa do endereço completo do cliente.', false, 400, undefined, 'invalid_data')
     const r = await api(ctx, '/api/v1/charge', {
       correlationID: input.reference,
       value: input.amount,
       comment: input.description?.slice(0, 140) || undefined,
-      expiresIn: (input.expires_in_minutes ?? 60 * 24) * 60,
-      customer: customer(input.customer),
+      ...(cobv ? {
+        type: 'OVERDUE',
+        dueDate: input.pix_due_date + 'T23:59:59.999-03:00',
+        daysAfterDueDate: 0,
+      } : { expiresIn: (input.expires_in_minutes ?? 60 * 24) * 60 }),
+      customer: customer(input.customer, cobv),
       additionalInfo: [{ key: 'suypay', value: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([key, value]) => ({ key, value }))],
       // virtual parts: the subaccount's balance grows at payment and leaves the main account only when withdrawn
       splits: input.splits?.length ? input.splits.map((p) => ({ pixKey: p.splitRef, value: p.amount, splitType: 'SPLIT_SUB_ACCOUNT' })) : undefined,
     })
-    return fromCharge(r.charge)
+    return fromCharge(r.charge, input.pix_due_date)
   },
 
   async retrieve(ctx, id) {

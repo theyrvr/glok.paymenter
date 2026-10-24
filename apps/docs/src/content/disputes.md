@@ -21,17 +21,14 @@ Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio
 |---|---|---|---|
 | Stripe | chargeback | sim | texto e links, e cada prova no campo próprio (cliente, IP, rastreio, acessos) |
 | Woovi | MED | sim | texto (até 500) e pelo menos um link |
-| ClownPay | MED | sim | texto (10 a 3.000) e de 1 a 10 links |
-| Wyvi Pay | MED | sim | só texto, de 20 a 1.000 caracteres, **sem links** |
 | Efí | MED (a SuyPay consulta todo dia e ao abrir Contestações) | sim | texto de 20 a 1.000 caracteres |
 | Mercado Pago | chargeback | não, responda no painel do Mercado Pago | |
 | Asaas | chargeback | não, responda no painel do Asaas | |
 | Appmax | chargeback | não, responda no painel da Appmax | |
-| InvictusPay | MED e chargeback | não, responda no painel da InvictusPay | |
 | Pagar.me | chargeback perdido | não, a defesa é no painel do Pagar.me | |
-| Inter, EvoPay, TriboPay, RivooPay, Pagmaster, PagBank, KavroPay | não avisam pela API | responda no painel da conta | |
+| Inter, PagBank | não avisam pela API | responda no painel da conta | |
 
-Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections). Na Efí, a aplicação precisa dos escopos `gn.infractions.read` e `gn.infractions.write`; na Wyvi Pay, a chave precisa de `disputa:responder`.
+Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections). Na Efí, a aplicação precisa dos escopos `gn.infractions.read` e `gn.infractions.write`.
 
 > A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A SuyPay confere o tamanho do texto e os links de acordo com a conta antes de mandar.
 
@@ -39,7 +36,7 @@ Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado
 
 Toda contestação ganha uma defesa assim que chega, MED ou chargeback, sem você fazer nada. A SuyPay junta as provas da venda, escreve o texto (com IA; se a IA estiver fora do ar, por um modelo com os mesmos fatos) e:
 
-- Nas contas que recebem a defesa pela API (Woovi, ClownPay, Wyvi Pay, Efí, Stripe), **envia na hora**, no tamanho e com os links que cada conta aceita. Na lista aparece **Defesa enviada**.
+- Nas contas que recebem a defesa pela API (Woovi, Efí, Stripe), **envia na hora**, no tamanho e com os links que cada conta aceita. Na lista aparece **Defesa enviada**.
 - Nas outras, a defesa fica pronta em **Contestações**: abra, copie e cole no painel da conta.
 - Se o envio falhar, o texto vem preenchido em **Responder** para você conferir e mandar. A SuyPay também tenta de novo todo dia.
 
@@ -100,7 +97,7 @@ O objeto `dispute` traz tudo em `auto_defense`: `text`, `urls`, `sent`, `error`,
 
 ## Responder
 
-Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. Nas contas que aceitam links, junte links públicos das provas: nota fiscal, comprovante de entrega, conversa. Na Wyvi Pay, descreva as provas só no texto: ela recusa qualquer link.
+Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. Nas contas que aceitam links, junte links públicos das provas: nota fiscal, comprovante de entrega, conversa.
 
 ```bash
 curl https://SEU-DOMINIO/api/v1/disputes/dp_.../evidence \

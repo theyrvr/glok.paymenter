@@ -44,7 +44,8 @@ export function PaymentDetail() {
   const subName = (sid: string) => subs?.data?.find((x: any) => x.id === sid)?.name ?? sid
   // subaccounts' parts and the fee of the app that created it (when it was charged): both leave the company's net
   const splitTotal = (p?.splits ?? []).reduce((t: number, x: any) => t + x.amount, 0) + (p?.application_fee && p.application_fee.status !== 'skipped' ? p.application_fee.amount : 0)
-  const canSimulate = !!catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities?.simulate_payment
+  const providerCapabilities = catalog?.data?.find((c: any) => c.id === p?.provider)?.capabilities
+  const canSimulate = !!providerCapabilities?.simulate_payment && (!p?.pix_due_date || !!providerCapabilities?.pix_due_date_simulation)
   useEffect(() => { if (p) setWatch(['requires_method', 'pending', 'processing'].includes(p.status)) }, [p?.status]) // eslint-disable-line
   const can = useCan()
   const [busy, setBusy] = useState<string | null>(null)
@@ -124,7 +125,7 @@ export function PaymentDetail() {
             </div>
           </Card>}
           {na?.type === 'pix_qr' && p.status === 'pending' && (
-            <Card title="Pix para o cliente pagar" subtitle={na.expires_at ? `Vale até ${date(na.expires_at)}` : undefined}>
+            <Card title="Pix para o cliente pagar" subtitle={na.due_date || p.pix_due_date ? `Vencimento em ${date(na.due_date ?? p.pix_due_date, false)}` : na.expires_at ? `Vale até ${date(na.expires_at)}` : undefined}>
               <div className="qr">
                 <Qr value={na.qr_code} image={na.qr_code_base64} />
                 <div className="stack grow" style={{ gap: 10, width: '100%', minWidth: 0 }}>

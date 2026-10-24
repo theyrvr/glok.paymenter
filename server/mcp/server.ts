@@ -43,7 +43,7 @@ const tools: Tool[] = [
   {
     name: 'create_payment',
     title: 'Create payment',
-    description: 'Create a Pix, boleto or card charge. SuyPay routes it to the best connected gateway (cost/availability rules) with automatic failover, skipping accounts that need customer data you did not send. Amount in cents (BRL). Returns the payment with next_action (Pix QR code, boleto line) and payment_url, a page you can send to the customer. If status is "failed", read failure_reason (plain Portuguese) and failure_code.',
+    description: 'Create a Pix, boleto or card charge. For a Pix charge with a due date (CobV), provide pix_due_date. SuyPay routes it to a compatible gateway with automatic failover. Amount in cents (BRL). Returns the payment with next_action and payment_url.',
     inputSchema: obj({
       method: { type: 'string', enum: ['pix', 'boleto', 'card'] },
       amount: { type: 'integer', minimum: 1, description: 'Cents. 1990 = R$ 19,90' },
@@ -57,6 +57,7 @@ const tools: Tool[] = [
       card_id: { type: 'string', description: 'For card: a card saved in SuyPay (card_..., see list_cards). Any account that takes saved cards can charge it, with failover' },
       installments: { type: 'integer', minimum: 1, maximum: 21 },
       expires_in_minutes: { type: 'integer', minimum: 5 },
+      pix_due_date: { type: 'string', format: 'date', description: 'Optional Pix CobV due date (YYYY-MM-DD); only valid with Pix. Asaas QR codes remain valid for up to 12 months after due date; Efí, Inter and Woovi are configured with zero extra days. Woovi requires the customer CPF/CNPJ and full address.' },
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
       splits: {
         type: 'array', description: 'Send part of the amount to subaccounts (see list_subaccounts). Each part has amount (cents) or percentage of the gross amount. The main account keeps the rest and pays the fees.',
@@ -77,12 +78,13 @@ const tools: Tool[] = [
   {
     name: 'create_payment_link',
     title: 'Create payment link',
-    description: 'Create a payment link: a page (payment_url) where the customer chooses how to pay (Pix, card or boleto, or only the ones in payment_methods) and completes any data the account needs. Send payment_url to the customer. A refused card reopens the link with the reason, so the customer can try again. Amount in cents (BRL).',
+    description: 'Create a payment link: the customer chooses an available method and completes any data the account needs. pix_due_date creates a Pix-only link for a Pix CobV due-date charge. Amount in cents (BRL).',
     inputSchema: obj({
       amount: { type: 'integer', minimum: 1, description: 'Cents. 1990 = R$ 19,90' },
       description: { type: 'string' },
       customer: obj({ name: { type: 'string' }, email: { type: 'string' }, document: { type: 'string', description: 'CPF/CNPJ. If missing, the page asks the customer when the chosen method needs it' }, phone: { type: 'string' } }, ['name']),
       payment_methods: { type: 'array', items: { type: 'string', enum: ['pix', 'card', 'boleto'] }, description: 'Limit the methods offered. Default: every method a connected account takes' },
+      pix_due_date: { type: 'string', format: 'date', description: 'Optional Pix CobV due date (YYYY-MM-DD); link will offer Pix only. Asaas QR codes remain valid for up to 12 months after due date; Efí, Inter and Woovi are configured with zero extra days. Woovi requires the customer CPF/CNPJ and full address.' },
       expires_in_minutes: { type: 'integer', minimum: 5 },
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
       idempotency_key: { type: 'string' },
@@ -110,7 +112,7 @@ const tools: Tool[] = [
   {
     name: 'simulate_test_payment',
     title: 'Confirm a sandbox payment',
-    description: 'Confirm a pending test payment through the SuyPay test account or the sandbox endpoint of the account (Asaas, Inter, RivooPay). Requires a test API key. Other providers must use their own documented sandbox flow.',
+    description: 'Confirm a pending test payment through the SuyPay test account or the sandbox endpoint of the account (Asaas, Inter, AbacatePay). Requires a test API key. Other providers must use their own documented sandbox flow.',
     inputSchema: obj({ id: { type: 'string', description: 'pay_... payment id' } }, ['id']),
     run: async (a, { id }) => {
       if (a.mode !== 'test') throw new ApiError(400, 'invalid_request', 'Use uma chave de teste para simular pagamentos.')

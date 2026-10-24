@@ -202,7 +202,7 @@ function NewDestination({ onClose }: { onClose: () => void }) {
         <Input value={form.key} onChange={(e) => setForm({ ...form, key: mask(e.target.value) })} inputMode={['cpf', 'cnpj', 'phone'].includes(form.key_type) ? 'numeric' : undefined} autoComplete="off" />
       </Field>
       <Field label="Nome do titular" optional><Input value={form.holder_name} onChange={(e) => setForm({ ...form, holder_name: e.target.value })} /></Field>
-      <Field label="CPF ou CNPJ do titular" optional hint="Algumas contas (ClownPay) pedem o titular para transferir a terceiros."><Input value={form.holder_document} onChange={(e) => setForm({ ...form, holder_document: maskDocument(e.target.value) })} inputMode="numeric" /></Field>
+      <Field label="CPF ou CNPJ do titular" optional><Input value={form.holder_document} onChange={(e) => setForm({ ...form, holder_document: maskDocument(e.target.value) })} inputMode="numeric" /></Field>
     </Dialog>
   )
 }

@@ -55,6 +55,19 @@ export const deviceSchema = z.object({
   fingerprints: z.record(z.enum(['mercadopago', 'pagarme', 'pagbank', 'asaas', 'appmax', 'stripe']), z.string().trim().max(200)).optional(),
 }).strict('Em device, use user_agent, session_id e fingerprints.')
 
+const brazilDate = () => {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+const pixDueDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a data de vencimento no formato AAAA-MM-DD.')
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00.000Z`)
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+  }, 'A data de vencimento não existe no calendário.')
+  .refine((value) => value >= brazilDate(), 'A data de vencimento não pode estar no passado.')
+
 export const createPaymentSchema = z.object({
   method: z.enum(['pix', 'card', 'boleto']).optional(),
   amount: z.number().int().positive().max(100_000_000),
@@ -71,6 +84,8 @@ export const createPaymentSchema = z.object({
   /** A link (no method): only these methods are offered to the buyer. Without it, every method an account takes. */
   payment_methods: z.array(z.enum(['pix', 'card', 'boleto'])).min(1, 'Escolha ao menos uma forma em payment_methods.').optional(),
   expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
+  /** Create a Pix COBV rather than an immediate COB; links with this field offer Pix only. */
+  pix_due_date: pixDueDateSchema.optional(),
   metadata: metadataSchema.default({}),
   /** Skip routing and force a specific connected account */
   provider_account_id: z.string().optional(),
@@ -82,6 +97,16 @@ export const createPaymentSchema = z.object({
   device: deviceSchema.optional(),
   /** OAuth apps only: the app's fee on this sale, in cents, up to what the company accepted (default: all of it) */
   application_fee_amount: z.number().int().min(0).optional(),
+}).superRefine((input, ctx) => {
+  if (input.pix_due_date && input.method && input.method !== 'pix') {
+    ctx.addIssue({ code: 'custom', path: ['pix_due_date'], message: 'Pix com vencimento só pode ser usado com method "pix".' })
+  }
+  if (input.pix_due_date && input.method === 'pix' && input.expires_in_minutes != null) {
+    ctx.addIssue({ code: 'custom', path: ['expires_in_minutes'], message: 'Pix com vencimento usa pix_due_date; expires_in_minutes só pode limitar o tempo para escolher em um link.' })
+  }
+  if (input.pix_due_date && input.payment_methods?.some((method) => method !== 'pix')) {
+    ctx.addIssue({ code: 'custom', path: ['payment_methods'], message: 'Um link Pix com vencimento só pode oferecer payment_methods ["pix"].' })
+  }
 })
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>
 /** How a saved card is being used: the buyer paying now, or a recurring cycle charged without the buyer */
@@ -98,8 +123,11 @@ export function contextFor(a: AccountRow): ProviderContext {
 }
 
 /** Fields the provider needs that this customer is missing ("document", "email"...) */
-export function missingFields(adapter: ProviderAdapter, method: Method, c: Customer) {
-  return lacking(adapter.capabilities?.requires?.[method] ?? [], c)
+export function missingFields(adapter: ProviderAdapter, method: Method, c: Customer, pixDueDate = false) {
+  return lacking([
+    ...(adapter.capabilities?.requires?.[method] ?? []),
+    ...(pixDueDate && method === 'pix' ? adapter.capabilities?.pixDueDateRequires ?? [] : []),
+  ], c)
 }
 
 type Field = 'document' | 'email' | 'phone' | 'address'
@@ -112,7 +140,7 @@ const lacking = (need: Field[], c: Customer) => {
 const FINGERPRINTS = ['mercadopago']
 
 /** Public links can ask the buyer for fields missing at creation time. The same routing decision is used at creation and payment. */
-export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null; application_fee?: StoredAppFee | null }, customer: Customer) {
+export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null; application_fee?: StoredAppFee | null; pix_due_date?: string | Date | null }, customer: Customer) {
   const methods: Method[] = []
   const requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
@@ -122,19 +150,25 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   let fingerprints: string[] = []
   const vaultOn = vaultConfigured(envForMode(payment.mode))
   const receivers = await feeReceivers(payment.application_fee)
-  for (const method of (['pix', 'card', 'boleto'] as Method[]).filter((m) => !payment.payment_methods?.length || payment.payment_methods.includes(m))) {
+  const requestedMethods = payment.pix_due_date ? ['pix'] : ['pix', 'card', 'boleto']
+  for (const method of (requestedMethods as Method[]).filter((m) => !payment.payment_methods?.length || payment.payment_methods.includes(m))) {
     const candidates = payment.provider_account_id
       ? await sql<AccountRow[]>`select * from provider_accounts where id = ${payment.provider_account_id} and org_id = ${payment.org_id} and enabled = true and environment = ${envForMode(payment.mode)} and ${method} = any(methods)`
-      : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {})).candidates.map((c) => c.account)
-    const splitOk = (account: AccountRow) => (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)) && feeAccountOk(payment.application_fee, receivers, account, method)
+      : (await decideRoute(payment.org_id, payment.mode, method, Number(payment.amount), payment.metadata ?? {}, 1, payment.pix_due_date ? 'with_due' : 'immediate')).candidates.map((c) => c.account)
+    const splitOk = (account: AccountRow) => (!payment.pix_due_date || !!getProvider(account.provider).capabilities?.pixDueDate) && (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)) && feeAccountOk(payment.application_fee, receivers, account, method)
     const vaulted = method === 'card' && vaultOn ? candidates.filter((a) => getProvider(a.provider).capabilities?.vaultCard && splitOk(a)) : []
     const capable = vaulted.length ? vaulted : candidates.filter((account) => (method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout) && splitOk(account))
     if (!capable.length) continue
     methods.push(method)
-    requirements[method] = capable.map((account) => {
+    const needed = capable.map((account) => {
       const adapter = getProvider(account.provider)
-      return [...new Set([...missingFields(adapter, method, customer), ...(vaulted.length ? lacking(adapter.capabilities!.vaultCard!.requires ?? [], customer) : [])])]
-    }).sort((a, b) => a.length - b.length)[0]
+      return [...new Set([...missingFields(adapter, method, customer, !!payment.pix_due_date), ...(vaulted.length ? lacking(adapter.capabilities!.vaultCard!.requires ?? [], customer) : [])])]
+    })
+    // CobV can route through any capable account. Collect the union so the first provider can accept it
+    // without relying on failover to an account with weaker customer-data requirements.
+    requirements[method] = payment.pix_due_date
+      ? [...new Set(needed.flat())]
+      : needed.sort((a, b) => a.length - b.length)[0]
     if (method === 'card') {
       cardFields = vaulted.length > 0; wallets = !cardFields && capable[0].provider === 'stripe'
       if (cardFields) fingerprints = [...new Set(vaulted.map((a) => a.provider).filter((p) => FINGERPRINTS.includes(p)))]
@@ -236,7 +270,8 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     if (input.method && !resolved.adapter.split!.methods.includes(input.method)) throw badRequest(`${resolved.adapter.name} só divide pagamentos por ${resolved.adapter.split!.methods.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')}.`, 'method')
     // the main account pays the fee out of what is left: the parts can't eat into it
     const fee = input.method ? estimateFee(resolved.account, input.method, input.amount, input.card?.installments ?? 1,
-      { freeUsed: input.method === 'pix' && resolved.account.fees?.pix?.free_monthly != null ? await freePixUsed(resolved.account.id) : undefined }) : 0
+      { pixType: input.method === 'pix' ? input.pix_due_date ? 'with_due' : 'immediate' : undefined,
+        freeUsed: input.method === 'pix' && resolved.account.fees?.pix?.free_monthly != null ? await freePixUsed(resolved.account.id) : undefined }) : 0
     const total = resolved.splits.reduce((t, p) => t + p.amount, 0) + (appFee?.amount ?? 0)
     if (appFee && resolved.whole) throw badRequest(`${resolved.adapter.name} cria a venda inteira dentro da subconta: não sobra parte para a taxa do app.`, 'splits')
     if (appFee?.required && !feeAccountOk(appFee, await feeReceivers(appFee), resolved.account, input.method ?? 'pix')) throw badRequest(`A conta dessas subcontas (${resolved.adapter.name}) não repassa a taxa de ${appFee.app_name}.`, 'splits')
@@ -250,13 +285,18 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode)) throw badRequest('Essa conta não está disponível para o link de pagamento.', 'provider_account_id')
   }
+  if (input.pix_due_date && input.provider_account_id) {
+    const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
+    if (!account || !account.enabled || account.environment !== envForMode(mode) || !getProvider(account.provider).capabilities?.pixDueDate)
+      throw badRequest('A conta escolhida não aceita Pix com vencimento. Escolha uma conta compatível ou deixe a SuyPay rotear a cobrança.', 'provider_account_id')
+  }
   if (appFee && input.provider_account_id && appFee.required) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     const receivers = await feeReceivers(appFee)
     if (account && !(input.method ? [input.method] : ['pix', 'card', 'boleto']).some((m) => feeAccountOk(appFee, receivers, account, m))) throw badRequest(`Essa conta (${getProvider(account.provider).name}) não repassa a taxa de ${appFee.app_name}.`, 'provider_account_id')
   }
   if (input.method && input.payment_methods) throw badRequest('payment_methods é para links (sem method). Com method, a cobrança já vai por essa forma.', 'payment_methods')
-  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.payment_methods, application_fee: appFee }, input.customer)).methods.length) {
+  if (!input.method && !(await publicMethodOptions({ org_id: orgId, mode, amount: input.amount, metadata: input.metadata, provider_account_id: input.provider_account_id, splits, payment_methods: input.pix_due_date ? ['pix'] : input.payment_methods, pix_due_date: input.pix_due_date, application_fee: appFee }, input.customer)).methods.length) {
     const only = input.payment_methods?.map((m) => ({ pix: 'Pix', card: 'cartão', boleto: 'boleto' }[m])).join(', ')
     throw badRequest(only
       ? `Nenhuma conta conectada${mode === 'test' ? ' no modo de teste' : ''} recebe ${only} pelo link. Conecte uma conta que aceite ${only} ou confira as regras de roteamento.`
@@ -272,7 +312,8 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
       id: id('pay'), org_id: orgId, mode, method: input.method ?? null, status: input.method ? 'processing' : 'requires_method', amount: input.amount, currency: input.currency,
       description: input.description ?? null, customer_id: customer.id, metadata: input.metadata as any, idempotency_key: idempotencyKey ?? null, created_by: opts.createdBy ?? null,
       provider_account_id: !input.method ? input.provider_account_id ?? null : null, splits: splits ? sql.json(splits as any) : null,
-      payment_methods: !input.method && input.payment_methods ? sql.array([...new Set(input.payment_methods)]) : null,
+      payment_methods: !input.method && (input.pix_due_date || input.payment_methods) ? sql.array(input.pix_due_date ? ['pix'] : [...new Set(input.payment_methods!)]) : null,
+      pix_due_date: input.pix_due_date ?? null,
       card_id: input.card?.id ?? null, subscription_id: opts.subscriptionId ?? null, tracking: cleanTracking(input.tracking) as any,
       application_fee: appFee ? sql.json(appFee as any) : null,
       client: input.customer.ip ? sql.json({ ip: input.customer.ip }) : null,
@@ -353,9 +394,10 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
     const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!a) throw notFound('Conta')
     if (!a.enabled || a.environment !== envForMode(mode) || !a.methods.includes(input.method)) throw badRequest('Essa conta não está disponível para esta cobrança.', 'provider_account_id')
+    if (input.pix_due_date && !getProvider(a.provider).capabilities?.pixDueDate) throw badRequest(`${getProvider(a.provider).name} não aceita Pix com vencimento.`, 'provider_account_id')
     candidates = [a]
   } else {
-    const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata, input.card?.installments ?? 1)
+    const route = await decideRoute(orgId, mode, input.method, input.amount, input.metadata, input.card?.installments ?? 1, input.pix_due_date ? 'with_due' : 'immediate')
     candidates = route.candidates.map((c) => c.account)
     ruleId = route.rule?.id ?? null
   }
@@ -388,7 +430,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       continue
     }
     // Rules before calling anyone: an account that can't take this sale is skipped, not failed
-    const missing = missingFields(adapter, input.method, input.customer)
+    const missing = missingFields(adapter, input.method, input.customer, !!input.pix_due_date)
     if (missing.length) {
       lastError = `${adapter.name} precisa de ${missing.map((f) => FIELD_LABEL[f]).join(' e ')} do cliente.`
       lastCode = FIELD_CODE[missing[0]]
@@ -412,7 +454,8 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
     }
     // the account pays its own fee out of what is left: the app's part can't eat into it
     if ((appPart || appPix) && appFee!.amount + (splits ?? []).reduce((t, x) => t + x.amount, 0) + estimateFee(account, input.method, input.amount, input.card?.installments ?? 1,
-      { freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined }) >= input.amount) {
+      { pixType: input.method === 'pix' ? input.pix_due_date ? 'with_due' : 'immediate' : undefined,
+        freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined }) >= input.amount) {
       lastError = `A taxa de ${appFee!.app_name} e a taxa da ${adapter.name} somadas passam do valor da venda.`
       lastCode = 'invalid_data'
       await skip(account, lastError)
@@ -436,7 +479,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
     try {
       const request = (saved: string | undefined, idem: string) => adapter.create(contextFor(account), {
         reference: payment.id, method: input.method, amount: input.amount, currency: input.currency, description: input.description,
-        customer: input.customer, expires_in_minutes: input.expires_in_minutes,
+        customer: input.customer, expires_in_minutes: input.expires_in_minutes, pix_due_date: input.pix_due_date,
         card: stored
           ? { vault: stored.vault, saved, installments: input.card?.installments, holder_name: stored.row.holder_name, ...cardUse }
           : input.card,
@@ -474,7 +517,8 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       if (stored?.cvc && res.status === 'succeeded') await cards!.dropCvc(orgId, mode, stored.row.id, stored.row.vault_token).catch((e) => console.error(`[card ${stored.row.id}] cvc`, (e as Error).message))
       await sql`insert into payment_attempts ${sql({ id: id('att'), payment_id: payment.id, provider_account_id: account.id, provider: account.provider, method: input.method, status: 'succeeded', latency_ms: latency })}`
       const fee = res.fee ?? estimateFee(account, input.method, input.amount, input.card?.installments ?? 1,
-        { freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined })
+        { pixType: input.method === 'pix' ? input.pix_due_date ? 'with_due' : 'immediate' : undefined,
+          freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined })
       const [updated] = await sql`
         update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
@@ -533,7 +577,7 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
   // Lock the row and read its current status inside the update: two copies of the same webhook arriving together
   // then run one after the other, and only the first one sees a change (one event, not two).
   const [updated] = await sql.begin(async (tx): Promise<any[]> => {
-    const [cur] = await tx`select status, fee, provider_account_id, method, amount from payments where id = ${payment.id} for update`
+    const [cur] = await tx`select status, fee, provider_account_id, method, amount, pix_due_date from payments where id = ${payment.id} for update`
     const status = settle(cur.status, ev.status!)
     let fee = ev.fee ?? cur.fee
     if (ev.fee == null && cur.method === 'pix' && cur.provider_account_id && status === 'succeeded' && cur.status !== 'succeeded') {
@@ -543,7 +587,8 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
         await tx`select pg_advisory_xact_lock(hashtext(${cur.provider_account_id}))`
         const paidAt = ev.paidAt ? new Date(ev.paidAt) : new Date()
         const used = await freePixUsed(cur.provider_account_id, paidAt, payment.id, tx)
-        fee = estimateFee(account as unknown as Pick<AccountRow, 'provider' | 'fees'>, 'pix', Number(cur.amount), 1, { freeUsed: used })
+        fee = estimateFee(account as unknown as Pick<AccountRow, 'provider' | 'fees'>, 'pix', Number(cur.amount), 1,
+          { pixType: cur.pix_due_date ? 'with_due' : 'immediate', freeUsed: used })
       }
     }
     const rows = await tx`
@@ -733,11 +778,12 @@ export async function simulatePaid(orgId: string, paymentId: string) {
   if (p.status !== 'pending') throw badRequest('Este pagamento não está mais em aberto.')
   const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id} and org_id = ${orgId}`
   if (!a || a.environment !== 'sandbox' || a.provider !== p.provider) throw badRequest('Conta de teste indisponível para esta cobrança.')
+  const adapter = getProvider(p.provider)
+  if (p.pix_due_date && !adapter.capabilities?.simulatePixDueDate) throw badRequest(`${adapter.name} não oferece confirmação de teste para Pix com vencimento.`)
   if (p.provider === 'sandbox') {
     const res = await sandboxMarkPaid(p.provider_payment_id)
     return applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: { simulated: true } })
   }
-  const adapter = getProvider(p.provider)
   if (!adapter.simulatePayment) throw badRequest(`A ${adapter.name} não oferece confirmação de teste pela API. Use o ambiente de testes da conta.`)
   try { await adapter.simulatePayment(contextFor(a), p.provider_payment_id) }
   catch (e) {

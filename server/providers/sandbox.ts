@@ -49,7 +49,7 @@ export const sandbox: ProviderAdapter = {
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [{ key: 'fail_rate', label: 'Simular falhas (de 0 a 1)', optional: true, help: '0.2 = uma em cada cinco vendas falha. Bom para ver a troca de conta acontecendo.' }],
   defaultFees: { pix: { pct: 0.5, fixed: 0 }, card: { pct: 2.5, fixed: 30 }, boleto: { pct: 0, fixed: 200 } },
-  capabilities: { pixAutomatic: true, pixAutomaticAlways: true, publicCardCheckout: true, vaultCard: {}, disputes: true, disputeEvidence: { links: 'optional' }, partialRefund: true, maxInstallments: 12 },
+  capabilities: { pixAutomatic: true, pixAutomaticAlways: true, pixDueDate: true, simulatePixDueDate: true, publicCardCheckout: true, vaultCard: {}, disputes: true, disputeEvidence: { links: 'optional' }, partialRefund: true, maxInstallments: 12 },
 
   async create({ credentials }, input) {
     const failRate = Number(credentials.fail_rate ?? 0)
@@ -68,7 +68,8 @@ export const sandbox: ProviderAdapter = {
       raw: { amount: input.amount, refunded: 0, splits: input.splits ?? [] },
       nextAction:
         input.method === 'pix'
-          ? { type: 'pix_qr', qr_code: pixPayload(input.amount, input.reference), qr_code_base64: null, expires_at: new Date(Date.now() + (input.expires_in_minutes ?? 60) * 60_000).toISOString() }
+          ? { type: 'pix_qr', qr_code: pixPayload(input.amount, input.reference), qr_code_base64: null,
+              ...(input.pix_due_date ? { due_date: input.pix_due_date } : { expires_at: new Date(Date.now() + (input.expires_in_minutes ?? 60) * 60_000).toISOString() }) }
           : input.method === 'boleto'
             ? { type: 'boleto', digitable_line: '23793.38128 60000.000003 00000.000400 1 ' + String(9000 + Math.floor(Math.random() * 999)) + String(input.amount).padStart(10, '0'), barcode: null, url: null, due_date: new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10) }
             : { type: 'none' },

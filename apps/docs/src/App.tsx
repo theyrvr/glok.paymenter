@@ -150,7 +150,7 @@ function Home({ onSearch }: { onSearch: () => void }) {
       </section>
       <section className="home-logos">
         <span>Contas que você pode conectar</span>
-        <div>{['mercadopago', 'asaas', 'efi', 'stripe', 'woovi', 'inter', 'wyvipay', 'clownpay'].map((p) => <ProviderLogo key={p} provider={p} size="md" />)}</div>
+        <div>{['mercadopago', 'asaas', 'efi', 'stripe', 'woovi', 'inter', 'pagarme', 'pagbank', 'appmax', 'abacatepay'].map((p) => <ProviderLogo key={p} provider={p} size="md" />)}</div>
       </section>
     </div>
   )

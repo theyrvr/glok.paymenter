@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { request } from 'node:https'
 import { digits, http, metaPairs, ProviderError, toCents, toReais, type DisputeStatus, type PaymentStatus, type ProviderAdapter, type ProviderDispute, type ProviderContext, type ProviderPayment, type RefundStatus, type SplitPart } from './types.js'
 
@@ -56,7 +57,11 @@ function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Rec
         let json: any = data
         try { json = data ? JSON.parse(data) : null } catch { /* text */ }
         const s = res.statusCode ?? 500
-        if (s >= 400) reject(new ProviderError('efi', json?.mensagem ?? json?.error_description ?? `HTTP ${s}`, s >= 500 || s === 429, s, json))
+        if (s >= 400) {
+          const message = json?.mensagem ?? json?.error_description ?? `HTTP ${s}`
+          const code = s === 401 ? 'invalid_credentials' : s === 403 && /scope|escopo|permiss|autoriza/i.test(message) ? 'missing_scope' : s === 403 ? 'account_not_enabled' : undefined
+          reject(new ProviderError('efi', message, s >= 500 || s === 429, s, json, code))
+        }
         else resolve(json)
       })
     })
@@ -96,20 +101,69 @@ function normalizeCharge(d: any): ProviderPayment {
   }
 }
 
-async function normalizeCob(ctx: ProviderContext, c: any): Promise<ProviderPayment> {
+async function normalizeCob(ctx: ProviderContext, c: any, cobv = false): Promise<ProviderPayment> {
   const status = COB_STATUS[c.status] ?? 'pending'
   // each devolução has the id SuyPay chose when asking for it (or the one made in the Efí app)
   const devolucoes = c.pix?.[0]?.devolucoes
   const out: ProviderPayment = {
-    providerPaymentId: `pix:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c,
+    providerPaymentId: `${cobv ? 'pixv' : 'pix'}:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c,
     endToEndId: c.pix?.[0]?.endToEndId ?? null,
     refunds: Array.isArray(devolucoes) ? devolucoes.map((d: any) => ({ providerRefundId: String(d.id), amount: toCents(d.valor), status: DEVOLUCAO[d.status] ?? 'pending' })) : undefined,
   }
-  if (status === 'pending' && c.loc?.id) {
-    const qr = await pix(ctx, 'GET', `/v2/loc/${c.loc.id}/qrcode`)
-    out.nextAction = { type: 'pix_qr', qr_code: qr.qrcode ?? c.pixCopiaECola, qr_code_base64: String(qr.imagemQrcode ?? '').replace(/^data:image\/png;base64,/, '') }
+  if (status === 'pending' && (c.loc?.id || c.pixCopiaECola)) {
+    const qr = c.loc?.id ? await pix(ctx, 'GET', `/v2/loc/${c.loc.id}/qrcode`) : {}
+    const code = qr.qrcode ?? c.pixCopiaECola
+    if (code) out.nextAction = { type: 'pix_qr', qr_code: code, qr_code_base64: String(qr.imagemQrcode ?? '').replace(/^data:image\/png;base64,/, ''),
+      ...(cobv ? { due_date: c.calendario?.dataDeVencimento ?? null } : {}) }
   }
   return out
+}
+
+async function normalizeCreatedCob(ctx: ProviderContext, charge: any, cobv = false) {
+  let payment: ProviderPayment
+  try {
+    payment = await normalizeCob(ctx, charge, cobv)
+  } catch (error) {
+    try {
+      await pix(ctx, 'PATCH', `/v2/${cobv ? 'cobv' : 'cob'}/${encodeURIComponent(charge.txid)}`, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' })
+    } catch {
+      throw new ProviderError('efi', `A cobrança Pix ${charge.txid} foi criada, mas a Efí não confirmou o cancelamento após falha ao obter o QR Code. Verifique e cancele essa cobrança no painel da Efí antes de cobrar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+    }
+    throw error
+  }
+  if (payment.status === 'pending' && (payment.nextAction?.type !== 'pix_qr' || !payment.nextAction.qr_code?.trim())) {
+    try {
+      await pix(ctx, 'PATCH', `/v2/${cobv ? 'cobv' : 'cob'}/${encodeURIComponent(charge.txid)}`, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' })
+    } catch {
+      throw new ProviderError('efi', `A cobrança Pix ${charge.txid} foi criada sem QR Code e a Efí não confirmou o cancelamento. Verifique e cancele essa cobrança no painel da Efí antes de cobrar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+    }
+    throw new ProviderError('efi', 'A Efí criou a cobrança sem devolver o QR Code e ela foi cancelada para evitar uma cobrança sem instruções de pagamento. Tente novamente.', true, 502, undefined, 'provider_unavailable')
+  }
+  return payment
+}
+
+async function createPixCob(ctx: ProviderContext, txid: string, cobv: boolean, body: unknown) {
+  const path = `/v2/${cobv ? 'cobv' : 'cob'}/${encodeURIComponent(txid)}`
+  let charge
+  try {
+    charge = await pix(ctx, 'PUT', path, body)
+  } catch (error) {
+    if (!(error instanceof ProviderError) || !error.retriable) throw error
+    try {
+      charge = await pix(ctx, 'GET', path)
+    } catch (lookupError) {
+      if (lookupError instanceof ProviderError && lookupError.status === 404) throw error
+      throw new ProviderError('efi', `Não foi possível confirmar se a Efí criou a cobrança ${txid}. Verifique o TXID no painel da Efí antes de tentar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+    }
+  }
+  if (charge?.txid && charge?.status) return charge
+  try {
+    charge = await pix(ctx, 'GET', path)
+  } catch {
+    throw new ProviderError('efi', `A Efí respondeu sem confirmar os dados da cobrança ${txid}. Verifique o TXID no painel da Efí antes de tentar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+  }
+  if (!charge?.txid || !charge?.status) throw new ProviderError('efi', `A Efí não confirmou os dados da cobrança ${txid}. Verifique o TXID no painel da Efí antes de tentar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+  return charge
 }
 
 /**
@@ -117,7 +171,7 @@ async function normalizeCob(ctx: ProviderContext, c: any): Promise<ProviderPayme
  * fixed parts, linked to the charge before anyone pays it. The part is "<CPF or CNPJ>:<account number>" of the
  * receiver. The Efí application needs the gn.split.write scope. Efí can't refund a charge that was split.
  */
-async function splitCob(ctx: ProviderContext, txid: string, amount: number, parts: SplitPart[]) {
+async function splitCob(ctx: ProviderContext, txid: string, amount: number, parts: SplitPart[], cobv = false) {
   const repasses = parts.map((p) => {
     const [doc, conta] = p.splitRef.split(':')
     return { tipo: 'fixo', valor: toReais(p.amount), favorecido: { [doc.length > 11 ? 'cnpj' : 'cpf']: doc, conta } }
@@ -127,11 +181,24 @@ async function splitCob(ctx: ProviderContext, txid: string, amount: number, part
       descricao: `SuyPay ${txid}`.slice(0, 80), lancamento: { imediato: true },
       split: { divisaoTarifa: 'assumir_total', minhaParte: { tipo: 'fixo', valor: toReais(amount - parts.reduce((t, p) => t + p.amount, 0)) }, repasses },
     })
-    await pix(ctx, 'PUT', `/v2/gn/split/cob/${txid}/vinculo/${cfg.id}`)
+    await pix(ctx, 'PUT', `/v2/gn/split/${cobv ? 'cobv' : 'cob'}/${txid}/vinculo/${cfg.id}`)
   } catch (e) {
     // the charge exists but would pay without the split: never handed to the buyer
     const forbidden = e instanceof ProviderError && (e.status === 401 || e.status === 403)
     throw new ProviderError('efi', forbidden ? 'Para dividir o Pix na Efí, ative o escopo gn.split.write na aplicação da API.' : `Split do Pix na Efí: ${(e as Error).message}`, !forbidden && e instanceof ProviderError && e.retriable, e instanceof ProviderError ? e.status : undefined, undefined, forbidden ? 'account_not_enabled' : undefined)
+  }
+}
+
+async function splitCharge(ctx: ProviderContext, txid: string, amount: number, parts: SplitPart[], cobv = false) {
+  try {
+    await splitCob(ctx, txid, amount, parts, cobv)
+  } catch (error) {
+    try {
+      await pix(ctx, 'PATCH', `/v2/${cobv ? 'cobv' : 'cob'}/${encodeURIComponent(txid)}`, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' })
+    } catch {
+      throw new ProviderError('efi', `A cobrança Pix ${txid} foi criada, mas o split falhou e a Efí não confirmou o cancelamento. Verifique e cancele essa cobrança no painel da Efí antes de cobrar novamente.`, false, 502, undefined, 'charge_unconfirmed')
+    }
+    throw error
   }
 }
 
@@ -140,7 +207,7 @@ export const efi: ProviderAdapter = {
   name: 'Efí Bank',
   methods: ['pix', 'card', 'boleto'],
   credentialFields: [
-    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Para a SuyPay acompanhar e responder MED, ative na aplicação os escopos gn.infractions.read e gn.infractions.write.' },
+    { key: 'client_id', label: 'Client ID', help: 'Na Efí: API › Aplicações. Ative cobv.write e cobv.read para Pix com vencimento; para a SuyPay acompanhar e responder MED, ative também gn.infractions.read e gn.infractions.write.' },
     { key: 'client_secret', label: 'Client Secret', secret: true },
     { key: 'pix_key', label: 'Chave Pix', optional: true, help: 'Necessária para receber por Pix.' },
     { key: 'certificate', label: 'Certificado (.p12 em base64)', secret: true, optional: true, multiline: true, help: 'Necessário para Pix. Baixe na Efí em API › Meus certificados.' },
@@ -148,7 +215,7 @@ export const efi: ProviderAdapter = {
   ],
   defaultFees: { pix: { pct: 1.19, fixed: 0 }, card: { pct: 3.49, fixed: 29 }, boleto: { pct: 0, fixed: 345 } },
   capabilities: {
-    partialRefund: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] },
+    partialRefund: true, pixDueDate: true, hostedCheckout: true, maxInstallments: 12, requires: { card: ['document', 'email', 'phone'], boleto: ['document'] },
     // MED by API in production only; the application needs the gn.infractions.read/write scopes
     disputes: true, disputeEvidence: { links: 'optional', minText: 20, maxText: 1000 },
   },
@@ -164,7 +231,21 @@ export const efi: ProviderAdapter = {
     const doc = digits(input.customer.document)
     if (input.method === 'pix') {
       if (!ctx.credentials.pix_key) throw new ProviderError('efi', 'Para receber Pix pela Efí, adicione a sua chave Pix na conta conectada.', true, 400, undefined, 'account_not_enabled')
-      const c = await pix(ctx, 'POST', '/v2/cob', {
+      if (input.pix_due_date) {
+        const txid = createHash('sha256').update(input.reference).digest('hex').slice(0, 32)
+        const c = await createPixCob(ctx, txid, true, {
+          calendario: { dataDeVencimento: input.pix_due_date, validadeAposVencimento: 0 },
+          devedor: doc ? { [doc.length > 11 ? 'cnpj' : 'cpf']: doc, nome: input.customer.name } : undefined,
+          valor: { original: toReais(input.amount) },
+          chave: ctx.credentials.pix_key,
+          solicitacaoPagador: input.description?.slice(0, 140),
+          infoAdicionais: [{ nome: 'suypay', valor: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([nome, valor]) => ({ nome, valor }))],
+        })
+        if (input.splits?.length) await splitCharge(ctx, c.txid, input.amount, input.splits, true)
+        return normalizeCreatedCob(ctx, c, true)
+      }
+      const txid = createHash('sha256').update(input.reference).digest('hex').slice(0, 32)
+      const c = await createPixCob(ctx, txid, false, {
         calendario: { expiracao: (input.expires_in_minutes ?? 60) * 60 },
         devedor: doc ? { [doc.length > 11 ? 'cnpj' : 'cpf']: doc, nome: input.customer.name } : undefined,
         valor: { original: toReais(input.amount) },
@@ -172,8 +253,8 @@ export const efi: ProviderAdapter = {
         solicitacaoPagador: input.description?.slice(0, 140),
         infoAdicionais: [{ nome: 'suypay', valor: input.reference }, ...metaPairs(input.metadata, 49, 50, 200).map(([nome, valor]) => ({ nome, valor }))],
       })
-      if (input.splits?.length) await splitCob(ctx, c.txid, input.amount, input.splits)
-      return normalizeCob(ctx, c)
+      if (input.splits?.length) await splitCharge(ctx, c.txid, input.amount, input.splits)
+      return normalizeCreatedCob(ctx, c)
     }
     const customer: Record<string, unknown> = { name: input.customer.name, email: input.customer.email ?? undefined, phone_number: digits(input.customer.phone) || undefined }
     if (doc.length > 11) customer.juridical_person = { corporate_name: input.customer.name, cnpj: doc }
@@ -206,14 +287,14 @@ export const efi: ProviderAdapter = {
 
   async retrieve(ctx, id) {
     const [kind, ref] = id.split(':')
-    if (kind === 'pix') return normalizeCob(ctx, await pix(ctx, 'GET', `/v2/cob/${ref}`))
+    if (kind === 'pix' || kind === 'pixv') return normalizeCob(ctx, await pix(ctx, 'GET', `/v2/${kind === 'pixv' ? 'cobv' : 'cob'}/${encodeURIComponent(ref)}`), kind === 'pixv')
     return normalizeCharge(await cob(ctx, `/v1/charge/${ref}`))
   },
 
   async refund(ctx, id, amount, method) {
     const [kind, ref] = id.split(':')
-    if (kind === 'pix') {
-      const c = await pix(ctx, 'GET', `/v2/cob/${ref}`)
+    if (kind === 'pix' || kind === 'pixv') {
+      const c = await pix(ctx, 'GET', `/v2/${kind === 'pixv' ? 'cobv' : 'cob'}/${encodeURIComponent(ref)}`)
       const e2e = c.pix?.[0]?.endToEndId
       if (!e2e) throw new ProviderError('efi', 'Esse Pix ainda não foi pago.', false, 400, undefined, 'not_refundable')
       const rid = `rf${Date.now()}`
@@ -227,7 +308,7 @@ export const efi: ProviderAdapter = {
 
   async cancel(ctx, id) {
     const [kind, ref] = id.split(':')
-    if (kind === 'pix') await pix(ctx, 'PATCH', `/v2/cob/${ref}`, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' })
+    if (kind === 'pix' || kind === 'pixv') await pix(ctx, 'PATCH', `/v2/${kind === 'pixv' ? 'cobv' : 'cob'}/${encodeURIComponent(ref)}`, { status: 'REMOVIDA_PELO_USUARIO_RECEBEDOR' })
     else await cob(ctx, `/v1/charge/${ref}/cancel`, { method: 'PUT' })
   },
 
@@ -235,7 +316,16 @@ export const efi: ProviderAdapter = {
     let body: any = {}
     try { body = JSON.parse(wh.body || '{}') } catch { body = Object.fromEntries(new URLSearchParams(wh.body)) }
     if (Array.isArray(body.pix) && body.pix[0]?.txid) {
-      const p = await this.retrieve(ctx, `pix:${body.pix[0].txid}`)
+      let charge
+      let cobv = false
+      try {
+        charge = await pix(ctx, 'GET', `/v2/cob/${encodeURIComponent(body.pix[0].txid)}`)
+      } catch (error) {
+        if (!(error instanceof ProviderError) || error.status !== 404) throw error
+        charge = await pix(ctx, 'GET', `/v2/cobv/${encodeURIComponent(body.pix[0].txid)}`)
+        cobv = true
+      }
+      const p = await normalizeCob(ctx, charge, cobv)
       return { providerPaymentId: p.providerPaymentId, status: p.status, paidAt: p.paidAt, fee: null, endToEndId: p.endToEndId, refunds: p.refunds, raw: body }
     }
     if (body.notification) {

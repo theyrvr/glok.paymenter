@@ -83,6 +83,8 @@ providerRoutes.get('/providers', (c) =>
       fee_lookup: !!p.fetchFees, webhook_events: webhookEvents[p.id] ?? [],
       capabilities: {
         pix_automatic: !!p.pixAutomatic, pix_automatic_always: !!p.capabilities?.pixAutomaticAlways,
+        pix_due_date: !!p.capabilities?.pixDueDate, pix_due_date_requires: p.capabilities?.pixDueDateRequires ?? [],
+        pix_due_date_simulation: !!p.capabilities?.simulatePixDueDate,
         pix_automatic_requires: p.capabilities?.pixAutomaticRequires ?? [],
         disputes: !!p.capabilities?.disputes, dispute_evidence: p.submitDisputeEvidence ? (p.capabilities?.disputeEvidence ?? { links: 'optional' }) : null,
         disputes_note: p.capabilities?.disputesNote ?? null, disputes_polled: !!p.listDisputes,

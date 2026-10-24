@@ -15,8 +15,8 @@ import { serializeFee } from './serialize.js'
  *
  * On each payment the app creates, the fee is one more part of the provider's split: the merchant's own account
  * sends it straight to the developer's account at that provider (Asaas walletId, Efí account). SuyPay never holds
- * the money. A provider that can't split that way but sends Pix by API to any key (WyviPay, Pagmaster, InvictusPay,
- * ClownPay...) pays it as a Pix from the merchant's account to the developer's key once the sale is paid (`pix`): a payout of the company,
+ * the money. A provider that can't split that way but sends Pix by API to any key pays it as a Pix from the merchant's
+ * account to the developer's key once the sale is paid (pix): a payout of the company,
  * listed in its Saques like any other. An account that can do neither is skipped (`required`, the default: the
  * app only sells where it is paid) or charges without the fee, which then shows as "skipped".
  *

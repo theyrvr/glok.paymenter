@@ -1,5 +1,6 @@
 // @ts-nocheck -- Mocks Node's overloaded https.request to exercise the adapter without Inter credentials.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -15,6 +16,10 @@ test('Inter webhook uses scoped OAuth and expired Pix is not offered for payment
   const calls: any[] = []
   let registered = ''
   let charge: any = null
+  let dueCharge: any = null
+  const dueReference = 'inter-cobv-create-test'
+  const dueTxid = createHash('sha256').update(dueReference).digest('hex').slice(0, 32)
+  let failDuePutOnce = true
   try {
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(dir, 'client.key'), '-out', join(dir, 'client.crt'), '-days', '1', '-subj', '/CN=inter-test'], { stdio: 'ignore' })
     https.request = ((options: any, callback: any) => {
@@ -24,7 +29,14 @@ test('Inter webhook uses scoped OAuth and expired Pix is not offered for payment
         let statusCode = 200
         let result: any = null
         if (options.path === '/oauth/v2/token') result = { access_token: 'webhook-token', expires_in: 3600 }
-        else if (options.path.startsWith('/pix/v2/cob/')) result = charge
+        else if (options.path.startsWith('/pix/v2/cobv/')) {
+          if (options.path === `/pix/v2/cobv/${dueCharge?.txid}` && options.method === 'PUT' && failDuePutOnce) { statusCode = 503; failDuePutOnce = false }
+          else result = options.path === `/pix/v2/cobv/${dueCharge?.txid}` ? dueCharge : null
+        }
+        else if (options.path.startsWith('/pix/v2/cob/')) {
+          if (options.path === `/pix/v2/cob/${charge?.txid}`) result = charge
+          else statusCode = 404
+        }
         else if (options.method === 'PUT') { registered = JSON.parse(body).webhookUrl; statusCode = 204 }
         else if (options.method === 'GET' && registered) result = { webhookUrl: registered }
         else statusCode = 404
@@ -59,6 +71,19 @@ test('Inter webhook uses scoped OAuth and expired Pix is not offered for payment
     assert.deepEqual(expired.nextAction, { type: 'none' })
     charge.status = 'CONCLUIDA'
     assert.equal((await inter.retrieve(ctx, charge.txid)).status, 'succeeded')
+    dueCharge = { txid: dueTxid, status: 'ATIVA', pixCopiaECola: '000201...COBV', calendario: { dataDeVencimento: '2026-11-10', validadeAposVencimento: 0 } }
+    const created = await inter.create(ctx, { reference: dueReference, method: 'pix', amount: 499, currency: 'BRL', customer: { name: 'Maria Silva' }, pix_due_date: '2026-11-10', notificationUrl: url, idempotencyKey: 'inter-cobv-test', returnUrl: url })
+    assert.equal(created.providerPaymentId, `cobv:${dueTxid}`)
+    assert.equal(calls.filter((c) => c.options.path === `/pix/v2/cobv/${dueTxid}` && c.options.method === 'PUT').length, 1)
+    assert.ok(calls.some((c) => c.options.path === `/pix/v2/cobv/${dueTxid}` && c.options.method === 'GET'))
+    const due = await inter.retrieve(ctx, `cobv:${dueCharge.txid}`)
+    assert.equal(due.providerPaymentId, `cobv:${dueCharge.txid}`)
+    assert.equal(due.nextAction.due_date, '2026-11-10')
+    const event = await inter.parseWebhook(ctx, { headers: {}, body: JSON.stringify({ pix: [{ txid: dueCharge.txid }] }), query: {}, webhookSecret: 'unused' })
+    assert.equal(event.providerPaymentId, `cobv:${dueCharge.txid}`)
+    assert.ok(calls.some((c) => c.options.path === '/oauth/v2/token' && new URLSearchParams(c.body).get('scope') === 'cobv.write cobv.read'))
+    await inter.cancel(ctx, `cobv:${dueCharge.txid}`, 'pix')
+    assert.ok(calls.some((c) => c.options.path === `/pix/v2/cobv/${dueCharge.txid}` && c.options.method === 'PATCH'))
   } finally {
     https.request = original
     syncBuiltinESMExports()

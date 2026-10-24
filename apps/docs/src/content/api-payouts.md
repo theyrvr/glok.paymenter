@@ -40,7 +40,7 @@ Para a conta cadastrada no provedor, use `"destination": { "type": "account" }`.
   "status": "processing",
   "amount": 150000,
   "fee": 50,
-  "provider": "wyvipay",
+  "provider": "pagarme",
   "destination": { "type": "pix_key", "key_type": "email", "key": "m***@empresa.com.br", "label": "Conta da Maria" },
   "uncertain": false,
   "failure_code": null,
@@ -50,7 +50,7 @@ Para a conta cadastrada no provedor, use `"destination": { "type": "account" }`.
 
 ## Quando a conta não responde
 
-A resposta vem com `status: "processing"` e `uncertain: true`. **Não crie outro saque.** A SuyPay consulta a conta de novo (pelo webhook dela, por `POST /payouts/:id/sync` e uma vez por dia). Nas contas que garantem que a mesma chave devolve a mesma transferência (Wyvi Pay, Pagmaster, ClownPay, Stripe), a SuyPay recupera o saque sozinha; nas outras, confira o extrato da conta.
+A resposta vem com `status: "processing"` e `uncertain: true`. **Não crie outro saque.** A SuyPay consulta a conta de novo (pelo webhook dela, por `POST /payouts/:id/sync` e uma vez por dia). Na conta Stripe, que garante que a mesma chave devolve a mesma transferência, a SuyPay recupera o saque sozinha; nas outras, confira o extrato da conta.
 
 ## Avisos
 

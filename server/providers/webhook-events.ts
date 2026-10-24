@@ -32,36 +32,9 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Disputas MED', events: ['OPENPIX:DISPUTE_CREATED', 'OPENPIX:DISPUTE_ACCEPTED', 'OPENPIX:DISPUTE_REJECTED', 'OPENPIX:DISPUTE_CANCELED'] },
     { feature: 'Pix Automático', events: ['PIX_AUTOMATIC_APPROVED', 'PIX_AUTOMATIC_REJECTED', 'PIX_AUTOMATIC_COBR_CREATED', 'PIX_AUTOMATIC_COBR_APPROVED', 'PIX_AUTOMATIC_COBR_REJECTED', 'PIX_AUTOMATIC_COBR_COMPLETED'] },
   ],
-  evopay: [{ feature: 'Cobranças Pix', events: [], setup: 'A EvoPay recebe o endereço em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
   inter: [{ feature: 'Cobranças Pix', events: [], setup: 'A SuyPay cadastra o webhook Pix pela API do Inter e confere cada aviso consultando a cobrança na API.' }],
-  wyvipay: [
-    { feature: 'Cobranças Pix e cartão', events: ['cobranca.paga', 'cobranca.expirada', 'cobranca.cancelada', 'cobranca.estornada'], setup: 'Crie o destino em Webhooks no painel da Wyvi Pay (ou por POST /webhooks) com o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
-    { feature: 'Devoluções', events: ['reembolso.solicitado', 'reembolso.falhou'] },
-    { feature: 'Transferências', events: ['transferencia.concluida', 'transferencia.falhou'] },
-    { feature: 'MED', events: ['med.aberto', 'med.atualizado', 'med.prazo_perto', 'med.encerrado', 'med.respondido', 'med.resposta_recusada'] },
-    { feature: 'Subcontas', events: ['subconta.criada', 'subconta.atualizada', 'subconta.bloqueada', 'subconta.desbloqueada'] },
-  ],
-  pagmaster: [
-    { feature: 'Cobranças Pix e cartão', events: ['payment.pending', 'payment.paid', 'payment.expired', 'payment.failed'], setup: 'Em Integrações › Webhooks, cadastre o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
-    { feature: 'Transferências e saques das subcontas', events: ['transfer.pending', 'transfer.completed', 'transfer.failed', 'transfer.cancelled'] },
-  ],
-  clownpay: [
-    { feature: 'Cobranças Pix', events: ['payment.pending', 'payment.paid', 'payment.failed', 'payment.canceled', 'payment.refunded', 'payment.chargeback'], setup: 'Em Integrações › Webhooks, crie o webhook com o endereço de avisos e cole o segredo mostrado em Contas conectadas.' },
-    { feature: 'Saques', events: ['withdrawal.pending', 'withdrawal.processing', 'withdrawal.paid', 'withdrawal.failed', 'withdrawal.canceled', 'withdrawal.refunded'] },
-    { feature: 'MED', events: ['med.opened', 'med.updated', 'med.closed'] },
-  ],
-  invictuspay: [
-    { feature: 'Cobranças', events: ['EVENT:CHARGE_PAID', 'EVENT:CHARGE_EXPIRED', 'EVENT:CHARGE_REFUND'], setup: 'A SuyPay manda o endereço de avisos em cada cobrança. Para saques, cadastre o mesmo endereço em Webhooks com o evento de saque.' },
-    { feature: 'Saques', events: ['EVENT:CASH_OUT'] },
-  ],
   pagbank: [{ feature: 'Cobranças Pix, cartão e boleto', events: [], setup: 'O PagBank recebe o endereço de avisos (notification_urls) em cada pedido. Não é preciso cadastrar nada no painel.' }],
-  tribopay: [{ feature: 'Cobranças Pix e boleto', events: [], setup: 'A TriboPay recebe o endereço de avisos (postback_url) em cada cobrança. Não é preciso cadastrar eventos no painel.' }],
   abacatepay: [{ feature: 'Cobranças Pix', events: ['transparent.completed', 'transparent.refunded', 'transparent.disputed', 'transparent.lost'], setup: 'Em Integrações › Webhooks da AbacatePay, crie um webhook com o endereço de avisos, a versão 2 e esses eventos. Escolha um secret e cole também em Contas conectadas.' }],
-  kavropay: [
-    { feature: 'Cobranças Pix', events: ['payment.paid', 'payment.expired', 'payment.refunded'], setup: 'A KavroPay recebe o endereço de avisos em cada cobrança. Para saques, crie um webhook em Webhooks no painel da KavroPay com o endereço de avisos e cole o segredo whsec_ em Contas conectadas.' },
-    { feature: 'Saques', events: ['withdrawal.completed', 'withdrawal.failed'] },
-  ],
-  rivoopay: [{ feature: 'Cobranças Pix', events: ['charge.paid', 'charge.received', 'charge.expired'], setup: 'Cadastre o endereço de avisos em Webhooks no painel da RivooPay (ou por POST /webhook) com esses eventos.' }],
   efi: [
     { feature: 'Boleto e cartão', events: [], setup: 'A Efí recebe a URL em cada cobrança; não é preciso selecionar eventos no painel.' },
     { feature: 'Pix', events: [], setup: 'Cadastre a URL como webhook da sua chave Pix na Efí. O aviso traz o txid da cobrança.' },

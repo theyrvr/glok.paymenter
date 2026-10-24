@@ -34,7 +34,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'subaccounts', title: 'Subcontas e split', desc: 'Divida cada venda com vendedores e parceiros' },
   ] },
   { tab: 'guides', section: 'Contas e roteamento', items: [
-    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Pagar.me, PagBank, Appmax, Woovi, Inter, AbacatePay, KavroPay e outras' },
+    { slug: 'connections', title: 'Conectar contas', desc: 'Mercado Pago, Asaas, Efí, Stripe, Pagar.me, PagBank, Appmax, Woovi, Inter e AbacatePay' },
     { slug: 'rules', title: 'Regras', desc: 'Escolha por qual conta cada venda passa' },
     { slug: 'reconciliation', title: 'Conferência', desc: 'Tudo conferido com as contas, todo dia' },
     { slug: 'protection', title: 'Proteção contra fraude', desc: 'Teste de cartões, limites, lista de bloqueio e sinais de risco' },

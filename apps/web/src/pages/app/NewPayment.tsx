@@ -9,9 +9,15 @@ import { money } from '../../lib/format'
 import { Button, Dialog, Field, Input, MoneyInput, Notice, Segmented, Select, Stepper, providerName, useToast } from '../../ui'
 import { CustomerFields, emptyCustomer, toCustomer, type CustomerForm } from './CustomerFields'
 
-type Method = 'pix' | 'boleto' | 'card' | 'choose'
+type Method = 'pix' | 'pix_due' | 'choose' | 'choose_due' | 'boleto' | 'card'
 
 const EXPIRY = [{ value: 30, label: '30 min' }, { value: 60, label: '1 hora' }, { value: 1440, label: '1 dia' }, { value: 4320, label: '3 dias' }]
+
+function todayInBrazil() {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
+}
 
 export function NewPayment({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate()
@@ -25,6 +31,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [token, setToken] = useState('')
   const [installments, setInstallments] = useState(1)
   const [expiry, setExpiry] = useState(60)
+  const [pixDueDate, setPixDueDate] = useState('')
   const [more, setMore] = useState(false)
   const [meta, setMeta] = useState<[string, string][]>([])
   const [ip, setIp] = useState('')
@@ -36,9 +43,16 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
 
   // card without a token from the merchant's own form: a link where the buyer types the card on SuyPay's page
   const cardLink = method === 'card' && !token.trim()
+  const duePix = method === 'pix_due' || method === 'choose_due'
+  const choiceLink = method === 'choose' || method === 'choose_due'
+  const dueAccounts = list.filter((a: any) => a.methods?.includes('pix') && a.caps?.pix_due_date)
   const linkCard = (a: any) => a.methods?.includes('card') && (a.caps?.public_card_checkout || a.caps?.vault_card)
   // on a link the page asks the buyer for what an account needs, so nothing is required here
-  const req = method === 'choose' || cardLink
+  const req = method === 'choose_due'
+    ? { able: dueAccounts, required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 }
+    : method === 'pix_due'
+      ? requirements(dueAccounts, 'pix', true)
+      : method === 'choose' || cardLink
     ? { able: list.filter((a: any) => cardLink ? linkCard(a) : a.methods?.includes('pix') || a.methods?.includes('boleto') || linkCard(a)), required: [] as ReturnType<typeof requirements>['required'], hints: {}, maxInstallments: 1 }
     : requirements(list, method)
   const missing = req.required.filter((n) => n === 'address' ? false : !customer[n].trim())
@@ -49,17 +63,18 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
     try {
       const p = await api('/v1/payments', {
         body: {
-          method: method === 'choose' || cardLink ? undefined : method, payment_methods: cardLink ? ['card'] : undefined, amount, description: description || undefined,
+          method: choiceLink || cardLink ? undefined : method === 'pix_due' ? 'pix' : method, payment_methods: cardLink ? ['card'] : undefined,
+          pix_due_date: duePix ? pixDueDate : undefined, amount, description: description || undefined,
           customer: { ...toCustomer(customer, false), ip: ip.trim() || undefined },
           metadata: Object.fromEntries(meta.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v])),
           card: method === 'card' && !cardLink ? { token: token.trim(), installments } : undefined,
-          expires_in_minutes: method === 'pix' || method === 'choose' || cardLink ? expiry : undefined,
+          expires_in_minutes: method === 'pix' || choiceLink || cardLink ? expiry : undefined,
           splits: splits.some((p) => p.id) ? splits.filter((p) => p.id).map((p) => p.mode === 'all' ? { subaccount_id: p.id } : p.mode === 'pct' ? { subaccount_id: p.id, percentage: p.pct } : { subaccount_id: p.id, amount: p.cents }) : undefined,
         },
         headers: { 'Idempotency-Key': crypto.randomUUID() },
       })
       onClose()
-      setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false); setSplits([])
+      setCustomer(emptyCustomer); setDescription(''); setToken(''); setInstallments(1); setMeta([]); setIp(''); setMore(false); setSplits([]); setPixDueDate('')
       if (p.status === 'failed') toast('A cobrança não passou. Veja o motivo.', 'bad')
       else if (method === 'card' && !cardLink && p.status === 'succeeded') toast('Pagamento aprovado')
       else if (p.payment_url) {
@@ -75,23 +90,27 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
 
   return (
     <Dialog open={open} onClose={onClose} title="Nova cobrança" description={s.mode === 'test' ? 'Modo de teste: nenhum dinheiro de verdade.' : undefined}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (ready && !req.able.length)} onClick={submit}>Criar cobrança</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={customer.name.trim().length < 2 || amount <= 0 || missing.length > 0 || (duePix && !pixDueDate) || (ready && !req.able.length)} onClick={submit}>Criar cobrança</Button></>}>
       {error && !error.param && <Notice tone="bad">{error.message}</Notice>}
       <Field label="Quem escolhe a forma de pagamento"><Select block value={method} onChange={(m) => { setMethod(m); setError(null) }} options={[
-        { value: 'choose', label: 'O cliente, pelo link' }, { value: 'pix', label: 'Pix' }, { value: 'boleto', label: 'Boleto' }, { value: 'card', label: 'Cartão' },
+        { value: 'choose', label: 'O cliente, pelo link' }, { value: 'choose_due', label: 'Pix com vencimento, pelo link' }, { value: 'pix', label: 'Pix imediato' }, { value: 'pix_due', label: 'Pix com vencimento' }, { value: 'boleto', label: 'Boleto' }, { value: 'card', label: 'Cartão' },
       ]} /></Field>
       {ready && !req.able.length && (
         <Notice tone="warn" action={<Button size="sm" onClick={() => { onClose(); nav('/app/connections?connect=1') }}>Conectar conta</Button>}>
-          Nenhuma conta conectada {s.mode === 'test' ? 'no modo de teste ' : ''}aceita {method === 'choose' ? 'pagamentos' : method === 'card' ? 'cartão' : method === 'pix' ? 'Pix' : 'boleto'}.
+          Nenhuma conta conectada {s.mode === 'test' ? 'no modo de teste ' : ''}aceita {method === 'choose' ? 'pagamentos' : method === 'choose_due' || method === 'pix_due' ? 'Pix com vencimento' : method === 'card' ? 'cartão' : method === 'pix' ? 'Pix' : 'boleto'}.
         </Notice>
       )}
       <Field label="Valor" error={errors.amount}><MoneyInput size="lg" value={amount} onChange={setAmount} /></Field>
       <CustomerFields value={customer} onChange={setCustomer} required={req.required} hints={req.hints} errors={errors} />
       <Field label="Descrição" optional hint="Aparece para o cliente no Pix e no boleto." error={errors.description}><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Pedido 1042" /></Field>
-      {(method === 'pix' || method === 'choose' || cardLink) && (
+      {duePix && <Field label="Vencimento do Pix" error={errors.pix_due_date} hint="As regras após o vencimento dependem do PSP: o Asaas mantém o QR válido por até 12 meses; Efí, Inter e Woovi estão configurados sem dias extras. O PSP ajusta fins de semana e feriados.">
+        <Input type="date" min={todayInBrazil()} value={pixDueDate} onChange={(e) => setPixDueDate(e.target.value)} />
+      </Field>}
+      {(method === 'pix' || choiceLink || cardLink) && (
         <Field label={method === 'pix' ? 'O Pix vale por' : 'O link vale por'}><Segmented size="sm" value={expiry} onChange={setExpiry} options={EXPIRY} /></Field>
       )}
       {method === 'choose' && <p className="field-msg">O link mostra apenas as formas disponíveis nas contas conectadas. CPF, e-mail e endereço podem ser necessários para boleto e algumas contas.</p>}
+      {method === 'choose_due' && <p className="field-msg">O link oferece somente Pix com vencimento e só passa por contas compatíveis.</p>}
       {method === 'card' && (
         <div className={cardLink ? undefined : 'grid grid-2'}>
           <Field label="Token do cartão" optional error={errors['card.token']}
@@ -157,17 +176,19 @@ function SplitEditor({ value, onChange, subaccounts, amount, accounts, method, e
   const first = subaccounts.find((x) => x.id === value.find((p) => p.id)?.id)
   const account = first && accounts.find((a: any) => a.id === first.provider_account_id)
   const split = account?.caps?.split
-  const options = subaccounts.filter((x) => !first || x.provider_account_id === first.provider_account_id)
+  const duePix = method === 'pix_due' || method === 'choose_due'
+  const options = subaccounts.filter((x) => (!first || x.provider_account_id === first.provider_account_id) && (!duePix || accounts.find((a: any) => a.id === x.provider_account_id)?.caps?.pix_due_date))
   const set = (i: number, patch: Partial<Part>) => onChange(value.map((p, j) => (j === i ? { ...p, ...patch } : p)))
   const cents = (p: Part) => (p.mode === 'pct' ? Math.floor((amount * p.pct) / 100) : p.cents)
   const total = value.filter((p) => p.id).reduce((t, p) => t + cents(p), 0)
-  const methodOk = !split || method === 'choose' || split.methods.includes(method)
+  const normalizedMethod = duePix ? 'pix' : method
+  const methodOk = !split || method === 'choose' || split.methods.includes(normalizedMethod) && (!duePix || !!account?.caps?.pix_due_date)
   const rows = useRowKeys(value.length)
   useEffect(() => {
     if (split?.whole && value.length && (value[0].mode !== 'all' || value.length > 1)) onChange([{ ...value[0], mode: 'all' }])
   }, [split?.whole, value]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!value.length) return <Button variant="ghost" size="sm" icon={<I.split />} onClick={() => onChange([{ id: '', mode: 'brl', cents: 0, pct: 10 }])} style={{ alignSelf: 'flex-start' }}>Dividir o valor com subcontas</Button>
-  // Pagmaster-style accounts don't divide a sale: the whole charge is created inside one subaccount
+  // Some accounts receive the whole charge inside one subaccount instead of splitting it.
   if (split?.whole) {
     const p = value[0]
     return (

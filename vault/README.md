@@ -1,6 +1,6 @@
 # SuyPay Vault
 
-O cofre de cartões da SuyPay. Ele guarda o cartão uma vez e deixa a SuyPay cobrá-lo em qualquer conta conectada: Asaas, Pagar.me, PagBank, Mercado Pago, Appmax e TriboPay. Também é ele que permite a assinatura por cartão. O desenho segue o [card vault do Hyperswitch](https://github.com/juspay/hyperswitch-card-vault).
+O cofre de cartões da SuyPay. Ele guarda o cartão uma vez e deixa a SuyPay cobrá-lo em qualquer conta conectada: Asaas, Pagar.me, PagBank, Mercado Pago e Appmax. Também é ele que permite a assinatura por cartão. O desenho segue o [card vault do Hyperswitch](https://github.com/juspay/hyperswitch-card-vault).
 
 ## Por que um projeto separado
 

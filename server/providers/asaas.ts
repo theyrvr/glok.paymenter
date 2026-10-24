@@ -68,7 +68,7 @@ function transfer(t: any): ProviderPayout {
 
 const FREQ = { weekly: 'WEEKLY', monthly: 'MONTHLY', quarterly: 'QUARTERLY', semiannually: 'SEMIANNUALLY', annually: 'ANNUALLY' } as const
 
-async function enrich(ctx: ProviderContext, p: any): Promise<ProviderPayment> {
+async function enrich(ctx: ProviderContext, p: any, dueDate?: string): Promise<ProviderPayment> {
   let status = STATUS[p.status] ?? 'pending'
   if (status === 'succeeded' && p.refunds?.length) status = 'partially_refunded'
   const out: ProviderPayment = {
@@ -88,7 +88,7 @@ async function enrich(ctx: ProviderContext, p: any): Promise<ProviderPayment> {
   if (status !== 'pending') return out
   if (p.billingType === 'PIX' && !p.pixAutomaticAuthorizationId) {
     const qr = await api(ctx, `/payments/${p.id}/pixQrCode`)
-    out.nextAction = { type: 'pix_qr', qr_code: qr.payload, qr_code_base64: qr.encodedImage, expires_at: qr.expirationDate }
+    out.nextAction = { type: 'pix_qr', qr_code: qr.payload, qr_code_base64: qr.encodedImage, expires_at: qr.expirationDate, ...(dueDate ? { due_date: dueDate } : {}) }
   } else if (p.billingType === 'BOLETO') {
     const f = await api(ctx, `/payments/${p.id}/identificationField`).catch(() => null)
     out.nextAction = { type: 'boleto', barcode: f?.barCode, digitable_line: f?.identificationField, url: p.bankSlipUrl, due_date: p.dueDate }
@@ -106,7 +106,7 @@ export const asaas: ProviderAdapter = {
   ],
   defaultFees: { pix: { pct: 0, fixed: 199 }, card: { pct: 2.99, fixed: 49 }, boleto: { pct: 0, fixed: 199 } },
   capabilities: {
-    pixAutomatic: true, disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] },
+    pixAutomatic: true, pixDueDate: true, disputes: true, partialRefund: true, hostedCheckout: true, maxInstallments: 21, requires: { pix: ['document'], card: ['document'], boleto: ['document'] },
     vaultCard: { cvcRequired: true, requires: ['document', 'email', 'phone', 'address'] },
   },
 
@@ -188,7 +188,7 @@ export const asaas: ProviderAdapter = {
 
   async create(ctx, input) {
     const customer = { id: await customerId(ctx, input.customer) }
-    const due = new Date(Date.now() + (input.method === 'boleto' ? 3 * 86400_000 : 86400_000)).toISOString().slice(0, 10)
+    const due = input.pix_due_date ?? new Date(Date.now() + (input.method === 'boleto' ? 3 * 86400_000 : 86400_000)).toISOString().slice(0, 10)
     const body: Record<string, unknown> = {
       customer: customer.id,
       billingType: { pix: 'PIX', boleto: 'BOLETO', card: 'CREDIT_CARD' }[input.method],
@@ -222,7 +222,7 @@ export const asaas: ProviderAdapter = {
     if (input.splits?.length) body.split = input.splits.map((p) => ({ walletId: p.splitRef, [body.installmentCount ? 'totalFixedValue' : 'fixedValue']: Number(toReais(p.amount)) }))
     const p = await api(ctx, '/payments', { method: 'POST', body: JSON.stringify(body), ...(vault ? { vault: ctx } : {}) })
     // after an approved card, Asaas may hand back creditCardToken: later charges of this card go without the CVC
-    return { ...(await enrich(ctx, p)), savedCard: input.method === 'card' ? p.creditCard?.creditCardToken ?? null : null }
+    return { ...(await enrich(ctx, p, input.pix_due_date)), savedCard: input.method === 'card' ? p.creditCard?.creditCardToken ?? null : null }
   },
 
   async retrieve(ctx, id) {

@@ -101,7 +101,7 @@ function NewSubaccount({ accounts, onClose, onCreated }: { accounts: any[]; onCl
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
   const need = (k: string) => (caps?.requires?.[type] ?? []).includes(k)
-  // some providers only take one kind of holder by API (Wyvi Pay: people only)
+  // Some providers only take one kind of holder through their API.
   const types: string[] = caps?.types ?? ['individual', 'company']
   useEffect(() => { if (!types.includes(type)) setType(types[0] as 'individual' | 'company') }, [accountId]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string) => setF((cur) => ({ ...cur, [k]: v }))

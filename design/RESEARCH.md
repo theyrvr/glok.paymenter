@@ -68,8 +68,6 @@ Abrimos a página inicial de cada conta num Chromium headless (um site por vez) 
 | Pagar.me | verde `#00db00` sobre verde-escuro | Roobert / ABC Gravity | nome em minúsculas | verde-limão com texto escuro, raio 16 |
 | Appmax | violeta `#9b6afa` sobre azul-noite | Inter | símbolo pequeno + nome em minúsculas | pílula com seta |
 | Stripe | violeta `#533afd` | Söhne | nome em minúsculas | violeta, raio 4 |
-| TriboPay | verde `#09c390` | Oakes | monograma "tp" + nome, "pay" em verde | pílula verde |
-| Rivoo, InvictusPay, Inter | | | nome geométrico em minúsculas (Rivoo); símbolo de chifres (InvictusPay); laranja (Inter) | |
 
 ### Cores
 
@@ -83,10 +81,10 @@ Abrimos a página inicial de cada conta num Chromium headless (um site por vez) 
 
 ### Logos dos provedores
 
-- **Minúsculas dominam:** Woovi, Efí, Pagar.me, Appmax, Stripe, Rivoo, TriboPay. Soa como produto e não como banco.
-- **Símbolo vem da palavra:** "tp" da TriboPay, a marca da Appmax. Quando o símbolo é inventado (chifres da InvictusPay, aperto de mãos do Mercado Pago), ele precisa de muito mais tamanho para ser lido.
-- **Construção geométrica** (Rivoo, Woovi): letras de traço único com curvas regulares leem bem em 16px e são fáceis de redesenhar.
-- **"pay" em outra cor** (TriboPay e muitos gateways) é o clichê do setor.
+- **Minúsculas dominam:** Woovi, Pagar.me, Appmax e Stripe. Soa como produto e não como banco.
+- **Símbolo vem da palavra:** a marca da Appmax. Um símbolo inventado, como o aperto de mãos do Mercado Pago, precisa de mais tamanho para ser lido.
+- **Construção geométrica** (Woovi): letras de traço único com curvas regulares leem bem em 16px e são fáceis de redesenhar.
+- **"pay" em outra cor** é um clichê comum do setor.
 - Daí as regras de [`LOGO.md`](./LOGO.md): minúsculas, uma grade, só retas e círculos, símbolo tirado da palavra, uma cor só no nome.
 
 ## Movimento: MagnusPay e big techs

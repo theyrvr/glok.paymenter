@@ -8,7 +8,7 @@ import { Barcode } from '../components/Barcode'
 import { AddressFields } from '../components/AddressFields'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { SmallFooter } from '../components/SmallFooter'
-import { date, isValidDocument, maskDocument, maskPhone, money } from '../lib/format'
+import { date, isPastCalendarDate, isValidDocument, maskDocument, maskPhone, money } from '../lib/format'
 import { Button, Field, Input, Logo, Roll, RollNumber, Skeleton, Spinner } from '../ui'
 import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
@@ -126,8 +126,8 @@ const trackingFrom = (params: URLSearchParams) => {
 
 
 const TEST_PROVIDER: Record<string, string> = {
-  woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter', wyvipay: 'Wyvi Pay', rivoopay: 'RivooPay', asaas: 'Asaas',
-  pagarme: 'Pagar.me', pagbank: 'PagBank', tribopay: 'TriboPay', abacatepay: 'AbacatePay', kavropay: 'KavroPay',
+  woovi: 'Woovi', efi: 'Efí', mercadopago: 'Mercado Pago', stripe: 'Stripe', appmax: 'Appmax', inter: 'Inter', asaas: 'Asaas',
+  pagarme: 'Pagar.me', pagbank: 'PagBank', abacatepay: 'AbacatePay',
 }
 
 const METHOD_NAME: Record<string, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
@@ -164,7 +164,7 @@ function ExpiresIn({ at, onEnd }: { at: string; onEnd: () => void }) {
   </small>
 }
 
-function PixDetails({ action, merchant, copied, onCopy, onRefresh }: { action: { qr_code: string; qr_code_base64?: string | null; expires_at?: string | null }; merchant: string; copied: boolean; onCopy: () => void; onRefresh: () => void }) {
+function PixDetails({ action, merchant, copied, onCopy, onRefresh }: { action: { qr_code: string; qr_code_base64?: string | null; expires_at?: string | null; due_date?: string | null }; merchant: string; copied: boolean; onCopy: () => void; onRefresh: () => void }) {
   const [expired, setExpired] = useState(() => !!action.expires_at && new Date(action.expires_at).getTime() <= Date.now())
   const expire = () => { setExpired(true); onRefresh() }
   if (expired) return <div className="pay-body pay-state"><h2>Este código Pix venceu</h2><p>Peça uma nova cobrança para {merchant}.</p></div>
@@ -178,6 +178,7 @@ function PixDetails({ action, merchant, copied, onCopy, onRefresh }: { action: {
       <li>Confirme no app.</li>
     </ol>
     <Button variant="primary" size="lg" block icon={copied ? <I.check /> : <I.copy />} onClick={onCopy}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
+    {action.due_date && <small className="pay-note">Vencimento em {date(action.due_date, false)}</small>}
     {action.expires_at && <ExpiresIn at={action.expires_at} onEnd={expire} />}
   </div>
 }
@@ -427,7 +428,7 @@ export function Pay() {
               {actionError && <p className="pay-error" role="alert">{actionError}</p>}
               {p.status === 'processing' && <div className="pay-state"><Spinner /><h2>Confirmando o pagamento</h2><p>{p.method === 'card' ? 'O banco está analisando o cartão. Leva poucos segundos.' : 'Leva poucos segundos.'}</p></div>}
               {p.status === 'pending' && na?.type === 'pix_qr' && p.test_provider !== 'sandbox' && (
-                <PixDetails key={`${na.qr_code}:${na.expires_at ?? ''}`} action={na} merchant={p.merchant} copied={copied} onCopy={() => void copy(na.qr_code)} onRefresh={() => void load().catch(() => null)} />
+                <PixDetails key={`${na.qr_code}:${na.expires_at ?? ''}`} action={{ ...na, due_date: na.due_date ?? p.pix_due_date }} merchant={p.merchant} copied={copied} onCopy={() => void copy(na.qr_code)} onRefresh={() => void load().catch(() => null)} />
               )}
               {p.status === 'pending' && na?.type === 'boleto' && p.test_provider !== 'sandbox' && (
                 <div className="pay-body">
@@ -441,7 +442,7 @@ export function Pay() {
                     <li>Aponte a câmera para o código de barras ou cole a <b>linha digitável</b>.</li>
                     <li>Pague até o vencimento.</li>
                   </ol>
-                  {na.due_date && <small className="pay-note">{new Date(na.due_date).getTime() + 86400_000 < Date.now() ? `Venceu em ${date(na.due_date, false)}. Peça um novo boleto para ${p.merchant}.` : `Vence em ${date(na.due_date, false)}. O banco confirma em até 2 dias úteis depois do pagamento.`}</small>}
+                  {na.due_date && <small className="pay-note">{isPastCalendarDate(na.due_date) ? `Venceu em ${date(na.due_date, false)}. Peça um novo boleto para ${p.merchant}.` : `Vence em ${date(na.due_date, false)}. O banco confirma em até 2 dias úteis depois do pagamento.`}</small>}
                 </div>
               )}
               {p.status === 'pending' && na?.type === 'redirect' && <div className="pay-body"><h2>{p.method === 'card' ? 'Pagar com cartão' : 'Confirme o pagamento'}</h2><p className="pay-instruction">{p.method === 'card' ? 'Os dados do cartão são preenchidos na página segura de pagamento.' : 'Seu banco pediu uma confirmação para concluir o pagamento.'}</p><Button variant="primary" size="lg" block iconRight={<I.external />} onClick={() => openRedirect(na.url)}>{p.method === 'card' ? 'Abrir pagamento seguro' : 'Confirmar no banco'}</Button></div>}

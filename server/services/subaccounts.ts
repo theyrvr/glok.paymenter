@@ -120,7 +120,7 @@ export async function createSubaccount(auth: AuthCtx, input: CreateSubaccountInp
   if (!account.enabled || account.environment !== envForMode(auth.mode)) throw badRequest(`Essa conta não está ativa no modo ${auth.mode === 'live' ? 'real' : 'de teste'}.`, 'provider_account_id')
   const adapter = getProvider(account.provider)
   const sub = adapter.subaccounts
-  if (!sub) throw badRequest(`${adapter.name} não cria subcontas pela API. Use uma conta Pagar.me, Asaas, Woovi, Wyvi Pay ou Pagmaster.`, 'provider_account_id')
+  if (!sub) throw badRequest(`${adapter.name} não cria subcontas pela API.`, 'provider_account_id')
 
   const doc = digits(input.document)
   const type = input.type ?? (doc.length === 14 ? 'company' : 'individual')

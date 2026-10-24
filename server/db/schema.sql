@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS payments (
   provider_account_id text REFERENCES provider_accounts(id) ON DELETE SET NULL,
   provider_payment_id text,
   rule_id             text,
-  next_action         jsonb,          -- { type: 'pix_qr', qr_code, qr_code_base64 } | { type: 'boleto', barcode, url } | ...
+  next_action         jsonb,          -- { type: 'pix_qr', qr_code, qr_code_base64, due_date } | { type: 'boleto', barcode, url } | ...
   metadata            jsonb NOT NULL DEFAULT '{}'::jsonb,
   failure_reason      text,
   idempotency_key     text,
@@ -590,6 +590,8 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS last_error jsonb;
 ALTER TABLE payment_attempts ADD COLUMN IF NOT EXISTS method text;
 -- 2026-10-20: a link can offer only some methods (a card-only charge made in the dashboard)
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_methods text[];
+-- 2026-10-24: Pix CobV due date; kept separately from the payment-link selection deadline (expires_at)
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS pix_due_date date;
 
 -- 2026-10-20: "approval" strategy (the account whose banks approve most of the company's cards)
 ALTER TABLE routing_rules DROP CONSTRAINT IF EXISTS routing_rules_strategy_check;
@@ -705,4 +707,51 @@ CREATE INDEX IF NOT EXISTS disputes_payment ON disputes(payment_id) WHERE paymen
 CREATE INDEX IF NOT EXISTS memberships_user ON memberships(user_id, created_at);
 CREATE INDEX IF NOT EXISTS webhook_deliveries_endpoint ON webhook_deliveries(endpoint_id, status);
 CREATE INDEX IF NOT EXISTS reconciliation_runs_org ON reconciliation_runs(org_id, created_at DESC);
+
+-- 2026-10: remove retired gateway accounts and secrets from connected merchants. Keep payment, payout,
+-- dispute, event and attempt history; their provider_account_id foreign keys are set to NULL below.
+DO $$
+DECLARE
+  retired_ids text[];
+  retired_providers constant text[] := ARRAY[
+    'clownpay','pagmaster','evopay','wyvipay','kavropay','tribopay','rivoopay','invictuspay'
+  ];
+BEGIN
+  SELECT COALESCE(array_agg(id), ARRAY[]::text[]) INTO retired_ids
+    FROM provider_accounts WHERE provider = ANY(retired_providers);
+  IF cardinality(retired_ids) = 0 THEN RETURN; END IF;
+
+  -- A restricted rule must not become unrestricted when its last listed account disappears.
+  WITH filtered AS (
+    SELECT id, ARRAY(
+      SELECT account_id FROM unnest(accounts) AS account_id
+      WHERE NOT account_id = ANY(retired_ids)
+    ) AS remaining_accounts
+    FROM routing_rules
+    WHERE accounts && retired_ids
+  )
+  UPDATE routing_rules r
+  SET accounts = f.remaining_accounts,
+      enabled = r.enabled AND cardinality(f.remaining_accounts) > 0
+  FROM filtered f WHERE r.id = f.id;
+
+  DELETE FROM subaccounts
+    WHERE provider = ANY(retired_providers) OR provider_account_id = ANY(retired_ids);
+
+  UPDATE subscriptions
+  SET status = 'canceled', canceled_at = COALESCE(canceled_at, now()),
+      provider_account_id = NULL, updated_at = now()
+  WHERE provider = ANY(retired_providers) AND status NOT IN ('canceled','refused','expired');
+
+  UPDATE customers c
+  SET provider_refs = COALESCE((
+    SELECT jsonb_object_agg(k, v)
+    FROM jsonb_each(c.provider_refs) AS entry(k, v)
+    WHERE NOT k = ANY(retired_ids)
+  ), '{}'::jsonb)
+  WHERE c.provider_refs ?| retired_ids;
+
+  -- Cascades remove saved tokens scoped to these accounts. Historical payments and ledger rows remain.
+  DELETE FROM provider_accounts WHERE id = ANY(retired_ids);
+END $$;
 CREATE INDEX IF NOT EXISTS payments_org_mode_created ON payments(org_id, mode, created_at DESC, id DESC);

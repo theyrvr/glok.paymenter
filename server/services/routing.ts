@@ -80,7 +80,7 @@ function matches(rule: RuleRow, method: Method, amount: number, metadata: Record
  * 3. accounts with an open circuit go to the back of the line
  * 4. order by the strategy
  */
-export async function decideRoute(orgId: string, mode: Mode, method: Method, amount: number, metadata: Record<string, unknown> = {}, installments = 1): Promise<RouteDecision> {
+export async function decideRoute(orgId: string, mode: Mode, method: Method, amount: number, metadata: Record<string, unknown> = {}, installments = 1, pixType: 'immediate' | 'with_due' = 'immediate'): Promise<RouteDecision> {
   const [accounts, rules] = await Promise.all([
     sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId} and environment = ${envForMode(mode)}`,
     sql<RuleRow[]>`select * from routing_rules where org_id = ${orgId} and enabled order by position, created_at`,
@@ -91,14 +91,18 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
 
   const excluded: RouteDecision['excluded'] = []
   let pool = accounts.filter((a) => {
-    const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}` : method === 'card' && installments > (getProvider(a.provider).capabilities?.maxInstallments ?? 1) ? `supports up to ${getProvider(a.provider).capabilities?.maxInstallments ?? 1} installments` : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"` : null
+    const adapter = getProvider(a.provider)
+    const reason = !a.enabled ? 'disabled' : !a.methods.includes(method) ? `does not accept ${method}`
+      : method === 'pix' && pixType === 'with_due' && !adapter.capabilities?.pixDueDate ? 'does not support Pix with due date'
+        : method === 'card' && installments > (adapter.capabilities?.maxInstallments ?? 1) ? `supports up to ${adapter.capabilities?.maxInstallments ?? 1} installments`
+          : rule?.accounts.length && !rule.accounts.includes(a.id) ? `not in rule "${rule.name}"` : null
     if (reason) excluded.push({ account_id: a.id, label: a.label, reason })
     return !reason
   })
 
   const health = await getHealth(pool.map((a) => a.id))
   const used = method === 'pix' ? await Promise.all(pool.map((a) => a.fees?.pix?.free_monthly != null ? freePixUsed(a.id) : Promise.resolve(undefined))) : []
-  let candidates: Candidate[] = pool.map((a, i) => ({ account: a, estimatedFee: estimateFee(a, method, amount, installments, { freeUsed: used[i] }), health: health[a.id] }))
+  let candidates: Candidate[] = pool.map((a, i) => ({ account: a, estimatedFee: estimateFee(a, method, amount, installments, { pixType: method === 'pix' ? pixType : undefined, freeUsed: used[i] }), health: health[a.id] }))
 
   const byPriority = (x: Candidate, y: Candidate) => x.account.priority - y.account.priority || +new Date(x.account.created_at) - +new Date(y.account.created_at) || x.account.id.localeCompare(y.account.id)
   if (strategy === 'lowest_cost') candidates.sort((x, y) => x.estimatedFee - y.estimatedFee || byPriority(x, y))

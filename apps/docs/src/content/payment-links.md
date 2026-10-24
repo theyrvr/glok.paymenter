@@ -17,6 +17,8 @@ Toda cobrança tem uma página para o cliente pagar e acompanhar a situação, q
 }
 ```
 
+Para enviar um link de Pix com vencimento, crie-o pela API com `pix_due_date` no formato `AAAA-MM-DD`. Esse link oferece apenas Pix e mostra o vencimento junto do QR Code; `expires_in_minutes`, se informado, continua sendo o prazo para o cliente escolher a forma no link, não o vencimento do Pix.
+
 ## O que o cliente vê
 
 - O nome da sua empresa e a descrição da cobrança.

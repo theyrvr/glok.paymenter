@@ -21,10 +21,14 @@ const NEED_LABEL: Record<Need, string> = { document: 'CPF ou CNPJ', email: 'e-ma
  * For a method: fields every account needs (required) and fields only some need (hint naming who).
  * A sale skips accounts whose data is missing, so a hint is "without this, it won't go through X".
  */
-export function requirements(list: any[], method: string) {
+export function requirements(list: any[], method: string, pixDueDate = false) {
   const able = list.filter((a) => a.methods.includes(method))
-  const needs = (a: any): Need[] => a.caps?.requires?.[method] ?? []
-  const all: Need[] = (['document', 'email', 'phone', 'address'] as Need[]).filter((n) => able.length > 0 && able.every((a) => needs(a).includes(n)))
+  const needs = (a: any): Need[] => [...new Set<Need>([
+    ...(a.caps?.requires?.[method] ?? []),
+    ...(pixDueDate && method === 'pix' ? a.caps?.pix_due_date_requires ?? [] : []),
+  ])]
+  const all: Need[] = (['document', 'email', 'phone', 'address'] as Need[]).filter((n) =>
+    able.length > 0 && (pixDueDate ? able.some((a) => needs(a).includes(n)) : able.every((a) => needs(a).includes(n))))
   const hints: Partial<Record<Need, string>> = {}
   for (const n of ['document', 'email', 'phone', 'address'] as Need[]) {
     if (all.includes(n)) continue

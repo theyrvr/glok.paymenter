@@ -52,6 +52,7 @@ export function serializePayment(p: any, customer?: any) {
     provider_payment_id: p.provider_payment_id,
     routing_rule_id: p.rule_id,
     next_action: nextAction(p),
+    pix_due_date: p.pix_due_date ?? null,
     metadata: p.metadata,
     failure_reason: p.failure_reason,
     failure_code: p.failure_code ?? null,

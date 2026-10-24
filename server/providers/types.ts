@@ -64,6 +64,8 @@ export interface CreateInput {
   customer: Customer
   card?: CardInput
   expires_in_minutes?: number
+  /** ISO date for a Pix charge with due date (COBV), instead of an immediate charge (COB). */
+  pix_due_date?: string
   notificationUrl: string
   idempotencyKey: string
   returnUrl: string
@@ -76,7 +78,7 @@ export interface CreateInput {
    * weigh these when they approve a card; sending them raises approval and lowers chargebacks.
    */
   device?: DeviceInfo
-  /** Where the sale came from (utm_*, src, sck, click ids), for accounts that keep it (TriboPay) */
+  /** Where the sale came from (utm_*, src, sck, click ids), for accounts that keep it */
   tracking?: Tracking
   /**
    * Parts of the sale that go to subaccounts, in cents of the gross amount. The rest, fees included, stays with
@@ -103,7 +105,7 @@ export interface SplitPart {
 }
 
 export type NextAction =
-  | { type: 'pix_qr'; qr_code: string; qr_code_base64?: string | null; expires_at?: string | null }
+  | { type: 'pix_qr'; qr_code: string; qr_code_base64?: string | null; expires_at?: string | null; due_date?: string | null }
   | { type: 'boleto'; barcode?: string | null; digitable_line?: string | null; url?: string | null; pdf?: string | null; due_date?: string | null }
   | { type: 'redirect'; url: string }
   | { type: 'none' }
@@ -355,7 +357,7 @@ export interface SplitCapability {
   /** Subaccounts per payment */
   maxParts: number
   /**
-   * The provider can't divide a sale: it creates the whole charge inside one subaccount instead (Pagmaster).
+   * The provider can't divide a sale: it creates the whole charge inside one subaccount instead.
    * Then a payment names one subaccount and all of it goes there, fees paid by that subaccount.
    */
   whole?: boolean
@@ -393,7 +395,7 @@ export interface PixAutomaticAdapter {
 }
 
 export interface EvidenceRules {
-  /** Proof links: some providers need them (Woovi, ClownPay), some refuse any link in the text (Wyvi Pay) */
+  /** Proof links: some providers need them (Woovi), some refuse any link in the text */
   links: 'required' | 'optional' | 'none'
   minText?: number
   maxText?: number
@@ -409,6 +411,12 @@ export interface Capabilities {
    */
   vaultCard?: { cvcRequired?: boolean; requires?: ('document' | 'email' | 'phone' | 'address')[] }
   pixAutomatic?: boolean
+  /** The provider account can create Pix charges with due dates (COBV), in addition to immediate charges (COB). */
+  pixDueDate?: boolean
+  /** Extra customer fields required only when creating a Pix charge with a due date. */
+  pixDueDateRequires?: ('document' | 'email' | 'phone' | 'address')[]
+  /** Test-mode confirmation is implemented for due-date Pix charges. */
+  simulatePixDueDate?: boolean
   /** Pix Automático is always available on this provider, without account-level activation. */
   pixAutomaticAlways?: boolean
   /** Extra customer fields needed when creating a Pix Automático authorization. */
@@ -497,7 +505,7 @@ export type FailureCode =
   | 'invalid_document' | 'missing_document' | 'missing_email' | 'missing_phone' | 'invalid_data'
   | 'invalid_credentials' | 'account_not_enabled' | 'provider_unavailable' | 'rate_limited' | 'timeout'
   | 'already_paid' | 'not_refundable' | 'not_cancelable' | 'not_found'
-  | 'insufficient_balance' | 'invalid_pix_key' | 'payout_blocked' | 'limit_exceeded' | 'missing_scope' | 'risk_blocked' | 'unknown'
+  | 'insufficient_balance' | 'invalid_pix_key' | 'payout_blocked' | 'limit_exceeded' | 'missing_scope' | 'risk_blocked' | 'charge_unconfirmed' | 'unknown'
 
 /** Thrown by adapters. `retriable` = safe to fail over to another provider. */
 export class ProviderError extends Error {
@@ -572,6 +580,7 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   limit_exceeded: 'O valor passa do limite de saque da conta. Tente um valor menor ou peça aumento do limite.',
   missing_scope: 'A chave dessa conta não tem permissão para isso. Crie uma chave com a permissão de saque/transferência e atualize em Contas conectadas.',
   risk_blocked: 'A SuyPay barrou a venda pelas regras de Proteção da empresa. O motivo está na cobrança; ajuste em Proteção se foi engano.',
+  charge_unconfirmed: 'O gateway pode ter criado a cobrança, mas não confirmou o estado. Verifique no painel da conta antes de tentar novamente.',
   unknown: 'A conta recusou o pedido.',
 }
 
@@ -600,6 +609,7 @@ export const CUSTOMER_MESSAGE: Record<FailureCode, string> = {
   insufficient_balance: 'Não foi possível concluir.', invalid_pix_key: 'Não foi possível concluir.', payout_blocked: 'Não foi possível concluir.',
   limit_exceeded: 'Não foi possível concluir.', missing_scope: 'Esta forma de pagamento está indisponível agora. Escolha outra.',
   risk_blocked: 'Não foi possível concluir este pagamento. Fale com quem enviou o link.',
+  charge_unconfirmed: 'Não foi possível confirmar a cobrança. Fale com quem enviou o link antes de tentar novamente.',
   unknown: 'Não foi possível concluir. Tente de novo ou escolha outra forma.',
 }
 

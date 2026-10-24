@@ -14,6 +14,23 @@ Pix, boleto ou cartão, sempre do mesmo jeito: `POST /v1/payments`.
 
 Mostre para o cliente o `next_action.qr_code` (copia e cola). Quando a conta manda a imagem do QR Code, ela vem em `next_action.qr_code_base64`. Em `next_action.qr_code_url` fica a imagem do QR Code num endereço público, pronta para um e-mail, um chat ou um [bot do Discord](/bots).
 
+Para Pix com vencimento (CobV), envie `pix_due_date` no formato `AAAA-MM-DD`. A cobrança é criada como Pix com vencimento, não como Pix imediato; `next_action.due_date` informa a data ao cliente. O campo não é uma expiração em minutos e um link criado assim oferece somente Pix. A SuyPay encaminha a cobrança para contas compatíveis: Asaas, Efí, Inter, Woovi e sandbox. O Asaas mantém o QR válido por até 12 meses após o vencimento; Efí, Inter e Woovi estão configurados sem dias adicionais. O PSP aplica as regras para fins de semana e feriados. Para o Inter, habilite `cobv.read` e `cobv.write`; para a Efí, `cobv.read` e `cobv.write`. A Woovi exige CPF/CNPJ e endereço completo do cliente nessa modalidade.
+
+No sandbox da Efí, cobranças CobV entre R$ 0,01 e R$ 10,00 são confirmadas automaticamente via webhook; valores acima de R$ 10,00 permanecem ativos sem webhook. A confirmação de teste depende do comportamento do gateway.
+
+```json
+{
+  "method": "pix",
+  "amount": 4990,
+  "pix_due_date": "2026-11-10",
+  "customer": {
+    "name": "Maria Silva",
+    "document": "52998224725",
+    "address": { "zip": "01310930", "street": "Avenida Paulista", "number": "1000", "city": "São Paulo", "state": "SP" }
+  }
+}
+```
+
 ## Boleto
 
 O boleto precisa do CPF ou CNPJ e do endereço do cliente:
@@ -75,7 +92,8 @@ Em nenhum dos dois casos o número do cartão passa pelo seu site ou pela SuyPay
 | `customer.address` | endereço | boleto |
 | `customer.ip` | IP de quem está comprando | se não mandar, a SuyPay usa o IP de quem chamou a API |
 | `description` | o que aparece para você | |
-| `expires_in_minutes` | prazo do Pix ou, sem `method`, prazo para o cliente escolher no link | |
+| `expires_in_minutes` | prazo do Pix imediato; sem `method`, prazo para escolher no link. Não use junto de `method: "pix"` com vencimento. | |
+| `pix_due_date` | vencimento Pix no formato `AAAA-MM-DD`; cria COBV e restringe links a Pix | opcional |
 | `metadata` | informações suas (`{ "pedido": "1042" }`) | usado nas regras e copiado para a conta |
 | `tracking` | UTMs e clique do anúncio (`utm_source`, `utm_campaign`, `fbclid`...) | vai para as [integrações](/integrations) |
 

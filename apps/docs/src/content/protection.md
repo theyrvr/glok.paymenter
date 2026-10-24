@@ -28,7 +28,7 @@ Cada conta tem a própria análise de risco, e o banco do comprador também. Ela
 | Mercado Pago | o **Device ID** (o script de segurança do Mercado Pago roda na página de pagamento e o valor vai no cabeçalho `X-meli-session-id`), o IP, o produto (`additional_info.items`) e os dados do comprador |
 | Pagar.me | o IP, o `session_id` da visita, o endereço de cobrança e o produto |
 | Asaas, Appmax | o IP do comprador e os dados do titular |
-| PagBank, TriboPay | os dados do titular, o endereço e o produto |
+| PagBank | os dados do titular, o endereço e o produto |
 | Stripe | o Radar da Stripe roda no Checkout dela |
 
 Pela API, mande `device` na cobrança (`user_agent`, `session_id` e `fingerprints`) e `customer.ip`. Uma venda que a análise da conta barra volta com `failure_code: "fraud_suspected"`.
