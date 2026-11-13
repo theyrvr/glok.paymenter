@@ -13,6 +13,7 @@ import { Avatar, Badge, Button, CommandPalette, Dialog, Field, Glide, Input, Kbd
 import { NewPayment } from './NewPayment'
 import { allowAppUpdates, appUpdaterStatus, checkAppUpdate, installAppUpdate, isDesktopApp, isNativeApp, openExternal, scrollPageTop, startDesktopNotifications, startNativeApp, type AppUpdate, type PushTap } from '../../lib/native'
 import { isSale, playSaleSound } from '../../lib/sound'
+import { acceptSaleNotice } from '../../lib/sale-notice'
 
 type Item = { to: string; label: string; icon: Icon; end?: boolean; need?: Permission }
 const MAIN: Item[] = [
@@ -109,8 +110,8 @@ function OrgSwitcher() {
 
 /**
  * Inside the phone and computer apps: notifications of sales, and a tapped one opens its screen in its company and mode.
- * A notification that arrives with the app open shows as a toast, unless it is about the company and mode on screen
- * while the live stream is open: that stream already toasts the same event with the same words (lib/live.ts).
+ * A notification that arrives with the app open shows as a toast. Sales arriving both through the live stream and
+ * the device channel are matched before showing, so a connected but missed stream does not silence the notification.
  */
 function useNativeApp() {
   const s = useSession()
@@ -165,7 +166,10 @@ function useNativeApp() {
     if (!isNativeApp() && !isDesktopApp()) return
     const onForeground = (title: string, body: string, data: PushTap) => {
       if (data.kind === 'app.update') return offerUpdate(true)
-      if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
+      // A connected stream may have missed this sale; suppress only a notification actually seen through it.
+      if (isSale(data.kind)) {
+        if (!acceptSaleNotice('notification', data)) return
+      } else if (live.connected && data.org && live.scope === `${data.org}:${data.mode}`) return
       if (isSale(data.kind)) playSaleSound()
       toast(noticeToast(title, body), /contesta|não concluído|atrasada|barrada/i.test(title) ? 'bad' : 'ok')
     }

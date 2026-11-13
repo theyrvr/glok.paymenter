@@ -441,7 +441,10 @@ export function startDesktopNotifications(apiBase: string, { onTap, onForeground
   let retry: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   const show = (n: DeviceNotice) => {
-    const data: PushTap = { url: n.url, org: n.org || undefined, mode: n.mode || undefined, kind: n.kind }
+    // Device notices carry the payment/subscription ID in the server-generated mode:id tag.
+    const prefix = `${n.mode}:`
+    const id = n.tag?.startsWith(prefix) ? n.tag.slice(prefix.length) : undefined
+    const data: PushTap = { url: n.url, org: n.org || undefined, mode: n.mode || undefined, kind: n.kind, id }
     if (document.hasFocus() && document.visibilityState === 'visible') return onForeground(n.title, n.body, data)
     // a sale rings with the SuyPay sound instead of the system's (builds before it ignore `silent` and ring both)
     const sale = isSale(n.kind)

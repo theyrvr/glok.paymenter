@@ -3,7 +3,9 @@
  * too: it is how someone hears what a sale will sound like. The live stream and a push with the app open can tell
  * the same sale: it rings once.
  */
-const SALE_KINDS = new Set(['payment.succeeded', 'subscription.activated'])
+// The device test is explicitly sent through the sales channel. In the foreground the app, rather than the OS,
+// plays the sound, so it must treat that test as a sale too (server/routes/devices.ts uses kind: 'test').
+const SALE_KINDS = new Set(['payment.succeeded', 'subscription.activated', 'test'])
 let audio: HTMLAudioElement | null = null
 let lastAt = 0
 

@@ -3,6 +3,7 @@ import { API, CHANGED, live, session } from './api'
 import { useSession } from './session'
 import { useToast } from '../ui'
 import { isDesktopApp } from './native'
+import { acceptSaleNotice } from './sale-notice'
 import { isSale, playSaleSound } from './sound'
 
 /** What the server says about an event worth telling: the same words the phone gets (server/services/notify.ts) */
@@ -31,12 +32,13 @@ export function useLiveUpdates() {
       clearTimeout(t)
       t = setTimeout(() => dispatchEvent(new Event(CHANGED)), 250)
       try {
-        const m = JSON.parse((e as MessageEvent).data) as { notice?: LiveNotice | null }
+        const m = JSON.parse((e as MessageEvent).data) as { id?: string | null; notice?: LiveNotice | null }
         if (!m.notice) return
         const n = m.notice
         // the computer app in the background: the system notification comes from its own stream (lib/native.ts,
         // with the choices made in Configuração); here only the toast, when someone is looking
         if (isDesktopApp() && !(document.hasFocus() && document.visibilityState === 'visible')) return
+        if (isSale(n.kind) && !acceptSaleNotice('stream', { kind: n.kind, id: m.id, org: s.org!.id, mode: s.mode })) return
         toast(noticeToast(n.title, n.body), n.tone)
         if (isSale(n.kind)) playSaleSound()
       } catch { /* ignore */ }
