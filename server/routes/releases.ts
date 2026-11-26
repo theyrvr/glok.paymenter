@@ -40,7 +40,7 @@ releases.post('/app-release', async (c) => {
   const devices = await sql`select id, token from devices where platform = 'android'`
   const msg = {
     title: 'Nova versão do app',
-    body: input.notes || `A versão ${input.version} da SuyPay chegou. Toque para atualizar.`,
+    body: input.notes || `A versão ${input.version} da Sarah chegou. Toque para atualizar.`,
     channel: 'updates' as const,
     tag: 'app-update',
     data: { kind: 'app.update', url: '/app', version: input.version },

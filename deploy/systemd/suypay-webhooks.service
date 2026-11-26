@@ -1,0 +1,17 @@
+[Unit]
+Description=Retry SuyPay webhooks and integrations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=suypay-api
+WorkingDirectory=/opt/suypay/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/suypay/api.env
+ExecStart=/usr/bin/node scripts/run-cron.mjs webhooks
+TimeoutStartSec=10min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

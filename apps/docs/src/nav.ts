@@ -1,8 +1,12 @@
 const files = import.meta.glob('./content/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
-// Pages write `https://SEU-DOMINIO`; show the real address of the SuyPay the reader is using.
+// Pages write `https://SEU-DOMINIO`; show the real address of the Sarah the reader is using.
 // The public API lives on api.<domain> without the /api prefix, so API and MCP examples point there.
 export const page = (slug: string) => files[`./content/${slug}.md`]
   ?.replaceAll('https://oauth.SEU-DOMINIO', oauthUrl())
+  .replaceAll('https://checkout.SEU-DOMINIO', checkoutUrl())
+  .replaceAll('https://pay.SEU-DOMINIO', payUrl())
+  .replaceAll('checkout.SEU-DOMINIO', checkoutHost())
+  .replaceAll('pay.SEU-DOMINIO', payHost())
   .replaceAll('https://SEU-DOMINIO/api/', `${apiUrl()}/`)
   .replaceAll('https://SEU-DOMINIO/mcp', `${apiUrl()}/mcp`)
   .replaceAll('https://SEU-DOMINIO', appUrl())
@@ -17,7 +21,7 @@ export const TABS: { id: Tab; label: string; home: string }[] = [
 // Two tabs, like most API docs: task-oriented guides, and the reference you look things up in.
 export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   { tab: 'guides', section: 'Começando', items: [
-    { slug: 'how-it-works', title: 'Como a SuyPay funciona', desc: 'O caminho de uma venda e onde fica o seu dinheiro' },
+    { slug: 'how-it-works', title: 'Como a Sarah funciona', desc: 'O caminho de uma venda e onde fica o seu dinheiro' },
     { slug: 'quickstart', title: 'Comece em 5 minutos', desc: 'Sua primeira cobrança de teste, do começo ao fim' },
     { slug: 'testing', title: 'Modo de teste', desc: 'Teste tudo sem dinheiro de verdade' },
   ] },
@@ -49,7 +53,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
   ] },
   { tab: 'guides', section: 'Sua empresa', items: [
     { slug: 'team', title: 'Empresas e equipe', desc: 'Convites, cargos e o endereço de cada empresa' },
-    { slug: 'app', title: 'Apps da SuyPay', desc: 'Cada venda avisada na hora, no celular e no computador' },
+    { slug: 'app', title: 'Apps da Sarah', desc: 'Cada venda avisada na hora, no celular e no computador' },
     { slug: 'security', title: 'Segurança e privacidade', desc: 'Cofre de cartões, criptografia, LGPD e o que fica com você' },
   ] },
   { tab: 'api', section: 'Primeiros passos', items: [
@@ -94,6 +98,26 @@ export function appUrl(path = '') {
   const env = import.meta.env.VITE_APP_URL as string | undefined
   const base = env || `${location.protocol}//${location.host.replace(/^docs\./, '')}`
   return `${base.replace(/\/$/, '')}${path}`
+}
+
+function checkoutHost() {
+  const env = import.meta.env.VITE_CHECKOUT_URL as string | undefined
+  return env ? new URL(env).host : `checkout.${rootHost()}`
+}
+
+function payHost() {
+  const env = import.meta.env.VITE_PAY_URL as string | undefined
+  return env ? new URL(env).host : `pay.${rootHost()}`
+}
+
+function checkoutUrl() {
+  const env = import.meta.env.VITE_CHECKOUT_URL as string | undefined
+  return (env || `${location.protocol}//${checkoutHost()}`).replace(/\/$/, '')
+}
+
+function payUrl() {
+  const env = import.meta.env.VITE_PAY_URL as string | undefined
+  return (env || `${location.protocol}//${payHost()}`).replace(/\/$/, '')
 }
 
 /** The panel: dash.<domain> (VITE_DASH_URL overrides). localhost and previews keep it at /app on the site. */

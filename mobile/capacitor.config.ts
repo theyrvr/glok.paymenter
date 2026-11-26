@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 /**
- * The SuyPay app opens the panel itself (dash.suypay.com): the same screens, always up to date, with no store
+ * The Sarah app opens the panel itself (dash.sarah.rest): the same screens, always up to date, with no store
  * release for each change. What only an app can do is native: sale notifications (Firebase Cloud Messaging on
  * Android and iOS), the Android back button and the splash. Without internet it shows www/index.html.
  *
@@ -11,18 +11,18 @@ import type { CapacitorConfig } from '@capacitor/cli'
  *
  * SUYPAY_DASH_URL changes the address (a preview, or http://10.0.2.2:5173/app in the Android emulator).
  */
-const url = process.env.SUYPAY_DASH_URL || 'https://dash.suypay.com'
+const url = process.env.SUYPAY_DASH_URL || 'https://dash.sarah.rest'
 const host = new URL(url).hostname
 /** api.<domain> next to dash.<domain>: the panel calls it, and the sign-in hand-off loads from it */
 const api = host.startsWith('dash.') ? host.replace(/^dash\./, 'api.') : host
 
 const config: CapacitorConfig = {
   appId: 'com.suypay.app',
-  appName: 'SuyPay',
+  appName: 'Sarah',
   webDir: 'www',
   backgroundColor: '#0c0b0d',
   // the panel knows it is inside the app before any script of it runs (index.html): no landing, no site chrome
-  appendUserAgent: 'SuyPayApp',
+  appendUserAgent: 'SarahApp SuyPayApp',
   server: {
     url,
     cleartext: url.startsWith('http://'),
@@ -30,6 +30,7 @@ const config: CapacitorConfig = {
     errorPath: 'index.html',
   },
   android: { allowMixedContent: false, captureInput: true },
+  // The visible name is Sarah; the custom scheme is an installed-app contract and must remain unchanged.
   ios: { contentInset: 'never', limitsNavigationsToAppBoundDomains: false, scheme: 'SuyPay' },
   // two Firebase packages under the same SwiftPM identity otherwise (capacitor-firebase#959)
   experimental: { ios: { spm: { packageOptions: { '@capacitor-firebase/messaging': { symlink: true } } } } },

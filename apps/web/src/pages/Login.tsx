@@ -13,7 +13,7 @@ const ERRORS: Record<string, string> = {
   app_handoff: 'O app não reconheceu este login: ele começou em outro aparelho ou passou tempo demais. Toque em Continuar com GitHub de novo.',
   access_denied: 'Você cancelou no GitHub.',
   app_signin: 'Não deu para voltar do navegador para o app. Tente de novo.',
-  signup_on_site: 'Essa conta do GitHub ainda não tem cadastro na SuyPay. Crie a conta pelo site e depois entre aqui.',
+  signup_on_site: 'Essa conta do GitHub ainda não tem cadastro na Sarah. Crie a conta pelo site e depois entre aqui.',
 }
 
 export function Login() {
@@ -36,7 +36,7 @@ export function Login() {
     <div className="auth">
       <div className="auth-card">
         <a href="/"><Logo /></a>
-        <h1>Entre na SuyPay</h1>
+        <h1>Entre na Sarah</h1>
         {error && <Notice tone="bad">{ERRORS[error] ?? 'Não deu para entrar. Tente de novo.'}</Notice>}
         {/* in the app, GitHub opens in the phone's browser (its saved login, its password manager) and comes back */}
         <a className="btn btn-github" data-app-self href={`${API}/auth/github?redirect=${encodeURIComponent(redirect)}`} aria-busy={opening}

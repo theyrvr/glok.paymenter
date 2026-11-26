@@ -74,7 +74,7 @@ export function serializePayment(p: any, customer?: any) {
     splits: p.splits ?? [],
     /** The fee of the OAuth app that created it (paid by split to the developer's account); null when there is none */
     application_fee: serializeFee(p),
-    /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise SuyPay's live payment status and next action. */
+    /** Page to send to the customer: provider-hosted Pix/boleto when chosen, otherwise Sarah's live payment status and next action. */
     payment_url: p.checkout_url ?? paymentUrl(p.id),
     paid_at: p.paid_at,
     expires_at: p.expires_at,
@@ -91,7 +91,7 @@ export function serializeRefund(r: any) {
     amount: num(r.amount),
     status: r.status,
     reason: r.reason,
-    /** "suypay": asked through SuyPay · "provider": made in the account's own dashboard */
+    /** "suypay": asked through Sarah · "provider": made in the account's own dashboard */
     source: r.source ?? 'suypay',
     provider_refund_id: r.provider_refund_id,
     created_at: r.created_at,
@@ -128,7 +128,7 @@ export function serializeAccount(a: any, _appUrl?: string) {
     })),
     priority: a.priority,
     enabled: a.enabled,
-    /** Where payment_url sends the customer: "suypay" (SuyPay's page) or "provider" (the account's own page) */
+    /** Where payment_url sends the customer: "suypay" (Sarah's page) or "provider" (the account's own page) */
     checkout: a.checkout ?? 'suypay',
     pix_automatic_status: a.pix_automatic_status ?? 'unknown',
     webhook_url: webhookUrl,
@@ -151,7 +151,7 @@ export function serializeSubscription(s: any, customer?: any) {
     end_date: s.end_date,
     next_charge_date: s.next_charge_date,
     retry: s.retry,
-    /** pix_automatic: the customer's bank debits each cycle · card: SuyPay charges the saved card on each cycle */
+    /** pix_automatic: the customer's bank debits each cycle · card: Sarah charges the saved card on each cycle */
     method: s.method ?? 'pix_automatic',
     card: s.card_id ?? null,
     /** Card: cycles in a row that failed. At the limit the subscription turns past_due */
@@ -206,7 +206,7 @@ export function serializeDispute(d: any) {
     evidence: d.evidence,
     evidence_sent_at: d.evidence_sent_at,
     /** The defense the AI wrote for a MED: sent = it went to the account; otherwise a draft (and error, why) */
-    /** The defense SuyPay wrote (AI, or a template without it): sent = it went to the account; otherwise a draft (and error, why) */
+    /** The defense Sarah wrote (AI, or a template without it): sent = it went to the account; otherwise a draft (and error, why) */
     auto_defense: d.auto_defense && (!d.auto_defense.pending || d.auto_defense.contest) ? {
       text: d.auto_defense.text ?? null, urls: d.auto_defense.urls ?? [], sent: !!d.auto_defense.sent, error: d.auto_defense.error ?? null, note: d.auto_defense.reason ?? null,
       ground: d.auto_defense.ground ?? null, by: d.auto_defense.model === 'template' ? 'template' : d.auto_defense.model ? 'ai' : null, at: d.auto_defense.at,

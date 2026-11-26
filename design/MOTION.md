@@ -1,12 +1,12 @@
 # Regras de movimento: cenas, prévias e tutoriais
 
-Como a SuyPay usa animação no site, no painel, no checkout e nas docs. **É um conceito só:** as mesmas peças (`ui/motion.tsx`) em todo lugar. Referências: MagnusPay, Stripe, Linear, Vercel e Resend (primeira rodada), os sites das contas que conectamos e, em 19/10/2026, uma lista de 80 fintechs, ferramentas, marcas de hardware e estúdios (detalhes em [`RESEARCH.md`](./RESEARCH.md#quarta-rodada-19102026-80-sites-e-movimento-tipográfico)). Tokens de tempo e curva em [`tokens.css`](./tokens.css).
+Como a Sarah usa animação no site, no painel, no checkout e nas docs. **É um conceito só:** as mesmas peças (`ui/motion.tsx`) em todo lugar. Referências: MagnusPay, Stripe, Linear, Vercel e Resend (primeira rodada), os sites das contas que conectamos e, em 19/10/2026, uma lista de 80 fintechs, ferramentas, marcas de hardware e estúdios (detalhes em [`RESEARCH.md`](./RESEARCH.md#quarta-rodada-19102026-80-sites-e-movimento-tipográfico)). Tokens de tempo e curva em [`tokens.css`](./tokens.css).
 
 ## Princípio
 
-**Animação mostra o produto trabalhando, com os números de verdade.** Se o movimento não ensina o que a SuyPay faz (escolher a conta, desviar de queda, conferir, cobrar sozinho), ele não entra. Enfeite em loop não ensina nada e cansa.
+**Animação mostra o produto trabalhando, com os números de verdade.** Se o movimento não ensina o que a Sarah faz (escolher a conta, desviar de queda, conferir, cobrar sozinho), ele não entra. Enfeite em loop não ensina nada e cansa.
 
-**O movimento mora na tipografia, não num desenho à parte.** Quem explica a SuyPay são números e palavras que mudam no lugar: a taxa de cada conta, o tempo até o pago, o mês que se pagou sozinho. A cena é composta na página, com as mesmas linhas finas, fontes e espaçamentos do resto do site, e não numa moldura com caixas.
+**O movimento mora na tipografia, não num desenho à parte.** Quem explica a Sarah são números e palavras que mudam no lugar: a taxa de cada conta, o tempo até o pago, o mês que se pagou sozinho. A cena é composta na página, com as mesmas linhas finas, fontes e espaçamentos do resto do site, e não numa moldura com caixas.
 
 ## Histórico: o que já foi recusado (não volte)
 
@@ -35,13 +35,13 @@ Mais duas coisas pequenas, só onde o dado é tempo: **barra que cresce na propo
 
 | Cena | Uma frase | Peças |
 |---|---|---|
-| Topo · `HeroBoard` | A mesma venda custa diferente em cada conta; a SuyPay cobra pela mais barata | Troca (a venda), Rolo (as quatro taxas e quanto economizou), Marcador (sobre a coluna mais barata) |
+| Topo · `HeroBoard` | A mesma venda custa diferente em cada conta; a Sarah cobra pela mais barata | Troca (a venda), Rolo (as quatro taxas e quanto economizou), Marcador (sobre a coluna mais barata) |
 | Roteamento · `RoutingScene` | A venda lê as regras em ordem; a primeira que combina escolhe a conta | Passo (uma regra por batida), Marcador (desce), Troca (a venda) |
 | Sem queda · `FailoverScene` | O Mercado Pago responde com erro; a mesma venda sai pelo Asaas e está paga em 410 ms | Barra proporcional ao tempo, contador de ms |
 | Pix Automático · `PixAutoScene` | Autorizou uma vez em agosto; cada mês se paga sozinho | Passo (um mês por batida), Marcador (anda no calendário), Rolo (total recebido) |
 | Conferência · `ReconcileScene` | Às 4h cada venda é comparada com a conta; a diferente é corrigida no lugar | Passo (uma linha por batida), Marcador, Rolo (relógio e contagem), Troca ("Em aberto" → "Pago") |
 | Promessas | Três números grandes: contas, menor taxa, descanso da conta que falha | Nenhum movimento além da entrada ao rolar |
-| Como funciona | Conectar, cobrar (o link `checkout.suypay.com/…` se digita), acompanhar | Troca, digitação em `steps()`, Rolo, barra |
+| Como funciona | Conectar, cobrar (o link `checkout.sarah.rest/…` se digita), acompanhar | Troca, digitação em `steps()`, Rolo, barra |
 
 ## Regras da cena
 
@@ -84,7 +84,7 @@ Bloco que aparece ao entrar na tela (`enter`: sobe 10px e aparece). Uma vez só,
 
 ### Número que conta
 
-Números reais são **Rolo** também (`RollNumber`, que o `CountUp` reexporta): aparecem em zeros com o mesmo formato ("R$ 00.000,00") e rolam até o valor; quando o valor muda ao vivo, rolam de novo. O texto puro fica num `.sr-only` para o leitor de tela. Só com números reais (seção "Números da SuyPay" some enquanto não houver venda real).
+Números reais são **Rolo** também (`RollNumber`, que o `CountUp` reexporta): aparecem em zeros com o mesmo formato ("R$ 00.000,00") e rolam até o valor; quando o valor muda ao vivo, rolam de novo. O texto puro fica num `.sr-only` para o leitor de tela. Só com números reais (seção "Números da Sarah" some enquanto não houver venda real).
 
 ## Acessibilidade (obrigatório)
 
@@ -104,7 +104,7 @@ Números reais são **Rolo** também (`RollNumber`, que o `CountUp` reexporta): 
 | Página escondida até o script animar | MagnusPay, Linear | Tela preta sem JS, conexão lenta ou robô de busca |
 | Título letra por letra | MagnusPay, Pitch (o `h1` vira "C r e a t e s l i d e s") | Acessibilidade e SEO |
 | Fluxograma (caixas, fios, caminho que se desenha, anel no nó) | terceira versão da nossa landing | Toda cena virava o mesmo fluxo; não combinava com o site |
-| WebGL/3D decorativo, cartão girando, cursor que vira bolha | Lusion, Active Theory, Bruno Simon, Cuberto, Revolut, Nubank | Pesa, derruba celular fraco e não ensina o que a SuyPay faz |
+| WebGL/3D decorativo, cartão girando, cursor que vira bolha | Lusion, Active Theory, Bruno Simon, Cuberto, Revolut, Nubank | Pesa, derruba celular fraco e não ensina o que a Sarah faz |
 | Página vazia sem JavaScript, tela de carregamento | Resn, Active Theory, Obys, Zajno (HTML de 1 a 8 KB), Locomotive (`preloaderAppear`) | Tela preta em conexão lenta e para robô de busca |
 | Rolagem suave sequestrada (Lenis, Locomotive Scroll) | Cuberto, Makemepulse, Monopo, Locomotive, Immersive Garden, Dgrees | A rolagem deixa de ser a do sistema; enjoa e quebra âncoras |
 | Rolagem sequestrada (scroll-jacking) | sites de produto em geral | A pessoa perde o controle da página |

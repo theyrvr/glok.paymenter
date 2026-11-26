@@ -9,7 +9,7 @@ import type { Mode } from './routing.js'
 /*
  * Protection against fraud and money laundering, checked before any account is asked to charge (processPayment).
  *
- * The money never passes through SuyPay, and each connected account runs its own KYC and monitoring. What SuyPay
+ * The money never passes through Sarah, and each connected account runs its own KYC and monitoring. What Sarah
  * adds is what only it can see: the same buyer, card or network address across every account a company connected.
  *
  * - Always on, in live mode: card testing (many declined cards from one address, one buyer or one link) is cut off.
@@ -82,7 +82,7 @@ export async function riskSettings(orgId: string) {
   return { settings: (o?.risk_settings ?? {}) as RiskSettings, suspended: o?.suspended_at ? (o.suspended_reason as string | null) ?? '' : null }
 }
 
-export const SUSPENDED = 'Esta empresa está suspensa na SuyPay e não pode cobrar nem sacar agora. Fale com o suporte.'
+export const SUSPENDED = 'Esta empresa está suspensa na Sarah e não pode cobrar nem sacar agora. Fale com o suporte.'
 
 /** At link creation: only what can be decided without the buyer (suspension, the ceiling per charge) */
 export async function assertCanCharge(orgId: string, amount: number) {

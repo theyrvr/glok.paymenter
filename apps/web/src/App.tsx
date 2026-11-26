@@ -34,6 +34,7 @@ import { Protection } from './pages/app/Protection'
 import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
 import { Subaccounts } from './pages/app/Subaccounts'
+import { Billing, BILLING_RETURN_ORG } from './pages/app/Billing'
 import { PUBLIC_WEB_PAGES, SITE_DESCRIPTION, SITE_TITLE } from '../seo'
 
 /**
@@ -106,7 +107,7 @@ function FirstOrg() {
   return (
     <div className="auth"><div className="auth-card">
       <Logo />
-      <div><h1>Crie uma empresa</h1><p>Você não participa de nenhuma empresa agora. Crie uma, ou peça um convite para quem já usa a SuyPay.</p></div>
+      <div><h1>Crie uma empresa</h1><p>Você não participa de nenhuma empresa agora. Crie uma, ou peça um convite para quem já usa a Sarah.</p></div>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="Nome"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja da Maria" autoFocus onKeyDown={(e) => e.key === 'Enter' && name.trim().length >= 2 && create()} /></Field>
       <Button variant="primary" size="lg" block loading={busy} disabled={name.trim().length < 2} onClick={create}>Criar empresa</Button>
@@ -125,6 +126,25 @@ function OrgRedirect({ to }: { to: string }) {
   return <Navigate to={withOrg(to, s.org?.slug) as string} replace />
 }
 
+/**
+ * The hosted checkout returns here. The callback URL is deliberately generic,
+ * so it does not disclose a company slug; the originating company is retained
+ * only in this browser's session storage.
+ */
+function BillingReturn() {
+  const s = useSession()
+  const loc = useLocation()
+  const remembered = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(BILLING_RETURN_ORG)
+  const org = s.orgs.find((item) => item.slug === remembered) ?? s.org ?? s.orgs[0]
+  // The callback URLs set this one state value. Do not carry arbitrary query
+  // data from a third-party hosted checkout into the dashboard URL.
+  const checkout = new URLSearchParams(loc.search).get('checkout')
+  const search = checkout && ['success', 'canceled', 'expired'].includes(checkout) ? `?checkout=${checkout}` : ''
+  if (remembered) sessionStorage.removeItem(BILLING_RETURN_ORG)
+  if (!org) return <Navigate to={IS_DASH ? '/' : '/app'} replace />
+  return <Navigate to={`${orgPath(org.slug, '/settings/billing')}${search}`} replace />
+}
+
 /** Only the public site is indexed; the panel, payment links and invites are private by nature */
 function useRouteMeta() {
   const { pathname } = useLocation()
@@ -134,8 +154,8 @@ function useRouteMeta() {
     const publicPage = PUBLIC_WEB_PAGES.find((page) => page.path === pathname)
     if (publicPage && !pay && !oauth) return setMeta({ ...publicPage, noindex: false })
     setMeta({
-      title: pay ? 'Pagamento · SuyPay' : oauth ? 'Autorizar app · SuyPay' : pathname.startsWith('/login') ? 'Entrar · SuyPay' : pathname.startsWith('/convite') ? 'Convite · SuyPay' : 'Painel · SuyPay',
-      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta SuyPay.' : SITE_DESCRIPTION,
+      title: pay ? 'Pagamento · Sarah' : oauth ? 'Autorizar app · Sarah' : pathname.startsWith('/login') ? 'Entrar · Sarah' : pathname.startsWith('/convite') ? 'Convite · Sarah' : 'Painel · Sarah',
+      description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta Sarah.' : SITE_DESCRIPTION,
       noindex: true,
     })
   }, [pathname])
@@ -171,6 +191,7 @@ export function App() {
       <Route path="integrations" element={<Integrations />} />
       <Route path="events" element={<Events />} />
       <Route path="settings" element={<Settings />} />
+      <Route path="settings/billing" element={<Billing />} />
       <Route path="settings/team" element={<Team />} />
       <Route path="settings/oauth" element={<OAuthApps />} />
       <Route path="developers" element={<Developers />} />
@@ -186,6 +207,7 @@ export function App() {
       <Route path="/" element={<Protected><OrgHome /></Protected>} />
       <Route path="/login" element={<Login />} />
       <Route path="/convite/:token" element={<Invite />} />
+      <Route path="/billing-return" element={<Protected><BillingReturn /></Protected>} />
       <Route path="/app/*" element={<DropApp />} />
       <Route path="/:org" element={<Protected><OrgScope /></Protected>}>{org}</Route>
       <Route path="*" element={<NotFound />} />
@@ -203,6 +225,7 @@ export function App() {
       <Route path="/pay/:id" element={<Pay />} />
       <Route path="/oauth/authorize" element={<OAuthConsent />} />
       <Route path="/app" element={<Protected><OrgHome /></Protected>} />
+      <Route path="/app/billing-return" element={<Protected><BillingReturn /></Protected>} />
       <Route path="/app/:org" element={<Protected><OrgScope /></Protected>}>{org}</Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

@@ -1,6 +1,6 @@
 # Visão geral da API
 
-A API da SuyPay segue REST: endereços previsíveis, corpo em JSON e códigos HTTP comuns. Tudo o que o painel faz, a API também faz.
+A API da Sarah segue REST: endereços previsíveis, corpo em JSON e códigos HTTP comuns. Tudo o que o painel faz, a API também faz.
 
 ```bash
 https://SEU-DOMINIO/api/v1
@@ -16,7 +16,7 @@ Crie uma chave em **Desenvolvedores → Chaves e MCP**, no painel, e mande no ca
 Authorization: Bearer suy_test_...
 ```
 
-Chaves `suy_test_` usam o modo de teste, e chaves `suy_live_`, o modo real. A chave já diz qual é a empresa. Chaves `glk_` criadas antes da mudança de nome (a SuyPay se chamava Glok) continuam valendo.
+Chaves `suy_test_` usam o modo de teste, e chaves `suy_live_`, o modo real. A chave já diz qual é a empresa. Chaves `glk_` criadas antes da mudança de nome (a Sarah se chamava Glok) continuam valendo.
 
 Toda chave tem um acesso:
 
@@ -33,7 +33,7 @@ Valores são sempre em **centavos**, em reais: `4990` é R$ 49,90.
 
 ## Sem cobrança em dobro
 
-Mande um `Idempotency-Key` ao criar cobranças. Se a mesma chamada chegar duas vezes, a SuyPay devolve a cobrança que já criou em vez de cobrar de novo.
+Mande um `Idempotency-Key` ao criar cobranças. Se a mesma chamada chegar duas vezes, a Sarah devolve a cobrança que já criou em vez de cobrar de novo.
 
 ## Listas e páginas
 
@@ -57,17 +57,17 @@ Toda lista (`GET /v1/payments`, `/customers`, `/events`, `/disputes`, `/subscrip
 ## Exemplo em Node.js
 
 ```js
-const suypay = (rota, corpo) =>
+const sarah = (rota, corpo) =>
   fetch(`https://SEU-DOMINIO/api/v1${rota}`, {
     method: corpo ? 'POST' : 'GET',
     headers: {
-      Authorization: `Bearer ${process.env.SUYPAY_KEY}`,
+      Authorization: `Bearer ${process.env.SARAH_KEY}`,
       'Content-Type': 'application/json',
     },
     body: corpo && JSON.stringify(corpo),
   }).then((r) => r.json())
 
-const venda = await suypay('/payments', {
+const venda = await sarah('/payments', {
   method: 'pix',
   amount: 4990,
   customer: { name: 'Maria Silva' },

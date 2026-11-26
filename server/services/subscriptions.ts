@@ -14,7 +14,7 @@ const FREQUENCIES = ['weekly', 'monthly', 'quarterly', 'semiannually', 'annually
 const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10) // São Paulo date
 
 export const createSubscriptionSchema = z.object({
-  /** pix_automatic: approved once in the bank app · card: a card saved in SuyPay's vault, charged by SuyPay on each cycle */
+  /** pix_automatic: approved once in the bank app · card: a card saved in Sarah's vault, charged by Sarah on each cycle */
   method: z.enum(['pix_automatic', 'card']).default('pix_automatic'),
   card_id: z.string().startsWith('card_', 'O id do cartão começa com card_.').optional(),
   customer: customerSchema,
@@ -27,7 +27,7 @@ export const createSubscriptionSchema = z.object({
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a data no formato AAAA-MM-DD.').optional(),
   end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a data no formato AAAA-MM-DD.').optional(),
   retry: z.boolean().default(true),
-  metadata: z.record(z.string()).default({}),
+  metadata: z.record(z.string(), z.string()).default({}),
   provider_account_id: z.string().optional(),
   /** Where the subscription came from (utm_*, src, sck, click ids): copied to every cycle */
   tracking: trackingSchema.optional(),
@@ -151,7 +151,7 @@ export async function applyAuthorizationUpdate(account: AccountRow, auth: NonNul
   return u
 }
 
-/** A cycle created by the provider itself (Woovi) shows up as a regular Pix payment in SuyPay. */
+/** A cycle created by the provider itself (Woovi) shows up as a regular Pix payment in Sarah. */
 export async function recordRecurringCharge(account: AccountRow, ev: ProviderEvent) {
   const rc = ev.recurringCharge!
   const [s] = await sql`select * from subscriptions where provider_account_id = ${account.id} and provider_authorization_id = ${rc.providerAuthorizationId}`
@@ -233,7 +233,7 @@ export async function chargeSubscription(orgId: string, subId: string, input: z.
 export async function cancelSubscription(orgId: string, subId: string) {
   const s = await getSubscription(orgId, subId)
   if (['canceled', 'refused', 'expired'].includes(s.status)) throw badRequest('Essa assinatura já está encerrada.')
-  // a card subscription lives only in SuyPay: nothing to cancel at the accounts
+  // a card subscription lives only in Sarah: nothing to cancel at the accounts
   const [a] = s.method === 'card' ? [] : await sql<AccountRow[]>`select * from provider_accounts where id = ${s.provider_account_id}`
   if (a) {
     const adapter = getProvider(a.provider)
@@ -269,7 +269,7 @@ export async function listSubscriptions(orgId: string, mode: Mode, q: Record<str
 
 /**
  * Daily: create the next cycle of every active fixed-amount Pix Automático whose due date is 3 days away,
- * on providers where SuyPay creates the cycles. Runs from the reconciliation cron.
+ * on providers where Sarah creates the cycles. Runs from the reconciliation cron.
  */
 export async function runDueCycles() {
   const horizon = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10)
@@ -314,7 +314,7 @@ export async function simulateApproval(orgId: string, subId: string) {
 }
 
 // ── Assinatura por cartão ─────────────────────────────────────
-// The card stays in SuyPay's vault and SuyPay charges each cycle itself, through routing: any account that takes
+// The card stays in Sarah's vault and Sarah charges each cycle itself, through routing: any account that takes
 // vault cards can charge it, and a cycle fails over to another account like any payment. The first charge is made
 // with the buyer present (CVC still in the vault); the cycles go as merchant-initiated recurring charges.
 
@@ -330,7 +330,7 @@ async function createCardSubscription(orgId: string, mode: Mode, input: z.infer<
   if (!card && start !== today()) throw badRequest('Sem card_id, o cliente cadastra o cartão pagando o primeiro ciclo: a assinatura começa hoje.', 'start_date')
   if (input.provider_account_id) {
     const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId} and environment = ${envForMode(mode)} and enabled`
-    if (!a || !getProvider(a.provider).capabilities?.vaultCard) throw badRequest('Essa conta não recebe cartão salvo na SuyPay.', 'provider_account_id')
+    if (!a || !getProvider(a.provider).capabilities?.vaultCard) throw badRequest('Essa conta não recebe cartão salvo na Sarah.', 'provider_account_id')
   }
   const customer = await upsertCustomer(orgId, mode, input.customer)
   if (card?.customer_id && card.customer_id !== customer.id) throw badRequest('Esse cartão é de outro cliente.', 'card_id')

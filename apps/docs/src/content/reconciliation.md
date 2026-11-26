@@ -1,11 +1,11 @@
 # Conferência
 
-Todo dia de madrugada, a SuyPay confere as vendas dos últimos dois dias com cada conta conectada.
+Todo dia de madrugada, a Sarah confere as vendas dos últimos dois dias com cada conta conectada.
 
 ## O que é conferido
 
-- **Situação:** se um aviso se perdeu e uma venda paga ainda aparece em aberto, a SuyPay corrige e manda o aviso que faltou.
-- **Taxa:** se a conta cobrou uma taxa diferente da que você cadastrou, a SuyPay passa a usar o valor real.
+- **Situação:** se um aviso se perdeu e uma venda paga ainda aparece em aberto, a Sarah corrige e manda o aviso que faltou.
+- **Taxa:** se a conta cobrou uma taxa diferente da que você cadastrou, a Sarah passa a usar o valor real.
 - **Existência:** se a conta não encontra a venda, ela fica marcada para você olhar.
 
 No fim, você vê quanto cada conta vai pagar: vendido, taxas, devoluções e o valor a receber.

@@ -16,7 +16,7 @@ const root = document.getElementById('root')!
 const tree = (
   <StrictMode>
     <ErrorBoundary>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BrowserRouter>
         {onCheckoutHost() ? <App /> : <SessionProvider>
           <ToastProvider>
             <ConfirmProvider>

@@ -7,15 +7,15 @@ import { AI_MARKS } from './ai-marks'
 import { apiUrl } from './nav'
 
 /*
- * "Use com IA": the tools people build with, each with the way to give it SuyPay. Coding assistants connect to the MCP
+ * "Use com IA": the tools people build with, each with the way to give it Sarah. Coding assistants connect to the MCP
  * server; app builders (Lovable, v0, Bolt, Replit) get the docs and call the API from their server side. The logos
  * are monochrome in the text color, like the providers'. Picking one moves the same pink marker as the docs' menus.
  */
 
 type Tool = { id: string; name: string; mark: string; kind: string; how: string; lang: string; code: (o: { api: string; docs: string }) => string }
 
-const PROMPT = (docs: string) => `Leia ${docs}/llms.txt (e ${docs}/llms-full.txt se precisar de detalhes) e integre a SuyPay neste projeto.
-- Chame a API só do lado do servidor, com a chave em uma variável de ambiente SUYPAY_KEY. Nunca no navegador.
+const PROMPT = (docs: string) => `Leia ${docs}/llms.txt (e ${docs}/llms-full.txt se precisar de detalhes) e integre a Sarah neste projeto.
+- Chame a API só do lado do servidor, com a chave em uma variável de ambiente SARAH_KEY. Nunca no navegador.
 - Valores em centavos. Crie a cobrança com POST /v1/payments e mande o cliente para payment_url.
 - Confirme o pagamento pelo webhook payment.succeeded (confira a assinatura), não pela tela.
 - Comece com uma chave de teste (suy_test_...).`
@@ -23,36 +23,36 @@ const PROMPT = (docs: string) => `Leia ${docs}/llms.txt (e ${docs}/llms-full.txt
 export const TOOLS: Tool[] = [
   { id: 'claude', name: 'Claude', mark: 'claude', kind: 'Claude Code, app e Desktop', lang: 'bash',
     how: 'No Claude Code, um comando conecta o servidor MCP. No app do Claude, anexe o llms-full.txt ou use "Abrir no Claude" em qualquer página.',
-    code: ({ api }) => `claude mcp add --transport http suypay ${api}/mcp \\\n  --header "Authorization: Bearer $SUYPAY_KEY"` },
+    code: ({ api }) => `claude mcp add --transport http sarah ${api}/mcp \\\n  --header "Authorization: Bearer $SARAH_KEY"` },
   { id: 'codex', name: 'Codex', mark: 'openai', kind: 'CLI e extensão da OpenAI', lang: 'toml',
-    how: 'Em ~/.codex/config.toml. A chave fica na variável SUYPAY_KEY, fora do arquivo.',
-    code: ({ api }) => `[mcp_servers.suypay]\nurl = "${api}/mcp"\nbearer_token_env_var = "SUYPAY_KEY"` },
+    how: 'Em ~/.codex/config.toml. A chave fica na variável SARAH_KEY, fora do arquivo.',
+    code: ({ api }) => `[mcp_servers.sarah]\nurl = "${api}/mcp"\nbearer_token_env_var = "SARAH_KEY"` },
   { id: 'chatgpt', name: 'ChatGPT', mark: 'openai', kind: 'Chat', lang: 'text',
     how: 'Use "Abrir no ChatGPT" no topo de qualquer página, ou cole este pedido com o endereço das docs.',
     code: ({ docs }) => PROMPT(docs) },
   { id: 'lovable', name: 'Lovable', mark: 'lovable', kind: 'Cria apps', lang: 'text',
-    how: 'Guarde a chave em Secrets (Supabase) como SUYPAY_KEY e cole este pedido no chat do projeto. A Lovable cria a Edge Function que chama a SuyPay.',
+    how: 'Guarde a chave em Secrets (Supabase) como SARAH_KEY e cole este pedido no chat do projeto. A Lovable cria a Edge Function que chama a Sarah.',
     code: ({ docs }) => PROMPT(docs) },
   { id: 'cursor', name: 'Cursor', mark: 'cursor', kind: 'Editor', lang: 'json',
     how: 'Em .cursor/mcp.json (no projeto) ou em Settings → MCP.',
-    code: ({ api }) => `{\n  "mcpServers": {\n    "suypay": {\n      "url": "${api}/mcp",\n      "headers": { "Authorization": "Bearer \${env:SUYPAY_KEY}" }\n    }\n  }\n}` },
+    code: ({ api }) => `{\n  "mcpServers": {\n    "sarah": {\n      "url": "${api}/mcp",\n      "headers": { "Authorization": "Bearer \${env:SARAH_KEY}" }\n    }\n  }\n}` },
   { id: 'copilot', name: 'GitHub Copilot', mark: 'copilot', kind: 'VS Code', lang: 'json',
     how: 'Em .vscode/mcp.json. O VS Code pede a chave na primeira vez e guarda com segurança.',
-    code: ({ api }) => `{\n  "inputs": [{ "id": "suypay-key", "type": "promptString", "description": "Chave da SuyPay", "password": true }],\n  "servers": {\n    "suypay": {\n      "type": "http",\n      "url": "${api}/mcp",\n      "headers": { "Authorization": "Bearer \${input:suypay-key}" }\n    }\n  }\n}` },
+    code: ({ api }) => `{\n  "inputs": [{ "id": "sarah-key", "type": "promptString", "description": "Chave da Sarah", "password": true }],\n  "servers": {\n    "sarah": {\n      "type": "http",\n      "url": "${api}/mcp",\n      "headers": { "Authorization": "Bearer \${input:sarah-key}" }\n    }\n  }\n}` },
   { id: 'windsurf', name: 'Windsurf', mark: 'windsurf', kind: 'Editor', lang: 'json',
     how: 'Em ~/.codeium/windsurf/mcp_config.json.',
-    code: ({ api }) => `{\n  "mcpServers": {\n    "suypay": {\n      "serverUrl": "${api}/mcp",\n      "headers": { "Authorization": "Bearer \${env:SUYPAY_KEY}" }\n    }\n  }\n}` },
+    code: ({ api }) => `{\n  "mcpServers": {\n    "sarah": {\n      "serverUrl": "${api}/mcp",\n      "headers": { "Authorization": "Bearer \${env:SARAH_KEY}" }\n    }\n  }\n}` },
   { id: 'gemini', name: 'Gemini', mark: 'gemini', kind: 'Gemini CLI', lang: 'json',
     how: 'Em ~/.gemini/settings.json.',
-    code: ({ api }) => `{\n  "mcpServers": {\n    "suypay": {\n      "httpUrl": "${api}/mcp",\n      "headers": { "Authorization": "Bearer $SUYPAY_KEY" }\n    }\n  }\n}` },
+    code: ({ api }) => `{\n  "mcpServers": {\n    "sarah": {\n      "httpUrl": "${api}/mcp",\n      "headers": { "Authorization": "Bearer $SARAH_KEY" }\n    }\n  }\n}` },
   { id: 'v0', name: 'v0', mark: 'v0', kind: 'Cria apps', lang: 'text',
-    how: 'Adicione SUYPAY_KEY nas variáveis de ambiente do projeto e cole o pedido. As rotas de API do Next.js chamam a SuyPay.',
+    how: 'Adicione SARAH_KEY nas variáveis de ambiente do projeto e cole o pedido. As rotas de API do Next.js chamam a Sarah.',
     code: ({ docs }) => PROMPT(docs) },
   { id: 'bolt', name: 'Bolt', mark: 'bolt', kind: 'Cria apps', lang: 'text',
-    how: 'Ponha SUYPAY_KEY no .env do projeto e cole o pedido.',
+    how: 'Ponha SARAH_KEY no .env do projeto e cole o pedido.',
     code: ({ docs }) => PROMPT(docs) },
   { id: 'replit', name: 'Replit', mark: 'replit', kind: 'Cria apps', lang: 'text',
-    how: 'Guarde a chave em Secrets como SUYPAY_KEY e cole o pedido no Agent.',
+    how: 'Guarde a chave em Secrets como SARAH_KEY e cole o pedido no Agent.',
     code: ({ docs }) => PROMPT(docs) },
 ]
 
@@ -104,7 +104,7 @@ export function AiTools() {
 export function PageAi({ slug, md }: { slug: string; md: string }) {
   const [copied, setCopied] = useState(false)
   const url = `${location.origin}/${slug}.md`
-  const ask = encodeURIComponent(`Leia ${url} e me ajude a usar isso com a SuyPay.`)
+  const ask = encodeURIComponent(`Leia ${url} e me ajude a usar isso com a Sarah.`)
   const copy = () => { navigator.clipboard?.writeText(md); setCopied(true); setTimeout(() => setCopied(false), 1400) }
   const open = (href: string) => window.open(href, '_blank', 'noopener,noreferrer')
   return (

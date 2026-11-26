@@ -21,10 +21,10 @@ import { serializeAccount } from '../services/serialize.js'
 export const providerRoutes = new Hono<AppEnv>()
 
 const method = z.enum(['pix', 'card', 'boleto'])
-// SuyPay's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
+// Sarah's payment page has no customization on purpose: a merchant who wants their brand on it uses the account's own page
 const checkout = z.enum(['suypay', 'provider'])
 const pixAutomaticStatus = z.enum(['unknown', 'available', 'unavailable'])
-const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página da SuyPay.`, 'checkout')
+const checkoutError = (name: string) => badRequest(`${name} não tem página de pagamento própria. Use a página da Sarah.`, 'checkout')
 const feeAmount = z.object({
   pct: z.number().min(0).max(100), fixed: z.number().int().min(0),
   min: z.number().int().min(0).nullable().optional(), max: z.number().int().min(0).nullable().optional(),
@@ -36,7 +36,10 @@ const fee = z.object({
   with_due: feeAmount.optional(), free_monthly: z.number().int().min(0).max(1_000_000).optional(),
   minimum_amount: z.number().int().min(1).max(100_000_000).nullable().optional(),
 }).refine((f) => f.min == null || f.max == null || f.min <= f.max, { message: 'A taxa mínima deve ser menor ou igual à máxima.', path: ['max'] })
-const fees = z.record(method, fee)
+// Zod 4 makes records keyed by an enum exhaustive. A merchant configures only
+// the methods their account offers, so preserve the previous partial-record
+// semantics instead.
+const fees = z.partialRecord(method, fee)
 
 function managedPixWebhookReady(provider: string, environment: string) {
   return (provider === 'inter' || provider === 'efi') && webhookMode(provider, environment) === 'push'
@@ -45,13 +48,13 @@ function managedPixWebhookReady(provider: string, environment: string) {
 function configurePixWebhook(provider: string, ctx: ProviderContext, url: string) {
   if (provider === 'inter') return configureInterWebhook(ctx, url)
   if (provider === 'efi') return configureEfiWebhook(ctx, url)
-  throw badRequest('Este provedor não cadastra webhook Pix pela SuyPay.', 'provider')
+  throw badRequest('Este provedor não cadastra webhook Pix pela Sarah.', 'provider')
 }
 
 function readPixWebhook(provider: string, ctx: ProviderContext) {
   if (provider === 'inter') return readInterWebhook(ctx)
   if (provider === 'efi') return readEfiWebhook(ctx)
-  throw badRequest('Este provedor não cadastra webhook Pix pela SuyPay.', 'provider')
+  throw badRequest('Este provedor não cadastra webhook Pix pela Sarah.', 'provider')
 }
 
 function webhookMatches(provider: string, actual: string | null, expected: string) {
@@ -135,7 +138,7 @@ providerRoutes.get('/providers', (c) =>
 )
 
 providerRoutes.post('/providers/:provider/fees/preview', async (c) => {
-  const input = await body(c, z.object({ environment: z.enum(['sandbox', 'production']), credentials: z.record(z.string()) }))
+  const input = await body(c, z.object({ environment: z.enum(['sandbox', 'production']), credentials: z.record(z.string(), z.string()) }))
   const provider = providers[c.req.param('provider')]
   if (!provider?.fetchFees) throw badRequest('Essa conta não oferece consulta de taxas pela API.', 'provider')
   for (const f of provider.credentialFields) if (!f.optional && !input.credentials[f.key]) throw badRequest(`Preencha “${f.label}” antes de buscar as taxas.`, `credentials.${f.key}`)
@@ -161,7 +164,7 @@ const createSchema = z.object({
   provider: z.string(),
   label: z.string().min(1).max(80),
   environment: z.enum(['sandbox', 'production']).default('sandbox'),
-  credentials: z.record(z.string()),
+  credentials: z.record(z.string(), z.string()),
   methods: z.array(method).min(1).optional(),
   fees: fees.optional(),
   priority: z.number().int().min(0).max(1000).optional(),
@@ -244,7 +247,7 @@ providerRoutes.post('/provider-accounts/:id/fees/preview', async (c) => {
 providerRoutes.patch('/provider-accounts/:id', async (c) => {
   const input = await body(c, z.object({
     label: z.string().min(1).max(80).optional(), enabled: z.boolean().optional(), priority: z.number().int().min(0).max(1000).optional(),
-    methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string()).optional(), checkout: checkout.optional(),
+    methods: z.array(method).min(1).optional(), fees: fees.optional(), credentials: z.record(z.string(), z.string()).optional(), checkout: checkout.optional(),
     pix_automatic_status: pixAutomaticStatus.optional(),
   }))
   const [cur] = await sql`select * from provider_accounts where id = ${c.req.param('id')} and org_id = ${c.get('auth').orgId}`
@@ -357,7 +360,7 @@ const ruleSchema = z.object({
   strategy: z.enum(['lowest_cost', 'priority', 'availability', 'approval', 'fixed']),
   conditions: z.object({
     methods: z.array(method).optional(), min_amount: z.number().int().min(0).optional(), max_amount: z.number().int().min(0).optional(),
-    metadata: z.record(z.string()).optional(),
+    metadata: z.record(z.string(), z.string()).optional(),
   }).default({}),
   accounts: z.array(z.string()).default([]),
   failover: z.boolean().default(true),
@@ -394,7 +397,7 @@ providerRoutes.delete('/routing-rules/:id', async (c) => {
 
 /** Dry-run: which provider would take this payment, and why */
 providerRoutes.post('/routing/simulate', async (c) => {
-  const input = await body(c, z.object({ method, amount: z.number().int().positive(), installments: z.number().int().min(1).max(21).default(1), metadata: z.record(z.string()).default({}) }))
+  const input = await body(c, z.object({ method, amount: z.number().int().positive(), installments: z.number().int().min(1).max(21).default(1), metadata: z.record(z.string(), z.string()).default({}) }))
   const d = await decideRoute(c.get('auth').orgId, c.get('auth').mode, input.method, input.amount, input.metadata, input.method === 'card' ? input.installments : 1)
   return c.json({
     rule: d.rule, strategy: d.strategy, failover: d.failover, excluded: d.excluded,

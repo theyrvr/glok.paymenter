@@ -5,7 +5,7 @@ import { Roll, Scene, Swap, vars } from './motion'
 import { byId, feeOf, METHOD_LABEL, pelo, route, useTicker, type Method } from './sim'
 
 /*
- * What SuyPay does, typeset on the page instead of drawn as a diagram: a board of fees, a list of rules, a trace in
+ * What Sarah does, typeset on the page instead of drawn as a diagram: a board of fees, a list of rules, a trace in
  * milliseconds, a year of months, a bank statement. Built only from the vocabulary in motion.tsx (Roll, Swap, one
  * marker, steps on a beat). One idea per scene; tick 0 is the still frame and tells the whole story.
  * Rules: design/MOTION.md.
@@ -25,7 +25,7 @@ export function HeroBoard() {
   const r = route(s.m, s.cents, null)
   const pick = BOARD.indexOf(r.pick.a.id)
   return (
-    <Scene refEl={ref} className="hb" meta="Simulação · tarifas públicas de cada conta" label="Simulação: a mesma venda custa diferente em cada conta, e a SuyPay cobra pela mais barata">
+    <Scene refEl={ref} className="hb" meta="Simulação · tarifas públicas de cada conta" label="Simulação: a mesma venda custa diferente em cada conta, e a Sarah cobra pela mais barata">
       <div className="hb-sale">
         <span className="sc-k">Venda</span>
         <b className="hb-amount"><Swap k={tick}><span className="hb-m">{METHOD_LABEL[s.m]} de </span><span className="hb-v num">{money(s.cents)}</span></Swap></b>
@@ -175,7 +175,7 @@ export function ReconcileScene() {
         <span className="rc-sum"><Roll value={String(done)} /> de {CHECKS.length} conferidas · <Roll value={String(fixed)} /> corrigida</span>
       </div>
       <div className="rc-table">
-        <div className="rc-row rc-th"><span>Venda</span><span>Na SuyPay</span><span>Na conta</span><span /></div>
+        <div className="rc-row rc-th"><span>Venda</span><span>Na Sarah</span><span>Na conta</span><span /></div>
         <div className="rc-rows" style={vars({ '--i': Math.min(cursor, CHECKS.length - 1) })}>
           <i className={`sc-mark ${cursor >= CHECKS.length ? 'is-gone' : ''}`} />
           {CHECKS.map((c, i) => {
@@ -214,7 +214,7 @@ export function StepConnect({ beat }: { beat: number }) {
   )
 }
 
-const LINK = 'checkout.suypay.com/k8Qm2x'
+const LINK = 'checkout.sarah.rest/k8Qm2x'
 
 export function StepCharge({ beat }: { beat: number }) {
   return (

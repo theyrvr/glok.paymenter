@@ -11,6 +11,7 @@ import { redis } from '../lib/redis.js'
 import { withUniqueSlug } from '../lib/slug.js'
 import { publicUrl } from '../lib/storage.js'
 import { body } from '../lib/validate.js'
+import { createPlatformAdminHandoff } from '../admin-auth.js'
 
 export const auth = new Hono()
 
@@ -24,13 +25,13 @@ export const auth = new Hono()
  * The computer app (desktop/) does the same, but the browser comes back to a port it listens on at 127.0.0.1 (RFC
  * 8252 loopback) instead of a scheme: Windows and Linux (AppImage) don't reliably hand a custom scheme to an app.
  *
- * The apps only sign in: an account is made on the site (suypay.com, in the browser), with its company. A GitHub
+ * The apps only sign in: an account is made on the site (sarah.rest, in the browser), with its company. A GitHub
  * login that has no account yet is sent back to the app with "signup_on_site", and nothing is created.
  */
 const APP_RETURN = 'com.suypay.app://auth'
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const HANDOFF_TTL = 300
-type Pending = { redirect: string; app?: string; port?: number }
+type Pending = { redirect: string; app?: string; port?: number; surface?: 'admin' }
 const readPending = (raw: string | null): Pending | null => {
   if (!raw) return null
   try { return raw.startsWith('{') ? JSON.parse(raw) : { redirect: raw } } catch { return null }
@@ -55,7 +56,7 @@ function backToAppPage(c: Context, params: Record<string, string>) {
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
   return c.html(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><title>Voltar para o app · SuyPay</title>
+<meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><title>Voltar para o app · Sarah</title>
 <style>
 :root{--bg:#0c0b0d;--text:#f4f1f2;--muted:#a49ca0;--line:#2a2629;--brand:#ff3d7f;--on:#1a0510}
 @media (prefers-color-scheme:light){:root{--bg:#f7f4f2;--text:#17131a;--muted:#6b6268;--line:#e4dde0}}
@@ -69,8 +70,8 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:4px 0;transform-o
 </style></head><body><main>
 <div class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 32 40"><path d="M30 5H13.5a7.5 7.5 0 0 0 0 15h5a7.5 7.5 0 0 1 0 15H2" fill="none" stroke="currentColor" stroke-width="7" style="color:var(--on)"/></svg></div>
 <h1>${failed ? 'Volte para o app' : 'Pronto, volte para o app'}</h1>
-<p>${failed ? 'O login não terminou. O app mostra o que aconteceu.' : 'Se o app SuyPay não abriu sozinho, toque no botão.'}</p>
-<hr><a class="btn" id="go" href="${esc(target)}">Abrir o app SuyPay</a>
+<p>${failed ? 'O login não terminou. O app mostra o que aconteceu.' : 'Se o app Sarah não abriu sozinho, toque no botão.'}</p>
+<hr><a class="btn" id="go" href="${esc(target)}">Abrir o app Sarah</a>
 </main><script>setTimeout(function(){location.href=${JSON.stringify(target).replace(/</g, '\\u003c')}},60)</script></body></html>`)
 }
 
@@ -84,7 +85,9 @@ const cookieOpts = () => ({ httpOnly: true, secure: env.isProd, sameSite: 'Lax' 
 /** Must match the GitHub OAuth App's "Authorization callback URL" (GITHUB_CALLBACK_URL overrides) */
 const callbackUrl = () => process.env.GITHUB_CALLBACK_URL || `${env.API_URL}/auth/github/callback`
 /** Back to the panel after login. Server routes (the OAuth hand-off) stay on the site that started them. */
-const back = (path: string) => (path.startsWith('/api/') ? `${env.APP_URL}${path}` : env.panelUrl(path))
+const back = (path: string, surface?: Pending['surface']) => (
+  surface === 'admin' ? env.adminUrl(path) : path.startsWith('/api/') ? `${env.APP_URL}${path}` : env.panelUrl(path)
+)
 
 // GitHub OAuth2 is the only way in.
 auth.get('/github', async (c) => {
@@ -97,7 +100,12 @@ auth.get('/github', async (c) => {
   // the phone app: the SHA-256 of its secret, so the end of this flow goes back to it (see APP_RETURN); the computer
   // app adds the local port it waits on
   const port = Number(c.req.query('port'))
-  const pending: Pending = { redirect, ...(fromApp ? { app: app!, ...(Number.isInteger(port) && port >= 1024 && port <= 65535 ? { port } : {}) } : {}) }
+  const surface = c.req.query('surface') === 'admin' ? 'admin' as const : undefined
+  const pending: Pending = {
+    redirect,
+    ...(surface && !fromApp ? { surface } : {}),
+    ...(fromApp ? { app: app!, ...(Number.isInteger(port) && port >= 1024 && port <= 65535 ? { port } : {}) } : {}),
+  }
   await redis().set(`oauth:${state}`, JSON.stringify(pending), 'EX', 600)
   setCookie(c, 'suypay_oauth', state, { ...cookieOpts(), maxAge: 600 })
   const url = new URL('https://github.com/login/oauth/authorize')
@@ -119,7 +127,11 @@ auth.get('/github/callback', async (c) => {
   // default browser that isn't Chrome), and the code it gets is worthless without the secret only the app holds.
   const fromApp = !!state?.startsWith(APP_STATE)
   const toTheApp = (params: Record<string, string>) => (pending?.port ? c.redirect(toApp(params, pending.port)) : backToAppPage(c, params))
-  const fail = (reason: string) => (fromApp ? toTheApp({ error: reason }) : c.redirect(env.panelUrl(`/login?error=${encodeURIComponent(reason)}`)))
+  const fail = (reason: string) => (
+    fromApp
+      ? toTheApp({ error: reason })
+      : c.redirect((pending?.surface === 'admin' ? env.adminUrl : env.panelUrl).call(env, `/login?error=${encodeURIComponent(reason)}`))
+  )
   if (error) return fail(error)
   if (!code || !state || !pending || (fromApp ? !pending.app : state !== cookieState)) return fail('invalid_state')
   const redirect = pending.redirect
@@ -135,7 +147,18 @@ auth.get('/github/callback', async (c) => {
     headers: { Authorization: `Bearer ${tokenRes.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'suypay-pop' },
   }).then((r) => r.json() as Promise<any>)
   const [profile, emails] = await Promise.all([gh('/user'), gh('/user/emails').catch(() => [])])
-  const email = profile.email ?? (Array.isArray(emails) ? emails.find((e: any) => e.primary && e.verified)?.email : null) ?? null
+  // GitHub's `/user` response does not prove that a visible e-mail is verified.
+  // Keep a profile e-mail only when the scoped e-mail endpoint attests it; the
+  // platform-admin bootstrap relies on this flag.
+  const verified = Array.isArray(emails)
+    ? emails.filter((entry: any) => entry?.verified === true && typeof entry.email === 'string')
+    : []
+  const profileEmail = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : null
+  const emailEntry = verified.find((entry: any) => entry.primary)
+    ?? verified.find((entry: any) => entry.email.trim().toLowerCase() === profileEmail)
+    ?? null
+  const email = emailEntry?.email ?? null
+  const emailVerified = !!emailEntry
   if (!Number.isSafeInteger(profile?.id)) return fail('token_exchange_failed')
 
   // the apps never create an account: it has to exist already, made on the site, and be in a company
@@ -145,14 +168,19 @@ auth.get('/github/callback', async (c) => {
   }
 
   const [user] = await sql`
-    insert into users (id, github_id, login, name, email, avatar_url)
-    values (${id('usr')}, ${profile.id}, ${profile.login}, ${profile.name}, ${email}, ${profile.avatar_url})
-    on conflict (github_id) do update set login = excluded.login, name = excluded.name, email = coalesce(excluded.email, users.email), avatar_url = excluded.avatar_url
+    insert into users (id, github_id, login, name, email, email_verified, avatar_url)
+    values (${id('usr')}, ${profile.id}, ${profile.login}, ${profile.name}, ${email}, ${emailVerified}, ${profile.avatar_url})
+    on conflict (github_id) do update set
+      login = excluded.login,
+      name = excluded.name,
+      email = coalesce(excluded.email, users.email),
+      email_verified = case when excluded.email is not null then excluded.email_verified else users.email_verified end,
+      avatar_url = excluded.avatar_url
     returning *`
 
   // First login → personal organization
   const [hasOrg] = await sql`select 1 from memberships where user_id = ${user.id} limit 1`
-  if (!hasOrg) {
+  if (!hasOrg && pending.surface !== 'admin') {
     const orgId = id('org')
     const name = profile.name ?? profile.login
     await withUniqueSlug(profile.login, (slug) => sql.begin(async (tx) => {
@@ -166,8 +194,17 @@ auth.get('/github/callback', async (c) => {
     await redis().set(`apphand:${sha256(handoff)}`, JSON.stringify({ user: user.id, challenge: pending.app, redirect }), 'EX', HANDOFF_TTL)
     return toTheApp({ code: handoff })
   }
+  if (pending.surface === 'admin') {
+    const target = new URL(redirect, 'https://admin.invalid')
+    const handoffState = target.pathname === '/api/admin/auth/callback' ? target.searchParams.get('state') : null
+    if (!handoffState || !/^[A-Za-z0-9]{32}$/.test(handoffState)) return fail('invalid_state')
+    const handoff = await createPlatformAdminHandoff(user.id, handoffState)
+    const adminCallback = new URL(env.adminUrl(redirect))
+    adminCallback.searchParams.set('code', handoff)
+    return c.redirect(adminCallback.toString())
+  }
   await startSession(c, user.id)
-  return c.redirect(back(redirect))
+  return c.redirect(back(redirect, pending.surface))
 })
 
 /** The app trades the code from com.suypay.app://auth, plus its secret, for the session (used once, within 5 min) */

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
-  <title>SuyPay</title>
+  <title>Sarah</title>
   <style>
     :root { color-scheme: dark light; --bg: #0c0b0d; --text: #f4eef1; --muted: #877d83; --brand: #ff3d7f; --ink: #1a0510; }
     @media (prefers-color-scheme: light) { :root { --bg: #fbf8f9; --text: #140f12; --muted: #73686d; } }
@@ -20,12 +20,12 @@
   <!-- main.cjs shows this when the panel doesn't load (no internet, or the panel down) and comes back from here -->
   <main>
     <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11.52" fill="#ff3d7f" /><path transform="translate(14.08 11.6) scale(.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10" /></svg>
-    <h1>Sem conexão com a SuyPay</h1>
+    <h1>Sem conexão com a Sarah</h1>
     <p>Confira a internet. O app tenta de novo sozinho assim que ela voltar.</p>
     <button id="retry" type="button">Tentar de novo</button>
   </main>
   <script>
-    var to = new URLSearchParams(location.search).get('to') || 'https://dash.suypay.com'
+    var to = new URLSearchParams(location.search).get('to') || 'https://dash.sarah.rest'
     var go = function () { location.href = to }
     document.getElementById('retry').onclick = go
     addEventListener('online', go)

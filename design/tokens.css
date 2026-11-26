@@ -1,4 +1,4 @@
-/* SuyPay — design tokens (web + docs). Dark-first. Mobile-first breakpoints: 640 · 940 · 1264. Rules in DESIGN.md. */
+/* Sarah — design tokens (web + docs). Dark-first. Mobile-first breakpoints: 640 · 940 · 1264. Rules in DESIGN.md. */
 @import url('https://fonts.googleapis.com/css2?family=Onest:wght@300..800&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {
@@ -21,7 +21,7 @@
   --text-3: #877d83;
   --text-4: #5e565b;
 
-  /* brand — Rosa SuyPay. Text on it is dark ink (5.9:1); white on this pink fails contrast. */
+  /* brand — Rosa Sarah. Text on it is dark ink (5.9:1); white on this pink fails contrast. */
   --brand: #ff3d7f;
   --brand-hi: #ff5c93;
   --brand-lo: #e8226a;

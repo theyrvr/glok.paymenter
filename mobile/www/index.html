@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark light" />
-  <title>SuyPay</title>
+  <title>Sarah</title>
   <style>
     :root { --bg: #0c0b0d; --text: #f7f3f5; --text-2: #bfb6bb; --brand: #ff3d7f; --line: rgba(255,255,255,.12); }
     @media (prefers-color-scheme: light) { :root { --bg: #fbf8f9; --text: #140f12; --text-2: #463c41; --line: rgba(20,15,18,.14); } }
@@ -24,12 +24,12 @@
   <main>
     <svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="11.52" fill="#ff3d7f"/><path transform="translate(14.08 11.6) scale(0.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10"/></svg>
     <h1>Sem conexão</h1>
-    <p>O painel da SuyPay abre assim que o celular voltar à internet.</p>
+    <p>O painel da Sarah abre assim que o celular voltar à internet.</p>
     <button type="button" id="retry">Tentar de novo</button>
   </main>
   <script>
     // back to the panel by itself when the connection returns, or on the button
-    var go = function () { location.href = (window.SUYPAY_URL || 'https://dash.suypay.com') }
+    var go = function () { location.href = (window.SUYPAY_URL || 'https://dash.sarah.rest') }
     document.getElementById('retry').onclick = go
     addEventListener('online', go)
     // the splash waits for the panel to draw (lib/native.ts); here there is no panel to wait for

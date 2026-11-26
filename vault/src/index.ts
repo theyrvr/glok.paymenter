@@ -8,9 +8,10 @@ import { safeEqual } from './crypto.js'
 import { sql } from './db.js'
 import { frameHtml, SUY_JS } from './elements.js'
 import { env } from './env.js'
+import { allowedTokenOrigin } from './origin.js'
 import { proxy } from './proxy.js'
 
-// SuyPay card vault: vault.suypay.com (live) and its test twin, each a separate Vercel project and database.
+// Sarah card vault: vault.sarah.rest (live) and its test twin, each a separate service and database.
 //   browser  → GET /elements/v1/suy.js, GET /elements/v1/frame, POST /v1/tokens (publishable key)
 //   app      → /v1/merchants, /v1/cards/:id, /v1/proxy (Ed25519-signed both ways)
 //   cron     → /cron/purge (CVCs past their time, old nonces and counters)
@@ -62,7 +63,7 @@ app.get('/elements/v1/frame', async (c) => {
 const tooBig = (c: any) => c.json({ error: { message: 'Pedido grande demais.' } }, 413)
 app.post('/v1/tokens', bodyLimit({ maxSize: 4 * 1024, onError: tooBig }), async (c) => {
   const ip = ipOf(c)
-  if (c.req.header('origin') && c.req.header('origin') !== new URL(c.req.url).origin) return c.json({ error: { message: 'origin not allowed' } }, 403)
+  if (!allowedTokenOrigin(c.req.url, c.req.header('origin'), env.PUBLIC_ORIGIN || undefined)) return c.json({ error: { message: 'origin not allowed' } }, 403)
   const input = await c.req.json().catch(() => null)
   const r = await tokenize(input, ip)
   return c.json(r.body, r.status as 201)

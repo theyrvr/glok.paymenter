@@ -13,7 +13,14 @@ import { Button, Field, Input, Logo, Roll, RollNumber, Skeleton, Spinner } from 
 import { setMeta } from '../lib/seo'
 import '../styles/pay.css'
 
-declare global { interface Window { MP_DEVICE_SESSION_ID?: string; SuyPay?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard } } }
+declare global {
+  interface Window {
+    MP_DEVICE_SESSION_ID?: string
+    Sarah?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard }
+    /** Public SDK alias kept for checkout pages that still serve an older vault script from cache. */
+    SuyPay?: { card(opts: { publishableKey: string; style?: Record<string, string> }): SuyCard }
+  }
+}
 type SuyCard = { mount(el: HTMLElement): SuyCard; on(e: 'change', fn: (s: { complete: boolean; brand: string | null; empty: boolean }) => void): SuyCard; on(e: 'ready', fn: () => void): SuyCard; tokenize(): Promise<{ id: string; card: { brand: string; last4: string } }>; destroy(): void }
 
 /** fetch that never shows the browser's "Failed to fetch": a dropped connection reads as plain Portuguese */
@@ -21,11 +28,11 @@ async function call(url: string, init?: RequestInit) {
   try { return await fetch(url, init) }
   catch (e) {
     if ((e as Error).name === 'AbortError') throw e
-    throw new Error('Sem conexão com a SuyPay agora. Confira a internet e tente de novo.')
+    throw new Error('Sem conexão com a Sarah agora. Confira a internet e tente de novo.')
   }
 }
 
-/** suy.js, once per page: it places SuyPay's card frame (vault domain), where the number and CVV are typed */
+/** suy.js, once per page: it places Sarah's card frame (vault domain), where the number and CVV are typed */
 const loadScript = (() => {
   const loaded = new Map<string, Promise<void>>()
   return (src: string) => {
@@ -67,7 +74,7 @@ const visitId = (() => {
 
 const deviceInfo = () => ({ session_id: visitId(), fingerprints: window.MP_DEVICE_SESSION_ID ? { mercadopago: window.MP_DEVICE_SESSION_ID } : undefined })
 
-/** Card fields from SuyPay's vault. This page only ever holds the token; the card data stays in the frame. */
+/** Card fields from Sarah's vault. This page only ever holds the token; the card data stays in the frame. */
 function CardFields({ config, busy, onBack, onPay }: { config: { script: string; publishable_key: string; fingerprints?: string[] }; busy: boolean; onBack: () => void; onPay: (card: { vault_token: string; holder_name: string }) => Promise<void> }) {
   const box = useRef<HTMLDivElement>(null)
   const card = useRef<SuyCard | null>(null)
@@ -80,9 +87,10 @@ function CardFields({ config, busy, onBack, onPay }: { config: { script: string;
   useEffect(() => {
     let alive = true
     loadScript(config.script).then(() => {
-      if (!alive || !box.current || !window.SuyPay) return
+      const vault = window.Sarah?.card ? window.Sarah : window.SuyPay
+      if (!alive || !box.current || !vault?.card) return
       const css = getComputedStyle(document.body)
-      card.current = window.SuyPay.card({ publishableKey: config.publishable_key, style: { text: css.color, size: '16px', radius: '10px' } })
+      card.current = vault.card({ publishableKey: config.publishable_key, style: { text: css.color, size: '16px', radius: '10px' } })
         .on('ready', () => alive && setReady(true)).mount(box.current).on('change', (st) => setComplete(st.complete))
     }).catch((e) => alive && setLoadError(e.message))
     // a frame that never answers (blocked by an extension, the vault out) must not leave a skeleton forever
@@ -100,7 +108,7 @@ function CardFields({ config, busy, onBack, onPay }: { config: { script: string;
     finally { setTokenizing(false) }
   }
   return <div className="pay-payer-fields">
-    <p className="pay-instruction">Os dados do cartão vão direto para o cofre da SuyPay. A loja não vê o número.</p>
+    <p className="pay-instruction">Os dados do cartão vão direto para o cofre da Sarah. A loja não vê o número.</p>
     <Field label="Nome impresso no cartão"><Input value={holder} onChange={(e) => setHolder(e.target.value.toUpperCase())} autoComplete="cc-name" /></Field>
     {loadError ? <p className="pay-error pay-error-inline" role="alert">{loadError} Escolha outra forma ou recarregue a página.</p> : <div ref={box} className={`pay-card-frame ${ready ? '' : 'is-loading'}`}>{!ready && <div className="pay-card-skel" aria-label="Carregando os campos do cartão"><Skeleton h={44} r={10} /><div className="pay-payer-row"><Skeleton h={44} r={10} /><Skeleton h={44} r={10} /></div></div>}</div>}
     <div className="pay-payer-actions"><Button variant="ghost" onClick={onBack}>Voltar</Button><Button variant="primary" loading={busy || tokenizing} disabled={!complete || holder.trim().length < 2} onClick={pay}>Pagar</Button></div>
@@ -290,7 +298,7 @@ export function Pay() {
   const choose = async (method: string, withDetails = false, card?: { vault_token: string; holder_name: string }) => {
     if (selecting) return
     if (!withDetails && p?.method_requirements?.[method]?.length) { setCollecting(method); setTouched({}); setActionError(null); return }
-    // card with SuyPay's fields: the buyer types the card before anything is reserved
+    // card with Sarah's fields: the buyer types the card before anything is reserved
     if (method === 'card' && p?.card_fields && !card) { setCardStep(true); setActionError(null); return }
     setSelecting(method); setActionError(null)
     try {

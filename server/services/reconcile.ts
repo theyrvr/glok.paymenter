@@ -40,7 +40,7 @@ export async function runReconciliation(orgId: string, start: Date, end: Date, l
     if (!a) return items.push({ payment_id: p.id, provider: p.provider, issue: 'unreachable', suypay: p.status, provider_value: 'account removed', fixed: false })
     try {
       const remote = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
-      // refunds made in the account's dashboard, or confirmed/turned down after SuyPay asked
+      // refunds made in the account's dashboard, or confirmed/turned down after Sarah asked
       const synced = await applyRefunds(p, remote)
       if (num(synced.amount_refunded) !== num(p.amount_refunded)) {
         items.push({ payment_id: p.id, provider: a.provider, issue: 'refund_mismatch', suypay: num(p.amount_refunded), provider_value: num(synced.amount_refunded), fixed: true })

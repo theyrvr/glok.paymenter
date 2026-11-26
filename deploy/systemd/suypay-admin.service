@@ -1,0 +1,22 @@
+[Unit]
+Description=Sarah private platform administration
+After=network.target
+
+[Service]
+Type=simple
+User=suypay-admin
+WorkingDirectory=/opt/suypay/current
+Environment=NODE_ENV=production
+Environment=STATIC_HOST=127.0.0.1
+Environment=PORT=14376
+EnvironmentFile=-/etc/suypay/site.env
+ExecStart=/usr/bin/node scripts/serve-static.mjs admin
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

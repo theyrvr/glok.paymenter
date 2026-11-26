@@ -82,7 +82,7 @@
 .pay-attempt { background: var(--bad-soft); color: var(--text-2); }
 .pay-attempt b { color: var(--bad); font-weight: 600; }
 .pay-error-inline { padding: 0; border-top: 0; }
-/* checkout.js: the page inside the merchant's site, without SuyPay's header and footer */
+/* checkout.js: the page inside the merchant's site, without Sarah's header and footer */
 .pay-page.is-embed { min-height: 100dvh; padding: 0; background: var(--surface); }
 .pay-page.is-embed .pay-head { padding-right: 64px; } /* room for checkout.js's close button */
 .pay-page.is-embed .pay-main { padding: 0; align-items: flex-start; }

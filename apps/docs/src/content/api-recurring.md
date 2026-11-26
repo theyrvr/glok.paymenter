@@ -25,7 +25,7 @@ Para o passo a passo, veja os guias [Pix Automático](/pix-automatico), [Assinat
 | `first_amount` | | centavos do primeiro ciclo, pago na aprovação. Padrão: `amount` |
 | `description` | | o cliente vê no app do banco |
 | `start_date` / `end_date` | | `AAAA-MM-DD`. Início padrão: hoje |
-| `retry` | | `true` (padrão). Pix: o banco tenta de novo até 3 vezes em 7 dias. Cartão: a SuyPay tenta de novo 3 vezes, 2 dias entre cada |
+| `retry` | | `true` (padrão). Pix: o banco tenta de novo até 3 vezes em 7 dias. Cartão: a Sarah tenta de novo 3 vezes, 2 dias entre cada |
 | `provider_account_id` | | forçar uma conta (no cartão, todos os ciclos vão por ela) |
 | `metadata` | | copiado para cada ciclo |
 

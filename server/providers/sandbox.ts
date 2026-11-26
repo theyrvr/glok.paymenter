@@ -3,7 +3,7 @@ import { randomString } from '../lib/ids.js'
 import { ProviderError, type PaymentStatus, type ProviderAdapter, type ProviderPayment, type ProviderPayout, type ProviderSubaccount, type SplitPart } from './types.js'
 
 /**
- * SuyPay Sandbox — a fake gateway so the whole platform (routing, failover, webhooks, reconciliation)
+ * Sarah Sandbox — a fake gateway so the whole platform (routing, failover, webhooks, reconciliation)
  * can be exercised without real credentials. State lives in Redis for 7 days.
  *
  * Magic amounts (cents):

@@ -3,7 +3,7 @@ import { panelSection } from './router'
 import { isSale, playSaleSound } from './sound'
 
 /*
- * The SuyPay phone app (mobile/, Capacitor) opens this same panel. Here is the little the panel does differently
+ * The Sarah phone app (mobile/, Capacitor) opens this same panel. Here is the little the panel does differently
  * inside it: ask to notify sales, hand the phone's push token to the API, open the right screen when a
  * notification is tapped, and the Android back button. In a browser none of this loads.
  */
@@ -176,7 +176,7 @@ export function scrollPageTop() {
 /* ── the app shell: links out, sign-in through the browser, splash and status bar ── */
 
 /** True inside the app even before the native bridge answers: the app adds this to its user agent */
-export const inAppShell = () => isNativeApp() || isDesktopApp() || (typeof navigator !== 'undefined' && /\bSuyPayApp\b/.test(navigator.userAgent))
+export const inAppShell = () => isNativeApp() || isDesktopApp() || (typeof navigator !== 'undefined' && /\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent))
 
 /**
  * The computer app (desktop/, Electron, Windows and Linux) hands the panel this bridge (desktop/preload.cjs). Only
@@ -446,7 +446,7 @@ export function startDesktopNotifications(apiBase: string, { onTap, onForeground
     const id = n.tag?.startsWith(prefix) ? n.tag.slice(prefix.length) : undefined
     const data: PushTap = { url: n.url, org: n.org || undefined, mode: n.mode || undefined, kind: n.kind, id }
     if (document.hasFocus() && document.visibilityState === 'visible') return onForeground(n.title, n.body, data)
-    // a sale rings with the SuyPay sound instead of the system's (builds before it ignore `silent` and ring both)
+    // a sale rings with the Sarah sound instead of the system's (builds before it ignore `silent` and ring both)
     const sale = isSale(n.kind)
     if (sale) playSaleSound()
     if (d.notify) return d.notify({ title: n.title, body: n.body, tag: n.tag, data, silent: sale })

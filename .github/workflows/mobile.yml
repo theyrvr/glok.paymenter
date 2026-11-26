@@ -1,4 +1,4 @@
-# The SuyPay app (mobile/): Android and iOS builds.
+# The Sarah app (mobile/): Android and iOS builds.
 #
 # Runs on every change to mobile/ (the panel inside the app is the live site: web changes need no new build, only
 # native ones: icon, splash, sounds, plugins), by hand (Actions › Mobile › Run workflow) and on a tag "mobile-v1.2.3", which
@@ -150,7 +150,7 @@ jobs:
           aws s3 cp "s3://$BUCKET/app/android/latest.json" - --endpoint-url "$R2" | jq -e --arg v "$APP_VERSION_NAME" '.version == $v' >/dev/null \
             || { echo "::error::app/android/latest.json não ficou com a versão $APP_VERSION_NAME"; exit 1; }
           curl -fsS --retry 3 "${PUBLIC%/}/app/android/latest.json" >/dev/null || echo "::warning::${PUBLIC%/} recusou a máquina do GitHub (normal com a proteção da Cloudflare)"
-          curl -fsS --retry 3 https://api.suypay.com/public/app/android >/dev/null || echo "::warning::A API ainda não acha a versão publicada (GET /public/app/android)"
+          curl -fsS --retry 3 https://api.sarah.rest/public/app/android >/dev/null || echo "::warning::A API ainda não acha a versão publicada (GET /public/app/android)"
       # every Android phone with the app gets "Nova versão do app" (server/routes/releases.ts); a re-run rings once
       - name: Avisar os aparelhos
         if: steps.sign.outputs.signed == 'true' && env.HAS_R2 == 'true' && env.HAS_RELEASE_TOKEN == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v'))
@@ -158,7 +158,7 @@ jobs:
           TOKEN: ${{ secrets.APP_RELEASE_TOKEN }}
         run: |
           jq -n --arg v "$APP_VERSION_NAME" '{platform: "android", version: $v}' |
-            curl -fsS --retry 3 -X POST https://api.suypay.com/internal/app-release \
+            curl -fsS --retry 3 -X POST https://api.sarah.rest/internal/app-release \
               -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @- | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Google Play (teste interno)
         if: env.PUBLISH == 'true' && steps.sign.outputs.signed == 'true' && env.HAS_PLAY == 'true'
@@ -221,7 +221,7 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/SuyPay.xcarchive" archive \
+            -archivePath "$RUNNER_TEMP/Sarah.xcarchive" archive \
             MARKETING_VERSION="$APP_VERSION_NAME" CURRENT_PROJECT_VERSION="$APP_VERSION_CODE" \
             DEVELOPMENT_TEAM="${{ secrets.IOS_TEAM_ID }}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
             PROVISIONING_PROFILE_SPECIFIER="${{ steps.sign.outputs.profile }}"
@@ -229,7 +229,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" -c "Add :teamID string ${{ secrets.IOS_TEAM_ID }}" \
             -c "Add :signingStyle string manual" -c "Add :provisioningProfiles dict" \
             -c "Add :provisioningProfiles:com.suypay.app string ${{ steps.sign.outputs.profile }}" "$EXPORT"
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/SuyPay.xcarchive" -exportOptionsPlist "$EXPORT" -exportPath "$RUNNER_TEMP/ipa"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Sarah.xcarchive" -exportOptionsPlist "$EXPORT" -exportPath "$RUNNER_TEMP/ipa"
           mkdir -p ../../build && cp "$RUNNER_TEMP"/ipa/*.ipa ../../build/
       - name: Build de verificação (simulador, sem assinatura)
         if: steps.sign.outputs.signed != 'true'
@@ -237,7 +237,7 @@ jobs:
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" build CODE_SIGNING_ALLOWED=NO
-          mkdir -p ../../build && cd "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" && zip -qr "$GITHUB_WORKSPACE/mobile/build/SuyPay-simulator.app.zip" App.app
+          mkdir -p ../../build && cd "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" && zip -qr "$GITHUB_WORKSPACE/mobile/build/Sarah-simulator.app.zip" App.app
       - uses: actions/upload-artifact@v4
         with:
           name: suypay-ios-${{ env.APP_VERSION_NAME }}

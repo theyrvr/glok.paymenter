@@ -41,7 +41,7 @@ async function accessToken() {
 export type PushChannel = 'sales' | 'alerts' | 'activity' | 'updates' | 'tests' | 'test_sales'
 
 /**
- * Sales ring with the SuyPay sale sound, test sales too: a sound only goes with a channel made with it, so on the
+ * Sales ring with the Sarah sale sound, test sales too: a sound only goes with a channel made with it, so on the
  * phone they are the "vendas" and "vendas_teste" channels the app makes itself (mobile/scripts/native.mjs). Builds
  * older than them don't have that channel, and FCM then uses their default one ("vendas", or "sales" before it).
  */

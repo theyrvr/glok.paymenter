@@ -1,4 +1,4 @@
-// Local dev: both Vercel functions in one Node process on :3000 (Vite proxies /api and /mcp here).
+// Local dev: API and MCP in one Node process on :3000 (Vite proxies /api and /mcp here).
 import { serve } from '@hono/node-server'
 import root from './index.js'
 

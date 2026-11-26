@@ -29,8 +29,8 @@ const WEBHOOK_HELP: Record<string, string> = {
   appmax: 'Na Appmax: API › Webhooks. Escolha a loja.',
   abacatepay: 'Na AbacatePay: Integrações › Webhooks › Criar, versão 2, com os eventos transparent.*. Cole o secret em Editar › Chaves.',
   woovi: 'Na Woovi: API/Plugins › Novo webhook. Crie um webhook por evento com este mesmo endereço.',
-  efi: 'A SuyPay cadastra os avisos Pix da Efí quando o receptor mTLS está configurado. Os avisos COBV usam o mesmo webhook Pix.',
-  inter: 'A SuyPay cadastra o webhook Pix no Inter ao conectar e confere o cadastro nesta tela.',
+  efi: 'A Sarah cadastra os avisos Pix da Efí quando o receptor mTLS está configurado. Os avisos COBV usam o mesmo webhook Pix.',
+  inter: 'A Sarah cadastra o webhook Pix no Inter ao conectar e confere o cadastro nesta tela.',
 }
 
 /** Short tags for what an account can do beyond Pix, boleto and card */
@@ -40,7 +40,7 @@ function capTags(c: any, a: any) {
     : !a.methods.includes('pix') ? 'Pix Automático pausado'
       : a.pix_automatic_status === 'available' ? 'Pix Automático'
         : a.pix_automatic_status === 'unavailable' ? 'Pix Automático não liberado' : 'Pix Automático a confirmar'
-  const disputes = c.dispute_evidence ? 'Contestações: responde pela SuyPay' : c.disputes ? 'Contestações: aviso na SuyPay' : c.disputes_note ? 'Contestações no painel da conta' : null
+  const disputes = c.dispute_evidence ? 'Contestações: responde pela Sarah' : c.disputes ? 'Contestações: aviso na Sarah' : c.disputes_note ? 'Contestações no painel da conta' : null
   const subs = c.subaccounts ? (c.split?.whole ? 'Subcontas (venda inteira)' : c.split ? 'Subcontas e split' : 'Subcontas') : null
   return [recurring, c.pix_due_date && 'Pix com vencimento', disputes, c.max_installments > 1 && `Até ${c.max_installments}x`, c.payouts && 'Saques pela API', subs].filter(Boolean) as string[]
 }
@@ -107,7 +107,7 @@ function Coverage({ version }: { version: unknown }) {
   return (
     <div className="card conn-coverage">
       <b>Valores que você consegue cobrar</b>
-      <span className="small muted">A SuyPay só envia a venda para contas que aceitam o valor. Conta com valor mínimo maior fica de fora, sem esperar o erro.</span>
+      <span className="small muted">A Sarah só envia a venda para contas que aceitam o valor. Conta com valor mínimo maior fica de fora, sem esperar o erro.</span>
       <div className="fees">
         {rows.map(([m, c]) => (
           <div key={m} className="fee-row"><span>{METHOD_LABEL[m]}</span><span>{c.minimum == null ? 'nenhuma conta aceita: confira as taxas'
@@ -206,7 +206,7 @@ export function Connections() {
 
   return (
     <>
-      <PageHeader title="Contas conectadas" subtitle={s.mode === 'live' ? 'As contas onde o seu dinheiro cai. Com mais de uma, a SuyPay escolhe a melhor para cada venda.' : 'Contas usadas no modo de teste.'}
+      <PageHeader title="Contas conectadas" subtitle={s.mode === 'live' ? 'As contas onde o seu dinheiro cai. Com mais de uma, a Sarah escolhe a melhor para cada venda.' : 'Contas usadas no modo de teste.'}
         actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setConnect(true)}>Conectar conta</Button>} />
 
       {!data ? <div className="conn-grid">{[1, 2, 3].map((i) => <Skeleton key={i} h={220} r={18} />)}</div>
@@ -295,13 +295,13 @@ function FeesEditor({ methods, fees, maxInstallments, onChange, provider, minimu
               return <div className="fee-limit">
                 <Checkbox checked={fees[m]?.minimum_amount != null} onChange={(on) => change(m, 'minimum_amount', on ? minimums[m] ?? 100 : undefined)}>Minha conta tem outro valor mínimo de cobrança</Checkbox>
                 {fees[m]?.minimum_amount != null && <MoneyInput label={`Valor mínimo de cobrança por ${METHOD_LABEL[m]}`} value={fees[m].minimum_amount} onChange={(v) => change(m, 'minimum_amount', Math.max(1, v))} />}
-                <span className="field-msg">{min.amount == null ? `Com essas taxas, a taxa consome qualquer valor: a SuyPay não envia ${METHOD_LABEL[m]} para esta conta.`
+                <span className="field-msg">{min.amount == null ? `Com essas taxas, a taxa consome qualquer valor: a Sarah não envia ${METHOD_LABEL[m]} para esta conta.`
                   : min.amount > 1 ? `Recebe ${METHOD_LABEL[m]} a partir de ${money(min.amount)} (${MIN_SOURCE[min.source]}). Valores menores vão para outra conta.`
                     : `Sem valor mínimo conhecido para ${METHOD_LABEL[m]}.`}</span>
               </div>
             })()}
             {m === 'pix' && <details className="conn-details conn-installments"><summary>Tipos de QR Pix e franquia mensal</summary>
-              <p className="field-msg">A taxa principal vale para QR imediato. Pix Automático usa a taxa principal sem franquia. A franquia conta recebimentos confirmados neste mês pela SuyPay; recebimentos feitos fora daqui precisam ser conferidos no provedor.</p>
+              <p className="field-msg">A taxa principal vale para QR imediato. Pix Automático usa a taxa principal sem franquia. A franquia conta recebimentos confirmados neste mês pela Sarah; recebimentos feitos fora daqui precisam ser conferidos no provedor.</p>
               {provider === 'inter' && <Select value={String(fees.pix?.free_monthly ?? '')} onChange={(value) => change('pix', 'free_monthly', value === '' ? undefined : Number(value))} label="Plano Inter" options={[
                 { value: '', label: 'Sem franquia configurada' }, { value: '30', label: 'Digital · 30' }, { value: '60', label: 'PJ Pro · 60' }, { value: '100', label: 'Enterprise, Middle, Corporate ou Win · 100' },
               ]} />}
@@ -328,18 +328,18 @@ function FeesEditor({ methods, fees, maxInstallments, onChange, provider, minimu
           </div>
         ))}
       </div>
-      <span className="field-msg">A SuyPay calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
+      <span className="field-msg">A Sarah calcula o percentual mais o valor fixo e respeita o mínimo e o máximo, quando informados.</span>
     </div>
   )
 }
 
-/** SuyPay's page has no customization: whoever wants their own brand on it uses the account's page, set up there */
+/** Sarah's page has no customization: whoever wants their own brand on it uses the account's page, set up there */
 function CheckoutField({ name, value, onChange }: { name: string; value: string; onChange: (v: string) => void }) {
   return (
     <Field label="Página de pagamento" hint={value === 'provider'
-      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. Para cartão, a SuyPay mostra a situação e a confirmação bancária quando necessária.`
-      : 'O link abre a página da SuyPay com Pix, boleto ou a situação do cartão. Para cartão, gere o token antes de criar a cobrança.'}>
-      <Segmented value={value} onChange={onChange} options={[{ value: 'suypay', label: 'Da SuyPay' }, { value: 'provider', label: 'Da própria conta' }]} />
+      ? `O link de Pix e boleto abre a página de pagamento da conta ${name}, com a marca que você configurar no painel dela. Para cartão, a Sarah mostra a situação e a confirmação bancária quando necessária.`
+      : 'O link abre a página da Sarah com Pix, boleto ou a situação do cartão. Para cartão, gere o token antes de criar a cobrança.'}>
+      <Segmented value={value} onChange={onChange} options={[{ value: 'suypay', label: 'Da Sarah' }, { value: 'provider', label: 'Da própria conta' }]} />
     </Field>
   )
 }
@@ -351,7 +351,7 @@ const PIX_AUTO_OPTIONS = [
 ]
 
 function PixAutomaticField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return <Field label="Pix Automático nesta conta" hint="Alguns provedores oferecem o recurso só para contas autorizadas. Confira no painel da conta. Se ainda não souber, a SuyPay tenta e atualiza esta situação quando receber uma resposta clara.">
+  return <Field label="Pix Automático nesta conta" hint="Alguns provedores oferecem o recurso só para contas autorizadas. Confira no painel da conta. Se ainda não souber, a Sarah tenta e atualiza esta situação quando receber uma resposta clara.">
     <Select block value={value} onChange={onChange} options={PIX_AUTO_OPTIONS} />
   </Field>
 }
@@ -461,7 +461,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             <Field label="Nome da conta"><Input value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
             <Credentials fields={p.credential_fields} value={creds} onChange={setCreds} interFiles={p.id === 'inter'} />
           </section>
-          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A SuyPay usa esses valores para escolher a conta mais barata.</span></div>
+          <section className="conn-form-section"><div className="conn-form-intro"><b>2. Confira as taxas</b><span>A Sarah usa esses valores para escolher a conta mais barata.</span></div>
             <div className="fee-actions"><FeeLookupButton available={!!p.fee_lookup} ready={readyForFees} loading={fetchingFees} onClick={fetchFees} /><Button variant="secondary" className="fee-manual-btn" onClick={() => setManualFeesOpen((open) => !open)} aria-expanded={manualFeesOpen}>{manualFeesOpen ? 'Ocultar taxas' : 'Preencher manualmente'}</Button></div>
             <span className="field-msg">Os valores iniciais são estimativas. Confira os do seu contrato antes de conectar.</span>
             {feeNotes.map((note) => <Notice key={note} tone="info">{note}</Notice>)}
@@ -471,7 +471,7 @@ function ConnectDialog({ catalog, env, onClose, onDone }: { catalog: any[]; env:
             {p.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
             {p.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}
             {WEBHOOK_HELP[p.id] && <p className="field-msg">{p.id === 'inter'
-              ? 'A SuyPay usa o certificado desta conta para acessar a API do Inter. Com o receptor mTLS da instalação, também cadastra os avisos Pix automaticamente.'
+              ? 'A Sarah usa o certificado desta conta para acessar a API do Inter. Com o receptor mTLS da instalação, também cadastra os avisos Pix automaticamente.'
               : p.id === 'efi'
                 ? 'O certificado .p12 desta conta autentica as chamadas à API Pix da Efí. Os callbacks de Pix exigem também o receptor mTLS da instalação.'
                 : 'Depois de conectar, abra esta conta para copiar o endereço de avisos e ver os eventos necessários.'}</p>}
@@ -559,8 +559,8 @@ function EditDialog({ account, catalog, onClose, onDone }: { account: any; catal
         <details className="conn-details"><summary>Ver ou alterar taxas manualmente</summary><FeesEditor methods={methods} fees={fees} maxInstallments={p?.capabilities?.max_installments ?? 1} onChange={setFees} provider={p?.id} minimums={p?.capabilities?.minimum_amount} /></details>
       </section>
       <section className="conn-form-section"><div className="conn-form-intro"><b>Pagamento e avisos</b><span>{['inter', 'efi'].includes(account.provider) && account.webhook_mode === 'polling'
-        ? `A SuyPay consulta o Pix no ${providerName(account.provider)} até que o receptor mTLS esteja configurado.`
-        : ['inter', 'efi'].includes(account.provider) ? `A SuyPay cadastra e confere os avisos Pix no ${providerName(account.provider)}.`
+        ? `A Sarah consulta o Pix no ${providerName(account.provider)} até que o receptor mTLS esteja configurado.`
+        : ['inter', 'efi'].includes(account.provider) ? `A Sarah cadastra e confere os avisos Pix no ${providerName(account.provider)}.`
           : 'Copie o endereço abaixo para receber atualizações da conta.'}</span></div>
         {p?.capabilities?.hosted_checkout && <CheckoutField name={p.name} value={checkout} onChange={setCheckout} />}
         {p?.capabilities?.pix_automatic && !p.capabilities?.pix_automatic_always && <PixAutomaticField value={pixAutomaticStatus} onChange={setPixAutomaticStatus} />}

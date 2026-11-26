@@ -1,14 +1,14 @@
 # Segurança e privacidade
 
-O que a SuyPay faz para proteger os seus dados, os dos seus clientes e os cartões, e o que fica com você. A [política de privacidade](https://SEU-DOMINIO/privacidade) e os [termos de uso](https://SEU-DOMINIO/termos) dizem o mesmo em linguagem de contrato.
+O que a Sarah faz para proteger os seus dados, os dos seus clientes e os cartões, e o que fica com você. A [política de privacidade](https://SEU-DOMINIO/privacidade) e os [termos de uso](https://SEU-DOMINIO/termos) dizem o mesmo em linguagem de contrato.
 
 ## Cartões
 
-O número do cartão **nunca passa pelo seu site, pelo painel nem pela API da SuyPay**. Ele entra e sai só pelo cofre de cartões, um sistema à parte, com banco e chaves próprios, que segue o PCI DSS.
+O número do cartão **nunca passa pelo seu site, pelo painel nem pela API da Sarah**. Ele entra e sai só pelo cofre de cartões, um sistema à parte, com banco e chaves próprios, que segue o PCI DSS.
 
 ```
 navegador do cliente ── quadro do cofre ──► token tok_…        (o número entra aqui)
-API da SuyPay ── pedido assinado ─────────► cofre ──► conta     (o número sai só aqui)
+API da Sarah ── pedido assinado ─────────► cofre ──► conta     (o número sai só aqui)
 ```
 
 | | Como é feito |
@@ -27,14 +27,14 @@ Com isso, o seu site fica no **SAQ A**, o nível mais simples do PCI DSS: você 
 ## Chaves e segredos
 
 - **Chaves das contas conectadas, segredos de webhook, credenciais de integrações e o que as contas devolvem para cobrar um cartão de novo** são guardados com AES-256-GCM, cada valor preso à própria linha. Nada disso volta pela API: aparecem só os últimos caracteres.
-- **Chaves de API** da SuyPay são guardadas só como resumo (SHA-256). Se você perder uma, crie outra; ninguém consegue lê-la de volta.
+- **Chaves de API** da Sarah são guardadas só como resumo (SHA-256). Se você perder uma, crie outra; ninguém consegue lê-la de volta.
 - **Chaves "só cobranças"** criam cobranças e veem só as delas. Use em bots, plugins e sistemas de terceiros. Cobrar cartão salvo sem o cliente presente exige chave completa.
 - **Limite de uso:** cada chave tem um limite de requisições por segundo; quem passa recebe `429`.
 
 ## Avisos
 
-- **O que a SuyPay manda para você** vem com o cabeçalho `SuyPay-Signature`, um HMAC-SHA256 com o segredo do endereço e a hora do envio. Confira antes de confiar ([Webhooks](/webhooks)).
-- **O que as contas mandam para a SuyPay** chega num endereço com um token só daquela conta. Para Pix mTLS da Efí e do Inter, um receptor externo valida o certificado do banco e encaminha o corpo com HMAC e prazo curto; a rota da API rejeita avisos Pix diretos sem essa assinatura. A SuyPay lê a cobrança de volta na API autenticada antes de mudar o status.
+- **O que a Sarah manda para você** vem com o cabeçalho `Sarah-Signature`, um HMAC-SHA256 com o segredo do endereço e a hora do envio. `SuyPay-Signature` continua junto para integrações existentes. Confira antes de confiar ([Webhooks](/webhooks)).
+- **O que as contas mandam para a Sarah** chega num endereço com um token só daquela conta. Para Pix mTLS da Efí e do Inter, um receptor externo valida o certificado do banco e encaminha o corpo com HMAC e prazo curto; a rota da API rejeita avisos Pix diretos sem essa assinatura. A Sarah lê a cobrança de volta na API autenticada antes de mudar o status.
 
 ## Painel e equipe
 
@@ -44,8 +44,8 @@ Com isso, o seu site fica no **SAQ A**, o nível mais simples do PCI DSS: você 
 
 ## Dados dos clientes
 
-- A SuyPay guarda só o que a cobrança precisa: nome, CPF ou CNPJ, e-mail, celular e endereço quando a conta pede, mais a origem da venda ([UTMs](/integrations)) e o IP de quem pagou pela página da SuyPay.
-- Para os dados dos seus clientes, **você é o controlador** e a SuyPay é a operadora (LGPD). Conte aos seus clientes, na sua política, que a venda passa pela SuyPay e pelas contas de pagamento, e quais ferramentas de anúncio você liga.
+- A Sarah guarda só o que a cobrança precisa: nome, CPF ou CNPJ, e-mail, celular e endereço quando a conta pede, mais a origem da venda ([UTMs](/integrations)) e o IP de quem pagou pela página da Sarah.
+- Para os dados dos seus clientes, **você é o controlador** e a Sarah é a operadora (LGPD). Conte aos seus clientes, na sua política, que a venda passa pela Sarah e pelas contas de pagamento, e quais ferramentas de anúncio você liga.
 - Para a Meta e o TikTok, e-mail, celular e id do cliente vão como resumo SHA-256, como eles pedem.
 
 ## Fraude e lavagem de dinheiro

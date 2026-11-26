@@ -1,5 +1,5 @@
 // The card fields: a page of the vault itself, shown in an iframe on the merchant's checkout. The number, expiry and
-// CVC are typed here and posted straight to the vault, so the merchant's page (and SuyPay's app) never see them and
+// CVC are typed here and posted straight to the vault, so the merchant's page (and Sarah's app) never see them and
 // stay in PCI SAQ A. suy.js is the small script the merchant loads to place the iframe and ask for a token.
 
 const COLOR = /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i
@@ -67,11 +67,11 @@ input[aria-invalid=true]{border-color:var(--error)}
 </script></body></html>`
 }
 
-/** Loaded by the merchant: SuyPay.card({ publishableKey }).mount('#card'); const { id } = await card.tokenize() */
+/** Loaded by the merchant: Sarah.card({ publishableKey }).mount('#card'); const { id } = await card.tokenize(). */
 export const SUY_JS = `(() => {
   const script = document.currentScript, vault = new URL(script.src).origin
   const card = (opts) => {
-    if (!opts || !opts.publishableKey) throw new Error('SuyPay.card: publishableKey é obrigatório')
+    if (!opts || !opts.publishableKey) throw new Error('Sarah.card: publishableKey é obrigatório')
     let frame, ready, pending = new Map(), listeners = {}, seq = 0
     const post = (m) => frame && frame.contentWindow.postMessage({ target: 'suypay-card', ...m }, vault)
     const onMsg = (ev) => {
@@ -104,6 +104,11 @@ export const SUY_JS = `(() => {
       destroy() { removeEventListener('message', onMsg); frame && frame.remove(); frame = null },
     }
   }
-  window.SuyPay = Object.assign(window.SuyPay || {}, { card })
+  // Sarah is the current API; SuyPay remains the same object for pages that have not changed their integration yet.
+  const api = window.Sarah || window.SuyPay || {}
+  if (window.Sarah && window.SuyPay && window.Sarah !== window.SuyPay) Object.assign(api, window.SuyPay, window.Sarah)
+  window.Sarah = api
+  window.SuyPay = api
+  Object.assign(api, { card })
 })()
 `

@@ -54,7 +54,7 @@ function fromOrder(d: any): ProviderPayment {
     providerPaymentId: String(o.id),
     status: STATUS[o.status] ?? 'pending',
     paidAt: brTime(d.payment?.paid_at),
-    // "estornado" is a refund (in SuyPay or in the Appmax dashboard); a lost chargeback has its own status
+    // "estornado" is a refund (in Sarah or in the Appmax dashboard); a lost chargeback has its own status
     amountRefunded: o.status === 'estornado' && o.total_paid ? Number(o.total_paid) : undefined,
     raw: d,
   }

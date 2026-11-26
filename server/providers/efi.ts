@@ -49,7 +49,7 @@ async function cob(ctx: ProviderContext, path: string, init: RequestInit = {}) {
   return r.data ?? r
 }
 
-/** Outbound mTLS to the Pix API. Vercel Node.js Functions support Node's https client APIs. */
+/** Outbound mTLS to the Pix API uses Node's HTTPS client APIs. */
 function pixRaw(ctx: ProviderContext, method: string, path: string, headers: Record<string, string>, body?: unknown): Promise<any> {
   if (!ctx.credentials.certificate) return Promise.reject(new ProviderError('efi', 'Para receber Pix pela Efí, adicione o certificado na conta conectada.', true, 400, undefined, 'account_not_enabled'))
   const payload = body === undefined ? undefined : JSON.stringify(body)
@@ -152,7 +152,7 @@ function normalizeCharge(d: any): ProviderPayment {
 
 async function normalizeCob(ctx: ProviderContext, c: any, cobv = false): Promise<ProviderPayment> {
   const status = COB_STATUS[c.status] ?? 'pending'
-  // each devolução has the id SuyPay chose when asking for it (or the one made in the Efí app)
+  // each devolução has the id Sarah chose when asking for it (or the one made in the Efí app)
   const devolucoes = c.pix?.[0]?.devolucoes
   const out: ProviderPayment = {
     providerPaymentId: `${cobv ? 'pixv' : 'pix'}:${c.txid}`, status, paidAt: c.pix?.[0]?.horario ?? null, nextAction: { type: 'none' }, raw: c,
@@ -390,7 +390,7 @@ export const efi: ProviderAdapter = {
     return null
   },
 
-  // Efí has no MED webhook: SuyPay lists the infractions of the period (production only, as Efí's homologation lacks it)
+  // Efí has no MED webhook: Sarah lists the infractions of the period (production only, as Efí's homologation lacks it)
   async listDisputes(ctx, since, until) {
     if (ctx.environment !== 'production' || !ctx.credentials.certificate) return []
     const out: (ProviderDispute & { endToEndId?: string | null })[] = []

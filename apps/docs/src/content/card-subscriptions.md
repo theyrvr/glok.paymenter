@@ -1,10 +1,10 @@
 # Assinatura por cartão
 
-Mensalidades no cartão de crédito. Quem cobra cada ciclo é a SuyPay, no [cartão salvo](/cards) do cliente, pela conta que as suas [regras](/rules) escolherem. Se uma conta falhar, outra assume.
+Mensalidades no cartão de crédito. Quem cobra cada ciclo é a Sarah, no [cartão salvo](/cards) do cliente, pela conta que as suas [regras](/rules) escolherem. Se uma conta falhar, outra assume.
 
 ## Criar pelo painel (link)
 
-Em **Assinaturas › Nova assinatura › Cartão**, informe o valor, a frequência e o cliente. A SuyPay gera um link: o cliente abre, digita o cartão nos campos da SuyPay e paga o primeiro ciclo. O cartão fica salvo na assinatura e os próximos ciclos são cobrados sozinhos. Se o cartão for recusado, o link continua aberto com o motivo, para ele tentar outro.
+Em **Assinaturas › Nova assinatura › Cartão**, informe o valor, a frequência e o cliente. A Sarah gera um link: o cliente abre, digita o cartão nos campos da Sarah e paga o primeiro ciclo. O cartão fica salvo na assinatura e os próximos ciclos são cobrados sozinhos. Se o cartão for recusado, o link continua aberto com o motivo, para ele tentar outro.
 
 Pela API é o mesmo pedido sem `card_id`: a resposta traz `approval.url`, o link para enviar ao cliente, e a assinatura fica `pending` até o primeiro pagamento.
 
@@ -34,9 +34,9 @@ Com `start_date` no futuro, a assinatura já nasce `active` e a primeira cobran�
 
 ## Ciclos
 
-Todo dia a SuyPay cobra as assinaturas com vencimento no dia. Cada ciclo vira uma cobrança normal em **Pagamentos**, com `subscription_id` e `card`, e os avisos de sempre (`payment.succeeded`, `payment.failed`). As cobranças vão marcadas como recorrência para as bandeiras e saem sempre à vista (1x).
+Todo dia a Sarah cobra as assinaturas com vencimento no dia. Cada ciclo vira uma cobrança normal em **Pagamentos**, com `subscription_id` e `card`, e os avisos de sempre (`payment.succeeded`, `payment.failed`). As cobranças vão marcadas como recorrência para as bandeiras e saem sempre à vista (1x).
 
-Se um ciclo é recusado e `retry` está ligado (o padrão), a SuyPay tenta de novo **3 vezes, com 2 dias entre cada tentativa**. Se todas falharem, ou se `retry` estiver desligado, a assinatura fica `past_due` e chega `subscription.past_due`. Ela não é cobrada sozinha de novo até você agir:
+Se um ciclo é recusado e `retry` está ligado (o padrão), a Sarah tenta de novo **3 vezes, com 2 dias entre cada tentativa**. Se todas falharem, ou se `retry` estiver desligado, a assinatura fica `past_due` e chega `subscription.past_due`. Ela não é cobrada sozinha de novo até você agir:
 
 - `POST /v1/subscriptions/{id}/charge` cobra agora e, se aprovar, a assinatura volta a `active`;
 - ou peça outro cartão ao cliente, cancele a assinatura e crie outra com o cartão novo.
@@ -52,6 +52,6 @@ Valor variável: crie sem `amount` e cobre cada ciclo com `POST /v1/subscription
 | | Pix Automático | Cartão |
 |---|---|---|
 | O cliente aprova | uma vez, no app do banco | digitando o cartão uma vez |
-| Quem cobra o ciclo | o banco do cliente | a SuyPay |
+| Quem cobra o ciclo | o banco do cliente | a Sarah |
 | Troca de conta se uma falhar | não: a autorização é de uma conta | sim |
 | Cartão vencido ou sem limite | não se aplica | o ciclo falha e entra nas novas tentativas |

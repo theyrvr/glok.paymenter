@@ -1,6 +1,6 @@
 # Checkout no seu site
 
-O `checkout.js` abre a página de pagamento da SuyPay por cima do seu site, numa janela (no computador) ou numa folha que sobe da parte de baixo (no celular). O cliente escolhe a forma, paga e volta para a sua página, sem trocar de endereço.
+O `checkout.js` abre a página de pagamento da Sarah por cima do seu site, numa janela (no computador) ou numa folha que sobe da parte de baixo (no celular). O cliente escolhe a forma, paga e volta para a sua página, sem trocar de endereço.
 
 Funciona com qualquer cobrança que tenha `payment_url`: crie a cobrança no seu servidor e passe o link para o navegador.
 
@@ -9,15 +9,15 @@ Funciona com qualquer cobrança que tenha `payment_url`: crie a cobrança no seu
 ```html
 <script src="https://SEU-DOMINIO/checkout.js" defer></script>
 
-<button data-suypay-checkout="https://checkout.SEU-DOMINIO/pay_3kXy...?t=Qm9...">Pagar R$ 49,90</button>
+<button data-sarah-checkout="https://checkout.SEU-DOMINIO/pay_3kXy...?t=Qm9...">Pagar R$ 49,90</button>
 ```
 
-Qualquer elemento com `data-suypay-checkout` abre o pagamento ao ser clicado.
+Qualquer elemento com `data-sarah-checkout` abre o pagamento ao ser clicado. Integrações anteriores com `SuyPay.checkout(...)` ou `data-suypay-checkout` continuam funcionando como aliases.
 
 ## Com código
 
 ```js
-const pagamento = SuyPay.checkout({
+const pagamento = Sarah.checkout({
   url: cobranca.payment_url,
   onSuccess: ({ id, status }) => {
     // o comprador viu "Pagamento confirmado". Libere o pedido quando o webhook chegar.
@@ -40,7 +40,7 @@ const pagamento = SuyPay.checkout({
 
 ## O que vale como pago
 
-Os avisos do `checkout.js` vêm do navegador do cliente: use-os para a tela, nunca para liberar o produto. Quem confirma é o [webhook](/webhooks) `payment.succeeded`, assinado pela SuyPay, ou um `GET /v1/payments/{id}` no seu servidor.
+Os avisos do `checkout.js` vêm do navegador do cliente: use-os para a tela, nunca para liberar o produto. Quem confirma é o [webhook](/webhooks) `payment.succeeded`, assinado pela Sarah, ou um `GET /v1/payments/{id}` no seu servidor.
 
 ## UTMs
 

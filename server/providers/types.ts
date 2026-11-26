@@ -13,12 +13,12 @@ export interface Customer {
     street?: string; number?: string; complement?: string; neighborhood?: string
     city?: string; state?: string; zip?: string
   } | null
-  /** Buyer's IP. Falls back to the IP that called the SuyPay API (Asaas, Appmax and Mercado Pago use it against fraud). */
+  /** Buyer's IP. Falls back to the IP that called the Sarah API (Asaas, Appmax and Mercado Pago use it against fraud). */
   ip?: string | null
 }
 
 /**
- * A card saved in SuyPay's vault. The card fields are vault expressions, not data: the request carrying them must go
+ * A card saved in Sarah's vault. The card fields are vault expressions, not data: the request carrying them must go
  * through `http(..., { vault })`, where the vault proxy fills them in on the way to the account.
  */
 export interface VaultCard {
@@ -40,13 +40,13 @@ export interface VaultCard {
 export interface CardInput {
   /** Token produced by the provider's client-side SDK (MP card token, Stripe pm_, Efí payment_token, Asaas creditCardToken) */
   token?: string
-  /** A card from SuyPay's vault (card_...), usable on any account with `capabilities.vaultCard` */
+  /** A card from Sarah's vault (card_...), usable on any account with `capabilities.vaultCard` */
   vault?: VaultCard
   /** What this account handed back before to charge the same card again (`ProviderPayment.savedCard`) */
   saved?: string
   /** "customer": the buyer is paying now · "merchant": a cycle charged without the buyer (recurring) */
   initiator?: 'customer' | 'merchant'
-  /** Part of a recurrence (SuyPay subscription): the first charge and the cycles are flagged as such to the brands */
+  /** Part of a recurrence (Sarah subscription): the first charge and the cycles are flagged as such to the brands */
   recurring?: boolean
   installments?: number
   holder_name?: string
@@ -55,7 +55,7 @@ export interface CardInput {
 }
 
 export interface CreateInput {
-  /** SuyPay payment id — sent to providers as external reference */
+  /** Sarah payment id — sent to providers as external reference */
   reference: string
   method: Method
   amount: number // cents
@@ -89,7 +89,7 @@ export interface CreateInput {
 
 export interface DeviceInfo {
   userAgent?: string | null
-  /** One id per checkout visit (SuyPay's own), for accounts that take a session id (Pagar.me session_id) */
+  /** One id per checkout visit (Sarah's own), for accounts that take a session id (Pagar.me session_id) */
   sessionId?: string | null
   /** Device ids from the accounts' scripts, by provider id */
   fingerprints?: Partial<Record<string, string>>
@@ -126,7 +126,7 @@ export interface ProviderPayment {
   checkoutUrl?: string | null
   /**
    * After a vault card is approved: what this account keeps to charge it again without the CVC (Asaas
-   * creditCardToken, Appmax token, Mercado Pago customer card). SuyPay stores it encrypted, per card and account.
+   * creditCardToken, Appmax token, Mercado Pago customer card). Sarah stores it encrypted, per card and account.
    */
   savedCard?: string | null
   raw?: unknown
@@ -147,7 +147,7 @@ export interface WebhookContext {
   headers: Record<string, string>
   body: string
   query: Record<string, string>
-  webhookSecret: string // per-account secret SuyPay generated
+  webhookSecret: string // per-account secret Sarah generated
 }
 
 export type DisputeStatus = 'open' | 'under_review' | 'won' | 'lost' | 'canceled'
@@ -195,14 +195,14 @@ export type PixKeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random'
 
 /**
  * Where a payout goes. "account": the bank account or Pix key the merchant registered inside the provider's own
- * dashboard (the provider decides the destination, nothing to tamper with). "pix_key": a key saved in SuyPay.
+ * dashboard (the provider decides the destination, nothing to tamper with). "pix_key": a key saved in Sarah.
  */
 export type PayoutDestination =
   | { type: 'account' }
   | { type: 'pix_key'; keyType: PixKeyType; key: string; holderName?: string | null; holderDocument?: string | null }
 
 export interface PayoutInput {
-  /** SuyPay payout id, sent as the provider's external reference */
+  /** Sarah payout id, sent as the provider's external reference */
   reference: string
   /** Cents asked to the provider. Whether its fee comes on top or out of it is the adapter's `feeMode`. */
   amount: number
@@ -265,7 +265,7 @@ export interface ProviderEvent {
   recurringCharge?: { providerAuthorizationId: string; payment: ProviderPayment; amount: number }
   /** A payout (saque/transferência) changed. Always fetched from the provider API, never taken from the body alone. */
   payout?: ProviderPayout
-  /** A subaccount changed (approval, block). Only the id: SuyPay reads the state back from the API. */
+  /** A subaccount changed (approval, block). Only the id: Sarah reads the state back from the API. */
   subaccount?: { providerSubaccountId: string }
   raw: unknown
 }
@@ -291,7 +291,7 @@ export interface SubaccountPerson {
 }
 
 export interface SubaccountInput extends SubaccountPerson {
-  /** SuyPay subaccount id, sent as the provider's external code */
+  /** Sarah subaccount id, sent as the provider's external code */
   reference: string
   type: SubaccountType
   address?: Customer['address']
@@ -321,7 +321,7 @@ export interface ProviderSubaccount {
   raw?: unknown
 }
 
-/** A subaccount as SuyPay stored it, handed back to the adapter */
+/** A subaccount as Sarah stored it, handed back to the adapter */
 export interface SubaccountRef {
   providerSubaccountId: string
   splitRef: string
@@ -371,7 +371,7 @@ export interface SplitCapability {
 export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'semiannually' | 'annually'
 
 export interface AuthorizationInput {
-  /** SuyPay subscription id */
+  /** Sarah subscription id */
   reference: string
   customer: Customer
   frequency: Frequency
@@ -403,10 +403,10 @@ export interface EvidenceRules {
 
 /** What an account can do beyond the basics — shown in the dashboard and used to validate requests */
 export interface Capabilities {
-  /** The provider safely collects card details for a public SuyPay payment link. */
+  /** The provider safely collects card details for a public Sarah payment link. */
   publicCardCheckout?: boolean
   /**
-   * Charges a card from SuyPay's vault (card_...), sent through the vault proxy. `cvcRequired`: the first charge on
+   * Charges a card from Sarah's vault (card_...), sent through the vault proxy. `cvcRequired`: the first charge on
    * this account needs the CVC (so within the hour after the buyer typed it); later ones use `savedCard`.
    */
   vaultCard?: { cvcRequired?: boolean; requires?: ('document' | 'email' | 'phone' | 'address')[] }
@@ -428,12 +428,12 @@ export interface Capabilities {
   pixAutomaticAlways?: boolean
   /** Extra customer fields needed when creating a Pix Automático authorization. */
   pixAutomaticRequires?: ('document' | 'email' | 'phone' | 'address')[]
-  /** SuyPay hears about MED/chargebacks from this provider (webhook) and lists them in Contestações */
+  /** Sarah hears about MED/chargebacks from this provider (webhook) and lists them in Contestações */
   disputes?: boolean
   /** The provider takes a defense through the API, and what it accepts */
   disputeEvidence?: EvidenceRules
   /**
-   * How MED and chargebacks work on a provider that doesn't report them to SuyPay: who handles them and where the
+   * How MED and chargebacks work on a provider that doesn't report them to Sarah: who handles them and where the
    * merchant answers. Shown in Contas conectadas and Contestações, so nobody waits for an alert that never comes.
    */
   disputesNote?: string
@@ -442,7 +442,7 @@ export interface Capabilities {
   /** The account has its own page for Pix/boleto charges, which the merchant customizes there */
   hostedCheckout?: boolean
   maxInstallments?: number
-  /** Fields the provider needs that SuyPay treats as optional */
+  /** Fields the provider needs that Sarah treats as optional */
   requires?: Partial<Record<Method, ('document' | 'email' | 'phone' | 'address')[]>>
 }
 
@@ -458,7 +458,7 @@ export interface CredentialField {
 export interface ProviderContext {
   credentials: Record<string, string>
   environment: Environment
-  /** The company in SuyPay's card vault: a request with vault card expressions goes through the vault as it */
+  /** The company in Sarah's card vault: a request with vault card expressions goes through the vault as it */
   vaultMerchant?: string
 }
 
@@ -484,7 +484,7 @@ export interface ProviderAdapter {
   /** The account divides a payment between itself and its subaccounts when the payment is made */
   split?: SplitCapability
   /**
-   * MED/chargebacks opened in a period, for providers that report them only on request (Efí): SuyPay asks every day
+   * MED/chargebacks opened in a period, for providers that report them only on request (Efí): Sarah asks every day
    * and when someone opens Contestações. Providers with webhooks may have it too, as a safety net.
    */
   listDisputes?(ctx: ProviderContext, since: Date, until: Date): Promise<(ProviderDispute & { endToEndId?: string | null })[]>
@@ -588,7 +588,7 @@ export const FAILURE_MESSAGE: Record<FailureCode, string> = {
   payout_blocked: 'Os saques estão bloqueados nessa conta. Confira a verificação (KYC) e os bloqueios no painel dela.',
   limit_exceeded: 'O valor passa do limite de saque da conta. Tente um valor menor ou peça aumento do limite.',
   missing_scope: 'A chave dessa conta não tem permissão para isso. Crie uma chave com a permissão de saque/transferência e atualize em Contas conectadas.',
-  risk_blocked: 'A SuyPay barrou a venda pelas regras de Proteção da empresa. O motivo está na cobrança; ajuste em Proteção se foi engano.',
+  risk_blocked: 'A Sarah barrou a venda pelas regras de Proteção da empresa. O motivo está na cobrança; ajuste em Proteção se foi engano.',
   charge_unconfirmed: 'O gateway pode ter criado a cobrança, mas não confirmou o estado. Verifique no painel da conta antes de tentar novamente.',
   unknown: 'A conta recusou o pedido.',
 }
@@ -745,7 +745,7 @@ export function verifyTimestampedHmac(provider: string, secret: string, timestam
   if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ProviderError(provider, 'invalid webhook signature', false, 401)
 }
 
-/** SuyPay's Pix key type in the spelling each provider wants */
+/** Sarah's Pix key type in the spelling each provider wants */
 export const PIX_KEY_TYPES: PixKeyType[] = ['cpf', 'cnpj', 'email', 'phone', 'random']
 
 /** Phone keys always go with +55: without it eleven digits can't be told apart from a CPF */

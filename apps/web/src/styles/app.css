@@ -93,6 +93,54 @@
 .back:hover { color: var(--text); }
 .back svg { width: 14px; }
 
+/* platform plan */
+.billing-summary { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: var(--s3); align-items: start; padding: var(--s4); border: 1px solid var(--line-2); border-left: 2px solid var(--brand); border-radius: var(--r-xl); background: var(--surface); }
+.billing-summary-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--brand-soft); color: var(--brand-hi); }
+.billing-summary-mark svg { width: 20px; height: 20px; }
+.billing-summary-copy { min-width: 0; }
+.billing-summary-kicker, .billing-plan-name { display: block; color: var(--text-3); font-size: var(--fs-xs); font-weight: 600; }
+.billing-summary-copy strong { display: block; margin-top: 5px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.billing-summary-copy p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.billing-summary > .btn { grid-column: 2; justify-self: start; }
+.billing-summary-loading { align-items: center; }
+.billing-summary-loading > span { display: grid; gap: 8px; }
+.billing-summary-empty { border-left-color: var(--line-3); }
+.billing-summary-empty .billing-summary-mark { background: var(--surface-3); color: var(--text-2); }
+.billing-cycle { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); border-bottom: 1px solid var(--line); }
+.billing-cycle > div { min-width: 0; }
+.billing-cycle strong { display: block; color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.billing-cycle p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.billing-cycle .seg { align-self: flex-start; }
+.billing-plan-grid { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
+.billing-plan { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--s5); border: 1px solid var(--line-2); border-radius: var(--r-xl); background: var(--surface); }
+.billing-plan.is-featured { border-color: var(--brand-line); }
+.billing-plan.is-current { background: color-mix(in srgb, var(--surface) 88%, var(--brand-soft)); }
+.billing-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); min-height: 44px; }
+.billing-plan-name { color: var(--text); font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.02em; }
+.billing-plan-head p { margin: 5px 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
+.billing-plan-head .badge { flex: none; }
+.billing-price { display: flex; align-items: baseline; gap: 5px; margin: var(--s5) 0; padding: var(--s4) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.billing-price span { color: var(--text); font-size: clamp(1.85rem, 5vw, 2.4rem); font-weight: 600; letter-spacing: -.055em; line-height: 1; font-variant-numeric: tabular-nums; }
+.billing-price small { color: var(--text-3); font-size: var(--fs-sm); }
+.billing-features { display: grid; gap: 10px; margin: 0 0 var(--s6); padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.4; }
+.billing-features li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.billing-features svg { margin-top: 1px; color: var(--brand-hi); }
+.billing-plan > .btn { margin-top: auto; }
+.billing-footnote .card-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.billing-footnote-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text-2); }
+.billing-footnote-icon svg { width: 16px; height: 16px; }
+.billing-footnote strong { display: block; color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.billing-footnote p { margin: 4px 0 0; max-width: 720px; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.5; }
+@media (min-width: 640px) {
+  .billing-summary { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; padding: var(--s5) var(--s6); }
+  .billing-summary-mark { width: 48px; height: 48px; }
+  .billing-summary > .btn { grid-column: auto; justify-self: end; }
+  .billing-cycle { flex-direction: row; align-items: center; justify-content: space-between; padding: var(--s4) 0; }
+  .billing-cycle .seg { flex: none; }
+  .billing-plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .billing-plan { padding: var(--s6); }
+}
+
 /* stats — the 1px gaps show --line through, so an empty cell would read as a grey box.
    Flex with grow instead of a fixed grid: whatever the count, the last row stretches to fill. */
 .stats { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; }

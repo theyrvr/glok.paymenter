@@ -65,8 +65,8 @@ export async function receiptPdf(r: ReceiptPdf): Promise<Uint8Array> {
   doc.setTitle(`Comprovante · ${r.merchant} · ${money(r.amount)}`)
   doc.setSubject('Comprovante de pagamento')
   doc.setAuthor(r.merchant)
-  doc.setProducer('SuyPay')
-  doc.setCreator('SuyPay')
+  doc.setProducer('Sarah')
+  doc.setCreator('Sarah')
   doc.setLanguage('pt-BR')
   const sans = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -93,7 +93,7 @@ export async function receiptPdf(r: ReceiptPdf): Promise<Uint8Array> {
     const rule = (dashed = true) => page?.drawLine({ start: { x: PAD, y }, end: { x: W - PAD, y }, thickness: 0.6, color: RULE, dashArray: dashed ? [2, 2] : undefined })
     const label = (s: string, x = PAD) => text(s.toUpperCase(), x, 6.5, bold, INK_2)
 
-    // head: SuyPay's lockup on the left (same grid as the site's: the tile is 50 units, the letters 40), the
+    // head: Sarah's lockup on the left (same grid as the site's: the tile is 50 units, the letters 40), the
     // receipt's name on the right. Strokes are 10 units, scaled with the path.
     const u = 0.27
     y -= 12
@@ -167,7 +167,7 @@ export async function receiptPdf(r: ReceiptPdf): Promise<Uint8Array> {
     y -= 18 + 14 // below the QR, which is taller than the text beside it
     rule(false)
     y -= 16
-    const foot = 'Processado pela SuyPay · suypay.com'
+    const foot = 'Processado pela Sarah · sarah.rest'
     text(foot, PAD + (INNER - sans.widthOfTextAtSize(foot, 7)) / 2, 7, sans, INK_2)
     return H - (y - PAD + 4)
   }

@@ -102,7 +102,7 @@ export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, meth
   return Math.min(f.max ?? Infinity, Math.max(f.min ?? 0, calculated))
 }
 
-/** Only receipts known to SuyPay count. The provider may have other receipts consuming the same allowance. */
+/** Only receipts known to Sarah count. The provider may have other receipts consuming the same allowance. */
 export async function freePixUsed(accountId: string, at = new Date(), excludePaymentId?: string, db: any = sql): Promise<number> {
   const [row] = await db`select count(*)::int as used from payments
     where provider_account_id = ${accountId} and method = 'pix' and subscription_id is null
@@ -179,7 +179,7 @@ export async function decideRoute(orgId: string, mode: Mode, method: Method, amo
 }
 
 export interface MethodCoverage {
-  /** Smallest amount some enabled account takes: below it SuyPay has nowhere to send the charge. Null without any account. */
+  /** Smallest amount some enabled account takes: below it Sarah has nowhere to send the charge. Null without any account. */
   minimum: number | null
   /** From this amount on, at least two accounts take the charge, so a failure still has somewhere to go. */
   failover_from: number | null

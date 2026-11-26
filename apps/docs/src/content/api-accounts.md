@@ -20,7 +20,7 @@ Use `minimum_amount` (centavos) em `fees.pix`, `fees.card` ou `fees.boleto` quan
 
 `GET /routing/minimums` responde, para `pix`, `card` e `boleto`: `minimum` (menor valor que alguma conta ativa aceita), `failover_from` (a partir de quanto há pelo menos duas contas) e `accounts`, com o mínimo de cada conta. Em `/routing/simulate`, as contas abaixo do mínimo aparecem em `excluded` com `minimum_amount`.
 
-Para contas cujo provedor oferece Pix Automático, use `pix_automatic_status` ao conectar ou editar: `"available"` (liberado nessa conta), `"unavailable"` (não liberado) ou `"unknown"` (ainda não confirmado, padrão). A resposta da conta devolve o mesmo campo. A SuyPay não tenta criar novas autorizações em contas marcadas como indisponíveis; uma autorização bem-sucedida atualiza a situação para `available`.
+Para contas cujo provedor oferece Pix Automático, use `pix_automatic_status` ao conectar ou editar: `"available"` (liberado nessa conta), `"unavailable"` (não liberado) ou `"unknown"` (ainda não confirmado, padrão). A resposta da conta devolve o mesmo campo. A Sarah não tenta criar novas autorizações em contas marcadas como indisponíveis; uma autorização bem-sucedida atualiza a situação para `available`.
 
 ## Testar uma regra
 

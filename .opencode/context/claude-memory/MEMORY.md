@@ -1,0 +1,20 @@
+- [Glok design taste](glok-design-taste.md) — owner's rejected tropes & wanted style for site/docs; landing motion is typographic (no flowcharts); animations can never be turned off; Solar icons
+- [Glok screenshots](glok-screenshots.md) — avoid signal 9: built dist + single-process chromium, mock /api
+- [Own gateway search](glok-no-own-gateway.md) — owner wants own gateway on an easy/cheap provider; Woovi refused, Asaas too pricey, contract-only ones too hard
+- [Use .env services](glok-use-env-services.md) — never run Postgres/Redis locally; migrate & test against .env DB
+- [Glok E2E tests](glok-e2e-tests.md) — test routes via root.fetch + fake Redis session; mock fetch for adapters
+- [SuyPay brand](suypay-brand.md) — Glok renamed SuyPay 2026-10-19: logo/colors/font, legacy glk_ keys, pending db:migrate
+- [SuyPay hosts](suypay-hosts.md) — panel on dash., API on api., payments on checkout. (pay. legacy); shared cookie; deploy to-dos
+- [In-house over paid](suypay-inhouse-over-paid.md) — owner prefers replicating a paid service internally; for card vault the real cost is PCI scope
+- [Card vault & integrations](suypay-card-vault.md) — own vault (vault/ Vercel project), key rotation, allowed origins, saved cards, UTMs + utm.js, Utmify/Meta/TikTok, PagBank, legal pages
+- [Proteção, logos, /marca](suypay-protection-logos-brand.md) — risk engine + org suspension, R2 company logos, public brand page (2026-10-20)
+- [Flow, attempts, app](suypay-flow-app-attempts.md) — global appear/leave animation, link reopens after decline, anti-fraud signals, checkout.js, AbacatePay, Capacitor app + FCM (2026-10-20)
+- [Modes, app shell, address](suypay-modes-app-address.md) — customers/events per mode, app links+login in Chrome (PKCE), notice() for push+SSE, HERE autocomplete (2026-10-20)
+- [App signing & updates](suypay-app-signing-updates.md) — fixed APK key (never lose), R2 update prompt, own adaptive icon, iPhone = PWA (2026-10-20)
+- [Desktop app & releases](suypay-desktop-releases.md) — Electron desktop/, release push token (hash in releases.ts), apps refuse signups, safe areas/theme/scrollbar, Discord needs client ID (2026-10-20)
+- [App fee, desktop push](suypay-appfee-desktop-push.md) — OAuth app fee by split, desktop as device, push never worked (no Firebase Android app), KravoPay was a typo: kavropay (2026-10-21)
+- [Sound, splash, app fee Pix](suypay-sound-splash-appfee-pix.md) — APK never hit R2 (no keystore secrets), 'vendas' sound channel, splash = boot mark, Efí split + Pix payout fees (2026-10-21)
+- [MED AI, R2 403](suypay-med-ai-r2-403.md) — every MED gets AI defense (auto-sent), AI_* env; s3.suypay.com 403s CI/Vercel → signed R2 reads (2026-10-21)
+- [Auto MED, receipt, Linha](suypay-automed-receipt-line.md) — BCB MED rules + dossier + fulfillment, AI empty-text fix, printed receipt/boleto barcode, llms.txt + AI logos in docs, motion 'Linha', app login hand-off (2026-10-21)
+- [Consistency rules](suypay-consistency-rules.md) — no obvious copy, danger buttons, one line between sections, provider-neutral lists, SmallFooter, receipt/PDF, paging, speed (2026-10-21)
+- [KavroPay, sub link, motion](suypay-kavro-sublink-motion.md) — KavroPay adapter, card subs by link, MCP 27 tools, backdrop clicks, keyboard gap, receipt/paid screen, CLS harness (2026-10-21)

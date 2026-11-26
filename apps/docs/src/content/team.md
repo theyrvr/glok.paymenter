@@ -2,11 +2,11 @@
 
 ## Entrar
 
-O acesso é sempre pela conta do GitHub. No primeiro acesso, a SuyPay cria uma empresa para você.
+O acesso é sempre pela conta do GitHub. No primeiro acesso, a Sarah cria uma empresa para você.
 
 ## O endereço da empresa
 
-Cada empresa tem um endereço próprio no painel: `dash.suypay.com/loja-da-maria`. Ele aparece no navegador e nos links que você manda para a equipe, então um link sempre abre a empresa certa, mesmo com duas abas abertas em empresas diferentes.
+Cada empresa tem um endereço próprio no painel: `dash.sarah.rest/loja-da-maria`. Ele aparece no navegador e nos links que você manda para a equipe, então um link sempre abre a empresa certa, mesmo com duas abas abertas em empresas diferentes.
 
 Duas empresas podem ter o mesmo nome; o endereço nunca se repete (`loja-da-maria`, `loja-da-maria-2`). Quando você participa de duas com o mesmo nome, o seletor mostra o endereço embaixo de cada uma. Para trocar o endereço, vá em **Configuração → Geral**. Links antigos param de abrir a empresa.
 

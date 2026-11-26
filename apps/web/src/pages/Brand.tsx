@@ -19,8 +19,8 @@ import '../styles/site.css'
 const FILES = '/brand'
 
 const { wordmark: W, s: S_PATH } = LOGO_PATHS
-// "pay" starts at the p's stem: used only to draw the wrong "pay in another color"
-const PAY_AT = W.d.indexOf('M141')
+// "rah" starts at the r's stem: used only to draw the wrong final letters in another color.
+const RAH_AT = W.d.indexOf('M93')
 
 /** The bare wordmark strokes, for the figures of this page */
 function Word({ stroke = 'currentColor', d = W.d, extra }: { stroke?: string; d?: string; extra?: ReactNode }) {
@@ -42,9 +42,9 @@ function Sec({ id, kicker, title, lead, children }: { id: string; kicker: string
 }
 
 const DOWNLOADS = [
-  { t: 'Assinatura', d: 'Símbolo e nome. Topo do site, do painel, do checkout.', files: [['Fundo escuro', 'suypay-lockup-light.svg'], ['Fundo claro', 'suypay-lockup.svg']] },
-  { t: 'Nome', d: 'Rodapés e espaços largos e baixos.', files: [['Fundo escuro', 'suypay-wordmark-light.svg'], ['Fundo claro', 'suypay-wordmark.svg']] },
-  { t: 'Símbolo', d: 'Favicon, ícone do app, avatar, menos de 24px.', files: [['Rosa', 'suypay-symbol.svg'], ['Uma cor', 'suypay-symbol-mono.svg']] },
+  { t: 'Assinatura', d: 'Símbolo e nome. Topo do site, do painel, do checkout.', files: [['Fundo escuro', 'sarah-lockup-light.svg'], ['Fundo claro', 'sarah-lockup.svg']] },
+  { t: 'Nome', d: 'Rodapés e espaços largos e baixos.', files: [['Fundo escuro', 'sarah-wordmark-light.svg'], ['Fundo claro', 'sarah-wordmark.svg']] },
+  { t: 'Símbolo', d: 'Favicon, ícone do app, avatar, menos de 24px.', files: [['Rosa', 'sarah-symbol.svg'], ['Uma cor', 'sarah-symbol-mono.svg']] },
 ] as const
 
 function Pieces() {
@@ -70,17 +70,17 @@ function Pieces() {
 
 /* ── the grid: every unit line, the x-height band, and the centre line the stroke is drawn around ── */
 function Grid() {
-  const cols = Array.from({ length: 29 }, (_, i) => i * 10 - 5)
-  const rows = Array.from({ length: 9 }, (_, i) => i * 10 - 15)
+  const left = -5, right = W.w + 5
+  const cols = Array.from({ length: Math.ceil((right - left) / 10) + 1 }, (_, i) => i * 10 + left)
+  const rows = Array.from({ length: 7 }, (_, i) => i * 10 - 15)
   return (
-    <figure className="bk-grid" aria-label="A palavra suypay desenhada sobre uma grade de 10 unidades: altura-x 40, traço 10, descendente 20">
-      <svg viewBox="-12 -22 296 100" role="img" aria-hidden>
-        {cols.map((x) => <line key={`c${x}`} x1={x} x2={x} y1={-15} y2={68} className="bk-g" />)}
-        {rows.map((y) => <line key={`r${y}`} x1={-5} x2={277} y1={y} y2={y} className="bk-g" />)}
-        <rect x={-5} y={-5} width={282} height={50} className="bk-band" />
-        <line x1={-5} x2={277} y1={-5} y2={-5} className="bk-g-on" />
-        <line x1={-5} x2={277} y1={45} y2={45} className="bk-g-on" />
-        <line x1={-5} x2={277} y1={65} y2={65} className="bk-g-on bk-dash" />
+    <figure className="bk-grid" aria-label="A palavra sarah desenhada sobre uma grade de 10 unidades: altura-x 40, traço 10, raio 15">
+      <svg viewBox={`-12 -22 ${W.w + 24} 72`} role="img" aria-hidden>
+        {cols.map((x) => <line key={`c${x}`} x1={x} x2={x} y1={-15} y2={45} className="bk-g" />)}
+        {rows.map((y) => <line key={`r${y}`} x1={left} x2={right} y1={y} y2={y} className="bk-g" />)}
+        <rect x={left} y={-5} width={right - left} height={50} className="bk-band" />
+        <line x1={left} x2={right} y1={-5} y2={-5} className="bk-g-on" />
+        <line x1={left} x2={right} y1={45} y2={45} className="bk-g-on" />
         <Word />
         <path d={W.d} fill="none" className="bk-centre" />
       </svg>
@@ -88,8 +88,8 @@ function Grid() {
         <span><b className="num">40</b>altura-x</span>
         <span><b className="num">10</b>traço</span>
         <span><b className="num">15</b>raio das curvas</span>
-        <span><b className="num">20</b>descendente</span>
         <span><b className="num">8</b>entre letras</span>
+        <span><b className="num">224</b>largura</span>
       </figcaption>
     </figure>
   )
@@ -117,7 +117,7 @@ function Clearspace() {
 }
 
 const COLORS = [
-  { name: 'Rosa SuyPay', hex: '#ff3d7f', ink: '#1a0510', note: 'A marca no tema escuro. Texto em cima dele é a tinta, nunca branco.' },
+  { name: 'Rosa Sarah', hex: '#ff3d7f', ink: '#1a0510', note: 'A marca no tema escuro. Texto em cima dele é a tinta, nunca branco.' },
   { name: 'Rosa fundo claro', hex: '#d8135c', ink: '#ffffff', note: 'A marca no tema claro, mais fundo, para o texto branco passar.' },
   { name: 'Tinta', hex: '#1a0510', ink: '#f7f3f5', note: 'O “s” do símbolo e o texto sobre o rosa.' },
   { name: 'Grafite', hex: '#0c0b0d', ink: '#f7f3f5', note: 'Fundo do tema escuro, puxado para o rosa.' },
@@ -198,7 +198,7 @@ function Motion() {
 const VOICE = [
   { yes: 'A venda foi pelo Asaas e saiu R$ 0,49 mais barata.', no: 'Otimizamos seu roteamento transacional de forma inteligente.', why: 'O que aconteceu, com o número. Sem adjetivo.' },
   { yes: 'O Mercado Pago recusou o cartão. Peça outro cartão ou ofereça Pix.', no: 'Erro 402: card_declined.', why: 'Erro em português, com o que fazer agora.' },
-  { yes: 'A SuyPay conecta as suas contas.', no: 'O SuyPay conecta suas contas.', why: 'A marca é feminina: a SuyPay. Em texto, “SuyPay”; a logo é sempre minúscula.' },
+  { yes: 'A Sarah conecta as suas contas.', no: 'O Sarah conecta suas contas.', why: 'A marca é feminina: a Sarah. Em texto, “Sarah”; a logo é sempre minúscula.' },
   { yes: 'O dinheiro cai direto na sua conta.', no: 'Somos uma solução completa de pagamentos.', why: 'Frase curta, do ponto de vista de quem vende.' },
 ]
 
@@ -236,9 +236,9 @@ const DONT: { t: string; art: ReactNode }[] = [
     ),
   },
   {
-    t: '“pay” de outra cor', art: (
+    t: '“rah” de outra cor', art: (
       <svg viewBox="-6 -6 284 72" height={34} aria-hidden>
-        <Word d={W.d.slice(0, PAY_AT)} /><Word d={W.d.slice(PAY_AT)} stroke="var(--brand)" />
+        <Word d={W.d.slice(0, RAH_AT)} /><Word d={W.d.slice(RAH_AT)} stroke="var(--brand)" />
       </svg>
     ),
   },
@@ -252,7 +252,7 @@ const DONT: { t: string; art: ReactNode }[] = [
       </svg>
     ),
   },
-  { t: 'Digitar em outra fonte', art: <span className="bk-typed"><LogoSymbol size={26} />suypay</span> },
+  { t: 'Digitar em outra fonte', art: <span className="bk-typed"><LogoSymbol size={26} />sarah</span> },
   { t: 'Trocar a cor do símbolo', art: <span style={vars({ '--logo-tile': '#3987e5' })}><Logo height={26} /></span> },
 ]
 
@@ -280,7 +280,7 @@ function Details() {
       </figure>
       <figure className="bk-panel">
         <div className="bk-stage bk-stage-tall bk-provs">{['mercadopago', 'asaas', 'efi', 'stripe'].map((p) => <ProviderLogo key={p} provider={p} size="md" />)}</div>
-        <figcaption><b>Logos das contas</b>Arquivos oficiais, numa cor só (a do texto), sem quadradinho atrás. Elas ficam em segundo plano; a SuyPay, não.</figcaption>
+        <figcaption><b>Logos das contas</b>Arquivos oficiais, numa cor só (a do texto), sem quadradinho atrás. Elas ficam em segundo plano; a Sarah, não.</figcaption>
       </figure>
     </div>
   )
@@ -293,7 +293,7 @@ export function Brand() {
     <div className="site brandbook">
       <header className="site-nav">
         <div className="site-wrap">
-          <a href="/" className="site-logo" aria-label="SuyPay, início"><Logo height={22} /></a>
+          <a href="/" className="site-logo" aria-label="Sarah, início"><Logo height={22} /></a>
           <nav className="site-links">{links.map(([href, label]) => <a key={href} href={href}>{label}</a>)}</nav>
           <div className="site-cta"><ThemeToggle /><a href={panelUrl('/')} className="btn btn-primary btn-sm">Abrir painel</a></div>
         </div>
@@ -302,10 +302,10 @@ export function Brand() {
       <section className="bk-hero">
         <div className="site-wrap">
           <span className="kicker sweep">Marca</span>
-          <Rise as="h1" text="A marca SuyPay." />
-          <p className="lead">A logo, as cores, a letra e o jeito de falar. Tudo o que você precisa para usar a SuyPay direito, e o que deixa ela de ser ela.</p>
+          <Rise as="h1" text="A marca Sarah." />
+          <p className="lead">A logo, as cores, a letra e o jeito de falar. Tudo o que você precisa para usar a Sarah direito, e o que deixa ela de ser ela.</p>
           <div className="hero-ctas">
-            <a href={`${FILES}/suypay-lockup-light.svg`} download className="btn btn-primary btn-lg"><I.download />Baixar a logo</a>
+            <a href={`${FILES}/sarah-lockup-light.svg`} download className="btn btn-primary btn-lg"><I.download />Baixar a logo</a>
             <a href="#nao-fazer" className="btn btn-secondary btn-lg">O que não fazer</a>
           </div>
         </div>
@@ -315,7 +315,7 @@ export function Brand() {
         <Pieces />
       </Sec>
 
-      <Sec id="construcao" kicker="Construção" title="Uma grade, um traço." lead={<>Só retas e círculos sobre uma grade de 10. A mesma curva em U faz o u, o y, o p e o a. O “s” são duas meias-voltas: a venda que vai por uma conta e volta pela outra.</>}>
+      <Sec id="construcao" kicker="Construção" title="Uma grade, um traço." lead={<>Só retas e círculos sobre uma grade de 10. O a é um círculo aberto com haste; r e h repetem a curva de raio 15. O “s” são duas meias-voltas: a venda que vai por uma conta e volta pela outra.</>}>
         <Grid />
         <Clearspace />
       </Sec>
@@ -332,11 +332,11 @@ export function Brand() {
         <Motion />
       </Sec>
 
-      <Sec id="escrita" kicker="Escrita" title="Como a SuyPay fala." lead="Português de quem vende, frase curta, o número no lugar do adjetivo. Sem jargão técnico fora da documentação.">
+      <Sec id="escrita" kicker="Escrita" title="Como a Sarah fala." lead="Português de quem vende, frase curta, o número no lugar do adjetivo. Sem jargão técnico fora da documentação.">
         <Voice />
       </Sec>
 
-      <Sec id="nao-fazer" kicker="Não fazer" title="O que tira a SuyPay de ser a SuyPay." lead="Se precisar de uma versão que não está aqui, peça. Não improvise sobre a logo.">
+      <Sec id="nao-fazer" kicker="Não fazer" title="O que tira a Sarah de ser a Sarah." lead="Se precisar de uma versão que não está aqui, peça. Não improvise sobre a logo.">
         <Donts />
       </Sec>
 
@@ -347,9 +347,9 @@ export function Brand() {
       <section className="section bk-end">
         <div className="site-wrap">
           <h2>Vai usar a marca num material?</h2>
-          <p>Para parceria, imprensa ou uma integração que mostre a SuyPay, escreva para <a className="link" href={`mailto:${LEGAL.brandEmail}`}>{LEGAL.brandEmail}</a>. As marcas das contas que conectamos pertencem aos seus donos.</p>
+          <p>Para parceria, imprensa ou uma integração que mostre a Sarah, escreva para <a className="link" href={`mailto:${LEGAL.brandEmail}`}>{LEGAL.brandEmail}</a>. As marcas das contas que conectamos pertencem aos seus donos.</p>
           <div className="hero-ctas">
-            <a href={`${FILES}/suypay-symbol.svg`} download className="btn btn-secondary btn-lg"><I.download />Símbolo</a>
+            <a href={`${FILES}/sarah-symbol.svg`} download className="btn btn-secondary btn-lg"><I.download />Símbolo</a>
             <a href={docsUrl()} className="btn btn-secondary btn-lg">Documentação</a>
           </div>
         </div>

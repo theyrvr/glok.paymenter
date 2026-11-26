@@ -7,7 +7,7 @@ import { I } from './icons'
 /*
  * Address with autocomplete, like Stripe's: one field takes the street (or the CEP), shows the addresses that match
  * and fills everything with a tap; the number gets the focus when it is still missing. Typing the CEP in its own
- * field fills street, neighborhood, city and state. Every lookup goes to SuyPay's API (server/routes/address.ts),
+ * field fills street, neighborhood, city and state. Every lookup goes to Sarah's API (server/routes/address.ts),
  * which holds the map key and never shows the buyer to a third party. Without an answer the fields are plain inputs.
  */
 
@@ -23,7 +23,7 @@ const get = async <T,>(path: string, signal?: AbortSignal): Promise<T | null> =>
   } catch { return null }
 }
 
-/** Street, neighborhood, city and state of a full CEP (through SuyPay's API), or null */
+/** Street, neighborhood, city and state of a full CEP (through Sarah's API), or null */
 export async function lookupZip(zip: string) {
   const d = zip.replace(/\D/g, '')
   if (d.length !== 8) return null

@@ -1,0 +1,22 @@
+[Unit]
+Description=SuyPay website and dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=suypay-web
+WorkingDirectory=/opt/suypay/current
+Environment=NODE_ENV=production
+Environment=STATIC_HOST=127.0.0.1
+Environment=PORT=14373
+EnvironmentFile=-/etc/suypay/site.env
+ExecStart=/usr/bin/node scripts/serve-static.mjs web
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

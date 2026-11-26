@@ -1,7 +1,7 @@
 {
-  "name": "SuyPay",
-  "short_name": "SuyPay",
-  "description": "Painel da SuyPay: vendas, links de pagamento e saques.",
+  "name": "Sarah",
+  "short_name": "Sarah",
+  "description": "Painel da Sarah: vendas, links de pagamento e saques.",
   "id": "/app",
   "start_url": "/app",
   "scope": "/",

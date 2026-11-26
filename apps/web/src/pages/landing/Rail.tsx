@@ -3,7 +3,7 @@ import { Swap, vars } from '../../ui/motion'
 
 /*
  * The chapters of the landing on a rail at the left edge (wide screens), like the reference video's side navigation
- * but in SuyPay's vocabulary: fixed places (a short tick and a two-digit number per chapter), one pink marker that
+ * but in Sarah's vocabulary: fixed places (a short tick and a two-digit number per chapter), one pink marker that
  * glides to the chapter on screen, its name swapping in place beside it, and the rail's line filling with the scroll
  * (CSS scroll timeline). Clicking a number goes to that chapter. Phones and narrow screens get the reading line.
  */

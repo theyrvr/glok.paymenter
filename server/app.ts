@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { logger } from 'hono/logger'
 import { secureHeaders } from 'hono/secure-headers'
+import { bodyLimit } from 'hono/body-limit'
 import { authorize, requireAuth, sessionOnly, type AppEnv } from './auth.js'
 import { env } from './env.js'
 import { sql } from './lib/db.js'
@@ -37,6 +37,8 @@ import { riskRoutes } from './routes/risk.js'
 import { deviceRoutes } from './routes/devices.js'
 import { addressRoutes } from './routes/address.js'
 import { releases } from './routes/releases.js'
+import { billingInbound, billingRoutes } from './routes/billing.js'
+import { admin } from './routes/admin.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -55,6 +57,7 @@ v1.route('/', webhookEndpoints)
 v1.route('/', misc)
 v1.route('/', oauthDashboard)
 v1.route('/', deviceRoutes)
+v1.route('/', billingRoutes)
 
 const cron = new Hono()
 cron.use('*', async (c, next) => {
@@ -86,15 +89,26 @@ cron.get('/reconcile', async (c) => {
 
 export const app = new Hono().basePath('/api')
 
-app.use('*', logger())
+// Paths may contain webhook, invitation and OAuth tokens. Log the matched route
+// template only: Hono keeps it separately from the incoming path and query.
+app.use('*', async (c, next) => {
+  const started = Date.now()
+  await next()
+  const route = c.req.routePath || '/unknown'
+  console.info(`${c.req.method} ${route} ${c.res.status} ${Date.now() - started}ms`)
+})
 app.use('*', secureHeaders())
+// Keep JSON validation bounded even on routes whose schema accepts collections.
+// The largest intentional browser body is the organization logo (2 MiB).
+app.use('*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ error: { type: 'invalid_request', message: 'Pedido grande demais.' } }, 413) }))
 app.use('*', async (c, next) => {
   c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
   await next()
 })
 // The site (www.), panel (dash.) and payment page (checkout.) call api.<domain> from the browser. Only our own origins
 // get the session cookie; anyone else can still call /v1 with an API key in Authorization (no cookie).
-const allowHeaders = ['Authorization', 'Content-Type', 'Idempotency-Key', 'SuyPay-Org', 'SuyPay-Mode', 'x-payment-token']
+// Sarah is the public header name; retain SuyPay-* so existing dashboards and API clients keep working.
+const allowHeaders = ['Authorization', 'Content-Type', 'Idempotency-Key', 'Sarah-Org', 'Sarah-Mode', 'SuyPay-Org', 'SuyPay-Mode', 'x-payment-token']
 const own = cors({ origin: (o) => (env.isOwnOrigin(o) ? o : null), credentials: true, allowHeaders, maxAge: 600 })
 const open = cors({ origin: '*', allowHeaders, maxAge: 600 })
 app.use('/v1/*', (c, next) => (env.isOwnOrigin(c.req.header('origin') ?? '') ? own : open)(c, next))
@@ -117,6 +131,8 @@ app.route('/public', addressRoutes)
 app.route('/oauth', oauth)
 app.route('/v1', v1)
 app.route('/webhooks', inbound)
+app.route('/billing', billingInbound)
+app.route('/admin', admin)
 app.route('/cron', cron)
 app.route('/internal', releases)
 

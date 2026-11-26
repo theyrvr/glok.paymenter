@@ -48,7 +48,7 @@ export function Subaccounts() {
 
       {ready && withSubs.ready && !able.length && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav('/app/connections?connect=1')}>Conectar conta</Button>}>
-          Subcontas e split funcionam em contas {withSubs.text}{s.mode === 'test' ? ', e na conta de teste da SuyPay' : ''}. Nenhuma conta {s.mode === 'test' ? 'de teste ' : ''}conectada oferece isso agora.
+          Subcontas e split funcionam em contas {withSubs.text}{s.mode === 'test' ? ', e na conta de teste da Sarah' : ''}. Nenhuma conta {s.mode === 'test' ? 'de teste ' : ''}conectada oferece isso agora.
         </Notice>
       )}
 

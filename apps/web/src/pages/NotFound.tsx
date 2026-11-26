@@ -13,7 +13,7 @@ import { Button, Logo } from '../ui'
 function ErrorFrame({ code, title, children, actions }: { code: string; title: string; children: ReactNode; actions: ReactNode }) {
   return (
     <div className="err">
-      <header className="err-top"><a href="/" aria-label="SuyPay, início"><Logo height={20} /></a></header>
+      <header className="err-top"><a href="/" aria-label="Sarah, início"><Logo height={20} /></a></header>
       <main className="err-body">
         <span className="err-code mono">{code}</span>
         <h1>{title}</h1>
@@ -63,7 +63,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (!error) return this.props.children
     const stale = /dynamically imported module|Loading chunk|Failed to fetch/i.test(error.message)
     return (
-      <ErrorFrame code={stale ? 'Nova versão' : 'Erro'} title={stale ? 'A SuyPay foi atualizada.' : 'Algo deu errado nesta tela.'}
+      <ErrorFrame code={stale ? 'Nova versão' : 'Erro'} title={stale ? 'A Sarah foi atualizada.' : 'Algo deu errado nesta tela.'}
         actions={<>
           <Button variant="primary" size="lg" icon={<I.refresh />} onClick={() => location.reload()}>Recarregar</Button>
           <a href="/" className="btn btn-secondary btn-lg">{IS_DASH ? 'Ir para o painel' : 'Ir para o início'}</a>

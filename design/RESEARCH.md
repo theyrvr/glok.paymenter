@@ -1,6 +1,6 @@
 # Pesquisa: sites e documentação de referência
 
-Outubro de 2026. Olhamos Stripe, Vercel, Linear e Resend (sites e docs), com screenshots de página inteira. No rebranding para SuyPay (19/10/2026) olhamos também os sites das contas que conectamos e a MagnusPay, para cor, logo e movimento. A ideia não é copiar nenhum deles, e sim entender **por que** eles funcionam e aplicar isso do nosso jeito. As regras que saíram daqui estão em [`DESIGN.md`](./DESIGN.md), [`LOGO.md`](./LOGO.md) e [`MOTION.md`](./MOTION.md).
+Outubro de 2026. Olhamos Stripe, Vercel, Linear e Resend (sites e docs), com screenshots de página inteira. No rebranding para Sarah (19/10/2026) olhamos também os sites das contas que conectamos e a MagnusPay, para cor, logo e movimento. A ideia não é copiar nenhum deles, e sim entender **por que** eles funcionam e aplicar isso do nosso jeito. As regras que saíram daqui estão em [`DESIGN.md`](./DESIGN.md), [`LOGO.md`](./LOGO.md) e [`MOTION.md`](./MOTION.md).
 
 ## Sites
 
@@ -8,12 +8,12 @@ Outubro de 2026. Olhamos Stripe, Vercel, Linear e Resend (sites e docs), com scr
 
 | Padrão | Onde aparece | O que tiramos |
 |---|---|---|
-| O produto é o herói. A primeira dobra mostra a interface de verdade, grande, logo abaixo do título | Linear (issue aberta com o agente "pensando"), Stripe (checkout, uso de tokens, lista de contas) | O hero da SuyPay é um painel que funciona sozinho, não uma ilustração |
+| O produto é o herói. A primeira dobra mostra a interface de verdade, grande, logo abaixo do título | Linear (issue aberta com o agente "pensando"), Stripe (checkout, uso de tokens, lista de contas) | O hero da Sarah é um painel que funciona sozinho, não uma ilustração |
 | A interface se mexe sozinha | Linear (agente digitando), Stripe (gráficos e checkout animados), Vercel (chat do Notion) | Ninguém precisa clicar para entender. Animação mostra o produto trabalhando |
 | Logos de clientes e parceiros em **uma cor só**, sem quadro, em linha | Vercel, Linear (brancos sobre preto) | Logos das contas em monocromático, na cor do texto |
 | Título curto e afirmativo + parágrafo de "manifesto" em dois tons (branco, depois cinza) | Linear ("A new species of product tool. *Purpose-built for…*"), Stripe | Usamos um parágrafo assim logo depois do hero |
 | Cada recurso = título, uma ou duas frases, e uma cena da interface | Linear, Vercel | Grade 2×2 de recursos, cada um com uma cena animada |
-| Prova com números concretos | Stripe (US$ 1,9 tri, 99,999%), Vercel (Zapier 100 mi visitas) | Os números da SuyPay aparecem dentro da simulação (economia em taxas, cobranças) |
+| Prova com números concretos | Stripe (US$ 1,9 tri, 99,999%), Vercel (Zapier 100 mi visitas) | Os números da Sarah aparecem dentro da simulação (economia em taxas, cobranças) |
 | Fundo liso. Cor e movimento ficam no produto, não atrás dele | Linear, Vercel | Sem blobs, grade ou gradiente de fundo |
 | Pouca coisa por seção, muito respiro, divisórias finas | Todos | Seções separadas por uma linha de 1px |
 
@@ -51,11 +51,11 @@ Outubro de 2026. Olhamos Stripe, Vercel, Linear e Resend (sites e docs), com scr
 3. **Referência começa pela visão geral** (endereço, autenticação, valores em centavos, idempotência, paginação) e depois vai recurso por recurso: Cobranças, Contas e regras, Avisos e relatórios, Erros.
 4. **Anterior/próximo dentro da mesma aba**, para ler em ordem.
 5. **Copiar página em Markdown**, para colar num assistente de IA. Vercel e Resend fazem isso; quem integra hoje usa IA.
-6. **Endereços reais nos exemplos.** As docs mostram o endereço da SuyPay que a pessoa está usando, nunca `SEU-DOMINIO`.
-7. **Nada de hospedagem própria.** A SuyPay é um serviço. A documentação fala de como usar, não de como instalar.
+6. **Endereços reais nos exemplos.** As docs mostram o endereço da Sarah que a pessoa está usando, nunca `SEU-DOMINIO`.
+7. **Nada de hospedagem própria.** A Sarah é um serviço. A documentação fala de como usar, não de como instalar.
 8. **Verbos HTTP coloridos** nas tabelas de rotas (GET, POST, PATCH, DELETE), como na Stripe.
 
-## Rebranding SuyPay: as contas que conectamos
+## Rebranding Sarah: as contas que conectamos
 
 Abrimos a página inicial de cada conta num Chromium headless (um site por vez) e lemos as cores e fontes calculadas pelo navegador.
 
@@ -72,7 +72,7 @@ Abrimos a página inicial de cada conta num Chromium headless (um site por vez) 
 ### Cores
 
 - **Azul, verde, laranja e violeta já têm dono.** Uma marca nova numa dessas cores some na grade de logos do site (e parece uma das contas).
-- **Rosa não aparece em nenhuma** conta nem nas referências (Stripe violeta, Linear índigo, Vercel e Resend preto e branco). Daí o **Rosa SuyPay** `#ff3d7f`.
+- **Rosa não aparece em nenhuma** conta nem nas referências (Stripe violeta, Linear índigo, Vercel e Resend preto e branco). Daí o **Rosa Sarah** `#ff3d7f`.
 - **Texto escuro sobre cor clara** funciona bem (Woovi menta + marinho, Pagar.me verde + escuro) e resolve o contraste do rosa vivo, que com branco fica em 3,4:1.
 
 ### Fontes
@@ -84,7 +84,7 @@ Abrimos a página inicial de cada conta num Chromium headless (um site por vez) 
 - **Minúsculas dominam:** Woovi, Pagar.me, Appmax e Stripe. Soa como produto e não como banco.
 - **Símbolo vem da palavra:** a marca da Appmax. Um símbolo inventado, como o aperto de mãos do Mercado Pago, precisa de mais tamanho para ser lido.
 - **Construção geométrica** (Woovi): letras de traço único com curvas regulares leem bem em 16px e são fáceis de redesenhar.
-- **"pay" em outra cor** é um clichê comum do setor.
+- **Uma parte do nome em outra cor** é um clichê comum do setor.
 - Daí as regras de [`LOGO.md`](./LOGO.md): minúsculas, uma grade, só retas e círculos, símbolo tirado da palavra, uma cor só no nome.
 
 ## Movimento: MagnusPay e big techs
@@ -154,7 +154,7 @@ O dono mandou 80 endereços (fintechs, ferramentas, Apple/Nothing/Teenage Engine
 - **Um marcador que desliza entre lugares fixos** (abas do Stripe e do Linear): a coluna mais barata, a regra lida, o mês, a linha conferida.
 - **Passo em degrau** (matriz do Linear e da Nothing): regras e linhas do extrato são lidas uma por batida.
 - **Rótulo mono pequeno** (Teenage Engineering): a linha "Simulação · …" em cima de cada cena.
-- **Produto de verdade no tamanho real** (Stripe, Wise): o link `checkout.suypay.com/…` se digita no passo "Cobre".
+- **Produto de verdade no tamanho real** (Stripe, Wise): o link `checkout.sarah.rest/…` se digita no passo "Cobre".
 
 ### O que deixamos de fora
 

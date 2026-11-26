@@ -42,7 +42,7 @@ export function requirements(list: any[], method: string, pixDueDate = false) {
 /**
  * The providers that can do something, read from what each one declares (server/providers, `capabilities`), never
  * a list typed by hand: a provider added later shows up by itself, and no screen names only one of them.
- * `cap` picks the capability; the SuyPay test account is left out (it does everything).
+ * `cap` picks the capability; the Sarah test account is left out (it does everything).
  */
 export function useProvidersWith(cap: (caps: any) => unknown) {
   const { data: catalog } = useApi('/v1/providers')

@@ -137,7 +137,7 @@ export const inter: ProviderAdapter = {
   credentialFields: [
     { key: 'client_id', label: 'Client ID', secret: true, help: 'Mantenha cob.write, cob.read, pix.read e pix.write para Pix imediato/devoluções; habilite também cobv.write e cobv.read para gerar e acompanhar Pix com vencimento.' },
     { key: 'client_secret', label: 'Client Secret', secret: true },
-    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true, help: 'Envie o .crt da integração Inter ou cole o conteúdo PEM. A SuyPay usa esse certificado para acessar a API e consultar as cobranças.' },
+    { key: 'certificate', label: 'Certificado PEM (.crt)', secret: true, multiline: true, help: 'Envie o .crt da integração Inter ou cole o conteúdo PEM. A Sarah usa esse certificado para acessar a API e consultar as cobranças.' },
     { key: 'private_key', label: 'Chave privada PEM (.key)', secret: true, multiline: true, help: 'Envie o .key da mesma integração ou cole o conteúdo PEM.' },
     { key: 'pix_key', label: 'Chave Pix recebedora', help: 'Copie uma chave Pix ativa da mesma conta Inter usada nesta integração. Se a chave foi excluída ou pertence a outra conta, o pagador não consegue pagar.' },
     { key: 'account', label: 'Conta corrente', optional: true, help: 'Só quando a integração está ligada a mais de uma conta: número com dígito, sem zeros à esquerda.' },

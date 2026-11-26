@@ -11,7 +11,7 @@ import { envForMode } from '../services/routing.js'
 // ── Cartões salvos no cofre ───────────────────────────────────
 export const cardRoutes = new Hono<AppEnv>()
 
-/** What the card fields on the merchant's page need: the vault and SuyPay's public key for this mode */
+/** What the card fields on the merchant's page need: the vault and Sarah's public key for this mode */
 cardRoutes.get('/cards/config', async (c) => {
   const a = c.get('auth')
   return c.json({ object: 'card_config', mode: a.mode, vault: await vaultPublicConfig(envForMode(a.mode), vaultMerchant(a.orgId, a.mode)) })
@@ -28,7 +28,7 @@ const originsSchema = z.object({
   })).max(19, 'No máximo 19 sites.'),
 }).strict()
 
-/** Sites allowed to show the card fields. SuyPay's payment page always stays on the list, so links keep working. */
+/** Sites allowed to show the card fields. Sarah's payment page always stays on the list, so links keep working. */
 cardRoutes.patch('/cards/config', async (c) => {
   const a = c.get('auth')
   const input = await body(c, originsSchema)

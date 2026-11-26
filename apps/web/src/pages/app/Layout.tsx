@@ -40,6 +40,7 @@ const DEV: Item[] = [
 /** Everything about how the company is set up: who is in it and which apps reach it */
 const SETTINGS: Item[] = [
   { to: '/app/settings', label: 'Geral', icon: I.gear, end: true },
+  { to: '/app/settings/billing', label: 'Plano', icon: I.receipt },
   { to: '/app/settings/team', label: 'Equipe', icon: I.users },
   { to: '/app/settings/oauth', label: 'OAuth', icon: I.shield, need: 'developers.read' },
 ]
@@ -138,7 +139,7 @@ function useNativeApp() {
       if (st?.silent) { pending.current = u; return }
       try { if (!insist && sessionStorage.getItem('suypay:update-skip') === u.version) return } catch { /* ignore */ }
       const text = !st ? 'Baixe e toque em Instalar: o app atualiza por cima deste, sem sair da sua conta.'
-        : !st.canInstall ? 'Permita que a SuyPay instale as próprias atualizações (só esta vez). Depois as próximas versões entram sozinhas.'
+        : !st.canInstall ? 'Permita que a Sarah instale as próprias atualizações (só esta vez). Depois as próximas versões entram sozinhas.'
           : 'O Android confirma esta vez. Depois as próximas versões entram sozinhas, sem sair da sua conta.'
       const ok = await confirm({ title: `Versão ${u.version} do app`, text: u.notes || text, confirm: 'Atualizar', cancel: 'Depois' })
       if (!ok) { try { sessionStorage.setItem('suypay:update-skip', u.version) } catch { /* ignore */ } return }

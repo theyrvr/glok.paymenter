@@ -54,15 +54,15 @@ const BRANDS = ['mercadopago', 'asaas', 'efi', 'stripe', 'pagarme', 'appmax', 'w
 const WAYS = [
   { icon: 'card' as const, t: 'Pelo painel', d: 'Escreva o valor e o nome do cliente. Em segundos você tem o Pix, o boleto ou o cartão aprovado.' },
   { icon: 'share' as const, t: 'Por link', d: 'Cada cobrança tem uma página com o QR Code e o boleto. Mande pelo WhatsApp: ela avisa sozinha quando o cliente paga.' },
-  { icon: 'code' as const, t: 'Direto do seu site', d: 'Quem cuida do seu site liga a SuyPay uma vez. Depois disso, trocar ou somar contas não muda nada lá.', docs: true },
+  { icon: 'code' as const, t: 'Direto do seu site', d: 'Quem cuida do seu site liga a Sarah uma vez. Depois disso, trocar ou somar contas não muda nada lá.', docs: true },
 ]
 
 const FAQ = [
-  { q: 'A SuyPay fica com o meu dinheiro?', a: 'Não. O pagamento cai direto na sua conta (Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi). A SuyPay só decide por qual delas a cobrança passa e acompanha o resultado.' },
+  { q: 'A Sarah fica com o meu dinheiro?', a: 'Não. O pagamento cai direto na sua conta (Mercado Pago, Asaas, Efí, Stripe, Appmax ou Woovi). A Sarah só decide por qual delas a cobrança passa e acompanha o resultado.' },
   { q: 'Preciso abrir conta nova?', a: 'Não. Você conecta as contas que já tem. Se ainda não tem nenhuma, comece pela conta de teste e conecte a de verdade depois.' },
-  { q: 'Tenho que saber programar?', a: 'Não. Você cria a cobrança no painel e manda o link para o cliente pelo WhatsApp ou e-mail. Se tiver um site, quem cuida dele liga a SuyPay uma vez e pronto.' },
+  { q: 'Tenho que saber programar?', a: 'Não. Você cria a cobrança no painel e manda o link para o cliente pelo WhatsApp ou e-mail. Se tiver um site, quem cuida dele liga a Sarah uma vez e pronto.' },
   { q: 'Dá para cobrar mensalidade?', a: 'Dá, com o Pix Automático. O cliente aprova uma vez no app do banco e o valor sai sozinho todo mês, sem boleto e sem lembrete. Funciona com Asaas e Woovi.' },
-  { q: 'E se o cliente pedir o dinheiro de volta?', a: 'O aviso chega na SuyPay com o prazo para responder, seja MED no Pix ou chargeback no cartão. Em algumas contas você já responde por ali mesmo.' },
+  { q: 'E se o cliente pedir o dinheiro de volta?', a: 'O aviso chega na Sarah com o prazo para responder, seja MED no Pix ou chargeback no cartão. Em algumas contas você já responde por ali mesmo.' },
   { q: 'O que acontece se uma conta sair do ar?', a: 'A cobrança é feita na próxima conta conectada, na mesma hora. Seu cliente paga normalmente.' },
   { q: 'Posso usar com a minha equipe?', a: 'Sim. Convide pessoas por link e escolha o que cada uma pode fazer. Se você atende várias empresas, cada uma fica separada.' },
 ]
@@ -86,16 +86,16 @@ function Faq() {
 /** Three promises under the hero: one big number each (Apple's highlights), a title, two sentences, hairlines between */
 const PROMISES = [
   { n: String(BRANDS.length), u: 'contas numa integração só', t: 'Uma integração, todas as contas', d: 'Conecte uma vez e use quantas contas quiser. Trocar ou somar uma conta não muda nada no seu site.' },
-  { n: money(feeOf(byId('mercadopago'), 'pix', 8990)), u: `num Pix de R$ 89,90, em vez de ${money(feeOf(byId('asaas'), 'pix', 8990))}`, t: 'A menor taxa em cada venda', d: 'Antes de cobrar, a SuyPay calcula quanto cada conta cobraria por aquela venda e manda pela mais barata.' },
+  { n: money(feeOf(byId('mercadopago'), 'pix', 8990)), u: `num Pix de R$ 89,90, em vez de ${money(feeOf(byId('asaas'), 'pix', 8990))}`, t: 'A menor taxa em cada venda', d: 'Antes de cobrar, a Sarah calcula quanto cada conta cobraria por aquela venda e manda pela mais barata.' },
   { n: '60 s', u: 'de descanso para a conta que falhou', t: 'Sempre no ar', d: 'Se uma conta falha ou fica lenta, a venda segue pela próxima na hora. Depois de três falhas, a conta descansa e volta sozinha.' },
 ]
 
 /** Feature chapters: text on one side, the typeset scene of what happens on the other (sides alternate) */
 const CHAPTERS = [
-  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a SuyPay escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', fig: RoutingScene },
-  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a SuyPay tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', fig: FailoverScene },
+  { id: 'regras', k: 'Roteamento', t: 'A conta certa para cada venda.', d: 'Deixe a Sarah escolher a mais barata, ou escreva regras com as suas palavras: boleto sempre no Asaas, cartão acima de R$ 1.000 no Stripe. A primeira regra que combina decide.', fig: RoutingScene },
+  { id: 'desvio', k: 'Sem queda', t: 'Uma conta caiu. A venda, não.', d: 'Erro, lentidão ou limite de uso fazem a Sarah tentar a próxima conta no mesmo instante. Depois de três falhas seguidas, a conta descansa um minuto e volta sozinha.', fig: FailoverScene },
   { id: 'pix-automatico', k: 'Pix Automático', t: 'Mensalidade que se paga sozinha.', d: 'O cliente autoriza uma vez no app do banco. Todo mês o valor sai sozinho, sem boleto, sem lembrete e sem esquecimento.', fig: PixAutoScene },
-  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a SuyPay compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', fig: ReconcileScene },
+  { id: 'conferencia', k: 'Conferência', t: 'Tudo conferido enquanto você dorme.', d: 'De madrugada, a Sarah compara cada venda com o que a conta registrou: situação, taxa e quanto vai cair. O que estiver diferente é corrigido e fica anotado.', fig: ReconcileScene },
 ]
 
 /** The chapters on the side rail, in page order (landing/Rail.tsx) */
@@ -109,9 +109,9 @@ const RAIL = [
 ]
 
 const TRUST = [
-  { icon: 'wallet' as const, t: 'O dinheiro não passa por nós', d: 'Cada pagamento cai direto na conta que você conectou. A SuyPay decide o caminho e acompanha; nunca segura o seu saldo.' },
+  { icon: 'wallet' as const, t: 'O dinheiro não passa por nós', d: 'Cada pagamento cai direto na conta que você conectou. A Sarah decide o caminho e acompanha; nunca segura o seu saldo.' },
   { icon: 'lock' as const, t: 'Chaves guardadas com criptografia', d: 'As credenciais das suas contas ficam cifradas (AES-256) e nunca voltam para a tela depois de salvas.' },
-  { icon: 'shield' as const, t: 'Todo aviso é conferido', d: 'Antes de marcar uma venda como paga, a SuyPay confere a assinatura do aviso ou pergunta de novo para a conta.' },
+  { icon: 'shield' as const, t: 'Todo aviso é conferido', d: 'Antes de marcar uma venda como paga, a Sarah confere a assinatura do aviso ou pergunta de novo para a conta.' },
   { icon: 'users' as const, t: 'Cada pessoa vê o que deve', d: 'Convide a equipe com cargos: quem cuida do financeiro, quem só acompanha, quem mexe nas chaves.' },
 ]
 
@@ -173,7 +173,7 @@ export function Landing() {
         <div className="site-wrap">
           <div className="hero-copy">
             <Rise as="h1" text="Cada venda pela conta que cobra menos." />
-            <p className="lead">A SuyPay liga as contas onde você já recebe, como Mercado Pago, Asaas e Stripe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
+            <p className="lead">A Sarah liga as contas onde você já recebe, como Mercado Pago, Asaas e Stripe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
             <div className="hero-ctas">
               <a href={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Começar grátis'}<I.arrow /></a>
               <a href="#como-funciona" className="btn btn-ghost btn-lg">Ver como funciona</a>
@@ -191,7 +191,7 @@ export function Landing() {
 
       <section className="section promises-sec">
         <div className="site-wrap">
-          <Rise as="p" className="statement" view text="A SuyPay fica entre o seu negócio e as contas onde você recebe. | Você cria a cobrança uma vez; ela escolhe a conta, desvia de quem está fora do ar e confere tudo de madrugada." />
+          <Rise as="p" className="statement" view text="A Sarah fica entre o seu negócio e as contas onde você recebe. | Você cria a cobrança uma vez; ela escolhe a conta, desvia de quem está fora do ar e confere tudo de madrugada." />
           <div className="promises">
             {PROMISES.map((p) => <article key={p.t} className="reveal"><span className="promise-n num">{p.n}</span><span className="promise-u">{p.u}</span><h3>{p.t}</h3><p>{p.d}</p></article>)}
           </div>
@@ -251,7 +251,7 @@ export function Landing() {
       <section className="section" id="seguranca">
         <div className="site-wrap">
           <SecHead kicker="Segurança" title="Seu dinheiro fica onde sempre esteve.">
-            A SuyPay escolhe o caminho de cada cobrança. O saldo, os saques e o contrato continuam com as suas contas.
+            A Sarah escolhe o caminho de cada cobrança. O saldo, os saques e o contrato continuam com as suas contas.
           </SecHead>
           <div className="trust">
             {TRUST.map((t) => {
@@ -292,7 +292,7 @@ export function Landing() {
             <div><h4>Empresa</h4><a href="/marca">Marca</a><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href={docsUrl('/security')}>Segurança</a></div>
           </nav>
           <div className="foot-legal">
-            <small>© {new Date().getFullYear()} SuyPay. As marcas das contas que você conecta pertencem aos seus donos.</small>
+            <small>© {new Date().getFullYear()} Sarah. As marcas das contas que você conecta pertencem aos seus donos.</small>
             <ThemeToggle />
           </div>
         </div>

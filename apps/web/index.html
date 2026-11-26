@@ -5,34 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#0c0b0d" />
-    <title>SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento</title>
-    <meta name="description" content="Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A SuyPay escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques." />
+    <title>Sarah: Pix, boleto e cartão em todas as suas contas de pagamento</title>
+    <meta name="description" content="Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Sarah escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques." />
     <!-- The SPA fallback is private by default. The build opts only the public pages in. -->
     <meta name="robots" content="noindex, nofollow, noarchive" />
-    <meta name="application-name" content="SuyPay" />
+    <meta name="application-name" content="Sarah" />
     <meta name="keywords" content="orquestrador de pagamentos, gateway de pagamento, API Pix, Pix Automático, boleto, cartão, Mercado Pago, Asaas, Efí, Stripe, Woovi, bot de vendas Discord, MED Pix, split, saques" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="SuyPay" />
+    <meta property="og:site_name" content="Sarah" />
     <meta property="og:locale" content="pt_BR" />
-    <meta property="og:title" content="SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento" />
+    <meta property="og:title" content="Sarah: Pix, boleto e cartão em todas as suas contas de pagamento" />
     <meta property="og:description" content="Uma API para todas as suas contas de pagamento. A venda vai pela conta mais barata e segue por outra se uma sair do ar." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento" />
+    <meta name="twitter:title" content="Sarah: Pix, boleto e cartão em todas as suas contas de pagamento" />
     <meta name="twitter:description" content="Uma API para todas as suas contas de pagamento. A venda vai pela conta mais barata e segue por outra se uma sair do ar." />
-    <link rel="canonical" href="https://www.suypay.com/" />
-    <meta property="og:url" content="https://www.suypay.com/" />
-    <meta property="og:image" content="https://www.suypay.com/og.png" />
+    <link rel="canonical" href="https://www.sarah.rest/" />
+    <meta property="og:url" content="https://www.sarah.rest/" />
+    <meta property="og:image" content="https://www.sarah.rest/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="SuyPay: cada venda pela conta que cobra menos" />
-    <meta name="twitter:image" content="https://www.suypay.com/og.png" />
+    <meta property="og:image:alt" content="Sarah: cada venda pela conta que cobra menos" />
+    <meta name="twitter:image" content="https://www.sarah.rest/og.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- installable from the browser ("Adicionar à Tela de Início"): the free way to have the panel as an app on iPhone -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="SuyPay" />
+    <meta name="apple-mobile-web-app-title" content="Sarah" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <!-- The page's own colors before any stylesheet: a new page (or the dev server, which injects CSS by script)
          never paints white, and the loading mark is centered from the first frame. Same values as design/tokens.css. -->
@@ -45,7 +45,7 @@
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "SuyPay",
+        "name": "Sarah",
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "Web",
         "inLanguage": "pt-BR",
@@ -54,10 +54,10 @@
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
       }
     </script>
-    <!-- the apps (user agent "SuyPayApp") wear the phone's or computer's theme; the site keeps the remembered choice -->
-    <script>(function(h){try{h.dataset.theme=/\bSuyPayApp\b/.test(navigator.userAgent)?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):localStorage.getItem("suypay-theme")||"dark"}catch(e){h.dataset.theme="dark"}})(document.documentElement)</script>
+    <!-- SarahApp is the current shell; SuyPayApp remains accepted for installed legacy apps. -->
+    <script>(function(h){try{h.dataset.theme=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):localStorage.getItem("suypay-theme")||"dark"}catch(e){h.dataset.theme="dark"}})(document.documentElement)</script>
     <!-- Only allowlisted public pages keep their prerendered HTML. Private hosts and routes show the boot mark first. -->
-    <script>(function(){var h=document.documentElement,app=/\bSuyPayApp\b/.test(navigator.userAgent)||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()),host=location.hostname,path=location.pathname,legal=path==="/privacidade"||path==="/termos",publicPath=path==="/"||path==="/marca"||legal,privateHost=/^(dash|oauth)\./.test(host),paymentHost=/^(checkout|pay)\./.test(host),showPrerender=publicPath&&!privateHost&&(!paymentHost||legal)&&!app;if(app)h.classList.add("is-app");if(!showPrerender){h.dataset.shell="";var s=document.createElement("style");s.id="shell-hold";s.textContent="#root>:not(.boot){display:none!important}";document.head.appendChild(s)}})()</script>
+    <script>(function(){var h=document.documentElement,app=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()),host=location.hostname,path=location.pathname,legal=path==="/privacidade"||path==="/termos",publicPath=path==="/"||path==="/marca"||legal,privateHost=/^(dash|oauth)\./.test(host),paymentHost=/^(checkout|pay)\./.test(host),showPrerender=publicPath&&!privateHost&&(!paymentHost||legal)&&!app;if(app)h.classList.add("is-app");if(!showPrerender){h.dataset.shell="";var s=document.createElement("style");s.id="shell-hold";s.textContent="#root>:not(.boot){display:none!important}";document.head.appendChild(s)}})()</script>
   </head>
   <body>
     <!-- Public pages are rendered into #root at build (src/prerender.tsx). Other screens (panel, payment page) get the

@@ -15,13 +15,13 @@ Pela API, `GET /v1/disputes?status=open`. E pelos avisos `dispute.created`, `dis
 
 ## Como cada conta trata
 
-Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio painel; nesses casos a SuyPay mostra, em **Contestações**, onde responder, e marca o pagamento como devolvido se o dinheiro voltar ao cliente.
+Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio painel; nesses casos a Sarah mostra, em **Contestações**, onde responder, e marca o pagamento como devolvido se o dinheiro voltar ao cliente.
 
-| Conta | Aviso na SuyPay | Responder pela SuyPay | O que a defesa aceita |
+| Conta | Aviso na Sarah | Responder pela Sarah | O que a defesa aceita |
 |---|---|---|---|
 | Stripe | chargeback | sim | texto e links, e cada prova no campo próprio (cliente, IP, rastreio, acessos) |
 | Woovi | MED | sim | texto (até 500) e pelo menos um link |
-| Efí | MED (a SuyPay consulta todo dia e ao abrir Contestações) | sim | texto de 20 a 1.000 caracteres |
+| Efí | MED (a Sarah consulta todo dia e ao abrir Contestações) | sim | texto de 20 a 1.000 caracteres |
 | Mercado Pago | chargeback | não, responda no painel do Mercado Pago | |
 | Asaas | chargeback | não, responda no painel do Asaas | |
 | Appmax | chargeback | não, responda no painel da Appmax | |
@@ -30,15 +30,15 @@ Nem toda conta avisa contestações pela API. Algumas cuidam de tudo no próprio
 
 Para os avisos chegarem, o endereço de avisos da conta precisa estar cadastrado nela com os eventos de contestação. Veja [Conectar contas](/connections). Na Efí, a aplicação precisa dos escopos `gn.infractions.read` e `gn.infractions.write`.
 
-> A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A SuyPay confere o tamanho do texto e os links de acordo com a conta antes de mandar.
+> A defesa é uma só por contestação na maioria das contas: depois de enviada, não dá para corrigir. A Sarah confere o tamanho do texto e os links de acordo com a conta antes de mandar.
 
 ## Defesa automática
 
-Toda contestação ganha uma defesa assim que chega, MED ou chargeback, sem você fazer nada. A SuyPay junta as provas da venda, escreve o texto (com IA; se a IA estiver fora do ar, por um modelo com os mesmos fatos) e:
+Toda contestação ganha uma defesa assim que chega, MED ou chargeback, sem você fazer nada. A Sarah junta as provas da venda, escreve o texto (com IA; se a IA estiver fora do ar, por um modelo com os mesmos fatos) e:
 
 - Nas contas que recebem a defesa pela API (Woovi, Efí, Stripe), **envia na hora**, no tamanho e com os links que cada conta aceita. Na lista aparece **Defesa enviada**.
 - Nas outras, a defesa fica pronta em **Contestações**: abra, copie e cole no painel da conta.
-- Se o envio falhar, o texto vem preenchido em **Responder** para você conferir e mandar. A SuyPay também tenta de novo todo dia.
+- Se o envio falhar, o texto vem preenchido em **Responder** para você conferir e mandar. A Sarah também tenta de novo todo dia.
 
 A defesa usa só fatos registrados e nunca inventa pedido, nota ou rastreio.
 
@@ -54,7 +54,7 @@ O MED não é um chargeback. Pelo [Guia do MED do Banco Central](https://www.bcb
 | Pix errado, repetido, arrependimento | erro do pagador não é hipótese de MED |
 | Falha operacional | o Pix foi iniciado pelo pagador e caiu no valor certo |
 
-### Provas que a SuyPay junta
+### Provas que a Sarah junta
 
 | Prova | De onde vem |
 |---|---|
@@ -87,11 +87,11 @@ curl https://SEU-DOMINIO/api/v1/payments/pay_.../fulfillment \
 
 ### Dossiê da venda
 
-O primeiro link de prova de toda defesa é o **dossiê**: uma página com tudo o que a SuyPay sabe da venda, a regra do Banco Central e a lista de provas, com CPF e IP mascarados. Quem analisa no banco lê os fatos, não só o seu texto. O endereço não dá para adivinhar e está em `GET /v1/disputes/:id/proofs` (`dossier_url`).
+O primeiro link de prova de toda defesa é o **dossiê**: uma página com tudo o que a Sarah sabe da venda, a regra do Banco Central e a lista de provas, com CPF e IP mascarados. Quem analisa no banco lê os fatos, não só o seu texto. O endereço não dá para adivinhar e está em `GET /v1/disputes/:id/proofs` (`dossier_url`).
 
 ### Perdeu? Ainda dá para contestar
 
-Desde 01/09/2026 (Instrução Normativa BCB 766/2026), quem recebeu de forma legítima e teve o dinheiro devolvido por um MED pode contestar a devolução em **até 80 dias**. Quando um MED é perdido, a SuyPay já escreve essa contestação: abra o MED em **Contestações**, copie e envie ao atendimento da conta antes do prazo que aparece ali.
+Desde 01/09/2026 (Instrução Normativa BCB 766/2026), quem recebeu de forma legítima e teve o dinheiro devolvido por um MED pode contestar a devolução em **até 80 dias**. Quando um MED é perdido, a Sarah já escreve essa contestação: abra o MED em **Contestações**, copie e envie ao atendimento da conta antes do prazo que aparece ali.
 
 O objeto `dispute` traz tudo em `auto_defense`: `text`, `urls`, `sent`, `error`, `ground` (o motivo entendido), `by` (`ai` ou `template`) e, num MED perdido, `contest` (`text`, `urls`, `until`).
 

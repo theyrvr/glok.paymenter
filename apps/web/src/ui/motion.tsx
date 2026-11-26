@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 /*
- * The one motion vocabulary of SuyPay, shared by the landing, the panel and the checkout (design/MOTION.md):
+ * The one motion vocabulary of Sarah, shared by the landing, the panel and the checkout (design/MOTION.md):
  * numbers that roll like an odometer, words that swap in place, and one pink marker that glides between fixed
  * places. Every change is a CSS transition from the current state, so the first render is the still frame.
  */

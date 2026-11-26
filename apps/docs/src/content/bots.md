@@ -1,6 +1,6 @@
 # Bots de vendas (Discord e outros)
 
-Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do gateway" para gerar o Pix, esperar o pagamento e entregar o produto. A SuyPay foi pensada para esse uso: uma chave, um Pix, a imagem do QR Code e um aviso quando pagar, passando pela conta mais barata e seguindo por outra se uma cair.
+Bots de vendas no Discord, no Telegram e no WhatsApp costumam pedir "o token do gateway" para gerar o Pix, esperar o pagamento e entregar o produto. A Sarah foi pensada para esse uso: uma chave, um Pix, a imagem do QR Code e um aviso quando pagar, passando pela conta mais barata e seguindo por outra se uma cair.
 
 ## 1. Crie uma chave só para o bot
 
@@ -30,7 +30,7 @@ curl https://SEU-DOMINIO/api/v1/payments \
   }'
 ```
 
-Use o id do pedido do bot na `Idempotency-Key`: se o bot repetir a chamada (queda, clique duplo), a SuyPay devolve o mesmo Pix em vez de criar outro.
+Use o id do pedido do bot na `Idempotency-Key`: se o bot repetir a chamada (queda, clique duplo), a Sarah devolve o mesmo Pix em vez de criar outro.
 
 A resposta traz tudo que o bot mostra:
 
@@ -41,11 +41,11 @@ A resposta traz tudo que o bot mostra:
 | `payment_url` | uma página de pagamento com QR Code e situação ao vivo |
 | `expires_at` | até quando o Pix vale |
 
-Se a venda precisar de CPF, e-mail ou celular para alguma conta, mande em `customer`. Sem eles, a SuyPay usa as contas que não pedem; se nenhuma servir, a resposta diz qual dado falta.
+Se a venda precisar de CPF, e-mail ou celular para alguma conta, mande em `customer`. Sem eles, a Sarah usa as contas que não pedem; se nenhuma servir, a resposta diz qual dado falta.
 
 ## 3. Saiba quando pagou
 
-O jeito certo é o [webhook](/webhooks): cadastre o endereço do bot, assine `payment.succeeded` e confira a assinatura `SuyPay-Signature`. Os `metadata` voltam no aviso, então o bot sabe quem comprou o quê.
+O jeito certo é o [webhook](/webhooks): cadastre o endereço do bot, assine `payment.succeeded` e confira a assinatura `Sarah-Signature`. Os `metadata` voltam no aviso, então o bot sabe quem comprou o quê.
 
 Tem mais de um bot na mesma empresa? Ao criar o endereço em **Webhooks**, escolha **Só da chave** do bot: cada um recebe apenas os avisos das cobranças que ele criou (`only_source: "key:key_..."` pela API).
 
@@ -60,11 +60,11 @@ Entregue o produto só com `status: "succeeded"`. Pare de consultar quando o sta
 ## Exemplo com discord.js
 
 ```js
-const suypay = (rota, corpo, chave) =>
+const sarah = (rota, corpo, chave) =>
   fetch(`https://SEU-DOMINIO/api/v1${rota}`, {
     method: corpo ? 'POST' : 'GET',
     headers: {
-      Authorization: `Bearer ${process.env.SUYPAY_KEY}`,
+      Authorization: `Bearer ${process.env.SARAH_KEY}`,
       'Content-Type': 'application/json',
       ...(chave ? { 'Idempotency-Key': chave } : {}),
     },
@@ -73,7 +73,7 @@ const suypay = (rota, corpo, chave) =>
 
 // dentro do comando /comprar
 const pedido = `${interaction.id}`
-const pix = await suypay('/payments', {
+const pix = await sarah('/payments', {
   method: 'pix', amount: 2990, description: 'VIP 30 dias', expires_in_minutes: 30,
   customer: { name: interaction.user.username },
   metadata: { discord_user: interaction.user.id, produto: 'vip-30' },
@@ -90,7 +90,7 @@ await interaction.reply({
 
 ## Para quem vende bots
 
-Se você desenvolve um bot de vendas e quer oferecer a SuyPay como gateway, peça ao seu cliente só duas coisas: a chave **Só cobranças** e (opcional) o segredo do webhook. Funciona igual para todas as contas que ele conectar na SuyPay, e ele troca de conta sem mexer no bot.
+Se você desenvolve um bot de vendas e quer oferecer a Sarah como gateway, peça ao seu cliente só duas coisas: a chave **Só cobranças** e (opcional) o segredo do webhook. Funciona igual para todas as contas que ele conectar na Sarah, e ele troca de conta sem mexer no bot.
 
 ## Erros comuns
 
@@ -130,7 +130,7 @@ A recarga é uma cobrança Pix normal, com `metadata` dizendo o que ela é:
 3. Quando chegar `dispute.created` (um MED no Pix), segure o valor daquela recarga até `dispute.closed`. Se o MED for perdido, o dinheiro volta para quem pagou: tire do saldo.
 4. O saldo do comprador é crédito para gastar no bot, não dinheiro para sacar. Se alguém pedir o dinheiro de volta, devolva a recarga pelo painel (ou com `POST /v1/payments/:id/refund`, que exige chave **Completa** no servidor do lojista).
 
-Uma compra paga com saldo não passa pela SuyPay: o bot só desconta o número.
+Uma compra paga com saldo não passa pela Sarah: o bot só desconta o número.
 
 ### Saldo do vendedor
 

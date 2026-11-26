@@ -28,7 +28,7 @@ const GROUPS: [string, string[]][] = [
 ]
 
 /**
- * Configuração › Geral: the phones and computers where this person has the SuyPay app, and what each one is told.
+ * Configuração › Geral: the phones and computers where this person has the Sarah app, and what each one is told.
  * Per person, not per company: each one in the team picks their own notifications.
  */
 export function PhonesCard() {
@@ -90,17 +90,17 @@ export function PhonesCard() {
   }
   // what went wrong, in place, instead of a button that seems to do nothing
   const why = !off ? null
-    : state === 'unavailable' ? <Notice tone="warn">Esta versão do app saiu sem o serviço de notificações. Instale a versão nova (o aviso aparece ao abrir o app, ou baixe em suypay.com) e toque em “Ligar neste celular” de novo.</Notice>
-    : state === 'denied' ? <Notice tone="warn">O celular está bloqueando as notificações da SuyPay. Abra Ajustes › Apps › SuyPay › Notificações, permita, e toque em “Ligar neste celular”.</Notice>
+    : state === 'unavailable' ? <Notice tone="warn">Esta versão do app saiu sem o serviço de notificações. Instale a versão nova (o aviso aparece ao abrir o app, ou baixe em sarah.rest) e toque em “Ligar neste celular” de novo.</Notice>
+    : state === 'denied' ? <Notice tone="warn">O celular está bloqueando as notificações da Sarah. Abra Ajustes › Apps › Sarah › Notificações, permita, e toque em “Ligar neste celular”.</Notice>
     : <Notice tone="info">{computer ? 'Este computador' : 'Este celular'} ainda não está na lista. {computer ? 'Clique' : 'Toque'} em “Ligar {thisOne}”.</Notice>
 
   return (
-    <Card title="Notificações" subtitle="Cada venda aprovada aparece na hora no seu celular ou computador, pelos apps da SuyPay. Só para você: cada pessoa da equipe escolhe as dela."
+    <Card title="Notificações" subtitle="Cada venda aprovada aparece na hora no seu celular ou computador, pelos apps da Sarah. Só para você: cada pessoa da equipe escolhe as dela."
       actions={off ? <Button size="sm" variant="primary" loading={busy === 'on'} onClick={turnOn}>Ligar {thisOne}</Button> : undefined}>
       {!data || !checked ? <SkeletonRows n={2} h={56} /> : !data.data.length ? (<div className="stack">
         {(state === 'unavailable' || state === 'denied') && why}
         <Empty icon={<I.bell />} title={native ? `${computer ? 'Este computador' : 'Este celular'} ainda não recebe` : 'Nenhum aparelho'}
-          text={native ? (computer ? 'Clique em “Ligar neste computador”.' : 'Toque em “Ligar neste celular” e permita as notificações.') : 'Instale o app da SuyPay no Android, no iPhone, no Windows ou no Linux, entre com a sua conta e permita as notificações.'}
+          text={native ? (computer ? 'Clique em “Ligar neste computador”.' : 'Toque em “Ligar neste celular” e permita as notificações.') : 'Instale o app da Sarah no Android, no iPhone, no Windows ou no Linux, entre com a sua conta e permita as notificações.'}
           action={!native && <a className="btn btn-secondary btn-md" href={docsUrl('/app')} target="_blank" rel="noreferrer"><span className="btn-label">Como instalar</span></a>} />
       </div>) : (
         <div className="stack phones">

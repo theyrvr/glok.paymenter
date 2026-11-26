@@ -1,24 +1,24 @@
-// Build-time SEO for both sites: robots.txt and sitemap.xml with the real domain, which only exists at build time
-// (SITE_URL, or the production domain Vercel exposes as VERCEL_PROJECT_PRODUCTION_URL).
+// Build-time SEO for both sites. Sarah's canonical domain is the safe default;
+// SITE_URL / VERCEL_PROJECT_PRODUCTION_URL can still override it for another deployment.
 import type { Plugin } from 'vite'
 
-export const SITE_TITLE = 'SuyPay: Pix, boleto e cartão em todas as suas contas de pagamento'
-export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A SuyPay escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
+export const SITE_TITLE = 'Sarah: Pix, boleto e cartão em todas as suas contas de pagamento'
+export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Sarah escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
 
-/** The only pages on www.suypay.com that should be indexed. Keep the sitemap and rendered HTML in sync. */
+/** The only pages on www.sarah.rest that should be indexed. Keep the sitemap and rendered HTML in sync. */
 export const PUBLIC_WEB_PAGES = [
   { path: '/', title: SITE_TITLE, description: SITE_DESCRIPTION },
-  { path: '/marca', title: 'Marca · SuyPay', description: 'A logo, as cores, a tipografia e o jeito de falar da SuyPay: como usar e o que não fazer. Arquivos em SVG para baixar.' },
-  { path: '/privacidade', title: 'Política de privacidade · SuyPay', description: 'Como a SuyPay trata dados pessoais de lojistas e compradores, segundo a LGPD.' },
-  { path: '/termos', title: 'Termos de uso · SuyPay', description: 'As regras para usar a SuyPay: painel, API, página de pagamento e cofre de cartões.' },
+  { path: '/marca', title: 'Marca · Sarah', description: 'A logo, as cores, a tipografia e o jeito de falar da Sarah: como usar e o que não fazer. Arquivos em SVG para baixar.' },
+  { path: '/privacidade', title: 'Política de privacidade · Sarah', description: 'Como a Sarah trata dados pessoais de lojistas e compradores, segundo a LGPD.' },
+  { path: '/termos', title: 'Termos de uso · Sarah', description: 'As regras para usar a Sarah: painel, API, página de pagamento e cofre de cartões.' },
 ] as const
 
-/** "suypay.com" from SITE_URL / VERCEL_PROJECT_PRODUCTION_URL, without www. or docs. */
-export function siteRoot(): string | null {
+/** Root domain without public-service subdomains. */
+export function siteRoot(): string {
   const raw = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL
-  if (!raw) return null
+  if (!raw) return 'sarah.rest'
   const host = raw.includes('://') ? new URL(raw).host : raw
-  return host.replace(/^(www|docs|api|pay|dash|oauth)\./, '')
+  return host.replace(/^(www|docs|api|checkout|pay|dash|oauth|vault|vault-test)\./, '')
 }
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -36,12 +36,12 @@ export function robots(origin: string | null, disallow: string[]) {
 /** The marketing site: only the landing page is public; the panel, payment links and invites stay out of search. */
 export function webSeo(): Plugin {
   return {
-    name: 'suypay-web-seo',
+    name: 'sarah-web-seo',
     apply: 'build',
-    // index.html is written for suypay.com; another domain at build time gets its own canonical and preview image
+    // index.html is written for sarah.rest; another domain at build time gets its own canonical and preview image
     transformIndexHtml(html) {
       const root = siteRoot()
-      return root && root !== 'suypay.com' ? html.replaceAll('https://www.suypay.com', `https://www.${root}`) : html
+      return root && root !== 'sarah.rest' ? html.replaceAll('https://www.sarah.rest', `https://www.${root}`) : html
     },
     generateBundle() {
       const root = siteRoot()
@@ -49,8 +49,9 @@ export function webSeo(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots(origin, ['/app', '/pay', '/login', '/convite', '/oauth', '/api', '/.well-known']) })
       if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, PUBLIC_WEB_PAGES.map((p) => p.path)) })
       // AI assistants look for /llms.txt at the site's root: it points to the docs, where the full one lives
-      const docs = `https://docs.${root ?? 'suypay.com'}`
-      this.emitFile({ type: 'asset', fileName: 'llms.txt', source: `# SuyPay\n\n> Orquestrador de pagamentos brasileiro: uma API e um painel para receber por Pix, boleto e cartão em várias contas, com roteamento, Pix Automático, link de pagamento, saques, contestações (MED e chargeback) e webhooks.\n\n- [Documentação para IAs (índice)](${docs}/llms.txt)\n- [Documentação completa num arquivo](${docs}/llms-full.txt)\n- [Use com IA: Claude, Codex, ChatGPT, Lovable, Cursor](${docs}/ai)\n- [API (OpenAPI)](https://api.${root ?? 'suypay.com'}/openapi.json)\n` })
+      const domain = root ?? 'sarah.rest'
+      const docs = `https://docs.${domain}`
+      this.emitFile({ type: 'asset', fileName: 'llms.txt', source: `# Sarah\n\n> Orquestrador de pagamentos brasileiro: uma API e um painel para receber por Pix, boleto e cartão em várias contas, com roteamento, Pix Automático, link de pagamento, saques, contestações (MED e chargeback) e webhooks.\n\n- [Documentação para IAs (índice)](${docs}/llms.txt)\n- [Documentação completa num arquivo](${docs}/llms-full.txt)\n- [Use com IA: Claude, Codex, ChatGPT, Lovable, Cursor](${docs}/ai)\n- [API (OpenAPI)](https://api.${domain}/openapi.json)\n` })
     },
   }
 }

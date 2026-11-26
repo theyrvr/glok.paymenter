@@ -10,7 +10,7 @@ import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, DataList, Dialog, Empty, Field, Input, MoneyInput, Notice, PageHeader, Segmented, Switch, useConfirm, useToast, Skeleton, SkeletonRows } from '../../ui'
 
 /*
- * Proteção: the company's own limits and blocklist, and the sales SuyPay flagged (server/services/risk.ts).
+ * Proteção: the company's own limits and blocklist, and the sales Sarah flagged (server/services/risk.ts).
  * Card-testing protection is always on and is only explained here.
  */
 
@@ -99,7 +99,7 @@ function Blocklist() {
   }
 
   return (
-    <Card title="Lista de bloqueio" subtitle="Quem está aqui não paga nenhuma cobrança desta empresa. A SuyPay guarda só uma impressão cifrada do valor, nunca o CPF ou o e-mail em si."
+    <Card title="Lista de bloqueio" subtitle="Quem está aqui não paga nenhuma cobrança desta empresa. A Sarah guarda só uma impressão cifrada do valor, nunca o CPF ou o e-mail em si."
       actions={<Button size="sm" icon={<I.plus />} onClick={() => setOpen(true)}>Bloquear</Button>} flush>
       {!data ? <SkeletonRows n={2} /> : !data.data?.length ? <Empty icon={<I.shield />} title="Ninguém bloqueado" text="Bloqueie um CPF/CNPJ, e-mail ou IP depois de uma fraude ou contestação." /> : (
         <DataList rows={data.data} rowKey={(b: any) => b.id} columns={[
@@ -130,9 +130,9 @@ export function Protection() {
   const manage = can(s.org?.role, 'org.manage')
   return (
     <>
-      <PageHeader title="Proteção" subtitle="Contra fraude e lavagem de dinheiro. O dinheiro não passa pela SuyPay, mas ela vê o que nenhuma conta sozinha vê: o mesmo comprador, cartão ou rede em todas as suas contas." />
+      <PageHeader title="Proteção" subtitle="Contra fraude e lavagem de dinheiro. O dinheiro não passa pela Sarah, mas ela vê o que nenhuma conta sozinha vê: o mesmo comprador, cartão ou rede em todas as suas contas." />
 
-      {data?.suspended && <Notice tone="bad" icon={<I.alert />}>Esta empresa está suspensa na SuyPay{data.suspended.reason ? `: ${data.suspended.reason}` : ''}. Ela não cria cobranças nem saques até a suspensão ser revista. Devoluções e contestações continuam. Fale com o suporte.</Notice>}
+      {data?.suspended && <Notice tone="bad" icon={<I.alert />}>Esta empresa está suspensa na Sarah{data.suspended.reason ? `: ${data.suspended.reason}` : ''}. Ela não cria cobranças nem saques até a suspensão ser revista. Devoluções e contestações continuam. Fale com o suporte.</Notice>}
 
       <div className="stats">
         <div className="stat"><span className="stat-label">Vendas marcadas</span><span className="stat-value">{data ? data.flagged.length : <Skeleton h="1.2em" w={48} />}</span><span className="stat-sub">últimos 30 dias</span></div>
@@ -158,7 +158,7 @@ export function Protection() {
         <ul className="prot-always">
           <li><I.card /><span><b>Teste de cartões</b>Depois de 5 cartões recusados do mesmo IP em uma hora, 5 do mesmo comprador no dia ou 3 no mesmo link, o cartão para de ser aceito ali.</span></li>
           <li><I.users /><span><b>Sinais de lavagem e fraude</b>O mesmo comprador pagando muitas vezes no dia, um IP pagando por muitos compradores, um comprador tentando vários cartões, ou um valor 10 vezes acima do que você costuma vender: a venda fica marcada aqui e na cobrança.</span></li>
-          <li><I.shield /><span><b>Suspensão</b>Uso para fraude ou lavagem confirmado pela SuyPay suspende a empresa: ela para de cobrar e sacar, e as autoridades são informadas quando a lei exige.</span></li>
+          <li><I.shield /><span><b>Suspensão</b>Uso para fraude ou lavagem confirmado pela Sarah suspende a empresa: ela para de cobrar e sacar, e as autoridades são informadas quando a lei exige.</span></li>
         </ul>
       </Card>
     </>

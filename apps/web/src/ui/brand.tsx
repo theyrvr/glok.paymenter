@@ -19,17 +19,17 @@ export const hasLogo = (p: string | null | undefined) => !!(p && (PROVIDERS[p]?.
 export const providerName = (p: string | null | undefined) => (p ? PROVIDERS[p]?.name ?? p : '—')
 export const seriesVar = (p: string) => `var(--series-${PROVIDERS[p]?.series ?? 5})`
 
-// The SuyPay logo, drawn as strokes on the grid in design/LOGO.md (x-height 40, stroke 10, curves r15).
+// The Sarah logo, drawn as strokes on the grid in design/LOGO.md (x-height 40, stroke 10, curves r15).
 // Regenerate with `node design/logo/build.mjs`; these paths are its output, so the logo never waits for a font.
-const WORDMARK = { w: 272, h: 60, d: "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2M45 0V20A15 15 0 0 0 75 20M75 0V40M93 0V20A15 15 0 0 0 123 20M123 0V40A15 15 0 0 1 108 55H96M141 0V60M141 20A15 15 0 1 0 171 20A15 15 0 1 0 141 20M219 20A15 15 0 1 0 189 20A15 15 0 1 0 219 20M219 0V40M237 0V20A15 15 0 0 0 267 20M267 0V40A15 15 0 0 1 252 55H240" }
+const WORDMARK = { w: 224, h: 40, d: "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2M75 20A15 15 0 1 0 45 20A15 15 0 1 0 75 20M75 0V40M93 40V0M93 20A15 15 0 0 1 123 20M171 20A15 15 0 1 0 141 20A15 15 0 1 0 171 20M171 0V40M189 0V40M189 20A15 15 0 0 1 219 20V40" }
 const S = "M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2"
 /** The raw strokes, for the brand page (/marca), which draws the grid and the wrong uses around them */
 export const LOGO_PATHS = { wordmark: WORDMARK, s: S }
 
-/** The symbol: the "s" in dark ink on a pink tile (radius 24%). For favicons, avatars and tight spaces. */
+/** The Sarah symbol: the "s" in dark ink on a pink tile (radius 24%). For favicons, avatars and tight spaces. */
 export function LogoSymbol({ size = 24 }: { size?: number }) {
   return (
-    <svg className="logo-symbol" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="SuyPay">
+    <svg className="logo-symbol" width={size} height={size} viewBox="0 0 48 48" role="img" aria-label="Sarah">
       <rect width="48" height="48" rx="11.52" fill="var(--logo-tile, #ff3d7f)" />
       <path transform="translate(14.08 11.6) scale(.62)" d={S} fill="none" stroke="#1a0510" strokeWidth="10" />
     </svg>
@@ -37,13 +37,13 @@ export function LogoSymbol({ size = 24 }: { size?: number }) {
 }
 
 /**
- * The lockup: symbol + "suypay" in the text color. `height` is the x-height + descender of the name in px;
+ * The lockup: symbol + "sarah" in the text color. `height` is the name's x-height in px;
  * the tile is 1.25 x-heights, centred on the x-height. `symbol={false}` leaves the name alone.
  */
 export function Logo({ height = 22, symbol = true }: { height?: number; symbol?: boolean }) {
   const tile = 50, gap = 20, top = symbol ? -5 : 0, x = symbol ? tile + gap : 0
   return (
-    <svg className="logo" height={(height * (WORDMARK.h - top)) / WORDMARK.h} viewBox={`0 ${top} ${x + WORDMARK.w} ${WORDMARK.h - top}`} role="img" aria-label="SuyPay">
+    <svg className="logo" height={(height * (WORDMARK.h - top)) / WORDMARK.h} viewBox={`0 ${top} ${x + WORDMARK.w} ${WORDMARK.h - top}`} role="img" aria-label="Sarah">
       {symbol && <>
         <rect y={top} width={tile} height={tile} rx={12} fill="var(--logo-tile, #ff3d7f)" />
         <path transform={`translate(${14.08 * tile / 48} ${top + 11.6 * tile / 48}) scale(${.62 * tile / 48})`} d={S} fill="none" stroke="#1a0510" strokeWidth="10" />
@@ -55,7 +55,7 @@ export function Logo({ height = 22, symbol = true }: { height?: number; symbol?:
 
 const HEIGHT = { sm: 18, md: 24, lg: 32 }
 
-// Marketing tools SuyPay sends sales to (Integrações): their symbols, same one-color treatment as the accounts
+// Marketing tools Sarah sends sales to (Integrações): their symbols, same one-color treatment as the accounts
 export const TOOLS: Record<string, { name: string; mark: string; ratio?: number }> = {
   utmify: { name: 'Utmify', mark: '/logos/utmify.svg', ratio: 807 / 763 },
   meta: { name: 'Meta', mark: '/logos/meta.svg' },

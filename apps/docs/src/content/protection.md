@@ -1,6 +1,6 @@
 # Proteção contra fraude
 
-O dinheiro não passa pela SuyPay: cada venda cai direto na conta que você conectou, e cada conta faz a própria verificação de identidade (KYC) e o próprio monitoramento. O que a SuyPay acrescenta é o que só ela vê: **o mesmo comprador, cartão ou rede em todas as suas contas ao mesmo tempo**.
+O dinheiro não passa pela Sarah: cada venda cai direto na conta que você conectou, e cada conta faz a própria verificação de identidade (KYC) e o próprio monitoramento. O que a Sarah acrescenta é o que só ela vê: **o mesmo comprador, cartão ou rede em todas as suas contas ao mesmo tempo**.
 
 A Proteção roda antes de qualquer conta ser chamada. Uma venda barrada não chega a conta nenhuma: a cobrança volta com `status: "failed"`, `failure_code: "risk_blocked"` e o motivo em `failure_reason`. O comprador vê só "pagamento não concluído", nunca a regra que barrou.
 
@@ -21,7 +21,7 @@ No modo de teste, a proteção contra teste de cartões fica desligada (é lá q
 
 ## Antifraude das contas
 
-Cada conta tem a própria análise de risco, e o banco do comprador também. Elas aprovam mais quando sabem mais sobre quem compra. A SuyPay manda o que cada uma usa, sem você configurar nada:
+Cada conta tem a própria análise de risco, e o banco do comprador também. Elas aprovam mais quando sabem mais sobre quem compra. A Sarah manda o que cada uma usa, sem você configurar nada:
 
 | Conta | O que vai junto do cartão |
 |---|---|
@@ -45,7 +45,7 @@ Em **Recebimento › Proteção**, quem é dona ou admin define:
 | Recusar vendas de risco alto | barra a venda quando dois ou mais sinais aparecem juntos, em vez de só marcar |
 | Lista de bloqueio | CPF/CNPJ, e-mail ou IP que não paga nenhuma cobrança da empresa |
 
-Da lista de bloqueio, a SuyPay guarda só uma impressão cifrada (HMAC) do valor e um trecho para você reconhecer (`•••.•••.789-09`). O CPF ou o e-mail em si não ficam salvos.
+Da lista de bloqueio, a Sarah guarda só uma impressão cifrada (HMAC) do valor e um trecho para você reconhecer (`•••.•••.789-09`). O CPF ou o e-mail em si não ficam salvos.
 
 ## Na cobrança
 
@@ -66,4 +66,4 @@ Use isso no seu sistema para segurar a entrega de uma venda marcada até alguém
 
 ## Lavagem de dinheiro e uso proibido
 
-A SuyPay não aceita empresas que usam a plataforma para lavagem de dinheiro, fraude ou atividades proibidas nos [Termos de uso](https://SEU-DOMINIO/termos). Quando a equipe confirma um caso, a empresa é **suspensa**: deixa de criar cobranças, saques, subcontas e chaves, e os links abertos param de aceitar pagamento. Ela continua vendo os dados, devolvendo dinheiro aos compradores e respondendo contestações. A SuyPay informa as autoridades quando a lei exige.
+A Sarah não aceita empresas que usam a plataforma para lavagem de dinheiro, fraude ou atividades proibidas nos [Termos de uso](https://SEU-DOMINIO/termos). Quando a equipe confirma um caso, a empresa é **suspensa**: deixa de criar cobranças, saques, subcontas e chaves, e os links abertos param de aceitar pagamento. Ela continua vendo os dados, devolvendo dinheiro aos compradores e respondendo contestações. A Sarah informa as autoridades quando a lei exige.

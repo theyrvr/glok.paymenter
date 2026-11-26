@@ -6,11 +6,11 @@ import { notice } from './notify.js'
 
 /**
  * Live dashboard: every event is published on a Redis channel per org, and each open dashboard listens through
- * Server-Sent Events. Vercel functions can't hold a WebSocket, but they can stream a response for a few minutes:
- * the stream closes itself before the function limit and the browser's EventSource reconnects on its own.
+ * Server-Sent Events. The stream is renewed every few minutes and the browser's EventSource reconnects on its own,
+ * keeping a stalled intermediary from leaving a dashboard disconnected indefinitely.
  */
 const channel = (orgId: string) => `live:${orgId}`
-const LIFETIME_MS = 240_000 // under Vercel's 300 s
+const LIFETIME_MS = 240_000 // intentional periodic renewal
 const HEARTBEAT_MS = 20_000 // keeps proxies from dropping an idle connection
 
 /**

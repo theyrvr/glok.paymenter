@@ -1,7 +1,7 @@
 {
   "name": "suypay-mobile",
   "private": true,
-  "description": "App da SuyPay para Android e iOS: o painel com notificações de venda. Fora dos workspaces de propósito: a Vercel não instala isto.",
+  "description": "App da Sarah para Android e iOS: o painel com notificações de venda. Fica fora dos workspaces de propósito.",
   "type": "module",
   "scripts": {
     "native": "node scripts/native.mjs",

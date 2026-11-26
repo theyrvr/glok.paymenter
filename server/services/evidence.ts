@@ -5,7 +5,7 @@ import { sql } from '../lib/db.js'
 import { paymentUrl } from './serialize.js'
 
 /*
- * What SuyPay can prove about a sale when its money is contested (MED in Pix, chargeback in card), gathered in one
+ * What Sarah can prove about a sale when its money is contested (MED in Pix, chargeback in card), gathered in one
  * place: the defense the AI writes (services/disputes.ts), the dossier page sent as the proof link and the checklist
  * in Contestações all read from here, so they never disagree.
  *
@@ -24,7 +24,7 @@ import { paymentUrl } from './serialize.js'
  * and that the seller acted in good faith.
  */
 
-/** What the merchant tells SuyPay about the delivery: the strongest proof against "não recebi" */
+/** What the merchant tells Sarah about the delivery: the strongest proof against "não recebi" */
 export const fulfillmentSchema = z.object({
   type: z.enum(['physical', 'digital', 'service'], { message: 'Use physical (produto enviado), digital (acesso ou arquivo) ou service (serviço prestado).' }),
   carrier: z.string().trim().max(80).optional(),
@@ -43,7 +43,7 @@ export const fulfillmentSchema = z.object({
   customer_contact: z.string().trim().max(600).optional(),
   notes: z.string().trim().max(1000).optional(),
   urls: z.array(z.string().url('Use links públicos, começando com https://').max(500)).max(10).optional(),
-}).strict('Em fulfillment, use os campos da documentação (type, tracking_code, delivered_at, access_log...).')
+}, 'Em fulfillment, use os campos da documentação (type, tracking_code, delivered_at, access_log...).').strict()
 export type Fulfillment = z.infer<typeof fulfillmentSchema>
 
 /** What the MED (or chargeback) is about, from the account's reason text. Each one is answered differently. */
@@ -84,7 +84,7 @@ export type Proof = { key: string; label: string; ok: boolean; detail: string | 
 const brl = (cents: unknown) => (cents == null ? null : (Number(cents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
 export const when = (at: unknown) => (at ? new Date(at as string).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' }) + ' (Brasília)' : null)
 export const maskDoc = (doc?: string | null) => (doc ? doc.replace(/\D/g, '').replace(/^(\d{3})\d+(\d{2})$/, '$1•••••$2') : null)
-/** The last part of an IP is hidden in what leaves SuyPay; the full one is kept for the account if it asks */
+/** The last part of an IP is hidden in what leaves Sarah; the full one is kept for the account if it asks */
 const maskIp = (ip?: string | null) => (ip ? ip.includes(':') ? ip.split(':').slice(0, 4).join(':') + ':…' : ip.replace(/\.\d+$/, '.•••') : null)
 const browserOf = (ua?: string | null) => {
   if (!ua) return null
@@ -119,11 +119,11 @@ export async function gatherEvidence(d: any) {
   const proofs: Proof[] = []
   const add = (key: string, label: string, ok: boolean, detail: string | null, tip?: string) => proofs.push({ key, label, ok, detail, ...(ok ? {} : { tip }) })
   add('paid', 'Pagamento confirmado', !!p?.paid_at, p?.paid_at ? `${brl(p.amount)} por ${METHOD[p.method] ?? p.method} em ${when(p.paid_at)}${p.end_to_end_id ? ` · Pix ${p.end_to_end_id}` : ''}` : null,
-    'O pagamento não aparece como pago na SuyPay.')
+    'O pagamento não aparece como pago na Sarah.')
   add('buyer', 'Comprador identificado', !!(c?.name && c?.document), c ? [c.name, maskDoc(c.document) && `CPF/CNPJ ${maskDoc(c.document)}`, c.email && 'e-mail', c.phone && 'celular'].filter(Boolean).join(' · ') : null,
     'Cobre com nome e CPF do cliente: mostra que quem comprou foi identificado antes de pagar.')
   add('checkout', 'Pagou na sua página', !!(client.user_agent || client.ip), client.user_agent || client.ip ? [browserOf(client.user_agent), client.ip && `IP ${maskIp(client.ip)}`, client.chosen_at && `escolheu ${METHOD[p.method] ?? 'a forma'} em ${when(client.chosen_at)}`].filter(Boolean).join(' · ') : null,
-    'Vendas pela página de pagamento da SuyPay guardam o aparelho e o IP de quem gerou o Pix ou digitou o cartão. Pela API, mande customer.ip.')
+    'Vendas pela página de pagamento da Sarah guardam o aparelho e o IP de quem gerou o Pix ou digitou o cartão. Pela API, mande customer.ip.')
   add('delivery', 'Entrega comprovada', !!(f && (f.tracking_code || f.delivered_at || f.access_granted_at || f.access_log?.length || f.invoice_url)), f ? deliveryLine(f) : null,
     'Registre a entrega no pagamento (rastreio, data de entrega, acessos ou nota fiscal). É a prova que mais pesa contra "não recebi".')
   add('receipt', 'Comprovante aberto pelo comprador', !!client.receipt_viewed_at, client.receipt_viewed_at ? `em ${when(client.receipt_viewed_at)} · código ${receiptCode(p.id)}` : null,
@@ -142,7 +142,7 @@ export async function gatherEvidence(d: any) {
       cartao: card ? `${card.brand ?? 'cartão'} final ${card.last4}, titular ${card.holder_name}` : null,
       origem: p.tracking?.utm_source ?? p.tracking?.src ?? null, codigo_do_comprovante: receiptCode(p.id),
       dados_extras: Object.keys(p.metadata ?? {}).length ? JSON.stringify(p.metadata).slice(0, 1000) : null,
-    } : 'pagamento não encontrado na SuyPay',
+    } : 'pagamento não encontrado na Sarah',
     sessao_de_pagamento: client.user_agent || client.ip ? {
       aparelho: browserOf(client.user_agent), ip: maskIp(client.ip), abriu_a_pagina_em: when(client.viewed_at), escolheu_a_forma_em: when(client.chosen_at), abriu_o_comprovante_em: when(client.receipt_viewed_at),
     } : null,
@@ -158,7 +158,7 @@ export async function gatherEvidence(d: any) {
     } : null,
     regra_do_banco_central: d.kind === 'med' ? MED_RULE[ground] : null,
   }
-  // proof links that leave SuyPay: the dossier first (it holds everything), then the merchant's own documents
+  // proof links that leave Sarah: the dossier first (it holds everything), then the merchant's own documents
   const urls = [dossierUrl(d.id), ...(f?.tracking_url ? [f.tracking_url] : []), ...(f?.invoice_url ? [f.invoice_url] : []), ...(f?.urls ?? [])]
   return { org, payment: p ?? null, customer: c ?? null, card: card ?? null, ground, proofs, facts, urls: [...new Set(urls)].slice(0, 10), fulfillment: f, client, receipt: p ? receiptCode(p.id) : null, paymentLink: p ? paymentUrl(p.id) : null }
 }

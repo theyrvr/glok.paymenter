@@ -1,0 +1,23 @@
+[Unit]
+Description=SuyPay card vault
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=suypay-vault
+WorkingDirectory=/opt/suypay/current
+Environment=NODE_ENV=production
+Environment=VAULT_HOST=127.0.0.1
+Environment=VAULT_PORT=14388
+EnvironmentFile=/etc/suypay/vault.env
+ExecStart=/usr/bin/node dist/vault/node.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

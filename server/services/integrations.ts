@@ -7,7 +7,7 @@ import { integrationCredentials } from '../lib/secrets.js'
 import { integrationKinds, type IntegrationPayment } from '../integrations/index.js'
 import type { EventType } from './events.js'
 
-// Integrations: SuyPay tells a marketing/analytics tool about each sale (Utmify, Meta, TikTok). Like webhooks: every event
+// Integrations: Sarah tells a marketing/analytics tool about each sale (Utmify, Meta, TikTok). Like webhooks: every event
 // becomes a delivery, tried at once and again with backoff; the payment is read fresh when sent.
 const BACKOFF_MIN = [1, 5, 30, 120, 360, 720, 1440]
 const MAX_ATTEMPTS = BACKOFF_MIN.length + 1
@@ -16,7 +16,7 @@ const aad = integrationCredentials.aad
 export const integrationSchema = z.object({
   kind: z.string().refine((k) => k in integrationKinds, 'Essa integração não existe.'),
   name: z.string().trim().max(80).optional(),
-  credentials: z.record(z.string().trim().max(2000)).default({}),
+  credentials: z.record(z.string(), z.string().trim().max(2000)).default({}),
   modes: z.array(z.enum(['test', 'live'])).min(1).default(['live']),
   enabled: z.boolean().default(true),
 })

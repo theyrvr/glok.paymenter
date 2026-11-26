@@ -3,7 +3,7 @@ import { num, sql } from '../lib/db.js'
 import { redis } from '../lib/redis.js'
 
 /**
- * SuyPay's own numbers for the landing page: real sales approved through SuyPay, ever, by method. Test mode and the
+ * Sarah's own numbers for the landing page: real sales approved through Sarah, ever, by method. Test mode and the
  * test account never count (see countPaid in services/events.ts). Nothing about any company: only sums.
  */
 export const publicStats = new Hono()

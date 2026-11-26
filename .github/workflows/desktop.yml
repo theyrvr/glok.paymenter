@@ -1,4 +1,4 @@
-# The SuyPay computer app (desktop/): Windows installer and Linux AppImage + .deb.
+# The Sarah computer app (desktop/): Windows installer and Linux AppImage + .deb.
 #
 # Runs on every change to desktop/ and by hand (Actions › Desktop › Run workflow). On main, with the R2 secrets, the
 # builds go to R2 under app/desktop/ (where the installed apps look for updates, electron-updater) and
@@ -6,7 +6,7 @@
 #
 # Secrets: the same R2_* as mobile.yml, and APP_RELEASE_TOKEN (server/routes/releases.ts).
 # Variable (optional): DISCORD_CLIENT_ID overrides the Discord application in desktop/package.json (suypay.discordClientId),
-# whose name shows as "Jogando SuyPay" (desktop/README.md).
+# whose name shows as "Jogando Sarah" (desktop/README.md).
 name: Desktop
 
 on:
@@ -60,7 +60,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           URL="${PUBLIC%/}/app/desktop"
-          [ -n "$PUBLIC" ] || URL="https://www.suypay.com/app/desktop"
+          [ -n "$PUBLIC" ] || URL="https://www.sarah.rest/app/desktop"
           npx electron-builder ${{ matrix.target }} --publish never -c.publish.provider=generic -c.publish.url="$URL"
       - uses: actions/upload-artifact@v4
         with:
@@ -117,6 +117,6 @@ jobs:
           [ -n "$TOKEN" ] || exit 0
           for p in windows linux; do
             jq -n --arg p "$p" --arg v "$APP_VERSION" '{platform: $p, version: $v}' |
-              curl -fsS --retry 3 -X POST https://api.suypay.com/internal/app-release \
+              curl -fsS --retry 3 -X POST https://api.sarah.rest/internal/app-release \
                 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @-
           done

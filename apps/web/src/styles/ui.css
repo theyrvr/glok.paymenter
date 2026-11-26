@@ -1,5 +1,5 @@
 @import "../../../../design/tokens.css";
-/* ── SuyPay UI components · mobile-first ───────────────────────── */
+/* ── Sarah UI components · mobile-first ───────────────────────── */
 .muted { color: var(--text-3); }
 .small { font-size: var(--fs-sm); }
 .xs { font-size: var(--fs-xs); }

@@ -76,7 +76,7 @@ export function Disputes() {
       </Card>
       <MoreRows list={rows} />
       {/* provider-neutral on purpose (design/DESIGN.md): which account answers where lives in the docs table */}
-      {elsewhere.length + alertOnly.length > 0 && <p className="muted small" style={{ margin: 0 }}>Algumas contas recebem a defesa só no painel delas: a SuyPay deixa o texto pronto para copiar. <a className="link" href={docsUrl('/disputes')} target="_blank" rel="noreferrer">Como cada conta funciona <I.external /></a></p>}
+      {elsewhere.length + alertOnly.length > 0 && <p className="muted small" style={{ margin: 0 }}>Algumas contas recebem a defesa só no painel delas: a Sarah deixa o texto pronto para copiar. <a className="link" href={docsUrl('/disputes')} target="_blank" rel="noreferrer">Como cada conta funciona <I.external /></a></p>}
       {draft && <DraftDialog dispute={draft} provider={providerName(draft.provider)} onClose={() => setDraft(null)} />}
       {answer && <AnswerDialog dispute={answer} rules={accountOf(answer)?.caps?.dispute_evidence} provider={providerName(answer.provider)} onClose={() => setAnswer(null)} onDone={() => { setAnswer(null); reload() }} />}
     </>
@@ -110,7 +110,7 @@ function AnswerDialog({ dispute, rules, provider, onClose, onDone }: { dispute: 
       footer={<><Button variant="ghost" onClick={() => dispute.payment && nav(`/app/payments/${dispute.payment.id}`)}>Ver pagamento</Button><Button variant="primary" loading={busy} disabled={!ready} onClick={submit}>Enviar defesa</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       {dispute.due_at && <Notice tone="warn">{deadline(dispute.due_at)} (até {date(dispute.due_at)}).</Notice>}
-      {ai?.text && <Notice tone="info">{ai.by === 'ai' ? 'A IA escreveu' : 'A SuyPay escreveu'} esta defesa com as provas da venda{ai.error ? `, mas o envio falhou: ${ai.error}` : ''}. Confira, complete com o que só você sabe e envie.</Notice>}
+      {ai?.text && <Notice tone="info">{ai.by === 'ai' ? 'A IA escreveu' : 'A Sarah escreveu'} esta defesa com as provas da venda{ai.error ? `, mas o envio falhou: ${ai.error}` : ''}. Confira, complete com o que só você sabe e envie.</Notice>}
       <ProofList disputeId={dispute.id} />
       <Field label="Por que a venda é legítima" hint={<>Conte o que foi vendido, quando foi entregue e para quem, com número do pedido, nota ou rastreio. <span className={len > max ? 'is-bad' : undefined}>{len}/{max}</span>{len < min && ` · mínimo ${min}`}</>}>
         <Textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={max + 200} placeholder="Ex.: Plano anual comprado em 12/10 (pedido 4471), acessado 8 vezes. Nota fiscal 1234 enviada ao e-mail do cliente no mesmo dia." style={{ fontFamily: 'var(--font)' }} />

@@ -1,6 +1,6 @@
 # Cobranças
 
-Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A SuyPay escolhe a conta, cria a cobrança nela e acompanha a situação até o fim. Para os campos de cada método, veja [Criar cobranças](/payments).
+Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A Sarah escolhe a conta, cria a cobrança nela e acompanha a situação até o fim. Para os campos de cada método, veja [Criar cobranças](/payments).
 
 ## Rotas
 
@@ -13,7 +13,7 @@ Uma cobrança é um pedido de pagamento por Pix, boleto ou cartão. A SuyPay esc
 | `POST` | `/payments/{id}/cancel` | cancelar uma cobrança que ainda não foi paga |
 | `POST` | `/payments/{id}/sync` | buscar a situação atual na conta |
 | `POST` | `/payments/{id}/fulfillment` | registrar a entrega (rastreio, acessos, nota): a prova de uma [contestação](/disputes#registre-a-entrega) |
-| `POST` | `/payments/{id}/simulate` | confirmar no teste, nas contas que confirmam pela API (conta de teste da SuyPay, Asaas, Inter, AbacatePay); exige chave de teste |
+| `POST` | `/payments/{id}/simulate` | confirmar no teste, nas contas que confirmam pela API (conta de teste da Sarah, Asaas, Inter, AbacatePay); exige chave de teste |
 | `GET` | `/customers` | clientes |
 
 ## Criar uma cobrança
@@ -36,7 +36,7 @@ Contas que exigem dados que você não mandou (e-mail, celular, CPF) são pulada
 
 Num link de pagamento, uma tentativa recusada (cartão negado, conta fora do ar) não encerra a cobrança: ela volta para `requires_method`, com o motivo em `failure_code`, `failure_reason` e `last_error`, e você recebe `payment.attempt_failed`. O cliente tenta outro cartão ou outra forma no mesmo link. Cada tentativa fica em `attempts`.
 
-No cartão, mande também `device` quando tiver: `{ "user_agent": "...", "session_id": "id-da-visita", "fingerprints": { "mercadopago": "<MP_DEVICE_SESSION_ID>" } }`. A antifraude das contas usa esses dados para aprovar mais. A página de pagamento da SuyPay já manda sozinha. Veja [Proteção](/protection#antifraude-das-contas).
+No cartão, mande também `device` quando tiver: `{ "user_agent": "...", "session_id": "id-da-visita", "fingerprints": { "mercadopago": "<MP_DEVICE_SESSION_ID>" } }`. A antifraude das contas usa esses dados para aprovar mais. A página de pagamento da Sarah já manda sozinha. Veja [Proteção](/protection#antifraude-das-contas).
 
 Antes de chamar qualquer conta, a venda passa pela [Proteção](/protection). A cobrança traz o resultado em `risk` (`level`: `normal`, `elevated` ou `high`, e os sinais em `flags`); uma venda barrada volta com `failure_code: "risk_blocked"`.
 

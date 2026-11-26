@@ -44,13 +44,13 @@ export function AppDownload({ os, open, onClose }: { os: AppOs; open: boolean; o
   const ready = build && build !== 'none' ? build : null
 
   return (
-    <Dialog open={open} onClose={onClose} size="sm" title={`SuyPay para ${OS_NAME[os]}`}
+    <Dialog open={open} onClose={onClose} size="sm" title={`Sarah para ${OS_NAME[os]}`}
       description="O painel inteiro, com aviso de cada venda. Você entra com a mesma conta do GitHub que usa aqui.">
       {os === 'ios' ? (
         <ol className="app-steps">
-          <li>Abra <b>suypay.com</b> no <b>Safari</b>.</li>
+          <li>Abra <b>sarah.rest</b> no <b>Safari</b>.</li>
           <li>Toque em <b>Compartilhar</b> <I.share width={15} /> e depois em <b>Adicionar à Tela de Início</b>.</li>
-          <li>Abra a SuyPay pelo ícone novo e entre com o GitHub.</li>
+          <li>Abra a Sarah pelo ícone novo e entre com o GitHub.</li>
         </ol>
       ) : build === null ? <Skeleton h={44} /> : !ready ? (
         <Notice tone="info">Ainda não tem uma versão publicada para {OS_NAME[os]}. Enquanto isso, o painel funciona no navegador.</Notice>

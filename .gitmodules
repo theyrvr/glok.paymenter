@@ -1,0 +1,3 @@
+[submodule ".opencode/skills/anthropic"]
+	path = .opencode/skills/anthropic
+	url = https://github.com/anthropics/skills.git

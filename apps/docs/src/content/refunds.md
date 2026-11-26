@@ -37,17 +37,17 @@ Mande o cabeçalho `Idempotency-Key` para poder repetir o pedido sem medo: se a 
 | `succeeded` | o dinheiro voltou para o cliente |
 | `failed` | a conta não conseguiu devolver. O valor volta a contar como recebido |
 
-Muitas contas devolvem na hora. Algumas, como a Appmax e o Pix de várias contas, levam um tempo. Quando a situação muda, chega o aviso `refund.updated`. A SuyPay também confere de novo, todo dia, as devoluções que ainda estão em andamento.
+Muitas contas devolvem na hora. Algumas, como a Appmax e o Pix de várias contas, levam um tempo. Quando a situação muda, chega o aviso `refund.updated`. A Sarah também confere de novo, todo dia, as devoluções que ainda estão em andamento.
 
 ## Devoluções feitas no painel da conta
 
-Se você devolver direto no painel do Mercado Pago, do Asaas ou de outra conta, a SuyPay fica sabendo pelo aviso da conta (ou na [conferência](/reconciliation)) e registra a devolução com `source: "provider"`. O pagamento, o valor devolvido e os relatórios ficam certos sem você fazer nada, e chega o aviso `refund.created`.
+Se você devolver direto no painel do Mercado Pago, do Asaas ou de outra conta, a Sarah fica sabendo pelo aviso da conta (ou na [conferência](/reconciliation)) e registra a devolução com `source: "provider"`. O pagamento, o valor devolvido e os relatórios ficam certos sem você fazer nada, e chega o aviso `refund.created`.
 
-| Conta | O que a SuyPay vê |
+| Conta | O que a Sarah vê |
 |---|---|
 | Mercado Pago, Stripe, Efí Bank (Pix) | cada devolução, com a situação dela |
 | Asaas, Appmax, Efí Bank (cartão) | o total devolvido |
-| Woovi | só as devoluções pedidas pela SuyPay |
+| Woovi | só as devoluções pedidas pela Sarah |
 
 Chargeback e MED perdidos não aparecem como devolução: eles ficam em [Contestações](/disputes).
 
@@ -62,6 +62,6 @@ Chargeback e MED perdidos não aparecem como devolução: eles ficam em [Contest
 | Appmax | sim | sim | não |
 | Woovi | sim | — | — |
 
-Quando a conta não deixa devolver por aqui, a resposta vem com `code: "not_refundable"`. Devolva pelo painel dela: a SuyPay registra do mesmo jeito.
+Quando a conta não deixa devolver por aqui, a resposta vem com `code: "not_refundable"`. Devolva pelo painel dela: a Sarah registra do mesmo jeito.
 
 > **Atenção:** no modo Real, o dinheiro volta para o cliente de verdade.

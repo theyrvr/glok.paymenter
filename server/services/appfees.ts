@@ -9,12 +9,12 @@ import type { AccountRow } from './routing.js'
 import { serializeFee } from './serialize.js'
 
 /*
- * The app's fee (application fee), for whoever builds on SuyPay with OAuth: a Discord sales bot, a store plugin, a
+ * The app's fee (application fee), for whoever builds on Sarah with OAuth: a Discord sales bot, a store plugin, a
  * marketplace. The developer sets fixed cents + a percentage, and where they receive it at each provider. A company
  * sees the fee on the consent page and accepts it with the rest; the grant keeps what was accepted.
  *
  * On each payment the app creates, the fee is one more part of the provider's split: the merchant's own account
- * sends it straight to the developer's account at that provider (Asaas walletId, Efí account). SuyPay never holds
+ * sends it straight to the developer's account at that provider (Asaas walletId, Efí account). Sarah never holds
  * the money. A provider that can't split that way but sends Pix by API to any key pays it as a Pix from the merchant's
  * account to the developer's key once the sale is paid (pix): a payout of the company,
  * listed in its Saques like any other. An account that can do neither is skipped (`required`, the default: the
@@ -181,7 +181,7 @@ export async function sendFeeByPix(paymentId: string) {
     console.error(`[app fee ${p.id}]`, logLine(err))
     // the account may have sent it and lost the answer: left open, never sent a second time blindly
     const uncertain = ['timeout', 'provider_unavailable', 'unknown'].includes(err.code) && !(err.status && err.status >= 400 && err.status < 500)
-    const reason = uncertain ? `${adapter.name} não confirmou o envio da taxa. A SuyPay consulta de novo.` : describeError(err, adapter.name)
+    const reason = uncertain ? `${adapter.name} não confirmou o envio da taxa. A Sarah consulta de novo.` : describeError(err, adapter.name)
     const [updated] = await sql`update payouts set status = ${uncertain ? 'processing' : 'failed'}, uncertain = ${uncertain}, failure_code = ${err.code},
       failure_reason = ${reason}, updated_at = now() where id = ${row.id} returning *`
     await note(updated.status, row.id, reason)

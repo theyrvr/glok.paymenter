@@ -17,6 +17,33 @@ export const env = {
     return keys
   },
   get CRON_SECRET() { return process.env.CRON_SECRET ?? '' },
+  /**
+   * The first private-platform owner. The server only honors this after the
+   * matching person signs in through GitHub and while no active operator exists.
+   */
+  get PLATFORM_ADMIN_BOOTSTRAP_EMAIL() {
+    return process.env.PLATFORM_ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase() || 'yamiyo.engajamento@gmail.com'
+  },
+  /**
+   * Dedicated Asaas account used to sell the platform itself. It is intentionally
+   * separate from merchant provider accounts. The configured e-mail is checked
+   * against Asaas immediately before a hosted checkout is created.
+   */
+  get BILLING_ASAAS() {
+    const apiKey = process.env.BILLING_ASAAS_API_KEY?.trim()
+    const webhookToken = process.env.BILLING_ASAAS_WEBHOOK_TOKEN?.trim()
+    const expectedEmail = process.env.BILLING_ASAAS_ACCOUNT_EMAIL?.trim().toLowerCase()
+    const environment = process.env.BILLING_ASAAS_ENVIRONMENT?.trim()
+    const validToken = !!webhookToken && /^\S{32,255}$/.test(webhookToken)
+    const validEmail = !!expectedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(expectedEmail)
+    if (!apiKey || !validToken || !validEmail || (environment && environment !== 'sandbox' && environment !== 'production')) return null
+    return {
+      apiKey,
+      webhookToken,
+      expectedEmail,
+      environment: environment === 'sandbox' ? 'sandbox' as const : 'production' as const,
+    }
+  },
   /** Cloudflare R2 for public files (company logos). Unset: uploads answer that storage isn't configured. */
   get R2() {
     const { R2_ACCOUNT_ID: accountId, R2_ACCESS_KEY_ID: accessKeyId, R2_SECRET_ACCESS_KEY: secretAccessKey, R2_BUCKET_NAME: bucket, R2_PUBLIC_URL: url } = process.env
@@ -77,11 +104,27 @@ export const env = {
     if (!hasSubdomains(app.hostname)) return null
     return `${app.protocol}//dash.${app.host.replace(/^www\./, '')}`
   },
+  /** Browser-only internal administration. It has its own origin whenever the host supports subdomains. */
+  get ADMIN_URL(): string | null {
+    if (process.env.ADMIN_URL) return process.env.ADMIN_URL.replace(/\/$/, '')
+    const app = new URL(this.APP_URL)
+    // Keep the private app on its own origin while developing. `.localhost`
+    // resolves to 127.0.0.1 without a hosts-file entry.
+    if (app.hostname === 'localhost') return `${app.protocol}//admin.localhost${app.port ? `:${app.port}` : ''}`
+    if (!hasSubdomains(app.hostname)) return null
+    return `${app.protocol}//admin.${app.host.replace(/^www\./, '')}`
+  },
   /** Where the panel's home is, as a full URL: dash.<domain> or APP_URL/app */
   panelUrl(path = '/') {
     const dash = this.DASH_URL
     if (dash) return `${dash}${path.replace(/^\/app(?=\/|\?|$)/, '') || '/'}`
     return `${this.APP_URL}${/^\/(login|convite)(\/|\?|$)/.test(path) || path.startsWith('/app') ? path : `/app${path === '/' ? '' : path}`}`
+  },
+  /** Where the private platform administration app lives. */
+  adminUrl(path = '/') {
+    const admin = this.ADMIN_URL
+    if (admin) return `${admin}${path === '/' ? '' : path}`
+    return `${this.APP_URL}/admin${path === '/' ? '' : path}`
   },
   /**
    * Public API: api.<domain>, routes without the /api prefix. The site, panel and payment page call it there too.
@@ -94,7 +137,7 @@ export const env = {
     return `${app.protocol}//api.${app.host.replace(/^www\./, '')}`
   },
   /**
-   * The session cookie is shared by www, dash and api (".suypay.com"), so logging in on the panel also shows
+   * The session cookie is shared by www, dash and api (".sarah.rest" in production), so logging in on the panel also shows
    * "Abrir painel" on the site and the panel can call api.<domain>. Host-only where there are no subdomains.
    */
   get COOKIE_DOMAIN(): string | undefined {
@@ -109,6 +152,18 @@ export const env = {
       const root = new URL(this.APP_URL).hostname.replace(/^www\./, '')
       return host === root || host.endsWith(`.${root}`) || (!this.isProd && /^(localhost|127\.0\.0\.1)$|\.localhost$/.test(host))
     } catch { return false }
+  },
+  /** Exact origin for the separate platform-administration browser app. */
+  isAdminOrigin(origin: string) {
+    try {
+      const admin = this.ADMIN_URL
+      return !!admin && new URL(origin).origin === new URL(admin).origin
+    } catch { return false }
+  },
+  /** Original browser host, preserved by our reverse proxies. */
+  isAdminHost(host: string) {
+    const admin = this.ADMIN_URL
+    return !!admin && host.replace(/\/$/, '').toLowerCase() === new URL(admin).host.toLowerCase()
   },
   get isProd() { return process.env.NODE_ENV === 'production' || !!process.env.VERCEL },
 }

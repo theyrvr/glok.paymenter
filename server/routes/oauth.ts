@@ -138,7 +138,8 @@ oauth.get('/authorize', async (c) => {
  */
 oauth.post('/authorize', async (c) => {
   const origin = c.req.header('origin')
-  if (!origin || origin !== new URL(env.OAUTH_URL).origin || c.req.header('x-suypay-oauth') !== '1') throw new ApiError(403, 'permission', 'Pedido de outra origem.')
+  const ownHeader = c.req.header('x-sarah-oauth') ?? c.req.header('x-suypay-oauth')
+  if (!origin || origin !== new URL(env.OAUTH_URL).origin || ownHeader !== '1') throw new ApiError(403, 'permission', 'Pedido de outra origem.')
   const userId = await oauthUser(c)
   if (!userId) throw new ApiError(401, 'authentication', 'Sua sessão terminou. Entre de novo.')
   await rateLimit(`oauthdecide:${userId}`, 20, 60)

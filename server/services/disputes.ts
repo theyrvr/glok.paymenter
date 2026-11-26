@@ -175,7 +175,7 @@ venda foi legítima (mesma ordem de provas: venda, comprador, sessão de pagamen
 enquadrava no MED; peça que a instituição abra a contestação junto ao banco do pagador. Responda só com o texto.`
 
 /**
- * Write the defense of a MED or chargeback from what SuyPay can prove about the sale (services/evidence.ts), and send
+ * Write the defense of a MED or chargeback from what Sarah can prove about the sale (services/evidence.ts), and send
  * it when the account takes defenses by API (the same path as the merchant's own answer: submitEvidence). The AI
  * writes it; without the AI, or if it fails, a defense is written from the same facts by template, so every
  * dispute gets one. When the account doesn't take it by API, or sending fails, it stays as a draft in auto_defense for

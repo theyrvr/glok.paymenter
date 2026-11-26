@@ -7,6 +7,7 @@ import { redis } from './lib/redis.js'
 import type { Mode } from './services/routing.js'
 import { forget, memo } from './lib/memo.js'
 import { SUSPENDED } from './services/risk.js'
+import { requireBillingFeature, type BillingFeature } from './services/billing.js'
 
 export type Role = 'owner' | 'admin' | 'developer' | 'finance' | 'member' | 'viewer'
 export const ROLES: Role[] = ['owner', 'admin', 'developer', 'finance', 'member', 'viewer']
@@ -121,7 +122,7 @@ export async function resolveBearer(raw: string, wantedMode?: string | null): Pr
 }
 
 /**
- * OAuth access token. The company and the app come from the grant; the mode from SuyPay-Mode, limited to the modes the
+ * OAuth access token. The company and the app come from the grant; the mode from Sarah-Mode (or legacy SuyPay-Mode), limited to the modes the
  * company allowed (live when allowed and not asked otherwise, since a bot in production means real sales).
  */
 async function resolveAccessToken(raw: string, wantedMode?: string | null): Promise<AuthCtx | null> {
@@ -143,8 +144,10 @@ async function resolveAccessToken(raw: string, wantedMode?: string | null): Prom
 }
 
 type Rule = [method: string, path: RegExp, perms: Permission[]]
+type BillingRule = [method: string, path: RegExp, feature: BillingFeature]
 const ID = '[\\w-]+'
 const r = (method: string, path: string, ...perms: Permission[]): Rule => [method, new RegExp(`^${path.replace(/:id/g, ID)}$`), perms]
+const bill = (method: string, path: string, feature: BillingFeature): BillingRule => [method, new RegExp(`^${path.replace(/:id/g, ID)}$`), feature]
 
 /**
  * Every route of /api/v1 and what it needs (any one of the listed permissions). A route missing here answers 403 to
@@ -154,6 +157,7 @@ const RULES: Rule[] = [
   r('GET', '/stream', 'payments.read'),
   r('POST', '/orgs', 'self'), r('GET', '/orgs/current', 'self'), r('PATCH', '/orgs/current', 'org.manage'),
   r('PUT', '/orgs/current/logo', 'org.manage'), r('DELETE', '/orgs/current/logo', 'org.manage'),
+  r('GET', '/billing/plan', 'self'), r('POST', '/billing/checkout', 'org.manage'), r('POST', '/billing/cancel', 'org.manage'),
   r('GET', '/risk', 'payments.read'), r('PATCH', '/risk/settings', 'org.manage'),
   r('GET', '/risk/blocks', 'org.manage'), r('POST', '/risk/blocks', 'org.manage'), r('DELETE', '/risk/blocks/:id', 'org.manage'),
   r('GET', '/orgs/current/members', 'self'), r('PATCH', '/orgs/current/members/:id', 'team.manage'), r('DELETE', '/orgs/current/members/:id', 'team.manage'),
@@ -206,6 +210,28 @@ const MOVES_MONEY: Rule[] = [
   r('PATCH', '/payout-settings'), r('POST', '/api-keys'), r('POST', '/oauth-apps'),
 ]
 
+/**
+ * Reading, refunds and removing an old configuration remain available after a plan expires. Existing buyer-facing
+ * commitments keep their normal automated cycle; these are the operations that start or manually use a paid
+ * capability, and the check applies equally to dashboard, keys and OAuth apps.
+ */
+const BILLING_RULES: BillingRule[] = [
+  bill('POST', '/payments', 'payments'),
+  bill('POST', '/provider-accounts', 'connections'),
+  bill('POST', '/subscriptions', 'recurring'),
+  bill('POST', '/subscriptions/:id/charge', 'recurring'),
+  bill('POST', '/routing-rules', 'routing'),
+  bill('POST', '/webhook-endpoints', 'webhooks'),
+  bill('POST', '/integrations', 'integrations'),
+  bill('POST', '/reconciliation-runs', 'reconciliation'),
+  bill('POST', '/subaccounts', 'subaccounts'),
+  bill('POST', '/subaccounts/:id/(onboarding-link|withdrawals)', 'subaccounts'),
+  bill('POST', '/oauth-apps', 'oauth'),
+  bill('PATCH', '/risk/settings', 'protection'),
+  bill('POST', '/risk/blocks', 'protection'),
+  bill('DELETE', '/risk/blocks/:id', 'protection'),
+]
+
 const DENIED: Partial<Record<AuthCtx['via'], string>> = {
   api_key: 'Esta chave é restrita a cobranças: ela cria cobranças e consulta as que ela mesma criou. Use uma chave completa para o resto.',
   oauth: 'O app não tem permissão para isso. A empresa precisa autorizar o app de novo com essa permissão.',
@@ -225,6 +251,8 @@ export const authorize: MiddlewareHandler<AppEnv> = async (c, next) => {
     const [o] = await sql`select suspended_at from organizations where id = ${a.orgId}`
     if (o?.suspended_at) throw new ApiError(403, 'permission', SUSPENDED, { code: 'org_suspended' })
   }
+  const billing = BILLING_RULES.find(([m, re]) => m === c.req.method && re.test(path))
+  if (billing && a.orgId) await requireBillingFeature(a.orgId, billing[2])
   return next()
 }
 
@@ -240,14 +268,15 @@ const TOOL_PERMS: Record<string, Permission[]> = {
 export const allowedForScope = (a: AuthCtx, tool: string) => (TOOL_PERMS[tool] ?? []).some((p) => a.perms.has(p))
 
 /**
- * Dashboard (cookie) or API key. Dashboard picks the org with "SuyPay-Org" and the mode with "SuyPay-Mode".
+ * Dashboard (cookie) or API key. Dashboard picks the org with Sarah-Org/SuyPay-Org and the mode with Sarah-Mode/SuyPay-Mode.
  */
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   const bearer = c.req.header('authorization')?.replace(/^Bearer\s+/i, '')
   if (bearer) {
     // the key and its rate limit are asked together (one wait instead of two); the limit counts per credential,
     // so a burst of wrong keys is limited too
-    const [auth] = await Promise.all([resolveBearer(bearer, c.req.header('suypay-mode')), rateLimit(`cred:${sha256(bearer).slice(0, 24)}`)])
+    const wantedMode = c.req.header('sarah-mode') ?? c.req.header('suypay-mode')
+    const [auth] = await Promise.all([resolveBearer(bearer, wantedMode), rateLimit(`cred:${sha256(bearer).slice(0, 24)}`)])
     if (!auth) throw new ApiError(401, 'authentication', /^(suy|glk)_oat_/.test(bearer) ? 'Token de acesso inválido ou vencido. Renove com o refresh_token.' : 'Chave de API inválida.')
     c.set('auth', auth)
     return next()
@@ -259,7 +288,7 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     throw new ApiError(401, 'authentication', 'Você saiu. Entre de novo.')
   }
   // EventSource can't send headers, so the live stream passes org and mode in the query string
-  const wanted = c.req.header('suypay-org') ?? c.req.query('org')
+  const wanted = c.req.header('sarah-org') ?? c.req.header('suypay-org') ?? c.req.query('org')
   const m = await membership(userId, wanted)
   if (!m) {
     // someone who left every company can still start a new one
@@ -270,7 +299,8 @@ export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
     throw new ApiError(403, 'permission', 'Você não faz parte desta empresa.')
   }
   const role = m.role as Role
-  c.set('auth', { orgId: m.org_id, role, userId, mode: (c.req.header('suypay-mode') ?? c.req.query('mode')) === 'live' ? 'live' : 'test', via: 'session', perms: new Set(ROLE_PERMS[role] ?? []) })
+  const wantedMode = c.req.header('sarah-mode') ?? c.req.header('suypay-mode') ?? c.req.query('mode')
+  c.set('auth', { orgId: m.org_id, role, userId, mode: wantedMode === 'live' ? 'live' : 'test', via: 'session', perms: new Set(ROLE_PERMS[role] ?? []) })
   return next()
 }
 

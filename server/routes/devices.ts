@@ -8,7 +8,7 @@ import { body } from '../lib/validate.js'
 import { PUSH_EVENTS } from '../services/notify.js'
 
 /**
- * The phones and computers of the person signed in (the SuyPay apps): registered by the app itself after the person
+ * The phones and computers of the person signed in (the Sarah apps): registered by the app itself after the person
  * allows notifications, and listed in the panel to choose what each one hears about. A person sees only their own.
  * A computer's "token" is a random secret its app keeps (desktop/main.cjs): it has no push service, it listens to
  * /me/devices/:id/stream instead.

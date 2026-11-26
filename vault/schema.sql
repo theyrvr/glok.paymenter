@@ -1,9 +1,9 @@
--- SuyPay card vault. Its own database (VAULT_DATABASE_URL), never the app's: the cardholder data environment is only
+-- Sarah card vault. Its own database (VAULT_DATABASE_URL), never the app's: the cardholder data environment is only
 -- this project. Nothing here is readable without the master key, which lives only in the running instance.
 CREATE SCHEMA IF NOT EXISTS vault;
 SET search_path TO vault;
 
--- One per SuyPay company and mode. dek_enc: the merchant's data key, wrapped by the master key (AAD dek:<id>).
+-- One per Sarah company and mode. dek_enc: the merchant's data key, wrapped by the master key (AAD dek:<id>).
 CREATE TABLE IF NOT EXISTS merchants (
   id               text PRIMARY KEY,
   dek_enc          text NOT NULL,

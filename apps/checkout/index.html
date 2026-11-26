@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#0c0b0d" />
+    <title>Pagamento · Sarah</title>
+    <meta name="description" content="Página segura de pagamento por Pix, boleto ou cartão." />
+    <!-- Payment links and checkout routes must never be indexed. -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="application-name" content="Sarah" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- installable from the browser ("Adicionar à Tela de Início"): the free way to have the panel as an app on iPhone -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Sarah" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <!-- The page's own colors before any stylesheet: a new page (or the dev server, which injects CSS by script)
+         never paints white, and the loading mark is centered from the first frame. Same values as design/tokens.css. -->
+    <style>html{background:#0c0b0d;color:#f7f3f5;color-scheme:dark}html[data-theme="light"]{background:#f7f4f2;color:#140f12;color-scheme:light}body{margin:0}.boot{min-height:100vh;min-height:100dvh;display:grid;place-items:center}</style>
+    <!-- fonts start with the HTML instead of waiting for the CSS that @imports them -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@300..800&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <!-- SarahApp is the current shell; SuyPayApp remains accepted for installed legacy apps. -->
+    <script>(function(h){try{h.dataset.theme=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):localStorage.getItem("suypay-theme")||"dark"}catch(e){h.dataset.theme="dark"}})(document.documentElement)</script>
+    <!-- Only allowlisted public pages keep their prerendered HTML. Private hosts and routes show the boot mark first. -->
+    <script>(function(){var h=document.documentElement,app=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()),host=location.hostname,path=location.pathname,legal=path==="/privacidade"||path==="/termos",publicPath=path==="/"||path==="/marca"||legal,privateHost=/^(dash|oauth)\./.test(host),paymentHost=/^(checkout|pay)\./.test(host),showPrerender=publicPath&&!privateHost&&(!paymentHost||legal)&&!app;if(app)h.classList.add("is-app");if(!showPrerender){h.dataset.shell="";var s=document.createElement("style");s.id="shell-hold";s.textContent="#root>:not(.boot){display:none!important}";document.head.appendChild(s)}})()</script>
+  </head>
+  <body>
+    <!-- Public pages are rendered into #root at build (src/prerender.tsx). Other screens (panel, payment page) get the
+         boot mark below until their script draws them: same symbol as the Boot component in App.tsx. -->
+    <div id="root"><!--app--></div>
+    <script>(function(){var r=document.getElementById("root");if("shell" in document.documentElement.dataset){delete r.dataset.prerendered;r.innerHTML='<div class="boot" role="status" aria-label="Carregando"><svg class="logo-symbol" width="40" height="40" viewBox="0 0 48 48"><rect width="48" height="48" rx="11.52" fill="#ff3d7f"/><path transform="translate(14.08 11.6) scale(.62)" d="M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2" fill="none" stroke="#1a0510" stroke-width="10"/></svg></div>';var k=document.getElementById("shell-hold");if(k)k.remove()}})()</script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

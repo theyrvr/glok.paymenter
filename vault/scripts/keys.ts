@@ -14,7 +14,7 @@ const pair = () => {
 }
 const app = pair(), vault = pair()
 
-console.log(`# ── Vault project (Vercel, Sensitive) ──
+console.log(`# ── Vault service (restricted environment) ──
 VAULT_MASTER_KEY_ENC=${seal(custodian, master, 'suypay-vault:master')}
 # custodian 1 and custodian 2 are set by two different people; neither alone opens the master key
 VAULT_CUSTODIAN_KEY_1=${k1.toString('base64')}
@@ -22,7 +22,7 @@ VAULT_CUSTODIAN_KEY_2=${k2.toString('base64')}
 VAULT_APP_PUBLIC_KEY=${app.pub}
 VAULT_SIGNING_PRIVATE_KEY=${vault.priv}
 
-# ── SuyPay app project (Vercel, Sensitive). Use the _TEST names for the test vault ──
+# ── Sarah API (restricted environment). Use the _TEST names for the test vault ──
 VAULT_APP_PRIVATE_KEY=${app.priv}
 VAULT_SIGNING_PUBLIC_KEY=${vault.pub}`)
 master.fill(0); custodian.fill(0); k1.fill(0); k2.fill(0)

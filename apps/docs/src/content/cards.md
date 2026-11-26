@@ -1,8 +1,8 @@
 # Cartão salvo
 
-O cartão é digitado **uma vez**, nos campos de cartão da SuyPay, e vira um `card_…`. A partir daí, **qualquer conta conectada** que aceite cartão salvo cobra esse cartão, inclusive em [assinaturas](/card-subscriptions). Se uma conta cair, a cobrança passa para a próxima, como no Pix e no boleto.
+O cartão é digitado **uma vez**, nos campos de cartão da Sarah, e vira um `card_…`. A partir daí, **qualquer conta conectada** que aceite cartão salvo cobra esse cartão, inclusive em [assinaturas](/card-subscriptions). Se uma conta cair, a cobrança passa para a próxima, como no Pix e no boleto.
 
-O número do cartão **não passa pelo seu site nem pela SuyPay**. Ele é digitado num quadro do cofre de cartões da SuyPay, fica guardado lá criptografado e só sai no momento da cobrança, direto para a conta. Com isso, seu site fica no nível mais simples do PCI DSS (SAQ A). Como o cofre protege o cartão está em [Segurança](/security).
+O número do cartão **não passa pelo seu site nem pela Sarah**. Ele é digitado num quadro do cofre de cartões da Sarah, fica guardado lá criptografado e só sai no momento da cobrança, direto para a conta. Com isso, seu site fica no nível mais simples do PCI DSS (SAQ A). Como o cofre protege o cartão está em [Segurança](/security).
 
 ## 1. Mostre os campos de cartão
 
@@ -24,7 +24,7 @@ No seu checkout:
 <div id="card"></div>
 <button id="pay">Pagar</button>
 <script>
-  const card = SuyPay.card({ publishableKey: 'pk_test_...' }).mount('#card')
+  const card = Sarah.card({ publishableKey: 'pk_test_...' }).mount('#card')
   card.on('change', (s) => { document.querySelector('#pay').disabled = !s.complete })
   document.querySelector('#pay').onclick = async () => {
     const token = await card.tokenize()          // { id: "tok_...", card: { brand, last4, ... } }
@@ -34,6 +34,8 @@ No seu checkout:
 ```
 
 Quem digita é o cliente: os campos de número, validade e CVV ficam dentro do quadro, e o seu código recebe só o `tok_…`. Para combinar com o seu site, passe `style` com `text`, `muted`, `border`, `focus`, `error`, `bg` (cores), `radius`, `size` e `font`.
+
+`SuyPay.card(...)` continua como alias para integrações que ainda não trocaram o nome.
 
 ### Só nos seus sites
 
@@ -46,7 +48,7 @@ curl -X PATCH https://SEU-DOMINIO/api/v1/cards/config \
   -d '{ "allowed_origins": ["https://loja.com.br", "https://www.loja.com.br"] }'
 ```
 
-Use só o começo do endereço, com `https://` (no modo de teste, `http://localhost` também vale). A página de pagamento da SuyPay entra sozinha na lista, para os links continuarem funcionando. Uma lista vazia volta a liberar qualquer site. No painel, fica em **Chaves e MCP → Campos de cartão**.
+Use só o começo do endereço, com `https://` (no modo de teste, `http://localhost` também vale). A página de pagamento da Sarah entra sozinha na lista, para os links continuarem funcionando. Uma lista vazia volta a liberar qualquer site. No painel, fica em **Chaves e MCP → Campos de cartão**.
 
 ## 2. Salve o cartão
 
@@ -92,8 +94,8 @@ Cobrar cartão salvo exige uma chave **completa**: uma chave restrita só de cob
 
 O CVV fica guardado só até a **primeira aprovação** e no máximo **1 hora**. É a regra do PCI DSS. O campo `cvc_available_until` diz até quando ele existe.
 
-- Algumas contas pedem o CVV **na primeira cobrança** do cartão nelas. Depois, a própria conta guarda o cartão e as cobranças seguintes vão sem CVV. A SuyPay lembra disso por conta.
-- Passado o prazo, a SuyPay pula as contas que ainda precisariam do CVV e usa as outras. Se nenhuma servir, a cobrança falha com `account_not_enabled` e a mensagem explica.
+- Algumas contas pedem o CVV **na primeira cobrança** do cartão nelas. Depois, a própria conta guarda o cartão e as cobranças seguintes vão sem CVV. A Sarah lembra disso por conta.
+- Passado o prazo, a Sarah pula as contas que ainda precisariam do CVV e usa as outras. Se nenhuma servir, a cobrança falha com `account_not_enabled` e a mensagem explica.
 
 Por isso, cobre a primeira vez **logo depois** de salvar, enquanto o cliente está no checkout.
 
@@ -111,12 +113,12 @@ Por isso, cobre a primeira vez **logo depois** de salvar, enquanto o cliente est
 
 ### Quando a conta esquece o cartão
 
-Depois da primeira cobrança, cada conta guarda a própria cópia do cartão (o `creditCardToken` do Asaas, o cartão do cliente no Mercado Pago e no PagBank). Se a conta não reconhecer mais essa cópia (foi apagada no painel dela, é de outro ambiente ou de outro cliente), a SuyPay apaga a cópia e cobra de novo com o cartão do cofre, na mesma hora. Quando a conta pede CVV para isso e ele já não existe, a cobrança volta com `invalid_card` e a mensagem para pedir o cartão de novo ao cliente.
+Depois da primeira cobrança, cada conta guarda a própria cópia do cartão (o `creditCardToken` do Asaas, o cartão do cliente no Mercado Pago e no PagBank). Se a conta não reconhecer mais essa cópia (foi apagada no painel dela, é de outro ambiente ou de outro cliente), a Sarah apaga a cópia e cobra de novo com o cartão do cofre, na mesma hora. Quando a conta pede CVV para isso e ele já não existe, a cobrança volta com `invalid_card` e a mensagem para pedir o cartão de novo ao cliente.
 
 ## Apagar
 
-`DELETE /v1/cards/{id}` apaga o cartão também do cofre. Nenhuma conta consegue mais cobrar esse cartão pela SuyPay. Um cartão que paga uma assinatura ativa só pode ser apagado depois que a assinatura for cancelada.
+`DELETE /v1/cards/{id}` apaga o cartão também do cofre. Nenhuma conta consegue mais cobrar esse cartão pela Sarah. Um cartão que paga uma assinatura ativa só pode ser apagado depois que a assinatura for cancelada.
 
 ## Link de pagamento
 
-No [link de pagamento](/payment-links), quando alguma conta aceita cartão salvo, o cliente digita o cartão nos campos da SuyPay, ali mesmo na página. O cartão fica salvo no cliente da cobrança, com `metadata.source = "payment_link"`.
+No [link de pagamento](/payment-links), quando alguma conta aceita cartão salvo, o cliente digita o cartão nos campos da Sarah, ali mesmo na página. O cartão fica salvo no cliente da cobrança, com `metadata.source = "payment_link"`.

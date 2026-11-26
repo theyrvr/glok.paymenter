@@ -19,7 +19,7 @@ Um endereço pode ouvir só as cobranças criadas por uma chave: mande `only_sou
 curl https://SEU-DOMINIO/api/v1/webhook-endpoints \
   -H "Authorization: Bearer suy_live_..." \
   -H "Content-Type: application/json" \
-  -d '{ "url": "https://meubot.com/suypay", "events": ["payment.succeeded"], "only_source": "key:key_..." }'
+  -d '{ "url": "https://meubot.com/sarah", "events": ["payment.succeeded"], "only_source": "key:key_..." }'
 ```
 
 ## Conferir um período

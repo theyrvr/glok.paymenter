@@ -7,7 +7,7 @@ import { Badge, Button, Card, Dialog, Field, Input, Notice, Segmented, Skeleton,
 
 /*
  * Proof of a sale: the delivery the merchant records (POST /v1/payments/:id/fulfillment) and the checklist of what
- * SuyPay can prove when the sale is contested (GET /v1/disputes/:id/proofs). Both feed the MED / chargeback defense
+ * Sarah can prove when the sale is contested (GET /v1/disputes/:id/proofs). Both feed the MED / chargeback defense
  * and the dossier sent with it (server/services/evidence.ts).
  */
 
@@ -66,7 +66,7 @@ function DeliveryDialog({ payment, onClose, onSaved }: { payment: any; onClose: 
     catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Dialog open onClose={onClose} title="Comprovar entrega" description="Só o que você consegue provar: a SuyPay coloca na defesa e no dossiê da venda, nunca inventa."
+    <Dialog open onClose={onClose} title="Comprovar entrega" description="Só o que você consegue provar: a Sarah coloca na defesa e no dossiê da venda, nunca inventa."
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} onClick={save}>Salvar entrega</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       <Segmented block value={type} onChange={setType} options={(Object.keys(TYPE) as Type[]).map((k) => ({ value: k, label: TYPE[k] }))} />

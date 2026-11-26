@@ -28,14 +28,14 @@ export function Subscriptions() {
   const { data, reload } = rows
   const { ready, list } = useAccounts()
   const able = list.filter((a: any) => a.caps?.pix_automatic && a.methods.includes('pix') && a.pix_automatic_status !== 'unavailable')
-  // a card subscription needs an account that charges a card kept in SuyPay's vault: the cycles are SuyPay's own
+  // a card subscription needs an account that charges a card kept in Sarah's vault: the cycles are Sarah's own
   const cardAble = list.filter((a: any) => a.caps?.vault_card && a.methods.includes('card'))
   const any = able.length + cardAble.length > 0
   const needsConfirmation = able.some((a: any) => a.pix_automatic_status === 'unknown' && !a.caps?.pix_automatic_always)
 
   return (
     <>
-      <PageHeader title="Assinaturas" subtitle="Pix Automático, que o cliente autoriza uma vez no app do banco, e cartão, que o cliente cadastra uma vez e a SuyPay cobra a cada ciclo."
+      <PageHeader title="Assinaturas" subtitle="Pix Automático, que o cliente autoriza uma vez no app do banco, e cartão, que o cliente cadastra uma vez e a Sarah cobra a cada ciclo."
         actions={can('payments.create') && <Button variant="primary" icon={<I.plus />} disabled={ready && !any} onClick={() => setCreating(true)}>Nova assinatura</Button>} />
       {ready && !any && (
         <Notice tone="info" action={<Button size="sm" onClick={() => nav(list.length ? '/app/connections' : '/app/connections?connect=1')}>{list.length ? 'Ver contas' : 'Conectar conta'}</Button>}>

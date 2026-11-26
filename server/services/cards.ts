@@ -25,7 +25,7 @@ export const createCardSchema = z.object({
 
 export async function createCard(orgId: string, mode: Mode, input: z.infer<typeof createCardSchema>, createdBy?: string) {
   const env = envForMode(mode)
-  if (!vaultConfigured(env)) throw new ApiError(400, 'invalid_request', `O cofre de cartões não está ligado${mode === 'test' ? ' no modo de teste' : ''}. Fale com o suporte da SuyPay.`, { code: 'account_not_enabled' })
+  if (!vaultConfigured(env)) throw new ApiError(400, 'invalid_request', `O cofre de cartões não está ligado${mode === 'test' ? ' no modo de teste' : ''}. Fale com o suporte da Sarah.`, { code: 'account_not_enabled' })
   let info
   try {
     info = await readCard(env, vaultMerchant(orgId, mode), input.vault_token)
@@ -112,7 +112,7 @@ export async function rememberSaved(orgId: string, cardId: string, accountId: st
   await sql`insert into card_accounts ${sql({ id: rowId, org_id: orgId, card_id: cardId, provider_account_id: accountId, saved: sealed })} on conflict (card_id, provider_account_id) do nothing`
 }
 
-/** The first approval happened: the CVC must stop existing (PCI DSS 3.3.1), in the vault and in SuyPay's view of it */
+/** The first approval happened: the CVC must stop existing (PCI DSS 3.3.1), in the vault and in Sarah's view of it */
 export async function dropCvc(orgId: string, mode: Mode, cardId: string, vaultToken: string) {
   await releaseCvc(envForMode(mode), vaultMerchant(orgId, mode), vaultToken)
   await sql`update cards set cvc_until = null, updated_at = now() where id = ${cardId}`

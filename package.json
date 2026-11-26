@@ -2,33 +2,47 @@
   "name": "suypay",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "workspaces": [
     "apps/*",
     "vault"
   ],
   "scripts": {
     "dev": "node --env-file=.env --import tsx scripts/dev.ts",
-    "dev:split": "concurrently -n api,web,docs -c blue,magenta,green \"npm:dev:api\" \"npm:dev:web\" \"npm:dev:docs\"",
+    "dev:split": "concurrently -n api,web,admin,docs -c blue,magenta,yellow,green \"npm:dev:api\" \"npm:dev:web\" \"npm:dev:admin\" \"npm:dev:docs\"",
     "dev:api": "tsx watch --env-file=.env server/dev.ts",
     "dev:web": "npm run dev -w apps/web",
+    "dev:admin": "npm run dev -w apps/admin",
     "dev:docs": "npm run dev -w apps/docs",
-    "build": "npm run build -w apps/web && npm run build -w apps/docs",
+    "build": "npm run build -w apps/admin && npm run build -w apps/web && npm run build -w apps/docs && npm run build -w apps/checkout",
+    "build:api": "tsc -p tsconfig.api-build.json",
+    "build:vault": "tsc -p vault/tsconfig.build.json",
+    "start:api": "node dist/api/server/node.js",
+    "start:web": "node scripts/serve-static.mjs web",
+    "start:admin": "node scripts/serve-static.mjs admin",
+    "start:docs": "node scripts/serve-static.mjs docs",
+    "start:checkout": "node scripts/serve-static.mjs checkout",
+    "start:vault": "node dist/vault/node.js",
+    "test:deploy": "npm run build && npm run build:api && npm run build:vault && node --test scripts/serve-static.test.mjs scripts/node-runtime.test.mjs scripts/deployment-config.test.mjs scripts/run-cron.test.mjs scripts/sdk-aliases.test.mjs scripts/static-build.test.mjs && tsx --test vault/src/origin.test.ts scripts/admin-host.test.ts scripts/billing-plans.test.ts scripts/billing-state.test.ts scripts/platform-finance-state.test.ts scripts/job-lock.test.ts scripts/redis-tls.test.ts scripts/scheduled-work.test.ts scripts/zod-validation.test.ts",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",
+    "db:migrate:platform-admin": "tsx --env-file=.env scripts/migrate-platform-admin.ts",
     "db:reencrypt": "tsx --env-file=.env scripts/reencrypt.ts",
     "org:suspend": "tsx --env-file=.env scripts/org-suspend.ts",
     "docs:check": "tsx --env-file=.env scripts/docs-check.ts",
-    "typecheck": "tsc --noEmit && npm run typecheck -w apps/web && npm run typecheck -w apps/docs && npm run typecheck -w vault"
+    "typecheck": "tsc --noEmit && npm run typecheck -w apps/admin && npm run typecheck -w apps/web && npm run typecheck -w apps/docs && npm run typecheck -w vault"
   },
   "dependencies": {
-    "hono": "^4.6.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.21",
     "ioredis": "^5.4.1",
     "pdf-lib": "^1.17.1",
     "postgres": "^3.4.4",
     "qrcode-generator": "^1.4.4",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@hono/node-server": "^1.13.0",
     "@iconify-json/solar": "^1.2.13",
     "@types/node": "^22.7.0",
     "concurrently": "^9.0.1",

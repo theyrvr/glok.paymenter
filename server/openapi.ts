@@ -6,7 +6,7 @@ const idParam = [{ name: 'id', in: 'path', required: true, schema: { type: 'stri
 
 export const openapi = {
   openapi: '3.1.0',
-  info: { title: 'SuyPay API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, PagBank and AbacatePay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
+  info: { title: 'Sarah API', version: '2026-10-01', description: 'Payment Orchestration Platform: one API for Mercado Pago, Asaas, Efí, Stripe, Pagar.me, Appmax, Woovi, Inter, PagBank and AbacatePay. Keys are "full" or "charges" (create and read payments by id only, for sales bots and third-party code).' },
   servers: [{ url: '/api/v1' }],
   security: [{ bearer: [] }],
   components: {
@@ -55,7 +55,7 @@ export const openapi = {
         properties: {
           id: { type: 'string', example: 're_9Lm...' }, object: { const: 'refund' }, payment_id: { type: 'string' }, amount: { type: 'integer', description: 'cents' },
           status: { enum: ['pending', 'succeeded', 'failed'] }, reason: { type: 'string' },
-          source: { enum: ['suypay', 'provider'], description: 'suypay: asked through SuyPay · provider: made in the account dashboard, picked up by webhook or sync' },
+          source: { enum: ['suypay', 'provider'], description: 'suypay: asked through Sarah · provider: made in the account dashboard, picked up by webhook or sync' },
           provider_refund_id: { type: 'string' }, created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
         },
       },
@@ -65,7 +65,7 @@ export const openapi = {
           method: { enum: ['pix', 'card', 'boleto'], description: 'Omit to let the customer choose on payment_url.' }, amount: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, description: { type: 'string' },
           customer: ref('Customer'), card: { type: 'object', description: 'One of token or id', properties: {
             token: { type: 'string', description: "Token from the account's own card form: only that account can charge it" },
-            id: { type: 'string', description: 'A card saved in SuyPay (card_...): any account that takes saved cards can charge it, with failover. Needs a full key.' },
+            id: { type: 'string', description: 'A card saved in Sarah (card_...): any account that takes saved cards can charge it, with failover. Needs a full key.' },
             installments: { type: 'integer' }, brand: { type: 'string' },
           } },
           device: { type: 'object', description: "The buyer's device, for the accounts' anti-fraud (card)", properties: { user_agent: { type: 'string' }, session_id: { type: 'string' }, fingerprints: { type: 'object', description: 'Device ids by account, e.g. { "mercadopago": "<MP_DEVICE_SESSION_ID>" }', additionalProperties: { type: 'string' } } }, additionalProperties: false },
@@ -108,7 +108,7 @@ export const openapi = {
           id: { type: 'string', example: 'po_7Rt...' }, object: { const: 'payout' }, status: { enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] },
           amount: { type: 'integer', description: 'cents' }, fee: { type: ['integer', 'null'] }, provider: { type: 'string' }, provider_account_id: { type: 'string' },
           destination: { type: 'object', description: '{ type: "account" } or { type: "pix_key", key_type, key (masked), label }' },
-          uncertain: { type: 'boolean', description: 'The account did not confirm: do not create another payout, SuyPay keeps checking' },
+          uncertain: { type: 'boolean', description: 'The account did not confirm: do not create another payout, Sarah keeps checking' },
           failure_code: { type: ['string', 'null'] }, failure_reason: { type: ['string', 'null'] }, paid_at: { type: ['string', 'null'], format: 'date-time' },
         },
       },
@@ -124,12 +124,12 @@ export const openapi = {
     '/payments/{id}/refund': { post: { summary: 'Refund (full or partial). Send Idempotency-Key to retry safely.', parameters: idParam, requestBody: json({ type: 'object', properties: { amount: { type: 'integer' }, reason: { type: 'string' } } }), responses: { 201: ok({ type: 'object', properties: { refund: ref('Refund'), payment: ref('Payment') } }) } } },
     '/payments/{id}/cancel': { post: { summary: 'Cancel a payment nobody paid yet (the Pix QR or boleto stops working)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/sync': { post: { summary: 'Re-fetch status from the provider', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
-    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (SuyPay Sandbox, or the Asaas, Inter or AbacatePay sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
+    '/payments/{id}/simulate': { post: { summary: 'Test mode: mark a payment as paid (Sarah Sandbox, or the Asaas, Inter or AbacatePay sandbox)', parameters: idParam, responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/fulfillment': { post: { summary: 'Record the delivery (tracking, delivered_at, access log, invoice): the strongest proof in a MED or chargeback. Sent fields replace the stored ones; access_log entries are appended', parameters: idParam, requestBody: json({ type: 'object', required: ['type'], properties: { type: { enum: ['physical', 'digital', 'service'] }, carrier: { type: 'string' }, tracking_code: { type: 'string' }, tracking_url: { type: 'string', format: 'uri' }, delivered_at: { type: 'string', format: 'date-time' }, delivered_to: { type: 'string' }, access_granted_at: { type: 'string', format: 'date-time' }, access_log: { type: 'array', maxItems: 30, items: { type: 'object', required: ['at', 'what'], properties: { at: { type: 'string', format: 'date-time' }, what: { type: 'string' }, ip: { type: 'string' } } } }, invoice_number: { type: 'string' }, invoice_url: { type: 'string', format: 'uri' }, customer_contact: { type: 'string' }, notes: { type: 'string' }, urls: { type: 'array', maxItems: 10, items: { type: 'string', format: 'uri' } } } }), responses: { 200: ok(ref('Payment')) } } },
     '/payments/{id}/simulate-dispute': { post: { summary: 'Test mode: open a MED/chargeback on a paid sandbox payment', parameters: idParam, responses: { 201: ok(ref('Dispute')) } } },
     '/cards/config': {
       get: { summary: 'Vault, publishable key and allowed sites for the card fields on your page (this mode)', responses: { 200: ok({ type: 'object', properties: { vault: { type: 'object', nullable: true, properties: { provider: { const: 'suypay' }, url: { type: 'string' }, script: { type: 'string' }, publishable_key: { type: 'string' }, allowed_origins: { type: 'array', items: { type: 'string' } } } } } }) } },
-      patch: { summary: 'Only these sites may show your card fields (empty list: any site). The SuyPay payment page is always kept', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['allowed_origins'], properties: { allowed_origins: { type: 'array', maxItems: 19, items: { type: 'string', example: 'https://loja.com.br' } } } } } } }, responses: { 200: ok({ type: 'object' }) } },
+      patch: { summary: 'Only these sites may show your card fields (empty list: any site). The Sarah payment page is always kept', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['allowed_origins'], properties: { allowed_origins: { type: 'array', maxItems: 19, items: { type: 'string', example: 'https://loja.com.br' } } } } } } }, responses: { 200: ok({ type: 'object' }) } },
     },
     '/cards': {
       get: { summary: 'List saved cards', parameters: ['customer_id', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Card') } } }) } },
@@ -191,7 +191,7 @@ export const openapi = {
         responses: { 201: ok(ref('Subaccount'), 'Created'), 400: ok(ref('Error'), 'A field the provider requires is missing (error.param)') },
       },
     },
-    '/subaccounts/{id}': { get: { summary: 'Retrieve a subaccount with totals and its recent split payments', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } }, patch: { summary: 'Change name or metadata in SuyPay', parameters: idParam, requestBody: json({ type: 'object' }), responses: { 200: ok(ref('Subaccount')) } } },
+    '/subaccounts/{id}': { get: { summary: 'Retrieve a subaccount with totals and its recent split payments', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } }, patch: { summary: 'Change name or metadata in Sarah', parameters: idParam, requestBody: json({ type: 'object' }), responses: { 200: ok(ref('Subaccount')) } } },
     '/subaccounts/{id}/sync': { post: { summary: 'Ask the provider for the subaccount status now', parameters: idParam, responses: { 200: ok(ref('Subaccount')) } } },
     '/subaccounts/{id}/onboarding-link': { post: { summary: 'Link where the owner proves identity and sends documents (Pagar.me KYC, Asaas)', parameters: idParam, responses: { 200: ok({ type: 'object', properties: { url: { type: 'string' }, expires_at: { type: 'string' } } }) } } },
     '/subaccounts/{id}/balance': { get: { summary: 'Balance of the subaccount', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },

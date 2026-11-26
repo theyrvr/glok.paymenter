@@ -16,13 +16,14 @@ import { providers } from '../providers/index.js'
 import { serializeAccount, serializePayment } from '../services/serialize.js'
 import { balances, serializePayout } from '../services/payouts.js'
 import { listOf, pageOf } from '../lib/page.js'
+import { requireBillingFeature, type BillingFeature } from '../services/billing.js'
 
 /** limit and page of a list tool, checked like the API's (lib/page.ts) */
 const mcpPage = (q: any, def: number) => pageOf({ limit: q.limit === undefined ? undefined : String(q.limit), page: q.page === undefined ? undefined : String(q.page) }, { def })
 import { serializeSubaccount } from '../services/subaccounts.js'
 
 /**
- * SuyPay MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
+ * Sarah MCP server — Model Context Protocol over Streamable HTTP (stateless, JSON responses).
  * POST /mcp with JSON-RPC 2.0; auth with the same API key as the REST API.
  */
 const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
@@ -33,6 +34,7 @@ type Tool = {
   description: string
   inputSchema: Record<string, unknown>
   annotations?: Record<string, boolean>
+  billingFeature?: BillingFeature
   run: (auth: AuthCtx, args: any) => Promise<unknown>
 }
 
@@ -43,7 +45,7 @@ const tools: Tool[] = [
   {
     name: 'create_payment',
     title: 'Create payment',
-    description: 'Create a Pix, boleto or card charge. For a Pix charge with a due date (CobV), provide pix_due_date. SuyPay routes it to a compatible gateway with automatic failover. Amount in cents (BRL). Returns the payment with next_action and payment_url.',
+    description: 'Create a Pix, boleto or card charge. For a Pix charge with a due date (CobV), provide pix_due_date. Sarah routes it to a compatible gateway with automatic failover. Amount in cents (BRL). Returns the payment with next_action and payment_url.',
     inputSchema: obj({
       method: { type: 'string', enum: ['pix', 'boleto', 'card'] },
       amount: { type: 'integer', minimum: 1, description: 'Cents. 1990 = R$ 19,90' },
@@ -54,7 +56,7 @@ const tools: Tool[] = [
         ip: { type: 'string', description: "Buyer's IP, used against fraud. Leave out if you don't know it" },
       }, ['name']),
       card_token: { type: 'string', description: "For card: token from the account's own card form (only that account can charge it)" },
-      card_id: { type: 'string', description: 'For card: a card saved in SuyPay (card_..., see list_cards). Any account that takes saved cards can charge it, with failover' },
+      card_id: { type: 'string', description: 'For card: a card saved in Sarah (card_..., see list_cards). Any account that takes saved cards can charge it, with failover' },
       installments: { type: 'integer', minimum: 1, maximum: 21 },
       expires_in_minutes: { type: 'integer', minimum: 5 },
       pix_due_date: { type: 'string', format: 'date', description: 'Optional Pix CobV due date (YYYY-MM-DD); only valid with Pix. Asaas QR codes remain valid for up to 12 months after due date; Efí, Inter and Woovi are configured with zero extra days. Woovi requires the customer CPF/CNPJ and full address.' },
@@ -66,7 +68,9 @@ const tools: Tool[] = [
       idempotency_key: { type: 'string' },
       application_fee_amount: { type: 'integer', minimum: 0, description: 'OAuth apps only: your fee on this sale in cents, up to what the company accepted (default: all of it).' },
     }, ['method', 'amount', 'customer']),
+    billingFeature: 'payments',
     run: async (a, args) => {
+      if (args.splits?.length) await requireBillingFeature(a.orgId, 'subaccounts')
       if (args.splits?.length && !a.perms.has('subaccounts.manage')) throw new ApiError(403, 'permission', 'Esta credencial não divide pagamentos.')
       if (args.card_id && !a.perms.has('payments.create')) throw new ApiError(403, 'permission', 'Esta credencial não cobra cartão salvo.')
       const { card_token, card_id, installments, idempotency_key, ...rest } = args
@@ -89,6 +93,7 @@ const tools: Tool[] = [
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
       idempotency_key: { type: 'string' },
     }, ['amount', 'customer']),
+    billingFeature: 'payments',
     run: async (a, args) => {
       const { idempotency_key, ...rest } = args
       const input = createPaymentSchema.parse(rest)
@@ -112,7 +117,7 @@ const tools: Tool[] = [
   {
     name: 'simulate_test_payment',
     title: 'Confirm a sandbox payment',
-    description: 'Confirm a pending test payment through the SuyPay test account or the sandbox endpoint of the account (Asaas, Inter, AbacatePay). Requires a test API key. Other providers must use their own documented sandbox flow.',
+    description: 'Confirm a pending test payment through the Sarah test account or the sandbox endpoint of the account (Asaas, Inter, AbacatePay). Requires a test API key. Other providers must use their own documented sandbox flow.',
     inputSchema: obj({ id: { type: 'string', description: 'pay_... payment id' } }, ['id']),
     run: async (a, { id }) => {
       if (a.mode !== 'test') throw new ApiError(400, 'invalid_request', 'Use uma chave de teste para simular pagamentos.')
@@ -149,7 +154,7 @@ const tools: Tool[] = [
   {
     name: 'record_fulfillment',
     title: 'Record delivery',
-    description: 'Record how a paid sale was delivered (shipping tracking, delivered_at, digital access log, invoice). It is the strongest proof if the customer opens a MED (Pix) or chargeback: SuyPay puts it in the defense and the dossier. type: physical | digital | service. Dates in ISO 8601.',
+    description: 'Record how a paid sale was delivered (shipping tracking, delivered_at, digital access log, invoice). It is the strongest proof if the customer opens a MED (Pix) or chargeback: Sarah puts it in the defense and the dossier. type: physical | digital | service. Dates in ISO 8601.',
     inputSchema: obj({
       id: { type: 'string' }, type: { type: 'string', enum: ['physical', 'digital', 'service'] }, carrier: { type: 'string' }, tracking_code: { type: 'string' }, tracking_url: { type: 'string' },
       delivered_at: { type: 'string' }, delivered_to: { type: 'string' }, access_granted_at: { type: 'string' },
@@ -213,7 +218,7 @@ const tools: Tool[] = [
   {
     name: 'create_pix_automatic',
     title: 'Create subscription (Pix Automático or card)',
-    description: 'Start a subscription. method "pix_automatic" (default): returns approval.qr_code; the customer scans it in the bank app, pays the first cycle and authorizes the next ones (accounts with Pix Automático, see list_providers; CPF/CNPJ required, some accounts also the full address). method "card" with card_id: charges a card saved in SuyPay (see list_cards) now and on every cycle. method "card" without card_id: returns approval.url, a card-only page where the customer types the card and pays the first cycle; the card is saved and the next cycles are charged by SuyPay. Cards go through any account that takes saved cards, with failover; failed cycles are retried 3 times, 2 days apart, then the subscription turns past_due.',
+    description: 'Start a subscription. method "pix_automatic" (default): returns approval.qr_code; the customer scans it in the bank app, pays the first cycle and authorizes the next ones (accounts with Pix Automático, see list_providers; CPF/CNPJ required, some accounts also the full address). method "card" with card_id: charges a card saved in Sarah (see list_cards) now and on every cycle. method "card" without card_id: returns approval.url, a card-only page where the customer types the card and pays the first cycle; the card is saved and the next cycles are charged by Sarah. Cards go through any account that takes saved cards, with failover; failed cycles are retried 3 times, 2 days apart, then the subscription turns past_due.',
     inputSchema: obj({
       method: { type: 'string', enum: ['pix_automatic', 'card'] },
       card_id: { type: 'string', description: 'Optional for method "card": a saved card. Without it the customer types the card on approval.url' },
@@ -228,12 +233,13 @@ const tools: Tool[] = [
       provider_account_id: { type: 'string', description: 'Force one connected account. Default: the cheapest able one (card: the routing rules)' },
       metadata: { type: 'object', additionalProperties: { type: 'string' } },
     }, ['customer', 'frequency']),
+    billingFeature: 'recurring',
     run: (a, args) => createSubscription(a.orgId, a.mode, createSubscriptionSchema.parse(args)),
   },
   {
     name: 'list_cards',
     title: 'List saved cards',
-    description: 'Cards saved in SuyPay (card_...): brand, last 4 digits, expiry and customer. Never the number. Filter by customer_id.',
+    description: 'Cards saved in Sarah (card_...): brand, last 4 digits, expiry and customer. Never the number. Filter by customer_id.',
     inputSchema: obj({ customer_id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, page: { type: 'integer', minimum: 1, maximum: 1000, description: 'Page number, from 1. has_more says if there is a next one.' } }),
     annotations: { readOnlyHint: true },
     run: (a, q) => listCards(a.orgId, a.mode, { customer_id: q.customer_id, limit: String(q.limit ?? 20), page: q.page && String(q.page) }),
@@ -257,8 +263,9 @@ const tools: Tool[] = [
   {
     name: 'charge_pix_automatic',
     title: 'Charge a subscription cycle',
-    description: 'Charge a cycle now. Card: the saved card is charged at once (also how a past_due subscription comes back). Pix Automático: creates the next cycle on accounts where SuyPay creates the cycles; due_date must be 2 to 10 business days ahead. Fixed amounts are charged automatically; use this for variable amounts.',
+    description: 'Charge a cycle now. Card: the saved card is charged at once (also how a past_due subscription comes back). Pix Automático: creates the next cycle on accounts where Sarah creates the cycles; due_date must be 2 to 10 business days ahead. Fixed amounts are charged automatically; use this for variable amounts.',
     inputSchema: obj({ id: { type: 'string' }, amount: { type: 'integer' }, due_date: { type: 'string', description: 'YYYY-MM-DD' } }, ['id']),
+    billingFeature: 'recurring',
     run: (a, { id, ...rest }) => chargeSubscription(a.orgId, id, chargeSchema.parse(rest)),
   },
   {
@@ -280,14 +287,14 @@ const tools: Tool[] = [
   {
     name: 'submit_dispute_evidence',
     title: 'Answer a dispute',
-    description: 'Send the merchant defense for a dispute (dp_...): a short explanation and public links to proof (invoice, delivery, chat). SuyPay usually sends one by itself when the dispute arrives (auto_defense in list_disputes). Only accounts with dispute_evidence in list_providers take it by API; each has its own text size and link rules, checked before sending. Confirm the text with the user first.',
+    description: 'Send the merchant defense for a dispute (dp_...): a short explanation and public links to proof (invoice, delivery, chat). Sarah usually sends one by itself when the dispute arrives (auto_defense in list_disputes). Only accounts with dispute_evidence in list_providers take it by API; each has its own text size and link rules, checked before sending. Confirm the text with the user first.',
     inputSchema: obj({ id: { type: 'string' }, text: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } } }, ['id', 'text']),
     run: (a, { id, ...rest }) => submitEvidence(a.orgId, id, evidenceSchema.parse(rest)),
   },
   {
     name: 'get_dispute_proofs',
     title: 'Proofs of a disputed sale',
-    description: 'What SuyPay can prove for a dispute (dp_...): each proof (paid, buyer identified, page visit, receipt viewed, delivery...) with ok/missing and a tip, the Central Bank rule that applies to the reason, and the public dossier URL sent with the defense. Use record_fulfillment to add a missing delivery.',
+    description: 'What Sarah can prove for a dispute (dp_...): each proof (paid, buyer identified, page visit, receipt viewed, delivery...) with ok/missing and a tip, the Central Bank rule that applies to the reason, and the public dossier URL sent with the defense. Use record_fulfillment to add a missing delivery.',
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { readOnlyHint: true },
     run: (a, { id }) => disputeProofs(a.orgId, id),
@@ -385,8 +392,9 @@ const tools: Tool[] = [
   {
     name: 'run_reconciliation',
     title: 'Run reconciliation',
-    description: 'Compare SuyPay records with each gateway for the last N days; fixes status drift from missed webhooks and reports fee divergences.',
+    description: 'Compare Sarah records with each gateway for the last N days; fixes status drift from missed webhooks and reports fee divergences.',
     inputSchema: obj({ days: { type: 'integer', minimum: 1, maximum: 31 } }),
+    billingFeature: 'reconciliation',
     run: async (a, { days = 7 }) => {
       const r = await runReconciliation(a.orgId, new Date(Date.now() - days * 86400_000), new Date())
       return { id: r.id, summary: r.summary, items: (r.items as unknown[]).slice(0, 50) }
@@ -405,8 +413,8 @@ async function handle(msg: any, auth: AuthCtx) {
       return rpc(id, {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'suypay', title: 'SuyPay Payments', version: '1.2.0' },
-        instructions: `SuyPay orchestrates Brazilian payment accounts (${Object.values(providers).filter((p) => p.id !== 'sandbox').map((p) => p.name).join(', ')}). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment (or a payment link, where the customer picks the method) and share payment_url with the customer. For subscriptions (Pix Automático or card) use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
+        serverInfo: { name: 'suypay', title: 'Sarah Payments', version: '1.2.0' },
+        instructions: `Sarah orchestrates Brazilian payment accounts (${Object.values(providers).filter((p) => p.id !== 'sandbox').map((p) => p.name).join(', ')}). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment (or a payment link, where the customer picks the method) and share payment_url with the customer. For subscriptions (Pix Automático or card) use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
       })
     }
     case 'ping':
@@ -417,6 +425,7 @@ async function handle(msg: any, auth: AuthCtx) {
       const tool = tools.find((t) => t.name === params?.name && allowedForScope(auth, t.name))
       if (!tool) return rpcError(id, -32602, `Unknown tool ${params?.name}`)
       try {
+        if (tool.billingFeature) await requireBillingFeature(auth.orgId, tool.billingFeature)
         const out = await tool.run(auth, params.arguments ?? {})
         return rpc(id, { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }], structuredContent: out, isError: false })
       } catch (e) {
@@ -438,10 +447,10 @@ const paths = ['/mcp', '/api/mcp']
 for (const p of paths) {
   mcp.post(p, async (c) => {
     const key = c.req.header('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
-    const auth = await resolveBearer(key, c.req.header('suypay-mode')).catch(() => null)
+    const auth = await resolveBearer(key, c.req.header('sarah-mode') ?? c.req.header('suypay-mode')).catch(() => null)
     if (!auth) {
       c.header('WWW-Authenticate', 'Bearer realm="suypay", error="invalid_token"')
-      return c.json(rpcError(null, -32001, 'Unauthorized: pass a SuyPay API key (suy_...) or an OAuth access token (suy_oat_...) as Authorization: Bearer'), 401)
+      return c.json(rpcError(null, -32001, 'Unauthorized: pass a Sarah API key (suy_...) or an OAuth access token (suy_oat_...) as Authorization: Bearer'), 401)
     }
     let body: any
     try { body = await c.req.json() } catch { return c.json(rpcError(null, -32700, 'Parse error'), 400) }

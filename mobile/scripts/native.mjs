@@ -125,7 +125,7 @@ if (platform === 'android') {
   if (!/<style name="AppTheme.NoActionBarLaunch"[\s\S]*?<\/style>/.test(st)) throw new Error('styles.xml: não achei AppTheme.NoActionBarLaunch')
   // No title bar, ever. Capacitor's template gives the application theme (AppTheme) an action bar with the app's name;
   // any window that falls back to it (the activity before its own theme is set, a system dialog of the app) showed
-  // a "SuyPay" bar on top of the panel. The panel draws its own top bar.
+  // a "Sarah" bar on top of the panel. The panel draws its own top bar.
   const noBar = `<style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
@@ -173,7 +173,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // No title bar of any kind: the window's own (Android draws one with the app's name when the window is made
-        // under a theme that allows it) and AppCompat's. Both sat over the panel's top bar, leaving only "SuyPay".
+        // under a theme that allows it) and AppCompat's. Both sat over the panel's top bar, leaving only "Sarah".
         supportRequestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         registerPlugin(AppUpdater.class);
         super.onCreate(savedInstanceState);
@@ -346,7 +346,7 @@ public class AppUpdateReceiver extends BroadcastReceiver {
 
   const manifest = at('android/app/src/main/AndroidManifest.xml')
   ensure(manifest, 'default_notification_icon', `
-        <!-- SuyPay: sale notifications (FCM) -->
+        <!-- Sarah: sale notifications (FCM) -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_suypay" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/suypay_brand" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="vendas" />
@@ -359,7 +359,7 @@ public class AppUpdateReceiver extends BroadcastReceiver {
   ensure(manifest, 'POST_NOTIFICATIONS', `    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n`, /<\/manifest>/)
   // the GitHub sign-in happens in Chrome and comes back here (com.suypay.app://auth, see server/routes/auth.ts)
   ensure(manifest, 'android:scheme="com.suypay.app"', `
-            <!-- SuyPay: back from the sign-in in the browser -->
+            <!-- Sarah: back from the sign-in in the browser -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -378,7 +378,7 @@ if (platform === 'ios') {
   // the push token reaches the Firebase plugin (capacitor-firebase/messaging README, iOS)
   const delegate = join(app, 'AppDelegate.swift')
   ensure(delegate, 'capacitorDidRegisterForRemoteNotifications', `
-    // SuyPay: the APNs token goes to the Firebase plugin, which trades it for the FCM token the server sends to
+    // Sarah: the APNs token goes to the Firebase plugin, which trades it for the FCM token the server sends to
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
     }

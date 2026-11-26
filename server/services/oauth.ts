@@ -11,7 +11,7 @@ import { appSecretOf, appWebhookSecret, endpointSecret } from '../lib/secrets.js
 import { appFeeSchema, describeFee } from './appfees.js'
 
 /**
- * OAuth 2.1 for apps other people build on SuyPay (a Discord sales bot, a store plugin, an AI agent). A company
+ * OAuth 2.1 for apps other people build on Sarah (a Discord sales bot, a store plugin, an AI agent). A company
  * authorizes the app on oauth.<domain>; the app gets a token that does only what was approved.
  *
  * - Authorization code with PKCE (S256), always, for every client. The redirect_uri must match one registered exactly.
@@ -31,7 +31,7 @@ const ACCESS_TTL = 3600
 const REFRESH_TTL = 90 * 86400
 const CODE_TTL = 120
 
-// glk_: tokens issued before the rename to SuyPay
+// glk_: tokens issued before the rename to Sarah
 const ACCESS_RE = /^(?:suy|glk)_oat_[A-Za-z0-9]{40}$/
 const REFRESH_RE = /^(?:suy|glk)_ort_[A-Za-z0-9]{48}$/
 
@@ -46,7 +46,7 @@ function redirectProblem(u: string) {
   return null
 }
 
-/** A public https address, not one inside a private network: SuyPay calls it from its servers */
+/** A public https address, not one inside a private network: Sarah calls it from its servers */
 export function webhookUrlProblem(u: string) {
   let url: URL
   try { url = new URL(u) } catch { return 'Endereço inválido.' }
@@ -248,7 +248,7 @@ export function errorRedirect(q: Pick<AuthorizeQuery, 'redirect_uri' | 'state'>,
 }
 
 /**
- * Check an authorization request. A wrong client or redirect_uri is never redirected to (that would make SuyPay an
+ * Check an authorization request. A wrong client or redirect_uri is never redirected to (that would make Sarah an
  * open redirect); anything else goes back to the app as an OAuth error.
  */
 export async function checkAuthorizeRequest(q: AuthorizeQuery) {

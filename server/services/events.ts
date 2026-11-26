@@ -25,7 +25,7 @@ export const EVENT_TYPES: EventType[] = [
 const BACKOFF_MIN = [1, 5, 30, 120, 360, 720, 1440] // minutes between attempts
 const MAX_ATTEMPTS = BACKOFF_MIN.length + 1
 
-/** Signs like Stripe: SuyPay-Signature: t=<unix>,v1=<hex hmac of "t.body"> */
+/** Signs like Stripe: Sarah-Signature (and legacy SuyPay-Signature): t=<unix>,v1=<hex hmac of "t.body"> */
 export function sign(secret: string, body: string, t = Math.floor(Date.now() / 1000)) {
   return `t=${t},v1=${hmacHex(secret, `${t}.${body}`)}`
 }
@@ -38,7 +38,7 @@ export async function emit(orgId: string, type: EventType, data: unknown, opts: 
     data: data as any, raw: (opts.raw ?? null) as any, created_at: new Date(),
   }
   await sql`insert into events ${sql(evt)}`
-  // "ping" is SuyPay's own note (a webhook for a payment we don't know): kept in the log, never sent out
+  // "ping" is Sarah's own note (a webhook for a payment we don't know): kept in the log, never sent out
   if (type === 'ping') return evt
   await publish(orgId, type, data, opts.paymentId, mode)
   // the phone app (sale, dispute, payout): a few seconds at most, never failing the event
@@ -75,8 +75,8 @@ async function modeOf(data: any, paymentId?: string): Promise<'test' | 'live' | 
 const PAID_TYPES = new Set(['payment.succeeded', 'payment.partially_refunded', 'payment.refunded'])
 
 /**
- * SuyPay's own numbers (the landing page shows them): each real sale counted once, the first time it is seen paid.
- * Test mode and the SuyPay test account never count.
+ * Sarah's own numbers (the landing page shows them): each real sale counted once, the first time it is seen paid.
+ * Test mode and the Sarah test account never count.
  */
 async function countPaid(p: any) {
   if (p?.mode !== 'live' || !p.paid_at || !p.id || p.provider === 'sandbox' || typeof p.amount !== 'number') return
@@ -101,9 +101,18 @@ export async function deliver(deliveryId: string) {
   let code: number | null = null
   let text = ''
   try {
+    const signature = sign(secretOf({ id: d.endpoint_id, org_id: d.org_id, secret: d.secret }), body)
     const res = await fetch(d.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'SuyPay-Webhooks/1.0', 'SuyPay-Signature': sign(secretOf({ id: d.endpoint_id, org_id: d.org_id, secret: d.secret }), body), 'SuyPay-Event-Id': d.evt_id },
+      headers: {
+        'Content-Type': 'application/json',
+        // Keep the previous user agent exactly: some receivers use it as an allow-list signal.
+        'User-Agent': 'SuyPay-Webhooks/1.0',
+        'Sarah-Signature': signature,
+        'Sarah-Event-Id': d.evt_id,
+        'SuyPay-Signature': signature,
+        'SuyPay-Event-Id': d.evt_id,
+      },
       body,
       signal: AbortSignal.timeout(8000),
     })

@@ -1,4 +1,4 @@
-// The SuyPay computer app (Windows and Linux): a window on the panel itself (dash.suypay.com), always current like the
+// The Sarah computer app (Windows and Linux): a window on the panel itself (dash.sarah.rest), always current like the
 // phone app (mobile/). What only a desktop app does lives here: the GitHub sign-in through the system browser and back
 // to a local port, system notifications, the tray, self-update from R2 (electron-updater) and the Discord status.
 //
@@ -14,18 +14,18 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const pkg = require('./package.json')
 
-const DASH = process.env.SUYPAY_DASH_URL || 'https://dash.suypay.com'
+const DASH = process.env.SUYPAY_DASH_URL || 'https://dash.sarah.rest'
 const dashHost = new URL(DASH).hostname
 /** api.<domain> next to dash.<domain>: the panel calls it, and the sign-in starts on it */
 const apiHost = dashHost.startsWith('dash.') ? dashHost.replace(/^dash\./, 'api.') : dashHost
 const OWN = new Set([dashHost, apiHost])
 const SITE = dashHost.startsWith('dash.') ? `https://www.${dashHost.slice(5)}` : DASH
-/** The Discord application whose name shows as "Jogando SuyPay" (desktop/README.md). Empty: no Discord status. */
+/** The Discord application whose name shows as "Jogando Sarah" (desktop/README.md). Empty: no Discord status. */
 const DISCORD_CLIENT_ID = process.env.SUYPAY_DISCORD_CLIENT_ID || pkg.suypay?.discordClientId || ''
 const ICON = path.join(__dirname, 'assets', 'icon.png')
 
 // the panel knows it is inside the app before any script of it runs (index.html): no landing, the system's theme
-app.userAgentFallback = `${app.userAgentFallback} SuyPayApp SuyPayDesktop/${app.getVersion()}`
+app.userAgentFallback = `${app.userAgentFallback} SarahApp SuyPayApp SarahDesktop/${app.getVersion()} SuyPayDesktop/${app.getVersion()}`
 if (process.platform === 'win32') app.setAppUserModelId('com.suypay.app')
 // Windows 11's Fluent scrollbars are drawn by the system and skip the panel's own (design/tokens.css): the classic
 // ones, which take the panel's style, like in Chrome
@@ -76,7 +76,7 @@ function show() {
 function createWindow() {
   const bg = nativeTheme.shouldUseDarkColors ? '#0c0b0d' : '#fbf8f9'
   win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 380, minHeight: 560, show: false, title: 'SuyPay', icon: ICON,
+    width: 1280, height: 820, minWidth: 380, minHeight: 560, show: false, title: 'Sarah', icon: ICON,
     backgroundColor: bg, autoHideMenuBar: true,
     // no system title bar on Windows and Linux: titlebar.html is ours (minimize, maximize, close) in the panel's
     // colors. Windows keeps its resize borders, snap and shadow.
@@ -123,7 +123,7 @@ function createWindow() {
       e.preventDefault()
       win?.hide()
       // said once, so closing the window never looks like the avisos stopped
-      if (!settings.toldBackground) { settings.toldBackground = true; save(); notify({ title: 'A SuyPay continua aberta', body: tray ? 'Os avisos de venda seguem chegando. Para sair de vez, use o ícone da SuyPay perto do relógio.' : 'Os avisos de venda seguem chegando. Abra a SuyPay de novo para ver a janela.' }) }
+      if (!settings.toldBackground) { settings.toldBackground = true; save(); notify({ title: 'A Sarah continua aberta', body: tray ? 'Os avisos de venda seguem chegando. Para sair de vez, use o ícone da Sarah perto do relógio.' : 'Os avisos de venda seguem chegando. Abra a Sarah de novo para ver a janela.' }) }
     }
   })
   // the bar's buttons follow the window: restore icon when maximized, dimmed when another window has the focus
@@ -134,9 +134,9 @@ function createWindow() {
 
 /* ── sign-in: the browser comes back to a one-time port on 127.0.0.1 (server/routes/auth.ts) ── */
 let authServer = null
-const DONE_PAGE = (ok) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SuyPay</title>
+const DONE_PAGE = (ok) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sarah</title>
 <style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:#0c0b0d;color:#f4eef1}@media(prefers-color-scheme:light){body{background:#fbf8f9;color:#140f12}}main{text-align:center;padding:24px}h1{font-size:22px;margin:0 0 8px}p{margin:0;opacity:.7}</style>
-<main><h1>${ok ? 'Pronto, pode voltar para o app' : 'Não deu para entrar'}</h1><p>${ok ? 'A SuyPay já está abrindo. Esta aba pode ser fechada.' : 'Volte para o app e tente de novo.'}</p></main></html>`
+<main><h1>${ok ? 'Pronto, pode voltar para o app' : 'Não deu para entrar'}</h1><p>${ok ? 'A Sarah já está abrindo. Esta aba pode ser fechada.' : 'Volte para o app e tente de novo.'}</p></main></html>`
 
 function authPort() {
   if (authServer) { authServer.close(); authServer = null }
@@ -190,8 +190,8 @@ async function pushPresence() {
     if (!presence || !win?.isVisible()) return void (await rpc.user?.clearActivity())
     await rpc.user?.setActivity({
       details: 'Cuidando das vendas', state: presence.section, startTimestamp: startedAt,
-      largeImageKey: `${SITE}/app-icon-512.png`, largeImageText: 'SuyPay', instance: false,
-      buttons: [{ label: 'Conhecer a SuyPay', url: SITE }],
+      largeImageKey: `${SITE}/app-icon-512.png`, largeImageText: 'Sarah', instance: false,
+      buttons: [{ label: 'Conhecer a Sarah', url: SITE }],
     })
   } catch { /* Discord went away mid-call: "disconnected" brings it back */ }
 }
@@ -210,9 +210,9 @@ function createTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32 }))
   } catch { tray = null; return }
-  tray.setToolTip('SuyPay')
+  tray.setToolTip('Sarah')
   const menu = () => Menu.buildFromTemplate([
-    { label: 'Abrir a SuyPay', click: show },
+    { label: 'Abrir a Sarah', click: show },
     ...(DISCORD_CLIENT_ID ? [{ label: 'Mostrar no Discord', type: 'checkbox', checked: settings.discord, click: (i) => { void setDiscord(i.checked); tray?.setContextMenu(menu()) } }] : []),
     { label: 'Continuar recebendo avisos com a janela fechada', type: 'checkbox', checked: settings.background, click: (i) => { settings.background = i.checked; save(); tray?.setContextMenu(menu()) } },
     { label: 'Abrir ao ligar o computador', type: 'checkbox', checked: settings.login, click: (i) => { setLogin(i.checked); tray?.setContextMenu(menu()) } },
@@ -252,9 +252,9 @@ function whenIdle() {
 function checkUpdates(byHand = false) {
   if (!app.isPackaged) return
   autoUpdater.checkForUpdates().then((r) => {
-    if (byHand && !r?.isUpdateAvailable) void dialog.showMessageBox({ type: 'info', title: 'SuyPay', message: 'Você já está na versão mais nova.', detail: `Versão ${app.getVersion()}` })
+    if (byHand && !r?.isUpdateAvailable) void dialog.showMessageBox({ type: 'info', title: 'Sarah', message: 'Você já está na versão mais nova.', detail: `Versão ${app.getVersion()}` })
   }).catch(() => {
-    if (byHand) void dialog.showMessageBox({ type: 'warning', title: 'SuyPay', message: 'Não deu para procurar atualização agora.', detail: 'Confira a internet e tente de novo.' })
+    if (byHand) void dialog.showMessageBox({ type: 'warning', title: 'Sarah', message: 'Não deu para procurar atualização agora.', detail: 'Confira a internet e tente de novo.' })
   })
 }
 autoUpdater.autoDownload = true
@@ -265,7 +265,7 @@ autoUpdater.on('update-downloaded', async (info) => {
   if (asked) return
   asked = true
   const { response } = await dialog.showMessageBox({
-    type: 'info', buttons: ['Reiniciar agora', 'Depois'], defaultId: 0, cancelId: 1, title: 'SuyPay',
+    type: 'info', buttons: ['Reiniciar agora', 'Depois'], defaultId: 0, cancelId: 1, title: 'Sarah',
     message: `A versão ${info.version} está pronta`, detail: canSilent ? 'Reinicie para usar. Se preferir, ela entra sozinha quando você deixar a janela de lado.' : 'Reinicie para usar. Se preferir, ela entra sozinha da próxima vez que o app fechar.',
   })
   if (response === 0) installNow()
@@ -281,7 +281,7 @@ function setLogin(on) {
     // an AppImage moves with its file: the path it runs from now is the one to start
     const exe = process.env.APPIMAGE || process.execPath
     try {
-      if (on) { fs.mkdirSync(path.dirname(autostartFile()), { recursive: true }); fs.writeFileSync(autostartFile(), `[Desktop Entry]\nType=Application\nName=SuyPay\nExec="${exe.replace(/"/g, '\\"')}" --hidden\nIcon=suypay\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`) }
+      if (on) { fs.mkdirSync(path.dirname(autostartFile()), { recursive: true }); fs.writeFileSync(autostartFile(), `[Desktop Entry]\nType=Application\nName=Sarah\nExec="${exe.replace(/"/g, '\\"')}" --hidden\nIcon=suypay\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`) }
       else fs.rmSync(autostartFile(), { force: true })
     } catch { /* read-only home: the box stays as asked, nothing starts */ }
   } else app.setLoginItemSettings({ openAtLogin: on, args: on ? ['--hidden'] : [] })
@@ -303,7 +303,7 @@ function device() {
 const shown = new Map()
 function notify(n) {
   if (!Notification.isSupported() || !n?.title) return
-  // silent = a sale: the panel already rang the SuyPay sale sound (lib/sound.ts), the system's would ring over it
+  // silent = a sale: the panel already rang the Sarah sale sound (lib/sound.ts), the system's would ring over it
   if (n.tag) shown.get(n.tag)?.close()
   const note = new Notification({ title: n.title.slice(0, 120), body: (n.body ?? '').slice(0, 300), icon: ICON, silent: n.silent === true, timeoutType: 'default' })
   if (n.tag) { shown.set(n.tag, note); note.on('close', () => { if (shown.get(n.tag) === note) shown.delete(n.tag) }) }

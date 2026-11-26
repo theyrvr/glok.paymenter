@@ -2,9 +2,9 @@
   "name": "suypay-desktop",
   "private": true,
   "version": "1.0.0",
-  "description": "SuyPay para Windows e Linux: o painel, com avisos de venda, atualização automática e status no Discord.",
-  "author": "SuyPay",
-  "homepage": "https://www.suypay.com",
+  "description": "Sarah para Windows e Linux: o painel, com avisos de venda, atualização automática e status no Discord.",
+  "author": "Sarah",
+  "homepage": "https://www.sarah.rest",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
@@ -24,8 +24,8 @@
   },
   "build": {
     "appId": "com.suypay.app",
-    "productName": "SuyPay",
-    "copyright": "© SuyPay",
+    "productName": "Sarah",
+    "copyright": "© Sarah",
     "files": [
       "main.cjs",
       "preload.cjs",
@@ -49,13 +49,13 @@
         }
       ],
       "icon": "assets/icon.png",
-      "artifactName": "SuyPay-Setup-${version}.${ext}"
+      "artifactName": "Sarah-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "SuyPay",
-      "uninstallDisplayName": "SuyPay"
+      "shortcutName": "Sarah",
+      "uninstallDisplayName": "Sarah"
     },
     "linux": {
       "target": [
@@ -74,14 +74,14 @@
       ],
       "icon": "assets/icon.png",
       "category": "Office",
-      "maintainer": "SuyPay <seguranca@suypay.com>",
+      "maintainer": "Sarah <seguranca@suypay.com>",
       "synopsis": "Pagamentos por todas as suas contas",
-      "artifactName": "SuyPay-${version}-${arch}.${ext}",
+      "artifactName": "Sarah-${version}-${arch}.${ext}",
       "executableName": "suypay"
     },
     "publish": {
       "provider": "generic",
-      "url": "https://www.suypay.com/app/desktop"
+      "url": "https://www.sarah.rest/app/desktop"
     }
   }
 }

@@ -17,7 +17,7 @@ export interface IntegrationPayment {
   paid_at: string | null
   created_at: string
   updated_at: string
-  /** Buyer's IP and browser, when the sale was made through SuyPay's payment page */
+  /** Buyer's IP and browser, when the sale was made through Sarah's payment page */
   client?: { ip?: string | null; user_agent?: string | null }
 }
 

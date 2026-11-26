@@ -3,7 +3,7 @@ import type { Context, Next } from 'hono'
 import { sql } from './db.js'
 import { appPublicKey, signingKey } from './keys.js'
 
-// App ↔ vault: every private request is signed by the SuyPay app (Ed25519) over
+// App ↔ vault: every private request is signed by the Sarah app (Ed25519) over
 //   "<timestamp>.<METHOD>.<path with query>.<sha256 of body>"
 // and every answer is signed by the vault over "<timestamp>.<sha256 of body>". The vault holds only the app's public
 // key, the app only the vault's: a leak of either side's config can't forge the other side. TLS stays underneath.

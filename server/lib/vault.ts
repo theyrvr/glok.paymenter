@@ -2,8 +2,8 @@ import { createHash, createPrivateKey, createPublicKey, sign, verify, type KeyOb
 import type { Environment } from '../providers/types.js'
 import { redis } from './redis.js'
 
-// Client of SuyPay's own card vault (vault/ in this repo, a separate Vercel project with its own database and keys).
-// The buyer types the card into the vault's frame (suy.js), which hands back a token (tok_...). SuyPay keeps only
+// Client of Sarah's own card vault (vault/ in this repo, a separate service with its own database and keys).
+// The buyer types the card into the vault's frame (suy.js), which hands back a token (tok_...). Sarah keeps only
 // that id and what is safe to show. To charge, the request to the account goes through the vault's proxy with
 // expressions in place of the card data; the vault fills them in, so the number never reaches this app (PCI SAQ A
 // for the app; the vault is the cardholder data environment). Requests are signed with the app's Ed25519 key and
@@ -60,7 +60,7 @@ async function call(env: Environment, method: string, path: string, body?: unkno
   return json
 }
 
-/** The vault's id for a SuyPay company in one mode */
+/** The vault's id for a Sarah company in one mode */
 export const vaultMerchant = (orgId: string, mode: 'test' | 'live') => `${mode}_${orgId}`
 
 type VaultMerchant = { publishable_key: string; allowed_origins: string[] }
@@ -78,7 +78,7 @@ async function merchantOf(env: Environment, merchant: string): Promise<VaultMerc
 
 /**
  * Only these sites may hold the company's card fields (the vault sets frame-ancestors and checks the origin of each
- * token). Empty: any site. SuyPay's own payment page is always added by the caller.
+ * token). Empty: any site. Sarah's own payment page is always added by the caller.
  */
 export async function setAllowedOrigins(env: Environment, merchant: string, origins: string[]) {
   const m = await call(env, 'POST', '/v1/merchants', { id: merchant, allowed_origins: origins })

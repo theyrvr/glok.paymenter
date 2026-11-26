@@ -1,12 +1,19 @@
-/*! SuyPay Checkout — https://docs.suypay.com/checkout-embed
+/*! Sarah Checkout — https://docs.sarah.rest/checkout-embed
  * The payment page on top of the merchant's own site, without leaving it.
- *   <script src="https://suypay.com/checkout.js" defer></script>
- *   SuyPay.checkout({ url: payment.payment_url, onSuccess: function (r) { ... }, onClose: function (r) { ... } })
- * Or with no code: <button data-suypay-checkout="<payment_url>">Pagar</button>
+ *   <script src="https://www.sarah.rest/checkout.js" defer></script>
+ *   Sarah.checkout({ url: payment.payment_url, onSuccess: function (r) { ... }, onClose: function (r) { ... } })
+ * Or with no code: <button data-sarah-checkout="<payment_url>">Pagar</button>
+ * `SuyPay.checkout` and `data-suypay-checkout` remain supported for existing sites.
  * The page inside says only how the payment is going (status); the confirmation that counts is the webhook.
  */
 (function () {
-  if (window.SuyPay && window.SuyPay.checkout) return
+  // Sarah is the public name. Keep the original object too: storefronts may load an older utm.js or checkout.js
+  // from cache, and their integration must keep working while the brand changes.
+  var api = window.Sarah || window.SuyPay || {}
+  if (window.Sarah && window.SuyPay && window.Sarah !== window.SuyPay) Object.assign(api, window.SuyPay, window.Sarah)
+  window.Sarah = api
+  window.SuyPay = api
+  if (api.checkout) return
   var STYLE = 'suypay-checkout-style'
   var css = [
     '.suy-co{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:16px;background:rgba(8,5,8,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:suy-co-in .22s cubic-bezier(.25,1,.5,1)}',
@@ -25,13 +32,13 @@
   var current = null
 
   function checkout(opts) {
-    if (!opts || !opts.url) throw new Error('SuyPay.checkout: url (o payment_url da cobrança) é obrigatório')
+    if (!opts || !opts.url) throw new Error('Sarah.checkout: url (o payment_url da cobrança) é obrigatório')
     var url
-    try { url = new URL(opts.url, location.href) } catch (e) { throw new Error('SuyPay.checkout: url inválida') }
-    if (url.protocol !== 'https:' && url.hostname !== 'localhost' && !/\.localhost$/.test(url.hostname)) throw new Error('SuyPay.checkout: use o payment_url (https)')
+    try { url = new URL(opts.url, location.href) } catch (e) { throw new Error('Sarah.checkout: url inválida') }
+    if (url.protocol !== 'https:' && url.hostname !== 'localhost' && !/\.localhost$/.test(url.hostname)) throw new Error('Sarah.checkout: use o payment_url (https)')
     if (current) current.close()
     // UTMs saved by utm.js travel along, as on a normal link
-    if (window.SuyPay && window.SuyPay.withUtm) url = new URL(window.SuyPay.withUtm(url.href))
+    if (api.withUtm) url = new URL(api.withUtm(url.href))
     url.searchParams.set('embed', '1')
     if (!document.getElementById(STYLE)) { var st = document.createElement('style'); st.id = STYLE; st.textContent = css; document.head.appendChild(st) }
 
@@ -60,6 +67,7 @@
 
     var status = null, timer = null, closed = false
     function onMsg(ev) {
+      // `suypay-checkout` is the legacy postMessage protocol identifier, deliberately kept for embeds already sent.
       if (ev.source !== frame.contentWindow || ev.origin !== url.origin || !ev.data || ev.data.source !== 'suypay-checkout') return
       if (ev.data.type !== 'status') return
       status = ev.data.status
@@ -91,13 +99,14 @@
     return current
   }
 
-  // <button data-suypay-checkout="https://checkout.suypay.com/pay_...?t=...">
+  // <button data-sarah-checkout="https://checkout.sarah.rest/pay_...?t=...">
+  // The old data-suypay-checkout spelling remains an alias.
   document.addEventListener('click', function (e) {
-    var el = e.target && e.target.closest && e.target.closest('[data-suypay-checkout]')
+    var el = e.target && e.target.closest && e.target.closest('[data-sarah-checkout],[data-suypay-checkout]')
     if (!el) return
     e.preventDefault()
-    checkout({ url: el.getAttribute('data-suypay-checkout') || el.getAttribute('href') })
+    checkout({ url: el.getAttribute('data-sarah-checkout') || el.getAttribute('data-suypay-checkout') || el.getAttribute('href') })
   })
 
-  window.SuyPay = Object.assign(window.SuyPay || {}, { checkout: checkout })
+  Object.assign(api, { checkout: checkout })
 })()

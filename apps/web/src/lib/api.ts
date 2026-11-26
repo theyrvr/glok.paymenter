@@ -42,7 +42,8 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
     credentials: 'include',
     headers: {
       ...(init.body ? { 'Content-Type': raw ? raw.type : 'application/json' } : {}),
-      ...(org ? { 'SuyPay-Org': org } : {}),
+      ...(org ? { 'Sarah-Org': org, 'SuyPay-Org': org } : {}),
+      'Sarah-Mode': mode,
       'SuyPay-Mode': mode,
       ...init.headers,
     },

@@ -9,7 +9,7 @@ Subcontas recebem parte das vendas (split). Leia antes [Subcontas e split](/suba
 | `POST` | `/subaccounts` | criar (admin) |
 | `GET` | `/subaccounts` | lista (`?status=`, `?provider_account_id=`, `?q=`) |
 | `GET` | `/subaccounts/:id` | uma subconta, com `totals` e as últimas vendas divididas em `splits` |
-| `PATCH` | `/subaccounts/:id` | mudar `name` e `metadata` na SuyPay |
+| `PATCH` | `/subaccounts/:id` | mudar `name` e `metadata` na Sarah |
 | `POST` | `/subaccounts/:id/sync` | consultar a situação na conta agora |
 | `POST` | `/subaccounts/:id/onboarding-link` | link de cadastro para o titular (Pagar.me, Asaas) |
 | `GET` | `/subaccounts/:id/balance` | saldo da subconta |
@@ -73,7 +73,7 @@ Se faltar um campo que a conta exige, a resposta é `400` dizendo qual, em `erro
 }
 ```
 
-No Asaas, a chave de API da subconta (que o Asaas mostra uma vez só) fica guardada com criptografia na SuyPay, para consultar a situação e o saldo dela. Ela nunca volta pela API.
+No Asaas, a chave de API da subconta (que o Asaas mostra uma vez só) fica guardada com criptografia na Sarah, para consultar a situação e o saldo dela. Ela nunca volta pela API.
 
 ## Link de cadastro
 

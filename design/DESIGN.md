@@ -1,14 +1,14 @@
-# Regras de design da SuyPay
+# Regras de design da Sarah
 
 Tokens em [`tokens.css`](./tokens.css), usados pelo painel e pela documentação. Nenhuma cor, raio ou sombra fora dele. O porquê de várias regras está em [`RESEARCH.md`](./RESEARCH.md). A logo tem regras próprias em [`LOGO.md`](./LOGO.md) e o movimento (cenas, prévias, tutoriais) em [`MOTION.md`](./MOTION.md).
 
-A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
+A marca é **Sarah** (sarah.rest) desde outubro de 2026; antes se chamava Glok.
 
 ## Marca
 
-- **Logo desenhada numa grade**, não digitada: "suypay" em minúsculas, traço único, só retas e curvas, gerada por `design/logo/build.mjs`. Regras completas em [`LOGO.md`](./LOGO.md).
+- **Logo desenhada numa grade**, não digitada: "sarah" em minúsculas, traço único, só retas e curvas, gerada por `design/logo/build.mjs`. Regras completas em [`LOGO.md`](./LOGO.md).
 - **Assinatura = símbolo + nome** (`Logo`) no topo do site, do painel e das docs. Nome sozinho (`Logo symbol={false}`) em rodapés e textos. Símbolo sozinho (`LogoSymbol`, favicon) abaixo de 24px.
-- O nome usa a cor do texto (`currentColor`). O símbolo é sempre o "s" escuro no quadrado rosa, nos dois temas. Nunca gradiente, sombra ou "pay" em outra cor.
+- O nome usa a cor do texto (`currentColor`). O símbolo é sempre o "s" escuro no quadrado rosa, nos dois temas. Nunca gradiente, sombra ou uma parte do nome em outra cor.
 
 ## Base
 
@@ -20,7 +20,7 @@ A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 
 ## Cor
 
-- **Rosa SuyPay** (`--brand`, `#ff3d7f` no escuro, `#d8135c` no claro): ações principais, foco e item ativo. No máximo um botão principal por área. Nenhuma conta que conectamos usa rosa: azul, verde, laranja e violeta já têm dono (ver `RESEARCH.md`).
+- **Rosa Sarah** (`--brand`, `#ff3d7f` no escuro, `#d8135c` no claro): ações principais, foco e item ativo. No máximo um botão principal por área. Nenhuma conta que conectamos usa rosa: azul, verde, laranja e violeta já têm dono (ver `RESEARCH.md`).
 - **Texto sobre o rosa é tinta escura** (`--brand-ink`, `#1a0510`, 5,9:1). Branco sobre esse rosa não passa contraste; no tema claro o rosa é mais fundo e aí o texto é branco (5:1). Sempre `color: var(--brand-ink)`, nunca `#fff` fixo.
 - **Rosa claro** (`--accent`): destaques positivos, como economia e itens marcados. Usar pouco; nunca uma segunda cor gritando.
 - **Neutros quentes:** cinzas com um pouco de vermelho (`--text-2` `#bfb6bb`), nunca o cinza azulado de antes.
@@ -69,11 +69,11 @@ A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 - **Filtros com mais de três opções** viram `Select` no celular; `Segmented` só quando cabe na tela.
 - **Código no celular quebra linha** em vez de esconder o final atrás de rolagem lateral.
 - **Classes do site começam com `site-`** (`.site-wrap`). Site e painel saem no mesmo CSS, e um `.wrap` do site já encolheu todas as linhas `row wrap` do painel.
-- **O endereço diz a empresa.** O painel vive em `dash.<domínio>/<slug>/...` (em localhost e prévias da Vercel, que não têm subdomínio, em `/app/<slug>/...`). As telas escrevem `/app/...` e `lib/router.tsx` coloca a empresa aberta e tira o `/app` no `dash.`; `/app/...` no `dash.` redireciona, e `www.<domínio>/app/*`, `/login` e `/convite/*` redirecionam para o `dash.` (`vercel.json`).
+- **O endereço diz a empresa.** O painel vive em `dash.<domínio>/<slug>/...` (em localhost e prévias sem subdomínio, em `/app/<slug>/...`). As telas escrevem `/app/...` e `lib/router.tsx` coloca a empresa aberta e tira o `/app` no `dash.`; `/app/...` no `dash.` redireciona, e `www.<domínio>/app/*`, `/login` e `/convite/*` redirecionam para o `dash.`.
 - **Um host por papel.** `www.` site, `dash.` painel, `api.` API (o navegador chama `api.<domínio>`, nunca `/api`; `lib/api.ts` → `API`), `docs.` documentação, `checkout.` pagamento (`pay.` segue abrindo links antigos), `oauth.` consentimento de apps (este mantém `/api` próprio para o cookie de sessão nunca sair do host). O cookie de sessão vale para `.<domínio>`, e a API só aceita credenciais de origens nossas (`env.isOwnOrigin`). Nomes podem repetir, o slug nunca: quando há nomes iguais, o seletor mostra o `/slug` embaixo. Links antigos sem empresa (`/app/payments`) vão para a empresa aberta.
 - **Menu:** principal → Recebimento (contas, regras, conferência) → Desenvolvedores (webhooks, eventos) → Configuração (Geral, Equipe, Chaves e MCP, OAuth). Item que o cargo não pode ver não aparece.
 - **Cargo manda no que aparece.** A tabela de permissões fica em `server/auth.ts` (`ROLE_PERMS` e `RULES`, que nega toda rota não listada) e é copiada em `lib/perms.ts`. Botão de ação que o cargo não pode usar não aparece; a API recusa do mesmo jeito.
-- **Nunca pedir F5.** O painel escuta os eventos da empresa ao vivo (SSE em `/api/v1/stream`, `lib/live.ts`): pagou, devolveu ou contestou, toda tela aberta recarrega na hora e aparece um aviso. Na Vercel não existe WebSocket, então o stream fecha sozinho a cada 4 min e o navegador reconecta. Como rede de segurança, `useApi` também recarrega depois de qualquer alteração, quando a aba volta a ficar visível e a cada 30 s (a cada 2 min com o stream aberto). Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina. O que chega ao vivo é marcado: linha nova ou que mudou de situação acende por um instante (`useFreshRows`), e a situação que mudou troca no lugar (`Swap` dentro do `Status`).
+- **Nunca pedir F5.** O painel escuta os eventos da empresa ao vivo (SSE em `/api/v1/stream`, `lib/live.ts`): pagou, devolveu ou contestou, toda tela aberta recarrega na hora e aparece um aviso. O stream é renovado a cada 4 min e o navegador reconecta sozinho. Como rede de segurança, `useApi` também recarrega depois de qualquer alteração, quando a aba volta a ficar visível e a cada 30 s (a cada 2 min com o stream aberto). Lista com "Mostrar mais" para de atualizar depois que a pessoa pagina. O que chega ao vivo é marcado: linha nova ou que mudou de situação acende por um instante (`useFreshRows`), e a situação que mudou troca no lugar (`Swap` dentro do `Status`).
 - **Checkout ao vivo.** A página de pagamento ouve só o próprio pagamento (`/api/public/payments/:id/stream`, mesmo token do link); a mensagem diz só "mudou" e a página lê de novo. A comemoração de "Pagamento confirmado" toca apenas quando a página viu a cobrança passar de aberta para paga, nunca ao reabrir um link já pago.
 - **Sem seleção de texto.** O site é um app: nada fica azul ao tocar ou clicar duas vezes. Só campos, código, IDs (`.mono`) e `.selectable` podem ser selecionados. Documentos (o comprovante) não são selecionáveis: o código se copia com um toque.
 - **Comprovante é o próprio cartão pago** (`components/Receipt.tsx`): mesmas linhas finas e fontes do checkout, sem papel, impressora ou cor fora dos tokens. O mesmo conteúdo sai em PDF de verdade (`server/lib/receipt-pdf.ts`, `GET /public/payments/:id/receipt.pdf`) e no Imprimir (`@media print`, 105 mm). O cartão do checkout fica preso no alto: centralizado, ele pulava a cada passo.
@@ -89,24 +89,24 @@ A marca é **SuyPay** (suypay.com) desde outubro de 2026; antes se chamava Glok.
 
 - **Mesma moldura para 404, erro e versão nova** (`pages/NotFound.tsx`): logo, um selo pequeno (`404`, `Erro`, `Nova versão`), título curto, uma frase do que aconteceu e para onde ir. Nunca redirecionar em silêncio para a página inicial.
 - **404 mostra o endereço pedido** e oferece o caminho certo: início e documentação no site; no painel, a tela de 404 fica dentro do menu (`PanelNotFound`), então a saída está ali.
-- **Erro inesperado** (`ErrorBoundary`) diz que nada se perdeu e mostra o código para o suporte. Se for arquivo antigo depois de um deploy, diz "A SuyPay foi atualizada" e pede para recarregar.
+- **Erro inesperado** (`ErrorBoundary`) diz que nada se perdeu e mostra o código para o suporte. Se for arquivo antigo depois de um deploy, diz "A Sarah foi atualizada" e pede para recarregar.
 - **Docs:** 404 sugere as páginas com nome parecido com o que foi digitado.
 - **Carregando:** o símbolo respirando (`Boot`), igual antes e depois do JavaScript. Nada de spinner genérico em tela cheia.
 
 ## Texto
 
 - **Português simples, falando com você.** Frases curtas, sem jargão: "Cai na sua conta", e não "valor líquido". "Se uma conta cair, a venda passa pela outra", e não "failover".
-- **A marca é a SuyPay.** Use o feminino em textos da interface: “pela SuyPay”, “da SuyPay”, “na SuyPay”. Mercado Pago, Asaas, Efí e Stripe são *contas que você conecta*.
+- **A marca é a Sarah.** Use o feminino em textos da interface: “pela Sarah”, “da Sarah”, “na Sarah”. Mercado Pago, Asaas, Efí e Stripe são *contas que você conecta*.
 - **Botões começam com verbo:** "Conectar conta", "Criar cobrança".
 - **Não dizer o óbvio.** Nada de frase que repete o que a tela já mostra ou que a pessoa não precisa saber para agir: "Só pedimos seu nome, foto e e-mail" no login, "Esta tela muda assim que o banco aprovar" no Pix, "Use sua conta do GitHub" ao lado do botão do GitHub (todos retirados em out/2026). Se a frase sair e nada se perder, ela sai.
 - **Nunca citar uma conta como se fosse a única.** Lista de contas que fazem algo vem do código (`useProvidersWith` em `lib/accounts.ts`, que lê `capabilities`), ou a página aponta para a tabela "O que cada conta faz" das docs. Nada de "funciona em Pagar.me, Asaas e Woovi" digitado à mão: ficou desatualizado quando outras contas ganharam subcontas. `npm run docs:check` confere a tabela das docs com o código.
 - **Erros dizem o que fazer:** "O Asaas precisa do CPF ou CNPJ do cliente."
 - **Sem jargão de integração no site.** A página inicial fala de cobrar, receber e economizar. Código, API, MCP e nomes de assistentes de IA ficam na documentação e na tela de desenvolvedores.
-- **Nunca mostrar SDK, biblioteca ou recurso que não existe.** A SuyPay é uma API HTTP e um servidor MCP. Exemplos usam `curl` ou JSON.
+- **Nunca mostrar SDK, biblioteca ou recurso que não existe.** A Sarah é uma API HTTP e um servidor MCP. Exemplos usam `curl` ou JSON.
 
 ## Site
 
-Ordem da página inicial: título, frase e botões (alinhados à esquerda) → **placar de taxas** (`HeroBoard`: a venda à esquerda, uma coluna por conta com a taxa que ela cobraria; os números rolam e o marcador rosa vai para a mais barata) → logos das contas → parágrafo em dois tons + três promessas com um número grande cada → números da SuyPay (só vendas reais; some sem venda) → **quatro capítulos** (Roteamento, Sem queda, Pix Automático, Conferência), cada um com o texto de um lado e a cena do outro, alternando os lados → como funciona (tutorial de 3 passos) → calculadora → como cobrar → segurança → perguntas → fechamento → rodapé em colunas. Referências e o porquê em `RESEARCH.md` ("Quarta rodada").
+Ordem da página inicial: título, frase e botões (alinhados à esquerda) → **placar de taxas** (`HeroBoard`: a venda à esquerda, uma coluna por conta com a taxa que ela cobraria; os números rolam e o marcador rosa vai para a mais barata) → logos das contas → parágrafo em dois tons + três promessas com um número grande cada → números da Sarah (só vendas reais; some sem venda) → **quatro capítulos** (Roteamento, Sem queda, Pix Automático, Conferência), cada um com o texto de um lado e a cena do outro, alternando os lados → como funciona (tutorial de 3 passos) → calculadora → como cobrar → segurança → perguntas → fechamento → rodapé em colunas. Referências e o porquê em `RESEARCH.md` ("Quarta rodada").
 
 - **Cena é tipografia na página, não painel falso nem fluxograma.** O dono recusou as janelas do painel em miniatura e depois os desenhos de caixas ligadas por fios (out/2026). Cada recurso é composto como texto: placar, lista de regras, rastro em milissegundos, calendário, extrato (`landing/Scenes.tsx`), com as logos reais das contas, linhas finas e um marcador rosa. Regras em `MOTION.md`.
 - **HTML e CSS, não SVG:** as cenas usam o mesmo texto e grid do site, então quebram linha e trocam de layout no celular sozinhas (colunas viram linhas). Nenhum texto abaixo de 11px em 390px.
@@ -125,8 +125,8 @@ Ordem da página inicial: título, frase e botões (alinhados à esquerda) → *
 - **Duas abas:** Guias (como fazer) e Referência da API (rotas e campos). A barra lateral mostra só a aba atual.
 - **Referência:** visão geral (endereço, autenticação, centavos, idempotência, paginação) → um recurso por página → erros.
 - **Toda página:** breadcrumb, botão "Copiar página" (Markdown), sumário à direita, anterior/próximo dentro da aba.
-- **Exemplos usam o endereço real.** No Markdown, escreva `https://SEU-DOMINIO`; a página troca pelo endereço da SuyPay que a pessoa usa.
-- **A SuyPay é um serviço.** A documentação não fala de hospedar, instalar ou configurar servidor.
+- **Exemplos usam o endereço real.** No Markdown, escreva `https://SEU-DOMINIO`; a página troca pelo endereço da Sarah que a pessoa usa.
+- **A Sarah é um serviço.** A documentação não fala de hospedar, instalar ou configurar servidor.
 
 ## Contas (provedores)
 

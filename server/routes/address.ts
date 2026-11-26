@@ -12,7 +12,7 @@ import { redis } from '../lib/redis.js'
  * ViaCEP (the Correios base, more exact for a CEP than any map).
  *
  * Everything goes through here, never from the browser: the HERE key stays on the server, the buyer's IP and what
- * they type reach no third party from their browser, and only SuyPay's own pages may call it (Origin), with a limit
+ * they type reach no third party from their browser, and only Sarah's own pages may call it (Origin), with a limit
  * per IP and a daily ceiling for the whole platform (HERE_DAILY_LIMIT) so a leaked page can't run up the bill.
  * Answers are cached: the same street typed by many buyers costs one call.
  */
@@ -26,10 +26,10 @@ type Suggestion = Address & { id: string; label: string; detail: string }
 
 const clientIp = (c: Context) => c.req.header('x-real-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? 'ip'
 
-/** Only SuyPay's pages (checkout., dash., www.) — what a browser sends can't be faked by another site */
+/** Only Sarah's pages (checkout., dash., www.) — what a browser sends can't be faked by another site */
 function ownPage(c: Context) {
   const origin = c.req.header('origin') ?? (() => { try { return new URL(c.req.header('referer') ?? '').origin } catch { return '' } })()
-  if (!env.isOwnOrigin(origin)) throw new ApiError(403, 'permission', 'Essa busca de endereço é só para as páginas da SuyPay.')
+  if (!env.isOwnOrigin(origin)) throw new ApiError(403, 'permission', 'Essa busca de endereço é só para as páginas da Sarah.')
 }
 
 const zipDigits = (z: string) => z.replace(/\D/g, '')

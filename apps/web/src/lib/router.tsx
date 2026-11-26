@@ -3,7 +3,7 @@ import { Link as RLink, NavLink as RNavLink, useLocation, useNavigate as useRNav
 import { useSession } from './session'
 
 /**
- * The dashboard has its own host, dash.<domain>, where a company's screens sit at the root: dash.suypay.com/<slug>/payments.
+ * The dashboard has its own host, dash.<domain>, where a company's screens sit at the root: dash.sarah.rest/<slug>/payments.
  * Where there is no such host (localhost, *.vercel.app previews) it lives under /app on the site: /app/<slug>/payments.
  */
 export const IS_DASH = typeof location !== 'undefined' && location.hostname.startsWith('dash.')

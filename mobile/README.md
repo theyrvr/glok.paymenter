@@ -1,6 +1,6 @@
-# App SuyPay (Android e iOS)
+# App Sarah (Android e iOS)
 
-O app abre o painel (`dash.suypay.com`) e acrescenta o que só um app faz: **notificação de cada venda**, com som e com o celular bloqueado, pelo Firebase Cloud Messaging nos dois sistemas. Cada mudança no painel já aparece no app, sem publicar versão nova na loja.
+O app abre o painel (`dash.sarah.rest`) e acrescenta o que só um app faz: **notificação de cada venda**, com som e com o celular bloqueado, pelo Firebase Cloud Messaging nos dois sistemas. Cada mudança no painel já aparece no app, sem publicar versão nova na loja.
 
 Por que Capacitor e não Tauri: o Tauri 2 roda no celular, mas não tem notificação remota (push) pronta; seria preciso escrever o código nativo de FCM e APNs à mão. O Capacitor tem o plugin `@capacitor-firebase/messaging`, que entrega o token FCM também no iOS, então o servidor tem um jeito só de mandar.
 
@@ -17,7 +17,7 @@ scripts/native.mjs    cria android/ ou ios/ e aplica o que difere do modelo do C
 
 1. **Firebase**: crie um projeto, adicione um app Android (`com.suypay.app`) e um iOS (`com.suypay.app`). Baixe `google-services.json` e `GoogleService-Info.plist`.
 2. **iOS**: no Apple Developer, crie uma chave APNs (.p8) e suba em Firebase › Configurações do projeto › Cloud Messaging.
-3. **Servidor** (Vercel, projeto da API): uma conta de serviço do Firebase com o papel *Firebase Cloud Messaging API Admin*, em `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` e `FCM_PRIVATE_KEY`. Sem elas o app funciona, só não avisa.
+3. **API da Sarah:** uma conta de serviço do Firebase com o papel *Firebase Cloud Messaging API Admin*, em `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` e `FCM_PRIVATE_KEY`. Sem elas o app funciona, só não avisa.
 4. **GitHub** (Settings › Secrets and variables › Actions): os segredos listados no topo de `.github/workflows/mobile.yml`. Os dois arquivos do Firebase podem ir como texto ou base64.
    - Android assinado: um keystore (`keytool -genkey -v -keystore suypay.jks -alias suypay -keyalg RSA -keysize 2048 -validity 10000`) em base64, mais as senhas.
    - Google Play: a conta de serviço com acesso ao app no Play Console. O primeiro AAB precisa ser enviado à mão no console.

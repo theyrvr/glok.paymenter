@@ -40,8 +40,10 @@ export const customerSchema = z.object({
 export const metadataSchema = z.record(z.string().max(40, 'Cada chave de metadata tem até 40 letras.'), z.string().max(500, 'Cada valor de metadata tem até 500 letras.'))
   .refine((m) => Object.keys(m).length <= 50, 'Envie no máximo 50 chaves em metadata.')
 
-export const trackingSchema = z.object(Object.fromEntries(TRACKING_KEYS.map((k) => [k, z.string().trim().max(500).optional()])) as Record<(typeof TRACKING_KEYS)[number], z.ZodOptional<z.ZodString>>)
-  .strict('Em tracking, use só utm_source, utm_medium, utm_campaign, utm_content, utm_term, src, sck, fbclid, gclid, ttclid, fbp, fbc e ttp.')
+export const trackingSchema = z.object(
+  Object.fromEntries(TRACKING_KEYS.map((k) => [k, z.string().trim().max(500).optional()])) as Record<(typeof TRACKING_KEYS)[number], z.ZodOptional<z.ZodString>>,
+  'Em tracking, use só utm_source, utm_medium, utm_campaign, utm_content, utm_term, src, sck, fbclid, gclid, ttclid, fbp, fbc e ttp.',
+).strict()
 
 /** Only the keys with a value: an empty tracking is stored as null */
 export const cleanTracking = (t?: Tracking | null) => {
@@ -53,8 +55,9 @@ export const deviceSchema = z.object({
   user_agent: z.string().trim().max(400).optional(),
   session_id: z.string().trim().max(100).optional(),
   /** Device ids from the accounts' fingerprint scripts, by account: { "mercadopago": "<MP_DEVICE_SESSION_ID>" } */
-  fingerprints: z.record(z.enum(['mercadopago', 'pagarme', 'pagbank', 'asaas', 'appmax', 'stripe']), z.string().trim().max(200)).optional(),
-}).strict('Em device, use user_agent, session_id e fingerprints.')
+  // A browser normally has a fingerprint from one provider, not every provider.
+  fingerprints: z.partialRecord(z.enum(['mercadopago', 'pagarme', 'pagbank', 'asaas', 'appmax', 'stripe']), z.string().trim().max(200)).optional(),
+}, 'Em device, use user_agent, session_id e fingerprints.').strict()
 
 const brazilDate = () => {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
@@ -78,10 +81,10 @@ export const createPaymentSchema = z.object({
   card: z.object({
     /** Token from the account's own card form: only that account can charge it */
     token: z.string().min(1).optional(),
-    /** A card saved in SuyPay's vault (card_...): any account that takes vault cards can charge it */
+    /** A card saved in Sarah's vault (card_...): any account that takes vault cards can charge it */
     id: z.string().startsWith('card_', 'O id do cartão começa com card_.').optional(),
     installments: z.number().int().min(1).max(21).optional(), brand: z.string().optional(), holder_name: z.string().optional(),
-  }).refine((c) => !!c.token !== !!c.id, { message: 'Mande card.token (formulário da conta) ou card.id (cartão salvo na SuyPay), um dos dois.', path: ['id'] }).optional(),
+  }).refine((c) => !!c.token !== !!c.id, { message: 'Mande card.token (formulário da conta) ou card.id (cartão salvo na Sarah), um dos dois.', path: ['id'] }).optional(),
   /** A link (no method): only these methods are offered to the buyer. Without it, every method an account takes. */
   payment_methods: z.array(z.enum(['pix', 'card', 'boleto'])).min(1, 'Escolha ao menos uma forma em payment_methods.').optional(),
   expires_in_minutes: z.number().int().min(5).max(60 * 24 * 30).optional(),
@@ -146,7 +149,7 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
   const requirements: Partial<Record<Method, string[]>> = {}
   const unavailable: Partial<Record<Method, string>> = {}
   let wallets = false
-  // card: SuyPay's own card fields (vault) when an account takes vault cards; otherwise the account's hosted page
+  // card: Sarah's own card fields (vault) when an account takes vault cards; otherwise the account's hosted page
   let cardFields = false
   // accounts that may get the card and whose fingerprint script the page should run (their anti-fraud wants it)
   let fingerprints: string[] = []
@@ -254,7 +257,7 @@ export async function getPayment(orgId: string, paymentId: string) {
 
 /**
  * A payment as an API caller may see it. A restricted key or an app sees only the charges it created; charges from
- * before SuyPay recorded the creator (created_by empty) stay reachable by id, as they were.
+ * before Sarah recorded the creator (created_by empty) stay reachable by id, as they were.
  */
 export async function reachablePayment(a: AuthCtx, paymentId: string) {
   const p = await getPayment(a.orgId, paymentId)
@@ -325,7 +328,7 @@ export async function createPayment(orgId: string, mode: Mode, input: CreatePaym
   if (input.pix_due_date && input.provider_account_id) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
     if (!account || !account.enabled || account.environment !== envForMode(mode) || !getProvider(account.provider).capabilities?.pixDueDate)
-      throw badRequest('A conta escolhida não aceita Pix com vencimento. Escolha uma conta compatível ou deixe a SuyPay rotear a cobrança.', 'provider_account_id')
+      throw badRequest('A conta escolhida não aceita Pix com vencimento. Escolha uma conta compatível ou deixe a Sarah rotear a cobrança.', 'provider_account_id')
   }
   if (appFee && input.provider_account_id && appFee.required) {
     const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${input.provider_account_id} and org_id = ${orgId}`
@@ -464,7 +467,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
     if (stored) {
       // a vault card: the account must take vault cards, and the first time on it some accounts need the CVC
       const vc = adapter.capabilities?.vaultCard
-      const reason = !vc ? `${adapter.name} não recebe cartão salvo na SuyPay.`
+      const reason = !vc ? `${adapter.name} não recebe cartão salvo na Sarah.`
         : vc.cvcRequired && !stored.saved.has(account.id) && !stored.cvc ? `${adapter.name} pede o CVV na primeira cobrança deste cartão, e o CVV só fica guardado por 1 hora depois que o cliente digita.`
           : null
       const missing = vc ? lacking(vc.requires ?? [], input.customer) : []
@@ -612,7 +615,7 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
 }
 
 // How far a payment got. Updates never move it back: a late "pending" webhook after "paid", or an account that still
-// says "approved" after a partial refund, must not undo what SuyPay already recorded. Canceled/failed can still turn
+// says "approved" after a partial refund, must not undo what Sarah already recorded. Canceled/failed can still turn
 // into paid (a Pix paid right as it expired), since money that arrived has to show up.
 const STAGE: Record<PaymentStatus, number> = { pending: 0, processing: 0, failed: 1, canceled: 1, succeeded: 2, partially_refunded: 3, refunded: 4 }
 const settle = (from: PaymentStatus, to: PaymentStatus) => (STAGE[to] < STAGE[from] ? from : to)
@@ -660,7 +663,7 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
 }
 
 /**
- * Bring SuyPay's refunds in line with what the account reports: refunds asked through SuyPay that the account confirmed
+ * Bring Sarah's refunds in line with what the account reports: refunds asked through Sarah that the account confirmed
  * or turned down later, and refunds made straight in the account's dashboard (recorded with source "provider").
  * amount_refunded counts every refund that hasn't failed. Returns the payment row, fresh when something changed.
  */
@@ -668,7 +671,7 @@ export async function applyRefunds(payment: any, remote: Pick<ProviderEvent, 're
   if (!remote.refunds && remote.amountRefunded == null) return payment
   const changes: { refund: any; created: boolean }[] = []
   const row = await sql.begin(async (tx): Promise<any> => {
-    // same lock refundPayment holds while the account answers: a refund SuyPay is asking for right now is never
+    // same lock refundPayment holds while the account answers: a refund Sarah is asking for right now is never
     // mistaken for one made outside
     const [p] = await tx`select * from payments where id = ${payment.id} for update`
     const mine = await tx`select * from refunds where payment_id = ${p.id} order by created_at`
@@ -689,7 +692,7 @@ export async function applyRefunds(payment: any, remote: Pick<ProviderEvent, 're
         else if (known.status !== r.status && known.status !== 'failed') await set(known, r.status)
       }
     } else {
-      // Only a confirmed total: SuyPay's refunds it covers (oldest first) are done, and what is left over was made outside
+      // Only a confirmed total: Sarah's refunds it covers (oldest first) are done, and what is left over was made outside
       const confirmed = remote.amountRefunded!
       let covered = 0
       for (const r of mine.filter((m) => m.status !== 'failed')) {
@@ -803,7 +806,7 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
 }
 
 /**
- * Cancel a charge the customer hasn't paid: the account stops accepting it (the Pix QR or boleto dies) and SuyPay
+ * Cancel a charge the customer hasn't paid: the account stops accepting it (the Pix QR or boleto dies) and Sarah
  * marks it canceled. When the account says it was paid meanwhile, the payment is synced instead of failing silently.
  */
 export async function cancelPayment(orgId: string, paymentId: string) {

@@ -1,5 +1,5 @@
 /*
- * Marks of the AI tools that work with SuyPay, for the docs ("Use com IA"). Monochrome, in the theme's text color,
+ * Marks of the AI tools that work with Sarah, for the docs ("Use com IA"). Monochrome, in the theme's text color,
  * like the provider logos (design/DESIGN.md). Sources: Simple Icons (CC0) and lovable.dev/icon.svg for Lovable; Bolt is
  * made by StackBlitz and wears its bolt; Codex and ChatGPT are OpenAI's.
  */

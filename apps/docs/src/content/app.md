@@ -1,11 +1,11 @@
-# Apps da SuyPay
+# Apps da Sarah
 
-O app da SuyPay para Android e iPhone abre o mesmo painel do navegador e avisa cada venda na hora, com som, mesmo com o celular bloqueado. No **Windows** e no **Linux** (Ubuntu e outros), o app do computador faz o mesmo com as notificações do sistema.
+O app da Sarah para Android e iPhone abre o mesmo painel do navegador e avisa cada venda na hora, com som, mesmo com o celular bloqueado. No **Windows** e no **Linux** (Ubuntu e outros), o app do computador faz o mesmo com as notificações do sistema.
 
 ## Instalar
 
-1. Instale o app **SuyPay** no Android ou no iPhone.
-2. Toque em **Continuar com GitHub**: o login abre no navegador do celular (Chrome no Android, Safari no iPhone), com as senhas que ele já guarda, e volta sozinho para o app. Se o navegador não voltar sozinho (acontece quando o GitHub aprova sem você tocar em nada), toque em **Abrir o app SuyPay** na página que aparece.
+1. Instale o app **Sarah** no Android ou no iPhone.
+2. Toque em **Continuar com GitHub**: o login abre no navegador do celular (Chrome no Android, Safari no iPhone), com as senhas que ele já guarda, e volta sozinho para o app. Se o navegador não voltar sozinho (acontece quando o GitHub aprova sem você tocar em nada), toque em **Abrir o app Sarah** na página que aparece.
 3. Quando o app pedir, **permita as notificações**.
 
 Pronto: a próxima venda aprovada aparece no celular.
@@ -26,7 +26,7 @@ As notificações são de cada pessoa: cada uma da equipe escolhe as dela. Só r
 
 ## No computador
 
-1. Baixe o app em **suypay.com** (Windows ou Linux) e entre com a sua conta: o login abre no navegador e volta para o app.
+1. Baixe o app em **sarah.rest** (Windows ou Linux) e entre com a sua conta: o login abre no navegador e volta para o app.
 2. O computador entra sozinho em **Configuração › Geral › Notificações**, com os mesmos avisos do celular. **Parar** neste computador desliga até você tocar em **Ligar neste computador**.
 
 As notificações aparecem na central do Windows e nos avisos do Ubuntu (GNOME), mesmo com a janela escondida. Clicar abre a cobrança na empresa e no modo certos. Ao fechar a janela, o app continua perto do relógio e segue avisando; pelo ícone dá para sair de vez, desligar isso ou abrir o app junto com o computador. Avisos que chegaram com o computador desligado ou dormindo aparecem quando ele volta, se for na mesma hora.

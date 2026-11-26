@@ -1,9 +1,9 @@
 import { digits, findPixCode, http, ProviderError, type Customer, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment } from './types.js'
 
-// PagBank (PagSeguro) API de Pedidos. SuyPay creates one order per payment and keeps the order id (ORDE_), which is
+// PagBank (PagSeguro) API de Pedidos. Sarah creates one order per payment and keeps the order id (ORDE_), which is
 // what the webhooks and GET /orders point to; refunds and cancels go to the order's charge (CHAR_). Pix is the
 // order's QR code: it has no charge until someone pays it. Card takes the card data in the body, so only cards from
-// SuyPay's vault go there, through the vault proxy, stored at PagBank on the first approval (card.id) for the cycles.
+// Sarah's vault go there, through the vault proxy, stored at PagBank on the first approval (card.id) for the cycles.
 const BASE = (env: string) => (env === 'production' ? 'https://api.pagseguro.com' : 'https://sandbox.api.pagseguro.com')
 
 const STATUS: Record<string, PaymentStatus> = {
@@ -37,7 +37,7 @@ function address(a: Customer['address']) {
 
 const link = (links: any[] | undefined, rel: string) => (links ?? []).find((l) => l?.rel === rel)?.href ?? null
 
-/** The order as SuyPay sees it: the latest charge decides; with no charge yet, a Pix QR is still waiting */
+/** The order as Sarah sees it: the latest charge decides; with no charge yet, a Pix QR is still waiting */
 function normalize(o: any): ProviderPayment {
   const ch = [...(o.charges ?? [])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).pop()
   const qr = o.qr_codes?.[0]
@@ -86,7 +86,7 @@ export const pagbank: ProviderAdapter = {
     minimumAmount: { boleto: 20, card: 100 }, minimumInstallment: 500,
     maxInstallments: 12, partialRefund: true, refundBoleto: false,
     requires: { pix: ['document', 'email'], boleto: ['document', 'email', 'address'], card: ['document', 'email', 'phone'] },
-    disputesNote: 'O PagBank não avisa MED nem chargeback pela API. Responda no painel do PagBank; se o dinheiro voltar ao cliente, a SuyPay marca o pagamento como devolvido.',
+    disputesNote: 'O PagBank não avisa MED nem chargeback pela API. Responda no painel do PagBank; se o dinheiro voltar ao cliente, a Sarah marca o pagamento como devolvido.',
   },
 
   // An order that doesn't exist answers 404 with a valid token and 401 with a wrong one
@@ -136,7 +136,7 @@ export const pagbank: ProviderAdapter = {
         if (!v.cvc) throw new ProviderError('pagbank', 'O primeiro pagamento com este cartão no PagBank precisa do CVV. Peça o cartão de novo ao cliente.', false, 400, undefined, 'invalid_card')
         data = { number: v.number, exp_month: v.expMonth, exp_year: v.expYear, security_code: v.cvc, holder, store: true }
       } else if (card?.token) data = { encrypted: card.token, holder, store: !!card.recurring }
-      else throw new ProviderError('pagbank', 'Falta o cartão: use um cartão salvo no cofre da SuyPay (card_...) ou o cartão criptografado pelo SDK do PagBank.', false, 400, undefined, 'invalid_card')
+      else throw new ProviderError('pagbank', 'Falta o cartão: use um cartão salvo no cofre da Sarah (card_...) ou o cartão criptografado pelo SDK do PagBank.', false, 400, undefined, 'invalid_card')
       vault = !!v && (!card?.saved || !!v.cvc)
       order.charges = [charge({
         type: 'CREDIT_CARD', installments: card?.recurring ? 1 : card?.installments ?? 1, capture: true,
@@ -172,7 +172,7 @@ export const pagbank: ProviderAdapter = {
     await api(ctx, `/charges/${encodeURIComponent(ch.id)}/cancel`, { body: { amount: { value: Number(ch.amount?.value ?? 0) } } })
   },
 
-  // The notification URL carries SuyPay's token (checked before this runs); the order is always read back from the API
+  // The notification URL carries Sarah's token (checked before this runs); the order is always read back from the API
   async parseWebhook(ctx, wh) {
     let body: any
     try { body = JSON.parse(wh.body || '{}') } catch { throw new ProviderError('pagbank', 'Aviso inválido.', false, 400, undefined, 'invalid_data') }

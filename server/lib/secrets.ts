@@ -1,6 +1,6 @@
 import { bound, decrypt, encrypt, openSecret } from './crypto.js'
 
-// Every secret SuyPay stores, encrypted and bound to its own row: provider keys, the token in each account's
+// Every secret Sarah stores, encrypted and bound to its own row: provider keys, the token in each account's
 // notification URL and the signing secret of each webhook endpoint. Reading the database alone gives none of them.
 type Row = { id: string; org_id: string }
 
@@ -23,9 +23,9 @@ export const credentialsOf = (a: Row & { credentials: string }) => decrypt<Recor
 export const subaccountCredentialsOf = (s: Row & { credentials: string | null }) => (s.credentials ? decrypt<Record<string, string>>(s.credentials, subaccountCredentials.aad(s)) : {})
 /** The token in the account's notification URL (?token=) */
 export const tokenOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, accountToken.aad(a))
-/** The whsec_ that signs what SuyPay sends to this endpoint */
+/** The whsec_ that signs what Sarah sends to this endpoint */
 export const secretOf = (e: Row & { secret: string }) => openSecret(e.secret, endpointSecret.aad(e))
-/** The whsec_ that signs what SuyPay sends to an OAuth app's webhook */
+/** The whsec_ that signs what Sarah sends to an OAuth app's webhook */
 export const appSecretOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, appWebhookSecret.aad(a))
 
 export const savedOf = (r: Row & { saved: string }) => decrypt<string>(r.saved, cardSaved.aad(r))

@@ -1,6 +1,6 @@
 import type { IntegrationKind, IntegrationPayment } from './types.js'
 
-// Utmify (docs.utmify.com.br/send-orders): one order per SuyPay payment, sent again with the same orderId on every
+// Utmify (docs.utmify.com.br/send-orders): one order per Sarah payment, sent again with the same orderId on every
 // change. createdAt never changes; orders older than 7 days are refused, refunds and chargebacks up to 45 days.
 const URL = 'https://api.utmify.com.br/api-credentials/orders'
 
@@ -16,6 +16,7 @@ export function utmifyOrder(p: IntegrationPayment, test = false) {
   const fee = p.fee ?? 0
   return {
     orderId: p.id,
+    // Partner-facing metadata is an existing integration contract; the public product is Sarah.
     platform: 'SuyPay',
     paymentMethod: METHOD[p.method!],
     status: STATUS[p.status],

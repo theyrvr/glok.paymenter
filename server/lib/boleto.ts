@@ -1,6 +1,6 @@
 /*
  * Boleto numbers. Each account sends what it has: some only the digitable line (47 digits), some only the barcode
- * (44), some the line in the barcode field or with dots and spaces. From either one SuyPay derives the other, so the
+ * (44), some the line in the barcode field or with dots and spaces. From either one Sarah derives the other, so the
  * payment page can always show the line to copy AND draw the barcode, and the API returns both, the same everywhere.
  * Layouts from FEBRABAN: bank slips (47-digit line) and "arrecadação/convênio" (48-digit line, starting with 8).
  */

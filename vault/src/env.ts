@@ -4,8 +4,8 @@ function required(name: string): string {
   return v
 }
 
-// The vault runs as its own Vercel project, with its own database and its own secrets: nothing here is shared with
-// the SuyPay app. Mark every one of these as Sensitive on Vercel, and let different people own the two custodian keys.
+// The vault runs as its own service, with its own database and secrets: nothing here is shared with the Sarah app.
+// Keep these values outside Git and let different people own the two custodian keys.
 export const env = {
   get DATABASE_URL() { return required('VAULT_DATABASE_URL') },
   /** Postgres schema of this vault: lets the test and live vaults share one database server without sharing tables */
@@ -20,13 +20,15 @@ export const env = {
   get PREVIOUS_MASTER_KEY_ENC() { return process.env.VAULT_PREVIOUS_MASTER_KEY_ENC ?? '' },
   get CUSTODIAN_KEY_1() { return required('VAULT_CUSTODIAN_KEY_1') },
   get CUSTODIAN_KEY_2() { return required('VAULT_CUSTODIAN_KEY_2') },
-  /** Ed25519 public key of the SuyPay app (SPKI, base64): only requests it signed reach the private routes */
+  /** Ed25519 public key of the Sarah app (SPKI, base64): only requests it signed reach the private routes */
   get APP_PUBLIC_KEY() { return required('VAULT_APP_PUBLIC_KEY') },
   /** Ed25519 private key of the vault (PKCS8, base64): signs every answer to the app */
   get SIGNING_PRIVATE_KEY() { return required('VAULT_SIGNING_PRIVATE_KEY') },
   /** test | live: publishable keys say which vault they belong to (pk_test_ / pk_live_) */
   get MODE() { return process.env.VAULT_MODE === 'live' ? 'live' : 'test' },
   get CRON_SECRET() { return process.env.CRON_SECRET ?? '' },
+  /** Exact HTTPS origin seen by card-field browsers after the Tunnel terminated TLS. */
+  get PUBLIC_ORIGIN() { return process.env.VAULT_PUBLIC_ORIGIN ?? '' },
   /**
    * Hosts the proxy may send card data to: the payment accounts' APIs, exact names, https only. Extra hosts are
    * added with VAULT_PROXY_HOSTS (comma separated), never by a request.

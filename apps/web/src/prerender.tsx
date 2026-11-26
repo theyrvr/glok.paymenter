@@ -4,7 +4,7 @@
 import './ssr-shim'
 import { StrictMode } from 'react'
 import { renderToString } from 'react-dom/server'
-import { StaticRouter } from 'react-router-dom/server'
+import { StaticRouter } from 'react-router'
 import { App } from './App'
 import { SessionProvider } from './lib/session'
 import { ErrorBoundary } from './pages/NotFound'

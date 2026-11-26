@@ -20,7 +20,7 @@ import { paymentStream } from '../services/live.js'
 import { getFile, publicUrl, storageReady } from '../lib/storage.js'
 import { env } from '../env.js'
 
-/** Test charges whose account confirms payments through its own sandbox endpoint (or the SuyPay test account) */
+/** Test charges whose account confirms payments through its own sandbox endpoint (or the Sarah test account) */
 const canSimulate = (p: { mode: string; status: string; provider: string | null; pix_due_date?: string | Date | null }) => {
   const adapter = p.provider ? providers[p.provider] : null
   return p.mode === 'test' && p.status === 'pending' && !!adapter && (!p.pix_due_date || !!adapter.capabilities?.simulatePixDueDate) && (p.provider === 'sandbox' || !!adapter.simulatePayment)
@@ -65,8 +65,8 @@ publicRoutes.get('/payments/:id', async (c) => {
     const [customer] = await sql<any[]>`select * from customers where id = ${p.customer_id}`
     const options = await publicMethodOptions({ org_id: p.org_id, mode: p.mode as Mode, amount: Number(p.amount), metadata: p.metadata ?? {}, provider_account_id: p.provider_account_id, splits: p.splits, payment_methods: p.payment_methods, pix_due_date: p.pix_due_date, application_fee: p.application_fee }, customer)
     methods = options.methods; unavailable = options.unavailable; requirements = options.requirements; wallets = options.wallets; fingerprints = options.fingerprints
-    // the buyer types the card into SuyPay's vault frame on this page; the number never comes here
-    // a vault that refuses SuyPay (keys of the two projects out of step) hides card from every link: say so in the logs
+    // the buyer types the card into Sarah's vault frame on this page; the number never comes here
+    // a vault that refuses Sarah (keys of the two projects out of step) hides card from every link: say so in the logs
     if (options.cardFields) cardFields = await vaultPublicConfig(envForMode(p.mode as Mode), vaultMerchant(p.org_id, p.mode as Mode))
       .catch((e) => { console.error(`[vault] ${p.mode} card fields unavailable, card hidden on ${p.id}:`, (e as Error).message); return null })
     if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
@@ -300,7 +300,7 @@ async function receiptOf(p: any) {
 const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /*
- * The dossier of a contested sale: everything SuyPay can prove, on one printable page. It is the first proof link sent
+ * The dossier of a contested sale: everything Sarah can prove, on one printable page. It is the first proof link sent
  * with every defense (services/disputes.ts), so the analyst at the bank reads the facts, not only the merchant's words.
  * Unguessable address, no customer data beyond what a receipt shows (CPF masked, IP without its last part).
  */
@@ -349,6 +349,6 @@ ${table('Sessão de pagamento', f.sessao_de_pagamento ? row('Aparelho', f.sessao
 ${table('Comprador', f.comprador ? row('Nome', f.comprador.nome) + row('CPF/CNPJ', f.comprador.documento) + row('Informou e-mail', f.comprador.informou_email) + row('Informou celular', f.comprador.informou_telefone) + row('Informou endereço', f.comprador.informou_endereco) + row('Compras anteriores pagas', f.comprador.compras_anteriores_pagas) + row('Primeira compra paga', f.comprador.primeira_compra_paga) + row('Outras contestações', String(f.comprador.outras_contestacoes)) : '')}
 ${table('Entrega', f.entrega ? row('Tipo', f.entrega.tipo) + row('Transportadora', f.entrega.transportadora) + row('Rastreio', f.entrega.rastreio) + row('Entregue em', f.entrega.entregue_em) + row('Recebido por', f.entrega.recebido_por) + row('Acesso liberado em', f.entrega.acesso_liberado_em) + row('Nota fiscal', f.entrega.nota_fiscal) + row('Contato com o cliente', f.entrega.contato_com_o_cliente) + row('Observações', f.entrega.observacoes) : '')}
 ${access}
-<footer>Gerado pela SuyPay a partir dos registros da própria venda, no momento em que foi aberto. Dados pessoais aparecem mascarados; os completos ficam com o vendedor e com a conta que recebeu o pagamento.</footer>
+<footer>Gerado pela Sarah a partir dos registros da própria venda, no momento em que foi aberto. Dados pessoais aparecem mascarados; os completos ficam com o vendedor e com a conta que recebeu o pagamento.</footer>
 </main></body></html>`)
 })

@@ -18,7 +18,7 @@ function prerender(): Plugin {
       if (process.env.SUYPAY_PRERENDER) return // the inner Node build below
       process.env.SUYPAY_PRERENDER = '1'
       const root = siteRoot()
-      process.env.PRERENDER_ORIGIN = process.env.VITE_SITE_URL || (root ? `https://www.${root}` : 'https://www.suypay.com')
+      process.env.PRERENDER_ORIGIN = process.env.VITE_SITE_URL || (root ? `https://www.${root}` : 'https://www.sarah.rest')
       const out = `${here}.prerender`
       await build({
         configFile: false, root: here, logLevel: 'warn', plugins: [react()],
@@ -33,7 +33,7 @@ function prerender(): Plugin {
         new RegExp(`<meta ${attr}="${key}"[^>]*>`), `<meta ${attr}="${key}" content="${esc(value)}" />`,
       )
       for (const page of PUBLIC_WEB_PAGES) {
-        const canonical = `https://www.${root ?? 'suypay.com'}${page.path}`
+        const canonical = `https://www.${root ?? 'sarah.rest'}${page.path}`
         let html = shell.replace('<div id="root"><!--app--></div>', `<div id="root" data-prerendered="${page.path}">${render(page.path)}</div>`)
         html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(page.title)}</title>`)
         html = meta(html, 'name', 'description', page.description)

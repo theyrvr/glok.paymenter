@@ -110,12 +110,12 @@ const START = [
 ]
 
 function Home({ onSearch }: { onSearch: () => void }) {
-  useEffect(() => { setMeta({ title: 'Documentação · SuyPay', description: 'Guias e referência da API da SuyPay: cobranças Pix, boleto e cartão, link de pagamento, Pix Automático, saques, webhooks, MCP e bots de vendas.', path: '/' }) }, [])
+  useEffect(() => { setMeta({ title: 'Documentação · Sarah', description: 'Guias e referência da API da Sarah: cobranças Pix, boleto e cartão, link de pagamento, Pix Automático, saques, webhooks, MCP e bots de vendas.', path: '/' }) }, [])
   return (
     <div className="home">
       <section className="home-hero">
         <Rise as="h1" text="Documentação" />
-        <p>Como receber com a SuyPay, do primeiro Pix de teste até a integração com o seu sistema.</p>
+        <p>Como receber com a Sarah, do primeiro Pix de teste até a integração com o seu sistema.</p>
         <button className="home-search" onClick={onSearch}><I.search /><span>Buscar na documentação</span><Kbd>⌘K</Kbd></button>
       </section>
       <section className="home-start">
@@ -190,7 +190,7 @@ function Doc() {
   const article = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    setMeta(LIST[i] ? { title: `${LIST[i].title} · SuyPay Docs`, description: LIST[i].desc, path: `/${slug}` } : { title: 'Página não encontrada · SuyPay Docs', noindex: true })
+    setMeta(LIST[i] ? { title: `${LIST[i].title} · Sarah Docs`, description: LIST[i].desc, path: `/${slug}` } : { title: 'Página não encontrada · Sarah Docs', noindex: true })
     if (loc.hash) setTimeout(() => document.getElementById(decodeURIComponent(loc.hash.slice(1)))?.scrollIntoView({ behavior: 'smooth' }), 30)
     else window.scrollTo(0, 0)
   }, [slug, loc.hash]) // eslint-disable-line

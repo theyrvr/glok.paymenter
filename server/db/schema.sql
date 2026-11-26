@@ -1,4 +1,4 @@
--- SuyPay — Payment Orchestration Platform
+-- Sarah — Payment Orchestration Platform
 -- Everything lives in its own schema so it never collides with other apps in the same database.
 -- The product was called Glok until 2026-10: its schema is renamed once, in place (no data is copied).
 DO $$ BEGIN
@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url    text,
   created_at    timestamptz NOT NULL DEFAULT now()
 );
+-- Platform administration can only bootstrap from an address GitHub reports as
+-- verified. Existing profiles are upgraded on their next OAuth login.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS organizations (
   id            text PRIMARY KEY,
@@ -269,7 +272,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS disputes_provider_ref ON disputes(provider_acc
 
 -- ── 2026-10: devoluções feitas no painel da conta, situação das devoluções, página de pagamento da conta ──
 
--- source: 'suypay' (asked through SuyPay) | 'provider' (made in the account's own dashboard, found by webhook/sync)
+-- source: 'suypay' (asked through Sarah) | 'provider' (made in the account's own dashboard, found by webhook/sync)
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'suypay';
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS idempotency_key text;
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
@@ -278,7 +281,7 @@ CREATE INDEX IF NOT EXISTS refunds_pending ON refunds(created_at) WHERE status =
 CREATE UNIQUE INDEX IF NOT EXISTS refunds_provider_ref ON refunds(payment_id, provider_refund_id) WHERE provider_refund_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS refunds_idem ON refunds(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
--- Where payment_url points: SuyPay's page (default) or the account's own page, customized in the account
+-- Where payment_url points: Sarah's page (default) or the account's own page, customized in the account
 ALTER TABLE provider_accounts ADD COLUMN IF NOT EXISTS checkout text NOT NULL DEFAULT 'suypay' CHECK (checkout IN ('suypay','provider'));
 -- Provider support is not the same as permission on a connected account.
 -- Existing accounts stay unknown until the merchant confirms or a recurring charge succeeds.
@@ -404,7 +407,7 @@ CREATE INDEX IF NOT EXISTS payments_splits ON payments USING gin (splits jsonb_p
 -- A withdrawal from a subaccount to its own registered bank account or Pix key
 ALTER TABLE payouts ADD COLUMN IF NOT EXISTS subaccount_id text REFERENCES subaccounts(id) ON DELETE SET NULL;
 
--- ── 2026-10: cargos, OAuth para apps de terceiros, origem das cobranças, números da SuyPay ──
+-- ── 2026-10: cargos, OAuth para apps de terceiros, origem das cobranças, números da Sarah ──
 
 -- Roles: owner (everything) · admin (everything but the owner's money settings) · developer (keys, webhooks, apps;
 -- no money out) · finance (refunds, payouts, disputes; no keys or accounts) · member (sells and follows) · viewer (reads)
@@ -421,10 +424,10 @@ CREATE INDEX IF NOT EXISTS payments_created_by ON payments(org_id, created_by, c
 
 -- A webhook endpoint that only hears about charges made by one key or app (a bot's own endpoint)
 ALTER TABLE webhook_endpoints ADD COLUMN IF NOT EXISTS only_source text;
--- Endpoints SuyPay keeps for an OAuth app in each company that authorized it (hidden from the company's own list)
+-- Endpoints Sarah keeps for an OAuth app in each company that authorized it (hidden from the company's own list)
 ALTER TABLE webhook_endpoints ADD COLUMN IF NOT EXISTS oauth_grant_id text;
 
--- Apps other people build on SuyPay (a Discord sales bot, a plugin). Companies authorize them on oauth.<domain>.
+-- Apps other people build on Sarah (a Discord sales bot, a plugin). Companies authorize them on oauth.<domain>.
 CREATE TABLE IF NOT EXISTS oauth_apps (
   id              text PRIMARY KEY,           -- also the client_id
   org_id          text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE, -- the developer's company
@@ -475,7 +478,7 @@ CREATE TABLE IF NOT EXISTS oauth_tokens (
 CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens(grant_id);
 CREATE INDEX IF NOT EXISTS oauth_tokens_family ON oauth_tokens(family);
 
--- SuyPay's own numbers: every real sale ever approved, once. No foreign key: a company leaving doesn't erase history.
+-- Sarah's own numbers: every real sale ever approved, once. No foreign key: a company leaving doesn't erase history.
 CREATE TABLE IF NOT EXISTS platform_paid (
   payment_id    text PRIMARY KEY,
   method        text,
@@ -488,7 +491,7 @@ INSERT INTO platform_paid (payment_id, method, provider, amount, paid_at)
   WHERE mode = 'live' AND paid_at IS NOT NULL AND provider IS DISTINCT FROM 'sandbox'
 ON CONFLICT DO NOTHING;
 
--- ── 2026-10: Glok virou SuyPay. Valores gravados com o nome antigo passam a usar o novo ──
+-- ── 2026-10: Glok virou SuyPay. Os identificadores persistidos permanecem suypay (marca pública: Sarah). ──
 ALTER TABLE provider_accounts DROP CONSTRAINT IF EXISTS provider_accounts_checkout_check;
 UPDATE provider_accounts SET checkout = 'suypay' WHERE checkout = 'glok';
 ALTER TABLE provider_accounts ALTER COLUMN checkout SET DEFAULT 'suypay';
@@ -498,7 +501,7 @@ ALTER TABLE refunds ALTER COLUMN source SET DEFAULT 'suypay';
 
 -- ── 2026-10: cartão salvo no cofre (vale em qualquer conta), assinatura por cartão ──
 
--- A card the buyer typed into the vault's own fields. SuyPay keeps the vault token id and what is safe to show;
+-- A card the buyer typed into the vault's own fields. Sarah keeps the vault token id and what is safe to show;
 -- the number and CVC stay in the vault (PCI SAQ A). The CVC is there only until cvc_until (1 hour).
 CREATE TABLE IF NOT EXISTS cards (
   id            text PRIMARY KEY,
@@ -537,7 +540,7 @@ CREATE TABLE IF NOT EXISTS card_accounts (
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS card_id text;
 CREATE INDEX IF NOT EXISTS payments_card ON payments(card_id) WHERE card_id IS NOT NULL;
 
--- Subscriptions by card: SuyPay charges each cycle itself, through any account that takes the vault card
+-- Subscriptions by card: Sarah charges each cycle itself, through any account that takes the vault card
 ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS method text NOT NULL DEFAULT 'pix_automatic';
 ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_method_check;
 ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_method_check CHECK (method IN ('pix_automatic', 'card'));
@@ -550,7 +553,7 @@ ALTER TABLE subscriptions ALTER COLUMN provider DROP NOT NULL;
 -- Where the sale came from: utm_*, src/sck and ad click ids. Sent to the accounts that keep them and to integrations.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS tracking jsonb;
 ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS tracking jsonb;
--- The buyer's IP and browser when they paid on SuyPay's page (or customer.ip from the API): ad platforms match on it
+-- The buyer's IP and browser when they paid on Sarah's page (or customer.ip from the API): ad platforms match on it
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS client jsonb;
 
 -- A company's connection to a marketing/analytics tool. credentials: encrypted, bound to the row.
@@ -598,7 +601,7 @@ ALTER TABLE routing_rules DROP CONSTRAINT IF EXISTS routing_rules_strategy_check
 ALTER TABLE routing_rules ADD CONSTRAINT routing_rules_strategy_check CHECK (strategy IN ('lowest_cost','priority','availability','approval','fixed'));
 CREATE INDEX IF NOT EXISTS payment_attempts_created ON payment_attempts(created_at);
 
--- 2026-10-20: phones with the SuyPay app, for sale notifications (FCM). One row per app install, per person.
+-- 2026-10-20: phones with the Sarah app, for sale notifications (FCM). One row per app install, per person.
 CREATE TABLE IF NOT EXISTS devices (
   id            text PRIMARY KEY,
   user_id       text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -665,7 +668,7 @@ CREATE INDEX IF NOT EXISTS events_org_mode_created ON events(org_id, mode, creat
 ALTER TABLE devices ALTER COLUMN prefs SET DEFAULT '{"events":["payment.succeeded","dispute.created","dispute.closed","payout.failed","subscription.past_due","risk.blocked"],"test":false}'::jsonb;
 
 -- 2026-10-21: the computer app (desktop/, Windows and Linux) is a device too: no FCM token, a random secret of its own,
--- and its notifications through its own stream. New devices also tell about the test mode: someone trying SuyPay out
+-- and its notifications through its own stream. New devices also tell about the test mode: someone trying Sarah out
 -- in test expects to see the notification of the sale they just simulated (each one turns it off in Configuração).
 ALTER TABLE devices DROP CONSTRAINT IF EXISTS devices_platform_check;
 DO $$ BEGIN
@@ -673,7 +676,7 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 ALTER TABLE devices ALTER COLUMN prefs SET DEFAULT '{"events":["payment.succeeded","dispute.created","dispute.closed","payout.failed","subscription.past_due","risk.blocked"],"test":true}'::jsonb;
 
--- 2026-10-21: the app's fee (application fee). Whoever builds on SuyPay with OAuth (a Discord bot, a store plugin)
+-- 2026-10-21: the app's fee (application fee). Whoever builds on Sarah with OAuth (a Discord bot, a store plugin)
 -- may take a part of each sale their app creates: fixed cents + a percentage, split by the merchant's own account to
 -- the developer's (Asaas walletId; sandbox in test). The company sees and accepts it when authorizing; the grant keeps
 -- what was accepted, so raising the fee later only reaches companies that authorize again.
@@ -755,3 +758,211 @@ BEGIN
   DELETE FROM provider_accounts WHERE id = ANY(retired_ids);
 END $$;
 CREATE INDEX IF NOT EXISTS payments_org_mode_created ON payments(org_id, mode, created_at DESC, id DESC);
+
+-- ── 2026-11: planos da Sarah (a assinatura da plataforma, não a recorrência de cada lojista) ──
+
+CREATE TABLE IF NOT EXISTS billing_subscriptions (
+  id                    text PRIMARY KEY,
+  org_id                text NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  plan                  text NOT NULL CHECK (plan IN ('impulso','fluxo','escala')),
+  plan_interval         text NOT NULL DEFAULT 'monthly' CHECK (plan_interval IN ('monthly','annual')),
+  pending_plan          text CHECK (pending_plan IN ('impulso','fluxo','escala')),
+  pending_plan_interval text CHECK (pending_plan_interval IN ('monthly','annual')),
+  pending_effective_on  date,
+  source                text NOT NULL CHECK (source IN ('asaas','grant')),
+  status                text NOT NULL CHECK (status IN ('creating','checkout_created','scheduled','active','past_due','canceled','expired','superseded','failed')),
+  asaas_checkout_id     text,
+  asaas_subscription_id text,
+  checkout_url          text,
+  external_reference    text,
+  created_by            text REFERENCES users(id) ON DELETE SET NULL,
+  starts_at             timestamptz,
+  ends_at               timestamptz,
+  next_charge_at        date,
+  grace_until           timestamptz,
+  canceled_at           timestamptz,
+  checkout_expires_at   timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS billing_subscriptions_org ON billing_subscriptions(org_id, status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS billing_subscriptions_checkout_ref ON billing_subscriptions(asaas_checkout_id) WHERE asaas_checkout_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS billing_subscriptions_subscription_ref ON billing_subscriptions(asaas_subscription_id) WHERE asaas_subscription_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS billing_subscriptions_external_ref ON billing_subscriptions(external_reference) WHERE external_reference IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS billing_subscriptions_one_grant ON billing_subscriptions(org_id) WHERE source = 'grant';
+-- A double click must resume the same hosted checkout, never create two card subscriptions.
+CREATE UNIQUE INDEX IF NOT EXISTS billing_subscriptions_one_open_checkout
+  ON billing_subscriptions(org_id) WHERE status IN ('creating','checkout_created');
+-- A company can have its current term plus one confirmed future term, never a
+-- stack of unbounded future card subscriptions.
+CREATE UNIQUE INDEX IF NOT EXISTS billing_subscriptions_one_scheduled
+  ON billing_subscriptions(org_id) WHERE status = 'scheduled';
+
+-- The table above may already exist on a live database. Keep the replayable
+-- schema migration explicit instead of relying on CREATE TABLE's definition.
+ALTER TABLE billing_subscriptions ADD COLUMN IF NOT EXISTS plan_interval text NOT NULL DEFAULT 'monthly';
+ALTER TABLE billing_subscriptions ADD COLUMN IF NOT EXISTS pending_plan text;
+ALTER TABLE billing_subscriptions ADD COLUMN IF NOT EXISTS pending_plan_interval text;
+ALTER TABLE billing_subscriptions ADD COLUMN IF NOT EXISTS pending_effective_on date;
+ALTER TABLE billing_subscriptions DROP CONSTRAINT IF EXISTS billing_subscriptions_plan_interval_check;
+ALTER TABLE billing_subscriptions ADD CONSTRAINT billing_subscriptions_plan_interval_check CHECK (plan_interval IN ('monthly','annual'));
+ALTER TABLE billing_subscriptions DROP CONSTRAINT IF EXISTS billing_subscriptions_pending_plan_check;
+ALTER TABLE billing_subscriptions ADD CONSTRAINT billing_subscriptions_pending_plan_check CHECK (pending_plan IS NULL OR pending_plan IN ('impulso','fluxo','escala'));
+ALTER TABLE billing_subscriptions DROP CONSTRAINT IF EXISTS billing_subscriptions_pending_plan_interval_check;
+ALTER TABLE billing_subscriptions ADD CONSTRAINT billing_subscriptions_pending_plan_interval_check CHECK (pending_plan_interval IS NULL OR pending_plan_interval IN ('monthly','annual'));
+ALTER TABLE billing_subscriptions DROP CONSTRAINT IF EXISTS billing_subscriptions_status_check;
+ALTER TABLE billing_subscriptions ADD CONSTRAINT billing_subscriptions_status_check CHECK (status IN ('creating','checkout_created','scheduled','active','past_due','canceled','expired','superseded','failed'));
+
+-- Asaas redelivers a webhook until it sees a 2xx. Keep only the opaque event id and type, never the payer/card payload.
+CREATE TABLE IF NOT EXISTS billing_webhook_events (
+  id          text PRIMARY KEY,
+  event       text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+-- Record the one-time launch moment. db:migrate deliberately replays this file,
+-- so only organizations that existed when plans first went live get Escala for a
+-- year; organizations created in a later migration run do not receive a grant.
+CREATE TABLE IF NOT EXISTS billing_plan_launches (
+  id           text PRIMARY KEY,
+  launched_at  timestamptz NOT NULL DEFAULT now()
+);
+DO $$
+DECLARE launch_at timestamptz;
+BEGIN
+  INSERT INTO billing_plan_launches (id) VALUES ('initial_plans')
+    ON CONFLICT (id) DO NOTHING
+    RETURNING launched_at INTO launch_at;
+  IF launch_at IS NOT NULL THEN
+    INSERT INTO billing_subscriptions (id, org_id, plan, source, status, starts_at, ends_at)
+      SELECT
+        'bsub_' || substr(md5(o.id || clock_timestamp()::text || random()::text), 1, 24),
+        o.id, 'escala', 'grant', 'active', launch_at, launch_at + interval '1 year'
+      FROM organizations o
+      WHERE o.created_at <= launch_at
+      ON CONFLICT (org_id) WHERE source = 'grant' DO NOTHING;
+  END IF;
+END $$;
+
+-- ── 2026-11: administração privada, faturamento da plataforma e NFS-e ──
+-- This is intentionally separate from merchant memberships: a company admin
+-- must never become a platform operator just by being an admin in an org.
+CREATE TABLE IF NOT EXISTS platform_admins (
+  user_id       text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  role          text NOT NULL CHECK (role IN ('owner','operator','viewer')),
+  granted_by    text REFERENCES users(id) ON DELETE SET NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  revoked_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS platform_admins_active ON platform_admins(role) WHERE revoked_at IS NULL;
+
+-- One-use bootstrap state: the initial configured address may claim ownership
+-- once, but cannot become an owner again merely because all grants were later
+-- revoked.
+CREATE TABLE IF NOT EXISTS platform_admin_bootstraps (
+  id              text PRIMARY KEY CHECK (id = 'initial'),
+  claimed_user_id text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  claimed_at      timestamptz NOT NULL DEFAULT now()
+);
+
+-- The token is shown once in the private panel. The invite also requires a
+-- GitHub-authenticated account whose verified e-mail matches exactly.
+CREATE TABLE IF NOT EXISTS platform_admin_invites (
+  id            text PRIMARY KEY,
+  email         text NOT NULL,
+  role          text NOT NULL CHECK (role IN ('operator','viewer')),
+  token_hash    text UNIQUE NOT NULL,
+  created_by    text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at    timestamptz NOT NULL,
+  accepted_by   text REFERENCES users(id) ON DELETE SET NULL,
+  accepted_at   timestamptz,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_admin_invites_active ON platform_admin_invites(email, created_at DESC)
+  WHERE revoked_at IS NULL AND accepted_at IS NULL;
+
+-- One deliberately small, operator-configured profile. Percentage fields are
+-- basis points (199 = 1.99%). The reserve is a planning aid, never an
+-- automatically calculated tax or a declaration.
+CREATE TABLE IF NOT EXISTS platform_finance_settings (
+  id                          text PRIMARY KEY CHECK (id = 'primary'),
+  asaas_fee_bps               int NOT NULL DEFAULT 199 CHECK (asaas_fee_bps BETWEEN 0 AND 10000),
+  tax_reserve_bps             int CHECK (tax_reserve_bps BETWEEN 0 AND 10000),
+  fiscal_enabled              boolean NOT NULL DEFAULT false,
+  tax_regime                  text NOT NULL DEFAULT 'simples_nacional' CHECK (tax_regime = 'simples_nacional'),
+  legal_name                  text,
+  legal_document              text,
+  municipal_service_id        text,
+  municipal_service_code      text,
+  municipal_service_name      text,
+  fiscal_description          text,
+  updated_by                  text REFERENCES users(id) ON DELETE SET NULL,
+  created_at                  timestamptz NOT NULL DEFAULT now(),
+  updated_at                  timestamptz NOT NULL DEFAULT now()
+);
+
+-- Only the minimum platform billing facts needed for reconciliation are kept:
+-- no card data, payer address, CPF/CNPJ or raw Asaas payload is copied here.
+CREATE TABLE IF NOT EXISTS platform_billing_payments (
+  id                      text PRIMARY KEY,
+  billing_subscription_id text REFERENCES billing_subscriptions(id) ON DELETE SET NULL,
+  org_id                  text REFERENCES organizations(id) ON DELETE SET NULL,
+  asaas_payment_id        text UNIQUE NOT NULL,
+  provider_status         text NOT NULL CHECK (provider_status IN ('pending','confirmed','received','overdue','refused','refunded','chargeback')),
+  gross_amount            bigint NOT NULL CHECK (gross_amount >= 0),
+  fee_amount              bigint NOT NULL CHECK (fee_amount >= 0),
+  net_amount              bigint NOT NULL CHECK (net_amount >= 0),
+  fee_source              text NOT NULL CHECK (fee_source IN ('reported','configured')),
+  due_date                date,
+  paid_at                 timestamptz,
+  last_provider_event_id  text,
+  last_provider_event_at  timestamptz,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_billing_payments_created ON platform_billing_payments(created_at DESC);
+CREATE INDEX IF NOT EXISTS platform_billing_payments_subscription ON platform_billing_payments(billing_subscription_id);
+ALTER TABLE platform_billing_payments ADD COLUMN IF NOT EXISTS last_provider_event_id text;
+ALTER TABLE platform_billing_payments ADD COLUMN IF NOT EXISTS last_provider_event_at timestamptz;
+
+-- A row begins as a review item. It is never marked authorized from a payment
+-- alone: only an issuer response/webhook may do that.
+CREATE TABLE IF NOT EXISTS platform_fiscal_invoices (
+  id                        text PRIMARY KEY,
+  billing_payment_id        text UNIQUE REFERENCES platform_billing_payments(id) ON DELETE SET NULL,
+  provider                  text NOT NULL CHECK (provider IN ('asaas')),
+  document_type             text NOT NULL CHECK (document_type IN ('nfse')),
+  status                    text NOT NULL CHECK (status IN ('draft','review','issuing','submitted','authorized','error','refund_review','cancellation_pending','canceled','cancellation_denied','voided')),
+  amount                    bigint NOT NULL CHECK (amount >= 0),
+  description               text NOT NULL,
+  provider_invoice_id       text UNIQUE,
+  provider_number           text,
+  document_url              text,
+  last_error                text,
+  requested_by              text REFERENCES users(id) ON DELETE SET NULL,
+  requested_at              timestamptz,
+  submitted_at              timestamptz,
+  authorized_at             timestamptz,
+  refund_review_required    boolean NOT NULL DEFAULT false,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_fiscal_invoices_status ON platform_fiscal_invoices(status, created_at DESC);
+ALTER TABLE platform_fiscal_invoices ADD COLUMN IF NOT EXISTS refund_review_required boolean NOT NULL DEFAULT false;
+ALTER TABLE platform_fiscal_invoices DROP CONSTRAINT IF EXISTS platform_fiscal_invoices_status_check;
+ALTER TABLE platform_fiscal_invoices ADD CONSTRAINT platform_fiscal_invoices_status_check
+  CHECK (status IN ('draft','review','issuing','submitted','authorized','error','refund_review','cancellation_pending','canceled','cancellation_denied','voided'));
+
+-- Human actions in the internal panel are independently auditable. Details
+-- contain only safe configuration deltas and identifiers.
+CREATE TABLE IF NOT EXISTS platform_audit_log (
+  id              text PRIMARY KEY,
+  action          text NOT NULL,
+  actor_user_id   text REFERENCES users(id) ON DELETE SET NULL,
+  target_type     text,
+  target_id       text,
+  detail          jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_audit_log_created ON platform_audit_log(created_at DESC);

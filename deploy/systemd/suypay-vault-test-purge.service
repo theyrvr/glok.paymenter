@@ -1,0 +1,17 @@
+[Unit]
+Description=Purge expired SuyPay test vault data
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=suypay-vault-test
+WorkingDirectory=/opt/suypay/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/suypay/vault-test.env
+ExecStart=/usr/bin/node scripts/run-cron.mjs vault-purge
+TimeoutStartSec=10min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

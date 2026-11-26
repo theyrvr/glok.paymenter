@@ -31,7 +31,7 @@ export function Developers() {
 
   return (
     <>
-      <PageHeader title="Chaves e MCP" subtitle="Ligue a SuyPay no seu sistema ou num assistente de IA." actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setCreate(true)}>Criar chave</Button>} />
+      <PageHeader title="Chaves e MCP" subtitle="Ligue a Sarah no seu sistema ou num assistente de IA." actions={admin && <Button variant="primary" icon={<I.plus />} onClick={() => setCreate(true)}>Criar chave</Button>} />
 
       {created && (
         <Notice tone="ok" action={<Button size="sm" variant="ghost" onClick={() => setCreated(null)}>Pronto</Button>}>
@@ -102,11 +102,11 @@ function CardFields({ admin }: { admin: boolean }) {
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Card title="Campos de cartão" subtitle="O cliente digita o cartão num campo do cofre da SuyPay, dentro do seu site. Nem o seu site nem a SuyPay veem o número.">
+    <Card title="Campos de cartão" subtitle="O cliente digita o cartão num campo do cofre da Sarah, dentro do seu site. Nem o seu site nem a Sarah veem o número.">
       <div className="stack">
         <Field label="Chave pública deste modo"><div className="secret"><span>{v.publishable_key}</span><Copy text={v.publishable_key} /></div></Field>
         <Field label="Script"><div className="secret"><span>{v.script}</span><Copy text={v.script} /></div></Field>
-        <Field label="Sites que podem mostrar os campos" hint={own.length ? 'Um por linha. A página de pagamento da SuyPay fica sempre na lista.' : 'Hoje qualquer site pode mostrar os seus campos. Escreva os seus (um por linha, como https://loja.com.br) para só eles poderem.'}>
+        <Field label="Sites que podem mostrar os campos" hint={own.length ? 'Um por linha. A página de pagamento da Sarah fica sempre na lista.' : 'Hoje qualquer site pode mostrar os seus campos. Escreva os seus (um por linha, como https://loja.com.br) para só eles poderem.'}>
           <Textarea className="mono" rows={3} value={text} disabled={!admin} onChange={(e) => setSites(e.target.value)} placeholder="https://loja.com.br" />
         </Field>
         {error && <Notice tone="bad">{error}</Notice>}

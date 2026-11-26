@@ -1,11 +1,16 @@
-/*! SuyPay UTMs — https://docs.suypay.com/integrations
- * For the merchant's own site: <script src="https://suypay.com/utm.js" defer></script>
+/*! Sarah UTMs — https://docs.sarah.rest/integrations
+ * For the merchant's own site: <script src="https://www.sarah.rest/utm.js" defer></script>
  * Keeps the UTMs and ad click ids of the visit (last click, 30 days, in this site's localStorage) and adds them,
- * with the Meta and TikTok pixel cookies, to every link to a SuyPay payment page. It sends nothing anywhere and sets
- * no cookie. Options on the tag: data-hosts="checkout.minhaloja.com,pay.suypay.com" (extra payment hosts),
- * data-days="30". In code: SuyPay.utm() → the saved values; SuyPay.withUtm(url) → the url with them.
+ * with the Meta and TikTok pixel cookies, to every link to a Sarah payment page. It sends nothing anywhere and sets
+ * no cookie. Options on the tag: data-hosts="checkout.minhaloja.com,pay.sarah.rest" (extra payment hosts),
+ * data-days="30". In code: Sarah.utm() → the saved values; Sarah.withUtm(url) → the url with them.
+ * The SuyPay object stays as an alias for existing storefronts.
  */
 (function () {
+  var api = window.Sarah || window.SuyPay || {}
+  if (window.Sarah && window.SuyPay && window.Sarah !== window.SuyPay) Object.assign(api, window.SuyPay, window.Sarah)
+  window.Sarah = api
+  window.SuyPay = api
   var KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'src', 'sck', 'fbclid', 'gclid', 'ttclid']
   var COOKIES = { fbp: '_fbp', fbc: '_fbc', ttp: '_ttp' }
   var STORE = 'suypay_utm'
@@ -63,7 +68,6 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all)
   else all()
 
-  window.SuyPay = window.SuyPay || {}
-  window.SuyPay.utm = utm
-  window.SuyPay.withUtm = withUtm
+  api.utm = utm
+  api.withUtm = withUtm
 })()

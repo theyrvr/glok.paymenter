@@ -1,4 +1,4 @@
-// Vercel service "api": one Hono app for the REST API and the MCP server.
+// API entry shared by the standalone Node service and the retained Vercel-compatible handler.
 //   www.<domain>/api/*  → the dashboard calls it same-origin (session cookie)
 //   api.<domain>/*      → the public API without the /api prefix: api.<domain>/v1/payments, api.<domain>/mcp
 // The service receives the original path, so the api.<domain> form is mapped onto the /api routes here.

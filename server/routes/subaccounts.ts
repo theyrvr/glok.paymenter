@@ -55,7 +55,7 @@ subaccountRoutes.get('/subaccounts/:id', async (c) => {
   })
 })
 
-// Only SuyPay's own fields: the provider data is changed at the provider, where the KYC happened
+// Only Sarah's own fields: the provider data is changed at the provider, where the KYC happened
 subaccountRoutes.patch('/subaccounts/:id', async (c) => {
   const input = await body(c, z.object({
     name: z.string().trim().min(2).max(120).optional(),

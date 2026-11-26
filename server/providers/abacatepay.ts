@@ -53,13 +53,13 @@ export const abacatepay: ProviderAdapter = {
   methods: ['pix'],
   credentialFields: [
     { key: 'api_key', label: 'Chave de API', secret: true, help: 'Na AbacatePay: Integrações › Chaves de API, com as permissões TRANSPARENT:CREATE e TRANSPARENT:READ. Use a chave do modo dev no ambiente de teste.' },
-    { key: 'webhook_secret', label: 'Secret do webhook', secret: true, optional: true, help: 'O mesmo "secret" que você escolher ao criar o webhook na AbacatePay. Com ele, a SuyPay confere cada aviso.' },
+    { key: 'webhook_secret', label: 'Secret do webhook', secret: true, optional: true, help: 'O mesmo "secret" que você escolher ao criar o webhook na AbacatePay. Com ele, a Sarah confere cada aviso.' },
   ],
   defaultFees: { pix: { pct: 0, fixed: 80 } },
   capabilities: {
     // abacatepay.com/pricing: a Pix charge starts at R$ 1,00
     minimumAmount: { pix: 100 },
-    disputesNote: 'A AbacatePay avisa disputas no painel dela; a SuyPay mostra a cobrança como paga até o resultado.',
+    disputesNote: 'A AbacatePay avisa disputas no painel dela; a Sarah mostra a cobrança como paga até o resultado.',
     partialRefund: false,
   },
 
@@ -110,7 +110,7 @@ export const abacatepay: ProviderAdapter = {
 
   async parseWebhook(ctx, wh) {
     // The address already carries this account's own token (checked by the route). AbacatePay adds its webhook's
-    // secret to it (?webhookSecret=): when the merchant gave it to SuyPay, it must match too.
+    // secret to it (?webhookSecret=): when the merchant gave it to Sarah, it must match too.
     const secret = ctx.credentials.webhook_secret
     if (secret && !safeEqual(wh.query.webhookSecret ?? '', secret)) throw new ProviderError('abacatepay', 'invalid webhookSecret', false, 401)
     let body: any

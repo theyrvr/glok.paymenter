@@ -139,7 +139,7 @@ function InviteDialog({ me, onClose }: { me: Role | undefined; onClose: () => vo
     catch (e) { toast((e as Error).message, 'bad') } finally { setBusy(false) }
   }
   const share = async () => {
-    if (navigator.share) { try { await navigator.share({ title: 'Convite para a SuyPay', url: link! }) } catch { /* dismissed */ } }
+    if (navigator.share) { try { await navigator.share({ title: 'Convite para a Sarah', url: link! }) } catch { /* dismissed */ } }
     else { navigator.clipboard.writeText(link!); toast('Link copiado') }
   }
 

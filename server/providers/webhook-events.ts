@@ -1,4 +1,4 @@
-/** Event names exposed by each provider's webhook configuration, grouped by SuyPay feature. */
+/** Event names exposed by each provider's webhook configuration, grouped by Sarah feature. */
 export const webhookEvents: Record<string, { feature: string; events: string[]; setup?: string }[]> = {
   mercadopago: [
     { feature: 'Pagamentos e estornos', events: ['payment'], setup: 'Notificações de pagamento também são enviadas pela URL de cada cobrança.' },
@@ -18,7 +18,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Saques', events: ['payout.paid', 'payout.failed', 'payout.canceled', 'payout.updated'] },
   ],
   pagarme: [
-    { feature: 'Pagamentos', events: ['charge.paid', 'charge.pending', 'charge.payment_failed', 'charge.underpaid', 'charge.overpaid', 'order.canceled'], setup: 'Em Configurações › Webhooks, crie um webhook com o endereço de avisos e marque esses eventos. A SuyPay confere cada aviso consultando a cobrança na API.' },
+    { feature: 'Pagamentos', events: ['charge.paid', 'charge.pending', 'charge.payment_failed', 'charge.underpaid', 'charge.overpaid', 'order.canceled'], setup: 'Em Configurações › Webhooks, crie um webhook com o endereço de avisos e marque esses eventos. A Sarah confere cada aviso consultando a cobrança na API.' },
     { feature: 'Estornos', events: ['charge.refunded', 'charge.partial_canceled'] },
     { feature: 'Subcontas (recebedores)', events: ['recipient.updated'] },
   ],
@@ -32,7 +32,7 @@ export const webhookEvents: Record<string, { feature: string; events: string[]; 
     { feature: 'Disputas MED', events: ['OPENPIX:DISPUTE_CREATED', 'OPENPIX:DISPUTE_ACCEPTED', 'OPENPIX:DISPUTE_REJECTED', 'OPENPIX:DISPUTE_CANCELED'] },
     { feature: 'Pix Automático', events: ['PIX_AUTOMATIC_APPROVED', 'PIX_AUTOMATIC_REJECTED', 'PIX_AUTOMATIC_COBR_CREATED', 'PIX_AUTOMATIC_COBR_APPROVED', 'PIX_AUTOMATIC_COBR_REJECTED', 'PIX_AUTOMATIC_COBR_COMPLETED'] },
   ],
-  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'A SuyPay cadastra o webhook Pix pela API do Inter e confere cada aviso consultando a cobrança na API.' }],
+  inter: [{ feature: 'Cobranças Pix', events: [], setup: 'A Sarah cadastra o webhook Pix pela API do Inter e confere cada aviso consultando a cobrança na API.' }],
   pagbank: [{ feature: 'Cobranças Pix, cartão e boleto', events: [], setup: 'O PagBank recebe o endereço de avisos (notification_urls) em cada pedido. Não é preciso cadastrar nada no painel.' }],
   abacatepay: [{ feature: 'Cobranças Pix', events: ['transparent.completed', 'transparent.refunded', 'transparent.disputed', 'transparent.lost'], setup: 'Em Integrações › Webhooks da AbacatePay, crie um webhook com o endereço de avisos, a versão 2 e esses eventos. Escolha um secret e cole também em Contas conectadas.' }],
   efi: [

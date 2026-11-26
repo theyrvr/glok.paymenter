@@ -117,11 +117,11 @@ function IntegrationDialog({ integration, kind, admin, onClose, onChange }: { in
   )
 }
 
-/** The script for the merchant's own site: keeps the ad's UTMs and puts them on every SuyPay payment link */
+/** The script for the merchant's own site: keeps the ad's UTMs and puts them on every Sarah payment link */
 function UtmScript() {
   const tag = `<script src="${siteUrl('/utm.js')}" defer></script>`
   return (
-    <Card title="UTMs do seu site" subtitle="O cliente chega pelo anúncio no seu site e só depois clica no link de pagamento? Cole esta linha no seu site: ela guarda as UTMs da visita e coloca em cada link da SuyPay.">
+    <Card title="UTMs do seu site" subtitle="O cliente chega pelo anúncio no seu site e só depois clica no link de pagamento? Cole esta linha no seu site: ela guarda as UTMs da visita e coloca em cada link da Sarah.">
       <div className="stack">
         <div className="secret"><span className="mono small">{tag}</span><Copy text={tag} /></div>
         <a className="link small" href={docsUrl('/integrations')} target="_blank" rel="noreferrer">Como funciona <I.arrow /></a>

@@ -1,6 +1,6 @@
 # Link de pagamento
 
-Toda cobrança tem uma página para o cliente pagar e acompanhar a situação, que **atualiza sozinha**. Se você não escolher uma forma ao criar, o cliente escolhe entre as disponíveis nas suas contas. No Pix, a página mostra o QR Code e o botão de copiar. No boleto, mostra a linha digitável e o arquivo quando disponíveis. Para cartão pela Stripe, abre o Checkout seguro da Stripe e volta à página da SuyPay com o resultado.
+Toda cobrança tem uma página para o cliente pagar e acompanhar a situação, que **atualiza sozinha**. Se você não escolher uma forma ao criar, o cliente escolhe entre as disponíveis nas suas contas. No Pix, a página mostra o QR Code e o botão de copiar. No boleto, mostra a linha digitável e o arquivo quando disponíveis. Para cartão pela Stripe, abre o Checkout seguro da Stripe e volta à página da Sarah com o resultado.
 
 É o jeito mais rápido de cobrar sem site: crie a cobrança no painel e mande o link pelo WhatsApp.
 
@@ -29,19 +29,19 @@ Para enviar um link de Pix com vencimento, crie-o pela API com `pix_due_date` no
 
 O PDF também sai direto, com o mesmo código do link: `GET https://SEU-DOMINIO/api/public/payments/{id}/receipt.pdf?t={código}` (só depois de pago).
 
-Para cartão, o cliente digita o cartão nos campos do cofre da SuyPay, e a venda passa por qualquer conta com **Cartão salvo** em [O que cada conta faz](/connections#o-que-cada-conta-faz). Quando nenhuma conta da venda cobra o cartão do cofre, o botão abre a página segura da própria conta (onde ela tem uma, Apple Pay e Google Pay aparecem quando a carteira é elegível). Cobranças de cartão criadas diretamente pela API continuam usando token da conta. A página da SuyPay não recebe número ou código de segurança do cartão.
+Para cartão, o cliente digita o cartão nos campos do cofre da Sarah, e a venda passa por qualquer conta com **Cartão salvo** em [O que cada conta faz](/connections#o-que-cada-conta-faz). Quando nenhuma conta da venda cobra o cartão do cofre, o botão abre a página segura da própria conta (onde ela tem uma, Apple Pay e Google Pay aparecem quando a carteira é elegível). Cobranças de cartão criadas diretamente pela API continuam usando token da conta. A página da Sarah não recebe número ou código de segurança do cartão.
 
 A página não mostra dados do cliente nem qual conta recebeu. O link tem um código que não dá para adivinhar: só quem recebeu o link consegue abrir.
 
-Os links novos da página da SuyPay usam `checkout.SEU-DOMINIO/<id>`. Os links antigos em `pay.SEU-DOMINIO/<id>` e `/pay/<id>` continuam abrindo. O subdomínio precisa estar ligado ao mesmo projeto da SuyPay; em testes locais, use `checkout.localhost:5173`.
+Os links novos da página da Sarah usam `checkout.SEU-DOMINIO/<id>`. Os links antigos em `pay.SEU-DOMINIO/<id>` e `/pay/<id>` continuam abrindo. Em testes locais, use `checkout.localhost:5173`.
 
 ## Página da própria conta
 
-A página da SuyPay é igual para todo mundo: não dá para mudar cores, logo ou textos. Se você quer uma página com a sua marca, use a da própria conta, nas contas que têm uma (coluna **Página própria** em [O que cada conta faz](/connections#o-que-cada-conta-faz)). Você personaliza no painel delas.
+A página da Sarah é igual para todo mundo: não dá para mudar cores, logo ou textos. Se você quer uma página com a sua marca, use a da própria conta, nas contas que têm uma (coluna **Página própria** em [O que cada conta faz](/connections#o-que-cada-conta-faz)). Você personaliza no painel delas.
 
-Para usar, abra a conta em **Contas conectadas › Editar** e, em **Página de pagamento**, escolha **Da própria conta**. A partir daí, o `payment_url` das cobranças de Pix e boleto que passarem por essa conta aponta para a página dela. A SuyPay continua acompanhando o pagamento do mesmo jeito. Cartão continua na página da SuyPay para mostrar a situação e eventual confirmação bancária.
+Para usar, abra a conta em **Contas conectadas › Editar** e, em **Página de pagamento**, escolha **Da própria conta**. A partir daí, o `payment_url` das cobranças de Pix e boleto que passarem por essa conta aponta para a página dela. A Sarah continua acompanhando o pagamento do mesmo jeito. Cartão continua na página da Sarah para mostrar a situação e eventual confirmação bancária.
 
-Pela API, mande `"checkout": "provider"` ao conectar ou editar a conta (`"suypay"` volta para a página da SuyPay). Cobranças já criadas não mudam. Se a conta não devolver uma página para alguma cobrança (o Pix da Efí, por exemplo), o link continua sendo o da SuyPay.
+Pela API, mande `"checkout": "provider"` ao conectar ou editar a conta (`"suypay"` volta para a página da Sarah). Cobranças já criadas não mudam. Se a conta não devolver uma página para alguma cobrança (o Pix da Efí, por exemplo), o link continua sendo o da Sarah.
 
 ## Cartão recusado
 

@@ -1,6 +1,6 @@
 # Usar com IA (MCP)
 
-A SuyPay tem um servidor MCP: conecte num assistente de IA que aceite MCP e peça as coisas em português.
+A Sarah tem um servidor MCP: conecte num assistente de IA que aceite MCP e peça as coisas em português.
 
 - "Cria um Pix de R$ 49,90 para a Maria Silva e me manda o link"
 - "Quanto eu vendi essa semana, por conta?"
@@ -19,7 +19,7 @@ A maioria dos apps aceita este formato:
 ```json
 {
   "mcpServers": {
-    "suypay": {
+    "sarah": {
       "type": "http",
       "url": "https://SEU-DOMINIO/mcp",
       "headers": { "Authorization": "Bearer suy_test_..." }
@@ -31,7 +31,7 @@ A maioria dos apps aceita este formato:
 Em apps de linha de comando, costuma ser assim:
 
 ```bash
-claude mcp add --transport http suypay https://SEU-DOMINIO/mcp \
+claude mcp add --transport http sarah https://SEU-DOMINIO/mcp \
   --header "Authorization: Bearer suy_test_..."
 ```
 
@@ -65,4 +65,4 @@ claude mcp add --transport http suypay https://SEU-DOMINIO/mcp \
 
 Os erros chegam em português, com o código do motivo (por exemplo `[missing_document]`), então o assistente sabe o que pedir para você.
 
-> **Atenção:** com uma chave real, o assistente pode devolver dinheiro, cancelar assinaturas e responder contestações de verdade. A SuyPay pede para ele confirmar com você antes, mas prefira chaves de teste para explorar.
+> **Atenção:** com uma chave real, o assistente pode devolver dinheiro, cancelar assinaturas e responder contestações de verdade. A Sarah pede para ele confirmar com você antes, mas prefira chaves de teste para explorar.

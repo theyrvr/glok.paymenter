@@ -41,7 +41,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; param?: string } | null>(null)
 
-  // card without a token from the merchant's own form: a link where the buyer types the card on SuyPay's page
+  // card without a token from the merchant's own form: a link where the buyer types the card on Sarah's page
   const cardLink = method === 'card' && !token.trim()
   const duePix = method === 'pix_due' || method === 'choose_due'
   const choiceLink = method === 'choose' || method === 'choose_due'
@@ -114,7 +114,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       {method === 'card' && (
         <div className={cardLink ? undefined : 'grid grid-2'}>
           <Field label="Token do cartão" optional error={errors['card.token']}
-            hint={cardLink ? 'Sem token, a SuyPay cria um link só de cartão: o cliente digita o cartão na página de pagamento.' : 'Vem do formulário de cartão do seu site. O número do cartão nunca passa pela SuyPay.'}>
+            hint={cardLink ? 'Sem token, a Sarah cria um link só de cartão: o cliente digita o cartão na página de pagamento.' : 'Vem do formulário de cartão do seu site. O número do cartão nunca passa pela Sarah.'}>
             <Input className="mono" value={token} onChange={(e) => setToken(e.target.value)} placeholder="tok_…" />
           </Field>
           {!cardLink && <Field label="Parcelas" hint={req.maxInstallments > 1 ? `Até ${req.maxInstallments}x nas contas conectadas.` : 'As contas conectadas só aceitam à vista.'}>
@@ -126,7 +126,7 @@ export function NewPayment({ open, onClose }: { open: boolean; onClose: () => vo
       {!(more || /^(metadata|customer\.ip)/.test(error?.param ?? '')) ? <Button variant="ghost" size="sm" icon={<I.plus />} onClick={() => setMore(true)} style={{ alignSelf: 'flex-start' }}>Mais opções</Button> : (
         <>
           <MetadataEditor value={meta} onChange={setMeta} error={Object.entries(errors).find(([k]) => k.startsWith('metadata'))?.[1]} />
-          <Field label="IP do comprador" optional hint="Ajuda o antifraude no cartão. Se ficar vazio, a SuyPay usa o IP de quem criou a cobrança." error={errors['customer.ip']}>
+          <Field label="IP do comprador" optional hint="Ajuda o antifraude no cartão. Se ficar vazio, a Sarah usa o IP de quem criou a cobrança." error={errors['customer.ip']}>
             <Input className="mono" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="177.12.34.56" inputMode="decimal" autoComplete="off" />
           </Field>
         </>
