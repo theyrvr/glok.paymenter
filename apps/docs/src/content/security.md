@@ -4,7 +4,7 @@ O que a Sarah faz para proteger os seus dados, os dos seus clientes e os cartõe
 
 ## Cartões
 
-O número do cartão **nunca passa pelo seu site, pelo painel nem pela API da Sarah**. Ele entra e sai só pelo cofre de cartões, um sistema à parte, com banco e chaves próprios, que segue o PCI DSS.
+O número do cartão **nunca passa pelo seu site, pelo painel nem pela API da Sarah**. Ele entra e sai só pelo cofre de cartões, um sistema à parte, com banco e chaves próprios. Os controles descritos aqui não são uma certificação PCI DSS nem definem sozinhos o escopo aplicável ao seu negócio.
 
 ```
 navegador do cliente ── quadro do cofre ──► token tok_…        (o número entra aqui)
@@ -22,7 +22,7 @@ API da Sarah ── pedido assinado ─────────► cofre ──�
 | Trilha | Todo acesso a cartão fica registrado por 400 dias: quem, o quê, de onde e se deu certo. Nunca o cartão. |
 | Campos no navegador | Página isolada, com CSP de nonce. Os tokens têm limite por IP e por chave. Em [Só nos seus sites](/cards#so-nos-seus-sites) você trava os campos aos seus domínios. |
 
-Com isso, o seu site fica no **SAQ A**, o nível mais simples do PCI DSS: você só mostra o quadro.
+Como o cartão entra no quadro isolado, seu site não recebe o número nem o CVV. A classificação PCI e o questionário aplicável precisam ser confirmados em uma avaliação própria.
 
 ## Chaves e segredos
 

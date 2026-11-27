@@ -158,6 +158,18 @@ const RULES: Rule[] = [
   r('POST', '/orgs', 'self'), r('GET', '/orgs/current', 'self'), r('PATCH', '/orgs/current', 'org.manage'),
   r('PUT', '/orgs/current/logo', 'org.manage'), r('DELETE', '/orgs/current/logo', 'org.manage'),
   r('GET', '/billing/plan', 'self'), r('POST', '/billing/checkout', 'org.manage'), r('POST', '/billing/cancel', 'org.manage'),
+  // Carteira is a separate BaaS product: its KYC, subscription and private
+  // route never use merchant connection endpoints or a merchant API key.
+  r('GET', '/wallet', 'payouts.read'), r('GET', '/wallet/balance', 'payouts.read'),
+  r('POST', '/wallet', 'org.manage'), r('POST', '/wallet/sync', 'payouts.read'),
+  r('GET', '/wallet/onboarding-link', 'payouts.settings'), r('PATCH', '/wallet/routing', 'accounts.manage'),
+  r('POST', '/wallet/billing/checkout', 'org.manage'), r('POST', '/wallet/billing/cancel', 'org.manage'),
+  r('GET', '/wallet/payouts', 'payouts.read'), r('POST', '/wallet/payouts', 'payouts.create'), r('POST', '/wallet/payouts/:id/sync', 'payouts.read'),
+  r('GET', '/wallet/payout-destinations', 'payouts.read'), r('POST', '/wallet/payout-destinations', 'payouts.settings'),
+  r('DELETE', '/wallet/payout-destinations/:id', 'payouts.settings'),
+  r('GET', '/wallet/payout-settings', 'payouts.read'), r('PATCH', '/wallet/payout-settings', 'payouts.settings'),
+  r('GET', '/wallet/(movements|holds)', 'payouts.read'), r('GET', '/wallet/disputes', 'payments.read'),
+  r('PATCH', '/wallet/disputes/:id/draft', 'disputes.respond'),
   r('GET', '/risk', 'payments.read'), r('PATCH', '/risk/settings', 'org.manage'),
   r('GET', '/risk/blocks', 'org.manage'), r('POST', '/risk/blocks', 'org.manage'), r('DELETE', '/risk/blocks/:id', 'org.manage'),
   r('GET', '/orgs/current/members', 'self'), r('PATCH', '/orgs/current/members/:id', 'team.manage'), r('DELETE', '/orgs/current/members/:id', 'team.manage'),
@@ -207,7 +219,10 @@ const RULES: Rule[] = [
 const MOVES_MONEY: Rule[] = [
   r('POST', '/payments'), r('POST', '/payouts'), r('POST', '/subscriptions'), r('POST', '/subscriptions/:id/charge'), r('POST', '/subaccounts'),
   r('POST', '/subaccounts/:id/withdrawals'), r('POST', '/provider-accounts'), r('POST', '/cards'), r('POST', '/payout-destinations'),
-  r('PATCH', '/payout-settings'), r('POST', '/api-keys'), r('POST', '/oauth-apps'),
+   r('POST', '/wallet'), r('POST', '/wallet/billing/checkout'), r('PATCH', '/wallet/routing'),
+   r('POST', '/wallet/payouts'), r('POST', '/wallet/payout-destinations'),
+   r('PATCH', '/wallet/payout-settings'), r('PATCH', '/payout-settings'),
+   r('POST', '/api-keys'), r('POST', '/oauth-apps'),
 ]
 
 /**

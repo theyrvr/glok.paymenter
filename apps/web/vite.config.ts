@@ -37,7 +37,7 @@ function prerender(): Plugin {
         let html = shell.replace('<div id="root"><!--app--></div>', `<div id="root" data-prerendered="${page.path}">${render(page.path)}</div>`)
         html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(page.title)}</title>`)
         html = meta(html, 'name', 'description', page.description)
-        html = meta(html, 'name', 'robots', 'index, follow, max-image-preview:large')
+        html = meta(html, 'name', 'robots', page.noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large')
         html = meta(html, 'property', 'og:title', page.title)
         html = meta(html, 'property', 'og:description', page.description)
         html = meta(html, 'property', 'og:url', canonical)

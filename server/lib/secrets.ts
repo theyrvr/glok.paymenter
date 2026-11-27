@@ -13,6 +13,10 @@ export const accountCredentials = at('provider_accounts', 'credentials')
 export const accountToken = at('provider_accounts', 'webhook_secret')
 export const endpointSecret = at('webhook_endpoints', 'secret')
 export const subaccountCredentials = at('subaccounts', 'credentials')
+/** BaaS API key returned once when an isolated Carteira account is created. */
+export const walletCredentials = at('wallets', 'credentials')
+/** Raw KYC snapshot, encrypted independently from the wallet's API key. */
+export const walletKycSnapshot = at('wallet_kyc_snapshots', 'payload')
 export const appWebhookSecret = at('oauth_apps', 'webhook_secret')
 /** What an account handed back to charge a vault card again (Asaas creditCardToken...): enough to charge the card */
 export const cardSaved = at('card_accounts', 'saved')
@@ -21,6 +25,7 @@ export const integrationCredentials = at('integrations', 'credentials')
 
 export const credentialsOf = (a: Row & { credentials: string }) => decrypt<Record<string, string>>(a.credentials, accountCredentials.aad(a))
 export const subaccountCredentialsOf = (s: Row & { credentials: string | null }) => (s.credentials ? decrypt<Record<string, string>>(s.credentials, subaccountCredentials.aad(s)) : {})
+export const walletCredentialsOf = (w: Row & { credentials: string | null }) => (w.credentials ? decrypt<Record<string, string>>(w.credentials, walletCredentials.aad(w)) : {})
 /** The token in the account's notification URL (?token=) */
 export const tokenOf = (a: Row & { webhook_secret: string }) => openSecret(a.webhook_secret, accountToken.aad(a))
 /** The whsec_ that signs what Sarah sends to this endpoint */

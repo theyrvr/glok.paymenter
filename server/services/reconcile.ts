@@ -2,8 +2,7 @@ import { sql, num } from '../lib/db.js'
 import { id } from '../lib/ids.js'
 import { getProvider } from '../providers/index.js'
 import { emit } from './events.js'
-import { contextFor, applyProviderUpdate, applyRefunds } from './payments.js'
-import type { AccountRow } from './routing.js'
+import { contextFor, paymentAccount, applyProviderUpdate, applyRefunds } from './payments.js'
 
 interface Item {
   payment_id: string
@@ -31,13 +30,10 @@ export async function runReconciliation(orgId: string, start: Date, end: Date, l
   const payments = await sql`
     select * from payments where org_id = ${orgId} and created_at >= ${start} and created_at < ${end} and provider_payment_id is not null
     order by created_at desc limit ${limit}`
-  const accounts = new Map<string, AccountRow>()
-  for (const a of await sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId}`) accounts.set(a.id, a)
-
   const items: Item[] = []
   await pool(payments, 5, async (p) => {
-    const a = accounts.get(p.provider_account_id)
-    if (!a) return items.push({ payment_id: p.id, provider: p.provider, issue: 'unreachable', suypay: p.status, provider_value: 'account removed', fixed: false })
+    const a = await paymentAccount(p)
+    if (!a) return items.push({ payment_id: p.id, provider: p.provider, issue: 'unreachable', suypay: p.status, provider_value: 'account unavailable', fixed: false })
     try {
       const remote = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
       // refunds made in the account's dashboard, or confirmed/turned down after Sarah asked

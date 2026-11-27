@@ -8,7 +8,7 @@ import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { redis } from '../lib/redis.js'
 import { webhookMode } from '../lib/webhook-ingress.js'
-import { credentialsOf, tokenOf } from '../lib/secrets.js'
+import { credentialsOf, tokenOf, walletCredentialsOf } from '../lib/secrets.js'
 import { vaultConfigured, vaultMerchant } from '../lib/vault.js'
 import { CUSTOMER_MESSAGE, describeError, getProvider, ProviderError, type Customer, type FailureCode, type Method, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderEvent, type RefundStatus, TRACKING_KEYS, type Tracking } from '../providers/index.js'
 import { sandboxMarkPaid } from '../providers/sandbox.js'
@@ -19,6 +19,7 @@ import { decideRoute, envForMode, estimateFee, freePixUsed, minimumAmount, never
 import { paymentUrl, serializePayment, serializeRefund } from './serialize.js'
 import { resolveSplits, splitParts, splitsSchema, type StoredSplit } from './splits.js'
 import { feeAccountOk, feeByPix, feePart, feeReceivers, type StoredAppFee } from './appfees.js'
+import { isWalletRoute, walletRouteAccount } from './wallet-routes.js'
 
 // Every text field has a ceiling: these values reach the accounts and the customer record, also from the public page
 export const addressSchema = z.object({
@@ -123,7 +124,23 @@ const STATUS_EVENT: Partial<Record<PaymentStatus, EventType>> = {
 }
 
 export function contextFor(a: AccountRow): ProviderContext {
-  return { credentials: credentialsOf(a), environment: a.environment, vaultMerchant: vaultMerchant(a.org_id, a.environment === 'production' ? 'live' : 'test') }
+  const credentials = isWalletRoute(a)
+    ? walletCredentialsOf({ id: a.wallet_id, org_id: a.org_id, credentials: a.credentials })
+    : credentialsOf(a)
+  return { credentials, environment: a.environment, vaultMerchant: vaultMerchant(a.org_id, a.environment === 'production' ? 'live' : 'test') }
+}
+
+/**
+ * A successful wallet route never occupies payments.provider_account_id: that
+ * column is a foreign key to a merchant connection. Loads remain possible
+ * after the owner disables the route, so refunds and reconciliation do not
+ * depend on whether it accepts new charges today.
+ */
+export async function paymentAccount(p: any): Promise<AccountRow | null> {
+  if (p.wallet_route_id) return walletRouteAccount(p.wallet_route_id, p.org_id)
+  if (!p.provider_account_id) return null
+  const [account] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id} and org_id = ${p.org_id}`
+  return account ?? null
 }
 
 /** Fields the provider needs that this customer is missing ("document", "email"...) */
@@ -170,7 +187,11 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
       candidates = route.candidates.map((c) => c.account)
       minimums = route.excluded.flatMap((account) => account.minimum_amount != null ? [account.minimum_amount] : [])
     }
-    const splitOk = (account: AccountRow) => (!payment.pix_due_date || !!getProvider(account.provider).capabilities?.pixDueDate) && (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method)) && feeAccountOk(payment.application_fee, receivers, account, method)
+    const splitOk = (account: AccountRow) =>
+      (!isWalletRoute(account) || (!payment.splits?.length && !payment.application_fee))
+      && (!payment.pix_due_date || !!getProvider(account.provider).capabilities?.pixDueDate)
+      && (!payment.splits?.length || !!getProvider(account.provider).split?.methods.includes(method))
+      && feeAccountOk(payment.application_fee, receivers, account, method)
     const vaulted = method === 'card' && vaultOn ? candidates.filter((a) => getProvider(a.provider).capabilities?.vaultCard && splitOk(a)) : []
     const capable = vaulted.length ? vaulted : candidates.filter((account) => (method !== 'card' || getProvider(account.provider).capabilities?.publicCardCheckout) && splitOk(account))
     if (!capable.length) {
@@ -227,8 +248,10 @@ const minimumMessage = (method: Method, m: ReturnType<typeof minimumAmount>, nam
         : `${minimumAmountMessage(method, m.amount)} (${name})`
 const FIELD_CODE: Record<string, FailureCode> = { document: 'missing_document', email: 'missing_email', phone: 'missing_phone', address: 'invalid_data' }
 
-export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret'>) =>
-  `${env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`
+export const notificationUrl = (a: Pick<AccountRow, 'id' | 'org_id' | 'provider' | 'webhook_secret' | 'account_kind'>) =>
+  a.account_kind === 'wallet'
+    ? `${env.API_URL}/wallets/asaas`
+    : `${env.API_URL}/webhooks/${a.provider}/${a.id}?token=${tokenOf(a)}`
 
 /**
  * Customers live in one mode, like payments: a buyer typed in test mode is never the record a real sale updates, and
@@ -491,6 +514,15 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
       await skip(account, lastError)
       continue
     }
+    // Carteira is an isolated receiving account. It intentionally never
+    // participates in merchant subaccount splits or an OAuth app fee: those
+    // parts are a separate money-movement agreement, not a routing fallback.
+    if (isWalletRoute(account) && (splits?.length || appFee)) {
+      lastError = 'A Carteira não recebe cobranças com split ou taxa de aplicativo.'
+      lastCode = 'account_not_enabled'
+      await skip(account, lastError)
+      continue
+    }
     if (splits && !adapter.split?.methods.includes(input.method)) {
       lastError = `${adapter.name} não divide pagamentos por ${METHOD}.`
       lastCode = 'account_not_enabled'
@@ -574,7 +606,10 @@ async function chargeAccounts(orgId: string, mode: Mode, input: SelectedPaymentI
         { pixType: input.method === 'pix' ? input.pix_due_date ? 'with_due' : 'immediate' : undefined,
           freeUsed: input.method === 'pix' && account.fees?.pix?.free_monthly != null ? await freePixUsed(account.id) : undefined })
       const [updated] = await sql`
-        update payments set status = ${res.status}, provider = ${account.provider}, provider_account_id = ${account.id},
+        update payments set status = ${res.status}, provider = ${account.provider},
+          provider_account_id = ${isWalletRoute(account) ? null : account.id},
+          wallet_route_id = ${isWalletRoute(account) ? account.id : null},
+          wallet_id = ${isWalletRoute(account) ? account.wallet_id : null},
           provider_payment_id = ${res.providerPaymentId}, next_action = ${sql.json((res.nextAction ?? { type: 'none' }) as any)},
           fee = ${fee}, net = ${input.amount - fee}, rule_id = ${ruleId}, paid_at = ${res.paidAt ? new Date(res.paidAt) : null},
           end_to_end_id = ${res.endToEndId ?? null}, updated_at = now(), failure_reason = null, failure_code = null,
@@ -631,16 +666,19 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
   // Lock the row and read its current status inside the update: two copies of the same webhook arriving together
   // then run one after the other, and only the first one sees a change (one event, not two).
   const [updated] = await sql.begin(async (tx): Promise<any[]> => {
-    const [cur] = await tx`select status, fee, provider_account_id, method, amount, pix_due_date from payments where id = ${payment.id} for update`
+    const [cur] = await tx`select status, fee, provider_account_id, wallet_route_id, wallet_id, method, amount, pix_due_date from payments where id = ${payment.id} for update`
     const status = settle(cur.status, ev.status!)
     let fee = ev.fee ?? cur.fee
-    if (ev.fee == null && cur.method === 'pix' && cur.provider_account_id && status === 'succeeded' && cur.status !== 'succeeded') {
-      const [account] = await tx`select provider, fees from provider_accounts where id = ${cur.provider_account_id}`
+    if (ev.fee == null && cur.method === 'pix' && (cur.provider_account_id || cur.wallet_route_id) && status === 'succeeded' && cur.status !== 'succeeded') {
+      const [account] = cur.provider_account_id
+        ? await tx`select provider, fees from provider_accounts where id = ${cur.provider_account_id}`
+        : await tx`select provider, fees from wallet_routing_accounts where id = ${cur.wallet_route_id}`
       if (account?.fees?.pix?.free_monthly != null) {
         // Serialize settlements for this account so two simultaneous paid webhooks cannot claim one free receipt.
-        await tx`select pg_advisory_xact_lock(hashtext(${cur.provider_account_id}))`
+        const routeId = cur.provider_account_id ?? cur.wallet_route_id
+        await tx`select pg_advisory_xact_lock(hashtext(${routeId}))`
         const paidAt = ev.paidAt ? new Date(ev.paidAt) : new Date()
-        const used = await freePixUsed(cur.provider_account_id, paidAt, payment.id, tx)
+        const used = await freePixUsed(routeId, paidAt, payment.id, tx)
         fee = estimateFee(account as unknown as Pick<AccountRow, 'provider' | 'fees'>, 'pix', Number(cur.amount), 1,
           { pixType: cur.pix_due_date ? 'with_due' : 'immediate', freeUsed: used })
       }
@@ -657,6 +695,10 @@ export async function applyProviderUpdate(payment: any, ev: ProviderState) {
   if (row.status !== previous_status && STATUS_EVENT[row.status as PaymentStatus]) {
     await emit(payment.org_id, STATUS_EVENT[row.status as PaymentStatus]!, await paymentWithCustomer(row), { paymentId: payment.id, provider: payment.provider, raw: ev.raw })
   }
+  // Movements in a Carteira are append-only and modeled separately from the
+  // generic payment projection. Dynamic import avoids making normal payments
+  // depend on the BaaS module at startup.
+  if (row.wallet_id) await (await import('./wallets.js')).recordWalletPaymentMovements(row.wallet_id, row.id)
   // a card subscription's cycle that the account approved (or refused) only now
   if (row.status !== previous_status && row.subscription_id && row.card_id) await (await import('./subscriptions.js')).settleCardCycle(row)
   return row
@@ -724,9 +766,8 @@ export async function applyRefunds(payment: any, remote: Pick<ProviderEvent, 're
 
 export async function syncPayment(orgId: string, paymentId: string) {
   const p = await getPayment(orgId, paymentId)
-  if (!p.provider_account_id) throw badRequest('Esta cobrança não chegou a passar por nenhuma conta.')
-  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
-  if (!a) throw badRequest('A conta que recebeu esta cobrança foi desconectada.')
+  const a = await paymentAccount(p)
+  if (!a) throw badRequest('A conta que recebeu esta cobrança não está mais disponível para consulta.')
   try {
     const res = await getProvider(a.provider).retrieve(contextFor(a), p.provider_payment_id)
     return await applyProviderUpdate(p, { status: res.status, fee: res.fee, paidAt: res.paidAt, raw: res.raw, endToEndId: res.endToEndId, refunds: res.refunds, amountRefunded: res.amountRefunded })
@@ -760,9 +801,9 @@ export async function syncPendingRefunds(limit = 200) {
 
 export async function refundPayment(orgId: string, paymentId: string, amount?: number, reason?: string, idempotencyKey?: string) {
   const p0 = await getPayment(orgId, paymentId)
-  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p0.provider_account_id}`
-  if (!a && ['succeeded', 'partially_refunded'].includes(p0.status)) throw badRequest('A conta que recebeu este pagamento foi desconectada. Devolva pelo painel dela.')
-  const adapter = a ? getProvider(a.provider) : null
+  const a = await paymentAccount(p0)
+  if (!a) throw badRequest('A conta que recebeu este pagamento não está disponível. Devolva pelo painel dela.')
+  const adapter = getProvider(a.provider)
 
   // The payment stays locked while the account answers: two refunds at once can't both fit in what is left, and the
   // account's webhook about this refund waits until the row below exists.
@@ -773,7 +814,7 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
       if (done && done.payment_id !== p.id) throw new ApiError(409, 'conflict', 'Essa Idempotency-Key já foi usada em outra devolução.')
       if (done) return { refund: done, payment: p, replayed: true }
     }
-    if (!['succeeded', 'partially_refunded'].includes(p.status) || !adapter) throw badRequest('Só dá para devolver pagamentos já recebidos.')
+    if (!['succeeded', 'partially_refunded'].includes(p.status)) throw badRequest('Só dá para devolver pagamentos já recebidos.')
     const remaining = Number(p.amount) - Number(p.amount_refunded)
     const value = amount ?? remaining
     if (value <= 0 || value > remaining) throw badRequest(`O valor da devolução precisa ser de até R$ ${(remaining / 100).toFixed(2).replace('.', ',')}.`, 'amount')
@@ -801,6 +842,7 @@ export async function refundPayment(orgId: string, paymentId: string, amount?: n
   if (!result.replayed) {
     await emit(orgId, 'refund.created', serializeRefund(result.refund), { paymentId: p0.id, provider: a.provider })
     await emit(orgId, STATUS_EVENT[result.payment.status as PaymentStatus]!, out, { paymentId: p0.id, provider: a.provider })
+    if (result.payment.wallet_id) await (await import('./wallets.js')).recordWalletPaymentMovements(result.payment.wallet_id, result.payment.id)
   }
   return { refund: serializeRefund(result.refund), payment: out }
 }
@@ -821,8 +863,8 @@ export async function cancelPayment(orgId: string, paymentId: string) {
   if (!['pending', 'processing'].includes(p.status)) {
     throw badRequest(p.status === 'failed' ? 'Essa cobrança não foi criada, então não há o que cancelar.' : 'Essa cobrança já foi paga. Para devolver o dinheiro, use Devolver.')
   }
-  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id}`
-  if (!a) throw badRequest('A conta que recebeu esta cobrança foi desconectada. Cancele pelo painel dela.')
+  const a = await paymentAccount(p)
+  if (!a) throw badRequest('A conta que recebeu esta cobrança não está disponível. Cancele pelo painel dela.')
   const adapter = getProvider(a.provider)
   if (!adapter.cancel) throw new ApiError(400, 'provider_error', `${adapter.name} não deixa cancelar cobranças por aqui. Cancele pelo painel dela ou espere vencer.`, { code: 'not_cancelable' })
   try {
@@ -843,7 +885,7 @@ export async function simulatePaid(orgId: string, paymentId: string) {
   const p = await getPayment(orgId, paymentId)
   if (p.mode !== 'test') throw badRequest('Só dá para simular pagamentos no modo de teste.')
   if (p.status !== 'pending') throw badRequest('Este pagamento não está mais em aberto.')
-  const [a] = await sql<AccountRow[]>`select * from provider_accounts where id = ${p.provider_account_id} and org_id = ${orgId}`
+  const a = await paymentAccount(p)
   if (!a || a.environment !== 'sandbox' || a.provider !== p.provider) throw badRequest('Conta de teste indisponível para esta cobrança.')
   const adapter = getProvider(p.provider)
   if (p.pix_due_date && !adapter.capabilities?.simulatePixDueDate) throw badRequest(`${adapter.name} não oferece confirmação de teste para Pix com vencimento.`)

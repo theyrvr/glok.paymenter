@@ -112,6 +112,27 @@ export const openapi = {
           failure_code: { type: ['string', 'null'] }, failure_reason: { type: ['string', 'null'] }, paid_at: { type: ['string', 'null'], format: 'date-time' },
         },
       },
+      Wallet: {
+        type: 'object', description: 'A separately provisioned Carteira. It never contains its provider API key or KYC document payload.',
+        properties: {
+          id: { type: 'string', example: 'wal_7Qp...' }, object: { const: 'wallet' }, mode: { enum: ['test', 'live'] },
+          status: { enum: ['draft', 'creating', 'provisioning_uncertain', 'pending_kyc', 'under_review', 'approved', 'refused', 'blocked', 'closed'] },
+          kyc_status: { enum: ['not_started', 'pending', 'under_review', 'approved', 'refused', 'expired'] },
+          provider: { const: 'asaas' }, display_name: { type: 'string' }, person_type: { enum: ['individual', 'company'] }, document_hint: { type: 'string', description: 'Masked CPF/CNPJ' },
+          details: { type: 'object', description: 'Only safe account hints, never an API key or full KYC data' },
+          balance: { type: 'object', properties: { available: { type: ['integer', 'null'], description: 'cents' }, held: { type: 'integer', description: 'cents held by recorded protection events' }, blocked: { type: ['integer', 'null'], description: 'cents reported by the institution' }, checked_at: { type: ['string', 'null'], format: 'date-time' } } },
+          blocked_at: { type: ['string', 'null'], format: 'date-time' }, blocked_reason: { type: ['string', 'null'] }, created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
+      WalletPayout: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', example: 'wpo_7Rt...' }, object: { const: 'wallet_payout' }, status: { enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] },
+          amount: { type: 'integer', description: 'cents' }, fee: { type: ['integer', 'null'], description: 'cents' }, destination: { type: 'object', description: 'Masked saved Pix destination' }, destination_id: { type: ['string', 'null'] },
+          description: { type: ['string', 'null'] }, uncertain: { type: 'boolean', description: 'The transfer creation was not confirmed. Do not create another payout.' },
+          failure_code: { type: ['string', 'null'] }, failure_reason: { type: ['string', 'null'] }, end_to_end_id: { type: ['string', 'null'] }, receipt_url: { type: ['string', 'null'], format: 'uri' }, paid_at: { type: ['string', 'null'], format: 'date-time' }, created_at: { type: 'string', format: 'date-time' }, updated_at: { type: 'string', format: 'date-time' },
+        },
+      },
       Event: { type: 'object', properties: { id: { type: 'string' }, object: { const: 'event' }, type: { type: 'string' }, created: { type: 'integer' }, data: { type: 'object', properties: { object: {} } } } },
     },
   },
@@ -163,6 +184,23 @@ export const openapi = {
     '/disputes/{id}/proofs': { get: { summary: 'What the sale proves and what is missing (checklist), the ground of the dispute, the Banco Central rule that answers it and the dossier URL sent as proof', parameters: idParam, responses: { 200: ok({ type: 'object' }) } } },
     '/disputes/{id}/evidence': { post: { summary: 'Send your defense (Stripe, Woovi)', parameters: idParam, requestBody: json({ type: 'object', required: ['text'], properties: { text: { type: 'string' }, urls: { type: 'array', items: { type: 'string' } } } }), responses: { 200: ok(ref('Dispute')) } } },
     '/balances': { get: { summary: 'Balance of each active account in the key mode, and which ones pay out by API', responses: { 200: ok({ type: 'object' }) } } },
+    '/wallet': { get: { summary: 'Read the separate Carteira state. This does not create a wallet, submit KYC, or expose provider credentials.', responses: { 200: ok({ type: 'object', properties: { wallet: { anyOf: [ref('Wallet'), { type: 'null' }] }, readiness: { type: 'object', description: 'Safe readiness flags only' }, subscription: { type: ['object', 'null'], description: 'Carteira entitlement, when active' } } }) } } },
+    '/wallet/balance': { get: { summary: 'Read the Carteira balance. refresh=true asks the institution again; it does not move money.', parameters: [{ name: 'refresh', in: 'query', schema: { type: 'boolean' } }], responses: { 200: ok({ type: 'object', properties: { available: { type: ['integer', 'null'] }, held: { type: 'integer' }, blocked: { type: ['integer', 'null'] }, checked_at: { type: ['string', 'null'], format: 'date-time' } } }) } } },
+    '/wallet/payouts': {
+      get: { summary: 'List Carteira payouts', parameters: [{ name: 'status', in: 'query', schema: { enum: ['pending', 'processing', 'paid', 'failed', 'canceled'] } }], responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('WalletPayout') } } }) } },
+      post: {
+        summary: 'Send a Pix from an approved, operational Carteira to a saved destination. Requires Idempotency-Key; API-key calls additionally require Carteira API payouts enabled by the owner.',
+        parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', minLength: 8, maxLength: 120 } }],
+        requestBody: json({ type: 'object', required: ['amount', 'destination'], properties: { amount: { type: 'integer', minimum: 1, description: 'cents' }, destination: { type: 'object', required: ['destination_id'], properties: { destination_id: { type: 'string' } } }, description: { type: 'string', maxLength: 140 } }, additionalProperties: false }),
+        responses: { 201: ok(ref('WalletPayout'), 'Created'), 403: ok(ref('Error'), 'wallet_payouts_api_disabled'), 409: ok(ref('Error'), 'Wallet is not approved, entitled, or operational') },
+      },
+    },
+    '/wallet/payouts/{id}/sync': { post: { summary: 'Ask the institution for a Carteira payout state. A payout without a confirmed provider id remains uncertain and is never retried.', parameters: idParam, responses: { 200: ok(ref('WalletPayout')) } } },
+    '/wallet/payout-destinations': { get: { summary: 'List saved, masked Pix destinations of the Carteira. Creation and removal are dashboard-only owner actions.', responses: { 200: ok({ type: 'object' }) } } },
+    '/wallet/payout-settings': { get: { summary: 'Read Carteira API payout and daily-limit settings. Changing them is dashboard-only for the owner.', responses: { 200: ok({ type: 'object', properties: { api_enabled: { type: 'boolean' }, daily_limit: { type: 'integer', description: 'cents' } } }) } } },
+    '/wallet/movements': { get: { summary: 'Immutable Carteira receipts, refunds, payouts, fees, and adjustments', responses: { 200: ok({ type: 'object' }) } } },
+    '/wallet/holds': { get: { summary: 'Carteira balance holds and releases', responses: { 200: ok({ type: 'object' }) } } },
+    '/wallet/disputes': { get: { summary: 'Carteira MED cases. Saving a draft is dashboard-only and never submits a defense automatically.', responses: { 200: ok({ type: 'object' }) } } },
     '/payouts': {
       get: { summary: 'List payouts', parameters: ['status', 'provider_account_id', 'limit', 'page', 'starting_after'].map((name) => ({ name, in: 'query', schema: { type: 'string' } })), responses: { 200: ok({ type: 'object', properties: { data: { type: 'array', items: ref('Payout') } } }) } },
       post: {

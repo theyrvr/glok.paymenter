@@ -33,6 +33,13 @@ import {
   revokePlatformInvite,
 } from '../services/platform-access.js'
 import { auditPlatform } from '../services/platform-audit.js'
+import {
+  adminWalletDetail,
+  listAdminWallets,
+  reinstateWalletAfterReview,
+  suspendWalletForReview,
+  syncWalletById,
+} from '../services/wallets.js'
 
 export const admin = new Hono<PlatformAdminEnv>()
 
@@ -60,6 +67,10 @@ const inviteSchema = z.object({
 const rangeSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+}).strict()
+
+const walletSuspendSchema = z.object({
+  reason: z.string().trim().min(5).max(300),
 }).strict()
 
 function dateStart(value: string) {
@@ -136,6 +147,53 @@ admin.get('/overview', requirePlatformAdmin, async (c) => {
 })
 
 admin.get('/billing/payments', requirePlatformAdmin, async (c) => c.json(await listPlatformBillingPayments(c.req.query())))
+
+// BaaS operations stay on the host-only platform surface. These responses
+// intentionally omit decrypted KYC snapshots, wallet keys and raw webhooks.
+admin.get('/wallets', requirePlatformAdmin, async (c) => {
+  const limit = c.req.query('limit')
+  if (limit !== undefined && (!/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 100)) {
+    throw new ApiError(400, 'invalid_request', '“limit” vai de 1 a 100.', { param: 'limit' })
+  }
+  return c.json({ data: await listAdminWallets({
+    status: c.req.query('status'),
+    q: c.req.query('q'),
+    limit: limit ? Number(limit) : 50,
+  }) })
+})
+
+admin.get('/wallets/:id', requirePlatformAdmin, async (c) => c.json(await adminWalletDetail(c.req.param('id'))))
+
+admin.post('/wallets/:id/sync', requirePlatformAdmin, async (c) => {
+  const actor = requirePlatformRole(c, 'owner', 'operator')
+  return c.json(await syncWalletById(c.req.param('id'), `platform:${actor.userId}`))
+})
+
+admin.post('/wallets/:id/suspend', requirePlatformAdmin, async (c) => {
+  const actor = requirePlatformRole(c, 'owner', 'operator')
+  const wallet = await suspendWalletForReview(c.req.param('id'), (await body(c, walletSuspendSchema)).reason, actor.userId)
+  await sql.begin((tx) => auditPlatform(tx, {
+    action: 'wallet.operator_suspended',
+    actorUserId: actor.userId,
+    targetType: 'wallet',
+    targetId: wallet.id,
+    detail: { status: wallet.status },
+  }))
+  return c.json({ id: wallet.id, status: wallet.status })
+})
+
+admin.post('/wallets/:id/reinstate', requirePlatformAdmin, async (c) => {
+  const actor = requirePlatformRole(c, 'owner')
+  const wallet = await reinstateWalletAfterReview(c.req.param('id'), actor.userId)
+  await sql.begin((tx) => auditPlatform(tx, {
+    action: 'wallet.operator_reinstated',
+    actorUserId: actor.userId,
+    targetType: 'wallet',
+    targetId: wallet.id,
+    detail: { status: wallet.status },
+  }))
+  return c.json(wallet)
+})
 
 admin.get('/fiscal/invoices', requirePlatformAdmin, async (c) => {
   requirePlatformRole(c, 'owner', 'operator')

@@ -391,6 +391,51 @@
 .limit-editor { display: flex; align-items: center; gap: var(--s2); }
 .limit-editor .input { width: 160px; }
 
+/* Carteira: opening and operating a separate receiving account stays calm and explicit. */
+.wallet-hero { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: var(--s3); align-items: start; padding: var(--s4); border: 1px solid var(--line-2); border-left: 2px solid var(--brand); border-radius: var(--r-xl); background: var(--surface); }
+.wallet-hero-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--brand-soft); color: var(--brand-hi); }
+.wallet-hero-mark svg { width: 20px; height: 20px; }
+.wallet-hero > div:not(.wallet-hero-mark) { min-width: 0; }
+.wallet-eyebrow { display: block; color: var(--text-3); font-size: var(--fs-xs); font-weight: 600; }
+.wallet-hero h2 { margin: 5px 0 0; color: var(--text); font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.03em; line-height: 1.1; }
+.wallet-hero p { margin: 5px 0 0; max-width: 680px; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.wallet-hero > .btn { grid-column: 2; justify-self: start; margin-top: var(--s2); }
+.wallet-intro-grid { display: grid; gap: var(--s4); }
+.wallet-steps { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; counter-reset: wallet-step; }
+.wallet-steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); counter-increment: wallet-step; }
+.wallet-steps li:first-child { padding-top: 0; border-top: 0; }
+.wallet-steps li::before { content: counter(wallet-step); width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--brand-soft); color: var(--brand-hi); font-size: var(--fs-xs); font-weight: 650; }
+.wallet-steps b, .wallet-steps span { grid-column: 2; }
+.wallet-steps b { color: var(--text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
+.wallet-steps span { margin-top: 2px; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.wallet-muted { margin: var(--s3) 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.5; }
+.wallet-routing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); }
+.wallet-routing > div { display: grid; gap: 3px; min-width: min(100%, 240px); flex: 1 1 240px; }
+.wallet-routing b { color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.wallet-routing small { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.wallet-kv { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: 11px 0; color: var(--text-3); font-size: var(--fs-sm); }
+.wallet-kv + .wallet-kv { border-top: 1px solid var(--line); }
+.wallet-kv:first-child { padding-top: 0; }
+.wallet-kv:last-child { padding-bottom: 0; }
+.wallet-kv b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.wallet-records { display: grid; }
+.wallet-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.wallet-record:first-child { padding-top: 0; border-top: 0; }
+.wallet-record:last-child { padding-bottom: 0; }
+.wallet-record > span:first-child { display: grid; gap: 3px; min-width: min(100%, 220px); }
+.wallet-record b { color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.wallet-record small { color: var(--text-3); font-size: var(--fs-xs); line-height: 1.4; overflow-wrap: anywhere; }
+.wallet-record .row { flex-wrap: wrap; justify-content: flex-end; }
+.wallet-stats .stat-hero { flex-basis: 100%; }
+
+@media (min-width: 640px) {
+  .wallet-hero { grid-template-columns: 48px minmax(0, 1fr) auto; padding: var(--s5) var(--s6); }
+  .wallet-hero-mark { width: 48px; height: 48px; }
+  .wallet-hero > .btn { grid-column: auto; align-self: center; margin-top: 0; }
+  .wallet-intro-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wallet-stats .stat, .wallet-stats .stat-hero { flex-basis: calc(33.333% - 1px); }
+}
+
 /* Equipe › O que cada cargo faz */
 .perm-table { display: grid; overflow-x: auto; margin: 0 calc(var(--s4) * -1); padding: 0 var(--s4); }
 .perm-row { display: grid; grid-template-columns: minmax(168px, 1.7fr) repeat(6, minmax(64px, 1fr)); align-items: center; min-width: 600px; border-bottom: 1px solid var(--line); }

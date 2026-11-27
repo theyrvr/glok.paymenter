@@ -35,6 +35,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'refunds', title: 'Devoluções', desc: 'Devolva tudo ou parte' },
     { slug: 'disputes', title: 'Contestações', desc: 'MED no Pix e chargeback no cartão' },
     { slug: 'payouts', title: 'Saques e transferências', desc: 'Tire dinheiro das contas com chaves salvas e limite diário' },
+    { slug: 'wallet', title: 'Carteira', desc: 'Estado de disponibilidade, recebimentos, saldo e saques' },
     { slug: 'subaccounts', title: 'Subcontas e split', desc: 'Divida cada venda com vendedores e parceiros' },
   ] },
   { tab: 'guides', section: 'Contas e roteamento', items: [
@@ -66,6 +67,7 @@ export const NAV: { tab: Tab; section: string; items: NavItem[] }[] = [
     { slug: 'api-recurring', title: 'Assinaturas e contestações', desc: 'Pix Automático, cartão, MED e chargeback' },
     { slug: 'api-accounts', title: 'Contas e regras', desc: 'Contas conectadas e roteamento' },
     { slug: 'api-payouts', title: 'Saques', desc: 'Saldo, saques e chaves Pix salvas' },
+    { slug: 'api-wallet', title: 'Carteira', desc: 'Situação, saldo, saques e histórico isolados' },
     { slug: 'api-subaccounts', title: 'Subcontas e split', desc: 'Subcontas, link de cadastro, saldo, saques e splits' },
     { slug: 'api-events', title: 'Avisos e relatórios', desc: 'Eventos, webhooks, resumo e conferência' },
   ] },

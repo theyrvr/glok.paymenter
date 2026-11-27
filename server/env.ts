@@ -44,6 +44,61 @@ export const env = {
       environment: environment === 'sandbox' ? 'sandbox' as const : 'production' as const,
     }
   },
+  /**
+   * Parent account of the isolated Asaas BaaS operation used by Carteira.
+   * This is intentionally unrelated to merchant connections and to the
+   * BILLING_ASAAS account used for SuyPay platform plans.
+   *
+   * Production provisioning additionally requires the explicit readiness
+   * switches below. A regular Asaas key must never silently create ordinary
+   * subaccounts when the BaaS contract or its mandatory disclosures are not
+   * live yet.
+   */
+  get WALLET_ASAAS() {
+    const apiKey = process.env.WALLET_ASAAS_API_KEY?.trim()
+    const webhookToken = process.env.WALLET_ASAAS_WEBHOOK_TOKEN?.trim()
+    const expectedEmail = process.env.WALLET_ASAAS_ACCOUNT_EMAIL?.trim().toLowerCase()
+    const environment = process.env.WALLET_ASAAS_ENVIRONMENT?.trim()
+    const disclosureUrl = process.env.WALLET_ASAAS_DISCLOSURE_URL?.trim()
+    const validToken = !!webhookToken && /^\S{32,255}$/.test(webhookToken)
+    const validEmail = !!expectedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(expectedEmail)
+    const validDisclosure = !!disclosureUrl && (() => {
+      try {
+        const url = new URL(disclosureUrl)
+        return url.protocol === 'https:'
+      } catch { return false }
+    })()
+    if (!apiKey || !validToken || !validEmail || (environment && environment !== 'sandbox' && environment !== 'production')) return null
+    return {
+      apiKey,
+      webhookToken,
+      expectedEmail,
+      environment: environment === 'sandbox' ? 'sandbox' as const : 'production' as const,
+      baasEnabled: process.env.WALLET_ASAAS_BAAS_ENABLED === 'true',
+      operationReady: process.env.WALLET_ASAAS_OPERATION_READY === 'true',
+      disclosureUrl: validDisclosure ? disclosureUrl! : null,
+    }
+  },
+  /**
+   * Dedicated billing account for the R$ 13/month Carteira subscription.
+   * It is intentionally separate from both the BaaS parent account and the
+   * platform-plan billing account, so a copied credential cannot cross roles.
+   */
+  get WALLET_BILLING_ASAAS() {
+    const apiKey = process.env.WALLET_BILLING_ASAAS_API_KEY?.trim()
+    const webhookToken = process.env.WALLET_BILLING_ASAAS_WEBHOOK_TOKEN?.trim()
+    const expectedEmail = process.env.WALLET_BILLING_ASAAS_ACCOUNT_EMAIL?.trim().toLowerCase()
+    const environment = process.env.WALLET_BILLING_ASAAS_ENVIRONMENT?.trim()
+    const validToken = !!webhookToken && /^\S{32,255}$/.test(webhookToken)
+    const validEmail = !!expectedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(expectedEmail)
+    if (!apiKey || !validToken || !validEmail || (environment && environment !== 'sandbox' && environment !== 'production')) return null
+    return {
+      apiKey,
+      webhookToken,
+      expectedEmail,
+      environment: environment === 'sandbox' ? 'sandbox' as const : 'production' as const,
+    }
+  },
   /** Cloudflare R2 for public files (company logos). Unset: uploads answer that storage isn't configured. */
   get R2() {
     const { R2_ACCOUNT_ID: accountId, R2_ACCESS_KEY_ID: accessKeyId, R2_SECRET_ACCESS_KEY: secretAccessKey, R2_BUCKET_NAME: bucket, R2_PUBLIC_URL: url } = process.env

@@ -16,7 +16,7 @@ export const LEGAL = {
   privacyEmail: 'privacidade@suypay.com',
   securityEmail: 'seguranca@suypay.com',
   brandEmail: 'marca@suypay.com',
-  updated: '20 de outubro de 2026',
+  updated: '27 de novembro de 2026',
 }
 
 const who = LEGAL.legalName ? `${LEGAL.legalName}${LEGAL.cnpj ? `, CNPJ ${LEGAL.cnpj}` : ''} (“Sarah”)` : 'a Sarah'
@@ -57,6 +57,7 @@ export function Privacy() {
           <li><b>Antifraude das contas de pagamento:</b> quando o cartão pode ir para o Mercado Pago, a página de pagamento carrega o script de segurança dele, que cria um identificador do aparelho (Device ID) enviado junto com a cobrança. A página também cria um identificador da visita, enviado à conta que processa o cartão. Servem só para a análise de risco da conta e do banco.</li>
           <li><b>App no celular:</b> para avisar vendas, o app guarda no nosso banco o identificador de notificação do aparelho (Firebase Cloud Messaging, do Google), ligado à pessoa que entrou. A notificação leva o valor, a forma de pagamento e o primeiro nome do comprador. Ao sair da conta no app, o identificador é apagado.</li>
           <li><b>App no computador:</b> o app do Windows e do Linux guarda um identificador aleatório próprio, sem dados do computador além do nome que ele mesmo informa (sistema e nome da máquina). As notificações ficam no nosso Redis por até uma hora, para chegarem se o computador estava desligado.</li>
+          <li><b>Carteira, quando formalmente disponibilizada:</b> dados cadastrais da empresa e do titular, necessários para a análise da instituição parceira. Eles ficam em registro cifrado e separado das contas que o lojista conecta. A chave técnica de uma Carteira nunca aparece no painel, na API ou nesta política.</li>
         </ul>
       </S>
 
@@ -71,7 +72,7 @@ export function Privacy() {
       </S>
 
       <S id="cartao" t="4. Cartões de pagamento">
-        <p>O cofre de cartões é um sistema à parte, com banco e chaves próprios. Ele segue o padrão PCI DSS: cada cartão é cifrado com AES-256-GCM, com uma chave por lojista, protegida por uma chave mestra que só abre com duas metades guardadas por pessoas diferentes.</p>
+        <p>O cofre de cartões é um sistema à parte, com banco e chaves próprios. Cada cartão é cifrado com AES-256-GCM, com uma chave por lojista, protegida por uma chave mestra que só abre com duas metades guardadas por pessoas diferentes. Esses controles não são uma certificação PCI DSS nem substituem uma avaliação independente do escopo aplicável.</p>
         <p>O <b>CVV</b> é apagado logo que a primeira cobrança é aprovada, ou uma hora depois de digitado, o que vier primeiro. O número só sai do cofre para a conta de pagamento escolhida, por uma lista fechada de endereços. Cada acesso fica numa trilha de auditoria, sem dados do cartão.</p>
         <p>O cartão é apagado do cofre quando o lojista o remove. Daí em diante ninguém consegue cobrá-lo pela Sarah.</p>
       </S>
@@ -127,8 +128,12 @@ export function Terms() {
         <p>A Sarah liga as contas de pagamento que o lojista já tem (Mercado Pago, Asaas, Efí, PagBank e outras) numa integração só: cria cobranças, escolhe a conta, tenta outra quando uma falha, junta os avisos e confere os repasses.</p>
         <p><b>A Sarah não guarda o dinheiro das vendas.</b> Ele cai direto nas contas de pagamento do lojista, que seguem os contratos e as taxas de cada uma. Aprovação de cartão, prazos de repasse, bloqueios, MED e chargebacks são decididos por essas contas e pelos bancos.</p>
       </S>
+      <S id="carteira" t="2. Carteira SuyPay">
+        <p>A Carteira é uma conta de recebimento separada das contas que o lojista conecta. Ela só pode ser aberta quando aparecer como disponível no painel e depois da análise cadastral da instituição parceira.</p>
+        <p>Enquanto o painel informar que a Carteira está em preparação, não há abertura no modo real, oferta pública de conta ou confirmação de operação financeira. A contratação, a identificação da instituição prestadora e os avisos exigidos serão publicados e revisados antes de qualquer disponibilidade. Veja o <a className="link" href="/carteira">estado de disponibilidade</a>.</p>
+      </S>
 
-      <S id="conta" t="2. Conta e acesso">
+      <S id="conta" t="3. Conta e acesso">
         <ul>
           <li>Quem cria a empresa responde por ela e por quem convida para a equipe. Dê a cada pessoa só o cargo que ela precisa.</li>
           <li>Chaves de API, segredos de webhook e chaves das contas conectadas são de responsabilidade do lojista. Guarde-as só no seu servidor e revogue na hora qualquer chave exposta.</li>
@@ -137,7 +142,7 @@ export function Terms() {
         </ul>
       </S>
 
-      <S id="lojista" t="3. Responsabilidades do lojista">
+      <S id="lojista" t="4. Responsabilidades do lojista">
         <ul>
           <li>Cumprir os termos de cada conta de pagamento que conectar e as regras das bandeiras de cartão.</li>
           <li>Como controlador dos dados dos seus compradores, informar a eles como os dados são usados, inclusive quando liga integrações de anúncio (Utmify, Meta, TikTok) ou o script de UTMs.</li>
@@ -146,7 +151,7 @@ export function Terms() {
         </ul>
       </S>
 
-      <S id="proibido" t="4. Uso proibido">
+      <S id="proibido" t="5. Uso proibido">
         <p>Não é permitido usar a Sarah para:</p>
         <ul>
           <li>vender produtos ou serviços ilegais, ou proibidos pelas contas de pagamento conectadas;</li>
@@ -160,24 +165,43 @@ export function Terms() {
         <p>A Sarah analisa as vendas para achar esses usos (veja <a className="link" href={docsUrl('/protection')}>Proteção</a>). Diante de indícios, pode pedir documentos que mostrem a atividade da empresa e a origem das vendas, pausar chaves e cobranças ou suspender a empresa. Suspensa, a empresa não cria cobranças, saques nem subcontas, mas continua vendo os dados, devolvendo dinheiro aos compradores e respondendo contestações. A Sarah avisa as contas de pagamento e informa as autoridades quando a lei exige.</p>
       </S>
 
-      <S id="seguranca" t="5. Segurança e falhas">
+      <S id="seguranca" t="6. Segurança e falhas">
         <p>A Sarah protege os dados como descrito na <a className="link" href="/privacidade">política de privacidade</a> e na <a className="link" href={docsUrl('/security')}>página de segurança</a>. Encontrou uma falha? Escreva para <a className="link" href={`mailto:${LEGAL.securityEmail}`}>{LEGAL.securityEmail}</a> antes de divulgar. Não processamos quem testa de boa-fé, sem acessar dados de outras pessoas e sem prejudicar o serviço.</p>
       </S>
 
-      <S id="disponibilidade" t="6. Disponibilidade">
+      <S id="disponibilidade" t="7. Disponibilidade">
         <p>A Sarah trabalha para ficar no ar o tempo todo, mas pode ter paradas para manutenção ou por falhas de fornecedores. Quando uma conta de pagamento cai, a venda passa pela próxima conta da sua ordem, se você tiver mais de uma. Avisos que não chegarem ao seu servidor são enviados de novo.</p>
       </S>
 
-      <S id="responsabilidade" t="7. Limite de responsabilidade">
+      <S id="responsabilidade" t="8. Limite de responsabilidade">
         <p>A Sarah não responde por decisões das contas de pagamento e dos bancos (recusas, retenções, bloqueios, contestações), por chaves vazadas pelo lojista, nem por lucros que deixaram de existir. Naquilo que a lei permitir, a responsabilidade total da Sarah fica limitada ao que a empresa pagou à Sarah nos 12 meses anteriores ao fato.</p>
       </S>
 
-      <S id="fim" t="8. Encerramento">
+      <S id="fim" t="9. Encerramento">
         <p>O lojista pode encerrar a empresa quando quiser, pedindo em <a className="link" href={`mailto:${LEGAL.privacyEmail}`}>{LEGAL.privacyEmail}</a>. Antes, mandamos uma cópia dos dados se ele pedir. Depois do encerramento, os dados seguem os prazos da política de privacidade, as credenciais das contas e integrações são apagadas e os cartões saem do cofre.</p>
       </S>
 
-      <S id="mudancas" t="9. Mudanças e lei">
+      <S id="mudancas" t="10. Mudanças e lei">
         <p>Mudanças importantes nestes termos são avisadas com pelo menos 15 dias de antecedência. Estes termos seguem as leis do Brasil.</p>
+      </S>
+    </LegalFrame>
+  )
+}
+
+export function WalletDisclosure() {
+  return (
+    <LegalFrame title="Disponibilidade da Carteira" intro={<>O estado público da Carteira SuyPay. Esta página não anuncia uma conta financeira, uma parceria aprovada ou disponibilidade em produção.</>}>
+      <S id="estado" t="1. Estado atual">
+        <p>A Carteira está em preparação. A abertura no modo real permanece bloqueada enquanto os requisitos contratuais, operacionais e os avisos finais da instituição parceira não estiverem concluídos e revisados.</p>
+      </S>
+      <S id="quando" t="2. Antes de ficar disponível">
+        <p>Antes de qualquer abertura, a SuyPay vai publicar as condições aplicáveis, a identificação da instituição prestadora e os avisos que forem exigidos. A tela da Carteira também mostrará se a operação pode ser iniciada naquele ambiente.</p>
+      </S>
+      <S id="seguranca" t="3. O que este estado protege">
+        <p>Uma mensalidade, o envio de cadastro ou a presença desta página não criam uma conta por si só. A abertura depende de uma confirmação explícita da operação e da análise cadastral. Até lá, o painel mantém recebimentos e saques desligados.</p>
+      </S>
+      <S id="contato" t="4. Dúvidas">
+        <p>Para dúvidas sobre privacidade ou este estado de disponibilidade, escreva para <a className="link" href={`mailto:${LEGAL.privacyEmail}`}>{LEGAL.privacyEmail}</a>.</p>
       </S>
     </LegalFrame>
   )

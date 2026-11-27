@@ -6,7 +6,7 @@ import { Landing } from './pages/Landing'
 import { Login } from './pages/Login'
 import { Invite } from './pages/Invite'
 import { Pay } from './pages/Pay'
-import { Privacy, Terms } from './pages/Legal'
+import { Privacy, Terms, WalletDisclosure } from './pages/Legal'
 import { Brand } from './pages/Brand'
 import { Subscriptions, SubscriptionDetail } from './pages/app/Subscriptions'
 import { Disputes } from './pages/app/Disputes'
@@ -35,6 +35,7 @@ import { Settings } from './pages/app/Settings'
 import { Payouts } from './pages/app/Payouts'
 import { Subaccounts } from './pages/app/Subaccounts'
 import { Billing, BILLING_RETURN_ORG } from './pages/app/Billing'
+import { Wallet, WALLET_RETURN_ORG } from './pages/app/Wallet'
 import { PUBLIC_WEB_PAGES, SITE_DESCRIPTION, SITE_TITLE } from '../seo'
 
 /**
@@ -59,7 +60,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 
 /** Words after /app/ that are screens, not companies: an old link like /app/payments goes to the open company */
-const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'connections', 'rules', 'reconciliation', 'developers', 'webhooks', 'integrations', 'events', 'settings', 'providers', 'routing'])
+const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'wallet', 'connections', 'rules', 'reconciliation', 'developers', 'webhooks', 'integrations', 'events', 'settings', 'providers', 'routing'])
 
 /** /app → the company opened last (or the first one) */
 function OrgHome() {
@@ -131,18 +132,26 @@ function OrgRedirect({ to }: { to: string }) {
  * so it does not disclose a company slug; the originating company is retained
  * only in this browser's session storage.
  */
-function BillingReturn() {
+function HostedCheckoutReturn({ storageKey, destination }: { storageKey: string; destination: string }) {
   const s = useSession()
   const loc = useLocation()
-  const remembered = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(BILLING_RETURN_ORG)
+  const remembered = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(storageKey)
   const org = s.orgs.find((item) => item.slug === remembered) ?? s.org ?? s.orgs[0]
   // The callback URLs set this one state value. Do not carry arbitrary query
   // data from a third-party hosted checkout into the dashboard URL.
   const checkout = new URLSearchParams(loc.search).get('checkout')
   const search = checkout && ['success', 'canceled', 'expired'].includes(checkout) ? `?checkout=${checkout}` : ''
-  if (remembered) sessionStorage.removeItem(BILLING_RETURN_ORG)
+  if (remembered) sessionStorage.removeItem(storageKey)
   if (!org) return <Navigate to={IS_DASH ? '/' : '/app'} replace />
-  return <Navigate to={`${orgPath(org.slug, '/settings/billing')}${search}`} replace />
+  return <Navigate to={`${orgPath(org.slug, destination)}${search}`} replace />
+}
+
+function BillingReturn() {
+  return <HostedCheckoutReturn storageKey={BILLING_RETURN_ORG} destination="/settings/billing" />
+}
+
+function WalletReturn() {
+  return <HostedCheckoutReturn storageKey={WALLET_RETURN_ORG} destination="/wallet" />
 }
 
 /** Only the public site is indexed; the panel, payment links and invites are private by nature */
@@ -152,7 +161,7 @@ function useRouteMeta() {
     const pay = onCheckoutHost() || pathname.startsWith('/pay/')
     const oauth = window.location.hostname.startsWith('oauth.') || pathname.startsWith('/oauth/')
     const publicPage = PUBLIC_WEB_PAGES.find((page) => page.path === pathname)
-    if (publicPage && !pay && !oauth) return setMeta({ ...publicPage, noindex: false })
+    if (publicPage && !pay && !oauth) return setMeta({ ...publicPage, noindex: publicPage.noindex ?? false })
     setMeta({
       title: pay ? 'Pagamento · Sarah' : oauth ? 'Autorizar app · Sarah' : pathname.startsWith('/login') ? 'Entrar · Sarah' : pathname.startsWith('/convite') ? 'Convite · Sarah' : 'Painel · Sarah',
       description: pay ? 'Página segura de pagamento por Pix, boleto ou cartão.' : oauth ? 'Autorize um app a usar a sua conta Sarah.' : SITE_DESCRIPTION,
@@ -183,6 +192,7 @@ export function App() {
       <Route path="customers" element={<Customers />} />
       <Route path="payouts" element={<Payouts />} />
       <Route path="subaccounts" element={<Subaccounts />} />
+      <Route path="wallet" element={<Wallet />} />
       <Route path="connections" element={<Connections />} />
       <Route path="rules" element={<Rules />} />
       <Route path="reconciliation" element={<Reconciliation />} />
@@ -208,6 +218,7 @@ export function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/convite/:token" element={<Invite />} />
       <Route path="/billing-return" element={<Protected><BillingReturn /></Protected>} />
+      <Route path="/wallet-return" element={<Protected><WalletReturn /></Protected>} />
       <Route path="/app/*" element={<DropApp />} />
       <Route path="/:org" element={<Protected><OrgScope /></Protected>}>{org}</Route>
       <Route path="*" element={<NotFound />} />
@@ -219,6 +230,7 @@ export function App() {
       <Route path="/" element={inAppShell() ? <Navigate to="/app" replace /> : <Landing />} />
       <Route path="/privacidade" element={<Privacy />} />
       <Route path="/termos" element={<Terms />} />
+      <Route path="/carteira" element={<WalletDisclosure />} />
       <Route path="/marca" element={<Brand />} />
       <Route path="/login" element={<Login />} />
       <Route path="/convite/:token" element={<Invite />} />
@@ -226,6 +238,7 @@ export function App() {
       <Route path="/oauth/authorize" element={<OAuthConsent />} />
       <Route path="/app" element={<Protected><OrgHome /></Protected>} />
       <Route path="/app/billing-return" element={<Protected><BillingReturn /></Protected>} />
+      <Route path="/app/wallet-return" element={<Protected><WalletReturn /></Protected>} />
       <Route path="/app/:org" element={<Protected><OrgScope /></Protected>}>{org}</Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

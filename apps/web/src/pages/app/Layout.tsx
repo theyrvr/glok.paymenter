@@ -23,6 +23,7 @@ const MAIN: Item[] = [
   { to: '/app/disputes', label: 'Contestações', icon: I.alert },
   { to: '/app/payouts', label: 'Saques', icon: I.wallet, need: 'payouts.read' },
   { to: '/app/subaccounts', label: 'Subcontas', icon: I.split, need: 'payouts.read' },
+  { to: '/app/wallet', label: 'Carteira', icon: I.wallet, need: 'payouts.read' },
   { to: '/app/customers', label: 'Clientes', icon: I.users },
 ]
 const RECEIVING: Item[] = [

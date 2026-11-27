@@ -58,7 +58,8 @@ button, input, textarea, select { font: inherit; }
 .admin-list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; min-height: 58px; padding: 12px 0; border-top: 1px solid var(--line); }
 .admin-list-row:first-child { border-top: 0; padding-top: 0; }
 .admin-list-row strong, .admin-list-row span { display: block; }
-.admin-list-row small { display: block; margin-top: 4px; color: var(--text-3); }
+.admin-list-row > :first-child { min-width: 0; }
+.admin-list-row small { display: block; margin-top: 4px; color: var(--text-3); overflow-wrap: anywhere; }
 .admin-value { text-align: right; white-space: nowrap; }
 .admin-value small { color: var(--text-3); }
 .admin-kv { display: grid; gap: 0; }
@@ -97,6 +98,17 @@ button, input, textarea, select { font: inherit; }
 .admin-invite-created { display: grid; gap: 10px; padding-top: 4px; }
 .admin-more { display: flex; justify-content: center; padding-top: 2px; }
 .admin-table td code { display: inline-block; max-width: 28ch; overflow-wrap: anywhere; vertical-align: top; }
+.admin-wallet-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-bottom: 2px; }
+.admin-wallet-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.admin-wallet-filter-actions .seg { flex: 1 1 360px; }
+.admin-wallet-filter-actions > .btn { flex: none; }
+.admin-row-link { display: block; color: inherit; text-decoration: none; }
+.admin-row-link:hover strong { color: var(--brand-hi); }
+.admin-back { width: fit-content; }
+.admin-wallet-table { min-width: 0; }
+.admin-wallet-table td { vertical-align: top; }
+.admin-cell-stack { display: grid; gap: 3px; }
+.admin-wallet-detail-table { min-width: 0; }
 
 @media (max-width: 940px) {
   .admin-shell { grid-template-columns: 1fr; }
@@ -114,6 +126,11 @@ button, input, textarea, select { font: inherit; }
   .admin-stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
 
+@media (min-width: 640px) {
+  .admin-wallet-filters { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .admin-wallet-filter-actions { justify-content: end; }
+}
+
 @media (max-width: 560px) {
   .admin-head { align-items: start; flex-direction: column; }
   .admin-actions { justify-content: start; }
@@ -121,4 +138,33 @@ button, input, textarea, select { font: inherit; }
   .admin-stats { grid-template-columns: 1fr; }
   .admin-stat, .admin-stat + .admin-stat { padding: 16px 0; border-right: 0; border-top: 1px solid var(--line); }
   .admin-stat:first-child { border-top: 0; }
+  .admin-wallet-filter-actions { align-items: stretch; }
+  .admin-wallet-filter-actions .seg { flex-basis: 100%; }
+  .admin-wallet-list-table-wrap, .admin-wallet-detail-table-wrap { overflow: hidden; }
+  .admin-wallet-table, .admin-wallet-table tbody, .admin-wallet-detail-table, .admin-wallet-detail-table tbody { display: block; width: 100%; }
+  .admin-wallet-table thead, .admin-wallet-detail-table thead { display: none; }
+  .admin-wallet-table tr, .admin-wallet-detail-table tr { display: grid; gap: 9px; padding: 14px 15px; border-bottom: 1px solid var(--line); }
+  .admin-wallet-table tr:last-child, .admin-wallet-detail-table tr:last-child { border-bottom: 0; }
+  .admin-wallet-table td, .admin-wallet-detail-table td {
+    display: grid;
+    grid-template-columns: minmax(76px, .65fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+    justify-items: end;
+    padding: 0;
+    border: 0;
+    text-align: right;
+  }
+  .admin-wallet-table td::before, .admin-wallet-detail-table td::before {
+    content: attr(data-label);
+    justify-self: start;
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+    text-align: left;
+  }
+  .admin-wallet-table td > *, .admin-wallet-detail-table td > * { min-width: 0; }
+  .admin-wallet-table .admin-row-link { text-align: right; }
+  .admin-wallet-table .admin-cell-stack { justify-items: end; text-align: right; }
+  .admin-wallet-table td > code, .admin-wallet-detail-table td > code { max-width: 100%; text-align: right; }
+  .admin-wallet-table td > small, .admin-wallet-detail-table td > small { text-align: right; }
 }

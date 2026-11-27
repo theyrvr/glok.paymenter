@@ -39,6 +39,8 @@ import { addressRoutes } from './routes/address.js'
 import { releases } from './routes/releases.js'
 import { billingInbound, billingRoutes } from './routes/billing.js'
 import { admin } from './routes/admin.js'
+import { walletInbound, walletRoutes } from './routes/wallets.js'
+import { reconcileWallets } from './services/wallets.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -56,8 +58,9 @@ v1.route('/', subaccountRoutes)
 v1.route('/', webhookEndpoints)
 v1.route('/', misc)
 v1.route('/', oauthDashboard)
-v1.route('/', deviceRoutes)
-v1.route('/', billingRoutes)
+  v1.route('/', deviceRoutes)
+  v1.route('/', billingRoutes)
+  v1.route('/', walletRoutes)
 
 const cron = new Hono()
 cron.use('*', async (c, next) => {
@@ -84,7 +87,11 @@ cron.get('/reconcile', async (c) => {
   const disputes = await syncDisputes()
   // and every MED still without a defense gets one written by the AI
   const meds = await defendOpenMeds()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds })
+  // Carteira's private BaaS state is reconciled separately from merchant
+  // gateway connections; an uncertain transfer is only read back, never sent
+  // again by this job.
+  const wallets = await reconcileWallets()
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds, wallets })
 })
 
 export const app = new Hono().basePath('/api')
@@ -134,6 +141,7 @@ app.route('/oauth', oauth)
 app.route('/v1', v1)
 app.route('/webhooks', inbound)
 app.route('/billing', billingInbound)
+app.route('/wallets', walletInbound)
 app.route('/admin', admin)
 app.route('/cron', cron)
 app.route('/internal', releases)

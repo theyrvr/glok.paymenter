@@ -1,6 +1,7 @@
 import { sql } from '../lib/db.js'
 import { getProvider, type Method } from '../providers/index.js'
 import { approvalRates, getHealth, type Health } from './health.js'
+import { walletRouteAccounts } from './wallet-routes.js'
 
 export type Mode = 'test' | 'live'
 export type Strategy = 'lowest_cost' | 'priority' | 'availability' | 'approval' | 'fixed'
@@ -10,6 +11,9 @@ export interface AccountRow {
   credentials: string; methods: Method[]; fees: Record<string, FeeRule>
   priority: number; enabled: boolean; webhook_secret: string; checkout: 'suypay' | 'provider'
   pix_automatic_status: 'unknown' | 'available' | 'unavailable'; created_at: Date
+  /** Omitted for a merchant-connected gateway. A wallet route stays private. */
+  account_kind?: 'provider' | 'wallet'
+  wallet_id?: string
 }
 
 export interface FeeAmount { pct: number; fixed: number; min?: number | null; max?: number | null }
@@ -105,7 +109,7 @@ export function estimateFee(account: Pick<AccountRow, 'provider' | 'fees'>, meth
 /** Only receipts known to Sarah count. The provider may have other receipts consuming the same allowance. */
 export async function freePixUsed(accountId: string, at = new Date(), excludePaymentId?: string, db: any = sql): Promise<number> {
   const [row] = await db`select count(*)::int as used from payments
-    where provider_account_id = ${accountId} and method = 'pix' and subscription_id is null
+    where (provider_account_id = ${accountId} or wallet_route_id = ${accountId}) and method = 'pix' and subscription_id is null
       and status in ('succeeded', 'partially_refunded', 'refunded')
       and paid_at >= date_trunc('month', ${at}::timestamptz at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'
       and paid_at < (date_trunc('month', ${at}::timestamptz at time zone 'America/Sao_Paulo') + interval '1 month') at time zone 'America/Sao_Paulo'
@@ -130,10 +134,15 @@ function matches(rule: RuleRow, method: Method, amount: number, metadata: Record
  * 4. order by the strategy
  */
 export async function decideRoute(orgId: string, mode: Mode, method: Method, amount: number, metadata: Record<string, unknown> = {}, installments = 1, pixType: 'immediate' | 'with_due' = 'immediate'): Promise<RouteDecision> {
-  const [accounts, rules] = await Promise.all([
+  const [merchantAccounts, walletAccounts, rules] = await Promise.all([
     sql<AccountRow[]>`select * from provider_accounts where org_id = ${orgId} and environment = ${envForMode(mode)}`,
+    walletRouteAccounts(orgId, mode),
     sql<RuleRow[]>`select * from routing_rules where org_id = ${orgId} and enabled order by position, created_at`,
   ])
+  // A private BaaS route is eligible only after its owner explicitly enables
+  // it in Carteira. It participates like an account for ordering/failover but
+  // remains absent from provider_accounts and all connection APIs.
+  const accounts = [...merchantAccounts, ...walletAccounts]
   const rule = rules.find((r) => matches(r, method, amount, metadata)) ?? null
   const strategy: Strategy = rule?.strategy ?? 'lowest_cost'
   const failover = rule?.failover ?? true

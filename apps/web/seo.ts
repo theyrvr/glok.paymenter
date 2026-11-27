@@ -5,13 +5,15 @@ import type { Plugin } from 'vite'
 export const SITE_TITLE = 'Sarah: Pix, boleto e cartão em todas as suas contas de pagamento'
 export const SITE_DESCRIPTION = 'Conecte Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras contas numa API só. A Sarah escolhe a conta mais barata para cada venda, troca de conta quando uma cai e cuida de devoluções, MED e saques.'
 
-/** The only pages on www.sarah.rest that should be indexed. Keep the sitemap and rendered HTML in sync. */
-export const PUBLIC_WEB_PAGES = [
+/** Public pages rendered at build time. `noindex` pages stay reachable but out of the sitemap. */
+type PublicWebPage = { path: string; title: string; description: string; noindex?: boolean }
+export const PUBLIC_WEB_PAGES: PublicWebPage[] = [
   { path: '/', title: SITE_TITLE, description: SITE_DESCRIPTION },
   { path: '/marca', title: 'Marca · Sarah', description: 'A logo, as cores, a tipografia e o jeito de falar da Sarah: como usar e o que não fazer. Arquivos em SVG para baixar.' },
   { path: '/privacidade', title: 'Política de privacidade · Sarah', description: 'Como a Sarah trata dados pessoais de lojistas e compradores, segundo a LGPD.' },
   { path: '/termos', title: 'Termos de uso · Sarah', description: 'As regras para usar a Sarah: painel, API, página de pagamento e cofre de cartões.' },
-] as const
+  { path: '/carteira', title: 'Disponibilidade da Carteira · SuyPay', description: 'Estado público de preparação da Carteira SuyPay.', noindex: true },
+]
 
 /** Root domain without public-service subdomains. */
 export function siteRoot(): string {
@@ -47,7 +49,7 @@ export function webSeo(): Plugin {
       const root = siteRoot()
       const origin = root ? `https://www.${root}` : null
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots(origin, ['/app', '/pay', '/login', '/convite', '/oauth', '/api', '/.well-known']) })
-      if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, PUBLIC_WEB_PAGES.map((p) => p.path)) })
+      if (origin) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap(origin, PUBLIC_WEB_PAGES.filter((p) => !p.noindex).map((p) => p.path)) })
       // AI assistants look for /llms.txt at the site's root: it points to the docs, where the full one lives
       const domain = root ?? 'sarah.rest'
       const docs = `https://docs.${domain}`

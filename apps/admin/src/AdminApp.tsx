@@ -5,7 +5,7 @@ import { date, money } from '../../web/src/lib/format'
 import { Logo, LogoSymbol } from '../../web/src/ui/brand'
 import { Button, Card, Copy, Empty, Notice, Skeleton, SkeletonRows, Badge } from '../../web/src/ui/primitives'
 import { Field, Input, Segmented, Switch, Textarea } from '../../web/src/ui/form'
-import { ConfirmProvider, ToastProvider, useConfirm, useToast } from '../../web/src/ui/overlay'
+import { ConfirmProvider, Dialog, ToastProvider, useConfirm, useToast } from '../../web/src/ui/overlay'
 import { adminApi, adminDownload, setAdminCsrf } from './api'
 
 type PlatformRole = 'owner' | 'operator' | 'viewer'
@@ -146,6 +146,38 @@ type Audit = {
   actor_name: string | null
 }
 
+type AdminWallet = {
+  id: string
+  organization: { id: string; name: string }
+  mode: 'test' | 'live'
+  status: string
+  kyc_status: string
+  display_name: string
+  person_type: 'individual' | 'company'
+  document_hint: string
+  available_balance: number | null
+  blocked_balance: number | null
+  balance_checked_at: string | null
+  blocked_at: string | null
+  blocked_reason: string | null
+  route_enabled: boolean
+  created_at: string
+  updated_at: string
+}
+
+type AdminWalletDetail = {
+  wallet: AdminWallet & {
+    balance: { available: number | null; held: number; blocked: number | null; checked_at: string | null }
+    routing: { id: string; label: string; enabled: boolean; priority: number; methods: string[] } | null
+  }
+  kyc_events: Array<{ status: string; source: string; detail: Record<string, unknown>; created_at: string }>
+  movements: Array<{ id: string; kind: string; amount: number; provider_payment_id: string | null; occurred_at: string }>
+  holds: Array<{ id: string; action: 'blocked' | 'released'; amount: number; reason: string; provider_payment_id: string | null; occurred_at: string }>
+  payouts: Array<{ id: string; status: string; amount: number; fee: number | null; destination: { label?: string; key?: string }; uncertain: boolean; failure_reason: string | null; created_at: string }>
+  disputes: Array<{ id: string; status: string; amount: number | null; reason: string | null; created_at: string }>
+  audit: Array<{ action: string; actor: string | null; detail: Record<string, unknown>; created_at: string }>
+}
+
 type QueryResult<T> = {
   data: T | null
   error: Error | null
@@ -271,6 +303,49 @@ function fiscalStatus(status: string) {
   return items[status] ?? { label: titleCase(status), tone: 'neutral' as const }
 }
 
+function walletStatus(status: string) {
+  const items: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral' }> = {
+    draft: { label: 'Não iniciada', tone: 'neutral' },
+    creating: { label: 'Criando', tone: 'info' },
+    provisioning_uncertain: { label: 'Em conferência', tone: 'warn' },
+    pending_kyc: { label: 'Cadastro pendente', tone: 'warn' },
+    under_review: { label: 'Em análise', tone: 'warn' },
+    approved: { label: 'Aprovada', tone: 'ok' },
+    refused: { label: 'Recusada', tone: 'bad' },
+    blocked: { label: 'Bloqueada', tone: 'bad' },
+    closed: { label: 'Encerrada', tone: 'neutral' },
+  }
+  return items[status] ?? { label: titleCase(status), tone: 'neutral' as const }
+}
+
+function walletPayoutStatus(status: string) {
+  const items: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral' }> = {
+    pending: { label: 'Na fila', tone: 'neutral' },
+    processing: { label: 'Confirmando', tone: 'warn' },
+    paid: { label: 'Concluído', tone: 'ok' },
+    failed: { label: 'Não enviado', tone: 'bad' },
+    canceled: { label: 'Cancelado', tone: 'neutral' },
+  }
+  return items[status] ?? { label: titleCase(status), tone: 'neutral' as const }
+}
+
+function kycStatus(status: string) {
+  const items: Record<string, string> = {
+    not_started: 'Não iniciado',
+    pending: 'Pendente',
+    under_review: 'Em análise',
+    approved: 'Aprovado',
+    refused: 'Recusado',
+    expired: 'Vencido',
+  }
+  return items[status] ?? titleCase(status)
+}
+
+function adminJson(value: unknown) {
+  if (!value || typeof value !== 'object' || !Object.keys(value as Record<string, unknown>).length) return '—'
+  return JSON.stringify(value)
+}
+
 function PageTitle({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
   return (
     <header className="admin-head">
@@ -376,6 +451,7 @@ type NavItem = { to: string; label: string; icon: Icon; show?: (role: PlatformRo
 const NAV: NavItem[] = [
   { to: '/', label: 'Visão geral', icon: I.home },
   { to: '/billing', label: 'Cobranças', icon: I.receipt },
+  { to: '/wallets', label: 'Carteiras', icon: I.wallet },
   { to: '/fiscal', label: 'NFS-e', icon: I.doc },
   { to: '/reports', label: 'Relatórios', icon: I.download },
   { to: '/settings', label: 'Configuração', icon: I.gear, show: (role) => role !== 'viewer' },
@@ -431,6 +507,8 @@ function AdminShell({ identity, reloadIdentity }: { identity: AuthenticatedAdmin
           <Routes>
             <Route path="/" element={<OverviewPage />} />
             <Route path="/billing" element={<BillingPage />} />
+            <Route path="/wallets" element={<WalletsPage />} />
+            <Route path="/wallets/:id" element={<WalletDetailPage role={role} />} />
             <Route path="/fiscal" element={<FiscalPage role={role} />} />
             <Route path="/reports" element={<ReportsPage role={role} />} />
             <Route path="/settings" element={role === 'viewer' ? <Forbidden /> : <SettingsPage role={role} />} />
@@ -563,6 +641,265 @@ function BillingPage() {
         </table></div> : <Empty icon={<I.receipt />} title="Nenhuma cobrança foi registrada." text="O razão recebe apenas cobranças relacionadas à assinatura da plataforma." />}
       </Card>
       {list.hasMore && <MoreRows onMore={list.more} busy={list.moreLoading} />}
+    </>
+  )
+}
+
+type WalletListFilter = '' | 'under_review' | 'blocked' | 'provisioning_uncertain'
+
+const WALLET_FILTERS: Array<{ value: WalletListFilter; label: string }> = [
+  { value: '', label: 'Todas' },
+  { value: 'under_review', label: 'Em análise' },
+  { value: 'blocked', label: 'Bloqueadas' },
+  { value: 'provisioning_uncertain', label: 'Em conferência' },
+]
+
+function WalletsPage() {
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<WalletListFilter>('')
+  const [applied, setApplied] = useState({ q: '', status: '' as WalletListFilter })
+  const params = new URLSearchParams({ limit: '100' })
+  if (applied.q) params.set('q', applied.q)
+  if (applied.status) params.set('status', applied.status)
+  const wallets = useAdminQuery<{ data: AdminWallet[] }>(`/wallets?${params.toString()}`)
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    setApplied({ q: search.trim(), status: filter })
+  }
+  const chooseFilter = (status: WalletListFilter) => {
+    setFilter(status)
+    setApplied({ q: search.trim(), status })
+  }
+
+  return (
+    <>
+      <PageTitle
+        title="Carteiras"
+        description="Aberturas BaaS, aprovação cadastral e bloqueios operacionais. Esta área não mostra chaves, dados cadastrais completos ou payloads recebidos."
+        actions={<Button variant="secondary" size="sm" icon={<I.refresh />} onClick={() => void wallets.reload()}>Atualizar</Button>}
+      />
+      <form className="admin-wallet-filters" onSubmit={submit}>
+        <Field label="Buscar por empresa, titular, documento mascarado ou ID">
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ex.: Loja da Maria" />
+        </Field>
+        <div className="admin-wallet-filter-actions">
+          <Segmented value={filter} onChange={chooseFilter} options={WALLET_FILTERS} size="sm" />
+          <Button variant="secondary" icon={<I.search />}>Buscar</Button>
+        </div>
+      </form>
+      {wallets.error && <QueryError error={wallets.error} retry={() => void wallets.reload()} />}
+      <Card flush>
+        {wallets.loading && !wallets.data ? <SkeletonRows n={7} />
+          : wallets.data?.data.length ? <div className="admin-table-wrap admin-wallet-list-table-wrap"><table className="admin-table admin-wallet-table">
+            <thead><tr><th>Empresa e titular</th><th>Situação</th><th>Modo</th><th>Recebimento</th><th className="r">Disponível</th><th>Atualização</th></tr></thead>
+            <tbody>{wallets.data.data.map((wallet) => {
+              const status = walletStatus(wallet.status)
+              return <tr key={wallet.id}>
+                <td data-label="Empresa">
+                  <NavLink className="admin-row-link" to={`/wallets/${wallet.id}`}><strong>{wallet.organization.name}</strong><small>{wallet.display_name} · {wallet.document_hint}<br /><code>{wallet.id}</code></small></NavLink>
+                </td>
+                <td data-label="Situação"><span className="admin-cell-stack"><Badge tone={status.tone} dot>{status.label}</Badge><small>Cadastro: {kycStatus(wallet.kyc_status)}</small></span></td>
+                <td data-label="Modo">{wallet.mode === 'live' ? 'Real' : 'Teste'}</td>
+                <td data-label="Recebimento"><Badge tone={wallet.route_enabled ? 'ok' : 'neutral'}>{wallet.route_enabled ? 'Ligado' : 'Desligado'}</Badge></td>
+                <td className="r" data-label="Disponível">{money(wallet.available_balance)}</td>
+                <td data-label="Atualização">{date(wallet.updated_at)}</td>
+              </tr>
+            })}</tbody>
+          </table></div> : <Empty icon={<I.wallet />} title="Nenhuma Carteira encontrada." text={applied.q || applied.status ? 'Tente outro filtro.' : 'As Carteiras abertas pelas empresas aparecem aqui.'} />}
+      </Card>
+    </>
+  )
+}
+
+function WalletDetailPage({ role }: { role: PlatformRole }) {
+  const { id } = useParams()
+  const query = useAdminQuery<AdminWalletDetail>(id ? `/wallets/${encodeURIComponent(id)}` : null)
+  const toast = useToast()
+  const confirm = useConfirm()
+  const [syncing, setSyncing] = useState(false)
+  const [suspendOpen, setSuspendOpen] = useState(false)
+  const [suspendReason, setSuspendReason] = useState('')
+  const [suspending, setSuspending] = useState(false)
+  const [reinstating, setReinstating] = useState(false)
+  const detail = query.data
+  const wallet = detail?.wallet
+  const canOperate = role === 'owner' || role === 'operator'
+  const canReinstate = role === 'owner' && wallet?.status === 'blocked' && wallet.blocked_reason?.startsWith('PLATFORM_REVIEW:')
+
+  const sync = async () => {
+    if (!id || !canOperate) return
+    setSyncing(true)
+    try {
+      await adminApi(`/wallets/${encodeURIComponent(id)}/sync`, { method: 'POST', body: {} })
+      await query.reload()
+      toast('Situação da Carteira atualizada.')
+    } catch (error) {
+      toast(messageOf(error), 'bad')
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  const suspend = async () => {
+    if (!id || !canOperate || suspendReason.trim().length < 5) return
+    setSuspending(true)
+    try {
+      await adminApi(`/wallets/${encodeURIComponent(id)}/suspend`, { method: 'POST', body: { reason: suspendReason.trim() } })
+      setSuspendOpen(false)
+      setSuspendReason('')
+      await query.reload()
+      toast('Carteira suspensa para revisão.')
+    } catch (error) {
+      toast(messageOf(error), 'bad')
+    } finally {
+      setSuspending(false)
+    }
+  }
+
+  const reinstate = async () => {
+    if (!id || !canReinstate || !(await confirm({
+      title: 'Remover a suspensão administrativa?',
+      text: 'A rota continua desligada. A Carteira volta para análise e a situação será consultada na instituição.',
+      confirm: 'Remover suspensão',
+      danger: true,
+    }))) return
+    setReinstating(true)
+    try {
+      await adminApi(`/wallets/${encodeURIComponent(id)}/reinstate`, { method: 'POST', body: {} })
+      await query.reload()
+      toast('Suspensão administrativa removida.')
+    } catch (error) {
+      toast(messageOf(error), 'bad')
+    } finally {
+      setReinstating(false)
+    }
+  }
+
+  if (!id) return <NotFound />
+  if (query.loading && !query.data) {
+    return <><PageTitle title="Carteira" description="Carregando operação." /><section className="admin-stats" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <div className="admin-stat" key={index}><Skeleton h={12} w="48%" /><Skeleton h={30} w="72%" /></div>)}</section><div className="admin-grid"><Card><SkeletonRows n={4} /></Card><Card><SkeletonRows n={4} /></Card></div></>
+  }
+  if (query.error && !query.data) return <><PageTitle title="Carteira" description="Não foi possível carregar esta operação." /><QueryError error={query.error} retry={() => void query.reload()} /></>
+  if (!wallet || !detail) return <NotFound />
+
+  const status = walletStatus(wallet.status)
+  const platformBlock = wallet.blocked_reason?.startsWith('PLATFORM_REVIEW:')
+  const canSuspend = canOperate && wallet.status !== 'closed' && !wallet.blocked_at && wallet.status !== 'blocked'
+  return (
+    <>
+      <PageTitle
+        title={wallet.display_name}
+        description={`${wallet.organization.name} · ${wallet.mode === 'live' ? 'modo real' : 'modo de teste'} · ${wallet.document_hint}`}
+        actions={<>
+          {canOperate && <Button variant="secondary" size="sm" icon={<I.refresh />} loading={syncing} onClick={() => void sync()}>Conferir situação</Button>}
+          {canReinstate && <Button variant="secondary" size="sm" loading={reinstating} onClick={() => void reinstate()}>Remover suspensão</Button>}
+          {canSuspend && <Button variant="danger" size="sm" onClick={() => setSuspendOpen(true)}>Suspender</Button>}
+        </>}
+      />
+      <NavLink to="/wallets" className="link admin-back">Voltar para Carteiras</NavLink>
+      {query.error && <QueryError error={query.error} retry={() => void query.reload()} />}
+      {wallet.status === 'provisioning_uncertain' && <Notice tone="warn">A abertura não foi confirmada. Não inicie outra tentativa: confira a conta na instituição antes de qualquer ação.</Notice>}
+      {wallet.status === 'blocked' && <Notice tone="bad">{platformBlock ? 'Esta Carteira está suspensa pela operação. Recebimentos e saques estão desligados.' : 'Esta Carteira tem um bloqueio que não pode ser removido por esta tela.'}</Notice>}
+
+      <section className="admin-stats" aria-label="Resumo da Carteira">
+        <Stat label="Situação" value={status.label} note={`Cadastro ${kycStatus(wallet.kyc_status).toLowerCase()}`} />
+        <Stat label="Disponível" value={money(wallet.balance.available)} note={wallet.balance.checked_at ? `Consultado ${date(wallet.balance.checked_at)}` : 'Sem consulta de saldo'} />
+        <Stat label="Retido" value={money(wallet.balance.held)} note={wallet.balance.held ? 'Aguarda liberação' : 'Sem retenção registrada'} />
+        <Stat label="Bloqueado" value={money(wallet.balance.blocked)} note={wallet.blocked_at ? `Desde ${date(wallet.blocked_at)}` : 'Sem bloqueio informado'} />
+      </section>
+
+      <div className="admin-grid">
+        <Card title="Recebimento pela Carteira" subtitle="Rota interna, separada das conexões de cada empresa.">
+          <div className="admin-kv">
+            <div><span>Rota</span><strong>{wallet.routing?.enabled ? 'Ligada' : 'Desligada'}</strong></div>
+            <div><span>Formas</span><strong>{wallet.routing?.methods.length ? wallet.routing.methods.map(titleCase).join(', ') : '—'}</strong></div>
+            <div><span>Prioridade</span><strong>{wallet.routing?.priority ?? '—'}</strong></div>
+          </div>
+        </Card>
+        <Card title="Bloqueio e revisão" subtitle="Uma suspensão da operação não apaga o histórico financeiro.">
+          <div className="admin-kv">
+            <div><span>Motivo</span><strong>{wallet.blocked_reason ?? 'Sem bloqueio'}</strong></div>
+            <div><span>Criada em</span><strong>{date(wallet.created_at)}</strong></div>
+            <div><span>Última atualização</span><strong>{date(wallet.updated_at)}</strong></div>
+          </div>
+        </Card>
+      </div>
+
+      <Card title="Eventos de cadastro" subtitle="Estados enviados ou consultados; os documentos não ficam expostos aqui.">
+        {detail.kyc_events.length ? <div className="admin-list">{detail.kyc_events.map((event, index) => <div className="admin-list-row" key={`${event.created_at}:${index}`}>
+          <span><strong>{kycStatus(event.status)}</strong><small>{event.source === 'provider' ? 'Instituição' : 'Cadastro da empresa'} · {adminJson(event.detail)}</small></span>
+          <span className="admin-muted">{date(event.created_at)}</span>
+        </div>)}</div> : <Empty icon={<I.doc />} title="Nenhum evento cadastral." />}
+      </Card>
+
+      <div className="admin-grid">
+        <Card title="Retenções" subtitle="Bloqueios e liberações são lançamentos separados.">
+          {detail.holds.length ? <div className="admin-list">{detail.holds.map((hold) => <div className="admin-list-row" key={hold.id}>
+            <span><strong>{hold.action === 'blocked' ? 'Saldo retido' : 'Saldo liberado'}</strong><small>{hold.reason}{hold.provider_payment_id ? ` · ${hold.provider_payment_id}` : ''}</small></span>
+            <span className="admin-value"><strong>{money(hold.amount)}</strong><small>{date(hold.occurred_at)}</small></span>
+          </div>)}</div> : <Empty icon={<I.shield />} title="Nenhuma retenção registrada." />}
+        </Card>
+        <Card title="MED e proteção" subtitle="Rascunhos não são enviados automaticamente.">
+          {detail.disputes.length ? <div className="admin-list">{detail.disputes.map((dispute) => <div className="admin-list-row" key={dispute.id}>
+            <span><strong>{dispute.status === 'open' ? 'MED em análise' : titleCase(dispute.status)}</strong><small>{dispute.reason ?? 'Motivo não informado'}</small></span>
+            <span className="admin-value"><strong>{money(dispute.amount)}</strong><small>{date(dispute.created_at)}</small></span>
+          </div>)}</div> : <Empty icon={<I.alert />} title="Nenhuma MED registrada." />}
+        </Card>
+      </div>
+
+      <Card title="Movimentações" subtitle="Histórico imutável de recebimentos, devoluções, saques e ajustes." flush>
+        {detail.movements.length ? <div className="admin-table-wrap admin-wallet-detail-table-wrap"><table className="admin-table admin-wallet-detail-table">
+          <thead><tr><th>Movimento</th><th className="r">Valor</th><th>Referência</th><th>Quando</th></tr></thead>
+          <tbody>{detail.movements.map((movement) => <tr key={movement.id}>
+            <td data-label="Movimento"><strong>{titleCase(movement.kind)}</strong></td>
+            <td className="r" data-label="Valor">{money(movement.amount)}</td>
+            <td data-label="Referência"><code>{movement.provider_payment_id ?? '—'}</code></td>
+            <td data-label="Quando">{date(movement.occurred_at)}</td>
+          </tr>)}</tbody>
+        </table></div> : <Empty icon={<I.receipt />} title="Nenhuma movimentação registrada." />}
+      </Card>
+
+      <Card title="Saques" subtitle="Uma criação sem confirmação fica em conferência e não é repetida automaticamente." flush>
+        {detail.payouts.length ? <div className="admin-table-wrap admin-wallet-detail-table-wrap"><table className="admin-table admin-wallet-detail-table">
+          <thead><tr><th>Situação</th><th className="r">Valor</th><th>Destino</th><th>Detalhe</th><th>Quando</th></tr></thead>
+          <tbody>{detail.payouts.map((payout) => {
+            const payoutState = payout.uncertain ? { label: 'Confirmando', tone: 'warn' as const } : walletPayoutStatus(payout.status)
+            return <tr key={payout.id}>
+              <td data-label="Situação"><Badge tone={payoutState.tone} dot>{payoutState.label}</Badge></td>
+              <td className="r" data-label="Valor">{money(payout.amount)}{payout.fee !== null && <small>Taxa {money(payout.fee)}</small>}</td>
+              <td data-label="Destino">{payout.destination.label ?? 'Chave Pix salva'}<small>{payout.destination.key ?? '—'}</small></td>
+              <td data-label="Detalhe">{payout.failure_reason ?? '—'}</td>
+              <td data-label="Quando">{date(payout.created_at)}</td>
+            </tr>
+          })}</tbody>
+        </table></div> : <Empty icon={<I.wallet />} title="Nenhum saque registrado." />}
+      </Card>
+
+      <Card title="Auditoria da Carteira" subtitle="Ações registradas sem credenciais, documentos completos ou payloads de webhook." flush>
+        {detail.audit.length ? <div className="admin-table-wrap admin-wallet-detail-table-wrap"><table className="admin-table admin-wallet-detail-table">
+          <thead><tr><th>Quando</th><th>Ação</th><th>Quem</th><th>Detalhes</th></tr></thead>
+          <tbody>{detail.audit.map((entry, index) => <tr key={`${entry.created_at}:${entry.action}:${index}`}>
+            <td data-label="Quando">{date(entry.created_at)}</td>
+            <td data-label="Ação"><code>{entry.action}</code></td>
+            <td data-label="Quem">{entry.actor ?? 'Sistema'}</td>
+            <td data-label="Detalhes"><code>{adminJson(entry.detail)}</code></td>
+          </tr>)}</tbody>
+        </table></div> : <Empty icon={<I.shield />} title="Nenhuma ação registrada." />}
+      </Card>
+
+      <Dialog
+        open={suspendOpen}
+        onClose={() => { if (!suspending) setSuspendOpen(false) }}
+        title="Suspender Carteira"
+        description="Isso bloqueia recebimentos e saques e desliga a rota privada. O histórico continua preservado."
+        size="sm"
+        footer={<><Button variant="ghost" disabled={suspending} onClick={() => setSuspendOpen(false)}>Cancelar</Button><Button variant="danger" loading={suspending} disabled={suspendReason.trim().length < 5} onClick={() => void suspend()}>Suspender Carteira</Button></>}
+      >
+        <Field label="Motivo da revisão" hint={`${suspendReason.trim().length}/300 · mínimo 5 caracteres.`}>
+          <Textarea aria-label="Motivo da revisão" value={suspendReason} maxLength={300} rows={5} autoFocus onChange={(event) => setSuspendReason(event.target.value)} placeholder="Explique o que a operação precisa revisar." />
+        </Field>
+      </Dialog>
     </>
   )
 }

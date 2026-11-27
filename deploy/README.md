@@ -24,7 +24,7 @@ npm run test:deploy                   # testes locais sem usar serviços reais
 
 `npm run build -w apps/admin`, `-w apps/checkout`, `-w apps/web` e `-w apps/docs` permitem builds individuais. O backend compila para `dist/api` e o cofre para `dist/vault`. A máquina que compila precisa das dependências de desenvolvimento; o processo Node precisa das dependências de produção.
 
-Para atualizar uma base já usada para o painel privado, faça primeiro um backup do schema `suypay` e execute `npm run db:migrate:platform-admin`. Essa migração incremental é registrada e não repete a limpeza histórica presente no `schema.sql`; não use `db:migrate` como atalho em produção ocupada apenas para habilitar a administração.
+Para atualizar uma base já usada para o painel privado, faça primeiro um backup do schema `suypay` e execute `npm run db:migrate:platform-admin`. Para a Carteira, depois do backup execute `npm run db:migrate:wallets`. As duas migrações incrementais são registradas e não repetem a limpeza histórica presente no `schema.sql`; não use `db:migrate` como atalho em produção ocupada.
 
 | Serviço | Comando | Listener padrão |
 |---|---|---|
