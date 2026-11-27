@@ -11,6 +11,8 @@ const isolatedEnv = {
   REDIS_URL: 'redis://127.0.0.1:1',
   API_PORT: '0',
   VAULT_PORT: '0',
+  APP_URL: 'https://www.example.test',
+  ADMIN_URL: 'https://admin.example.test',
 }
 
 async function start(file) {
@@ -55,6 +57,12 @@ test('compiled API and vault start locally without a real database', async () =>
     assert.equal(robots.status, 200)
     assert.match(robots.body, /Disallow: \//)
     assert.match(robots.headers['x-robots-tag'], /noindex/)
+    const adminIdentity = await get(api.port, '/api/admin/auth/identity', 'admin.example.test')
+    assert.equal(adminIdentity.status, 200)
+    assert.equal(adminIdentity.body, '{"authenticated":false}')
+    assert.equal(adminIdentity.headers['x-frame-options'], 'DENY')
+    assert.match(adminIdentity.headers['content-security-policy'], /frame-ancestors 'none'/)
+    assert.equal((await get(api.port, '/api/admin/auth/identity', 'www.example.test')).status, 404)
     for (const path of ['/cron/webhooks', '/api/cron/webhooks', '/api/cron/reconcile']) {
       assert.equal((await get(api.port, path, 'api.suypay.com')).status, 404)
     }

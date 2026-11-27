@@ -97,7 +97,9 @@ app.use('*', async (c, next) => {
   const route = c.req.routePath || '/unknown'
   console.info(`${c.req.method} ${route} ${c.res.status} ${Date.now() - started}ms`)
 })
-app.use('*', secureHeaders())
+// Keep route-specific protections intact: the private administration API uses
+// DENY rather than the default SAMEORIGIN frame policy.
+app.use('*', secureHeaders({ overwrite: false }))
 // Keep JSON validation bounded even on routes whose schema accepts collections.
 // The largest intentional browser body is the organization logo (2 MiB).
 app.use('*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ error: { type: 'invalid_request', message: 'Pedido grande demais.' } }, 413) }))
