@@ -6,6 +6,7 @@ import {
   centsOf,
   mergePlatformBillingStatus,
   platformBillingAmounts,
+  platformBillingDisputeTransition,
   platformBillingPaymentStatus,
 } from '../server/services/platform-finance-state.js'
 
@@ -45,4 +46,14 @@ test('currency values and late billing webhooks are normalized without undoing a
   assert.equal(mergePlatformBillingStatus('refunded', 'received'), 'refunded')
   assert.equal(canPrepareNfse('confirmed'), true)
   assert.equal(canPrepareNfse('refunded'), false)
+})
+
+test('chargeback review follows documented events without treating ordinary refunds as disputes', () => {
+  assert.equal(platformBillingDisputeTransition(null, 'PAYMENT_REFUNDED'), null)
+  assert.equal(platformBillingDisputeTransition(null, 'PAYMENT_CHARGEBACK_REQUESTED'), 'open')
+  assert.equal(platformBillingDisputeTransition('open', 'PAYMENT_CHARGEBACK_DISPUTE'), 'under_review')
+  assert.equal(platformBillingDisputeTransition('under_review', 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL'), 'awaiting_reversal')
+  assert.equal(platformBillingDisputeTransition('awaiting_reversal', 'PAYMENT_RECEIVED'), 'closed')
+  assert.equal(platformBillingDisputeTransition('under_review', 'PAYMENT_REFUNDED'), 'lost')
+  assert.equal(platformBillingDisputeTransition('closed', 'PAYMENT_CHARGEBACK_REQUESTED'), null)
 })

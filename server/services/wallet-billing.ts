@@ -8,9 +8,9 @@ import { http, ProviderError } from '../providers/types.js'
 
 /**
  * Carteira has a small, fixed subscription of its own. It intentionally does
- * not use billing_subscriptions or BILLING_ASAAS: a plan payment must never
- * activate a BaaS account, and a BaaS webhook must never affect a platform
- * plan.
+ * not use billing_subscriptions. It may explicitly share the platform's Asaas
+ * merchant account, but a plan payment must never activate a BaaS account,
+ * and a BaaS webhook must never affect a platform plan.
  */
 export const WALLET_MONTHLY_AMOUNT = 1_300
 

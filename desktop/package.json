@@ -74,7 +74,7 @@
       ],
       "icon": "assets/icon.png",
       "category": "Office",
-      "maintainer": "Sarah <seguranca@suypay.com>",
+      "maintainer": "Sarah <seguranca@sarah.rest>",
       "synopsis": "Pagamentos por todas as suas contas",
       "artifactName": "Sarah-${version}-${arch}.${ext}",
       "executableName": "suypay"

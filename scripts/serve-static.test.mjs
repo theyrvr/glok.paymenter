@@ -42,7 +42,7 @@ before(async () => {
     res.end(JSON.stringify({ url: req.url, method: req.method, host: req.headers['x-forwarded-host'], upstreamHost: req.headers.host }))
   })
   const apiPort = await listen(api)
-  web = createStaticService('web', { root, apiPort, appUrl: 'https://www.suypay.com' })
+  web = createStaticService('web', { root, apiPort, appUrl: 'https://www.sarah.rest' })
   checkout = createStaticService('checkout', { root, apiPort })
   docs = createStaticService('docs', { root, apiPort })
   admin = createStaticService('admin', { root, apiPort })
@@ -57,13 +57,13 @@ after(async () => {
 })
 
 test('preserves API proxy, method, query and trusted forwarded host', async () => {
-  const r = await requestAs(`${webUrl}/api/webhooks/old?a=1`, 'www.suypay.com', { method: 'POST', headers: { 'x-forwarded-host': 'evil.invalid' }, body: 'test' })
+  const r = await requestAs(`${webUrl}/api/webhooks/old?a=1`, 'www.sarah.rest', { method: 'POST', headers: { 'x-forwarded-host': 'evil.invalid' }, body: 'test' })
   assert.equal(r.status, 200)
   assert.deepEqual(await r.json(), {
     url: '/api/webhooks/old?a=1',
     method: 'POST',
-    host: 'www.suypay.com',
-    upstreamHost: 'www.suypay.com',
+    host: 'www.sarah.rest',
+    upstreamHost: 'www.sarah.rest',
   })
 })
 
@@ -87,33 +87,33 @@ test('uses SPA fallback but does not serve HTML for missing assets', async () =>
 })
 
 test('private hosts and routes retain security headers; checkout remains embeddable', async () => {
-  const dash = await requestAs(`${webUrl}/acme`, 'dash.suypay.com')
+  const dash = await requestAs(`${webUrl}/acme`, 'dash.sarah.rest')
   assert.equal(dash.headers.get('x-frame-options'), 'DENY')
   assert.match(dash.headers.get('content-security-policy'), /frame-ancestors 'none'/)
   assert.match(dash.headers.get('x-robots-tag'), /noindex/)
-  const pay = await requestAs(`${checkoutUrl}/suy_123`, 'checkout.suypay.com')
+  const pay = await requestAs(`${checkoutUrl}/suy_123`, 'checkout.sarah.rest')
   assert.equal(pay.headers.get('x-frame-options'), null)
   assert.match(pay.headers.get('x-robots-tag'), /noindex/)
   const robots = await fetch(`${checkoutUrl}/robots.txt`, { redirect: 'manual' })
   assert.equal(robots.status, 307)
   assert.equal(robots.headers.get('location'), '/robots-private.txt')
-  const staff = await requestAs(`${adminUrl}/`, 'admin.suypay.com')
+  const staff = await requestAs(`${adminUrl}/`, 'admin.sarah.rest')
   assert.equal(staff.headers.get('x-frame-options'), 'DENY')
   assert.match(staff.headers.get('content-security-policy'), /frame-ancestors 'none'/)
   assert.match(staff.headers.get('x-robots-tag'), /noindex/)
   const adminRobots = await fetch(`${adminUrl}/robots.txt`, { redirect: 'manual' })
   assert.equal(adminRobots.status, 307)
   assert.equal(adminRobots.headers.get('location'), '/robots-private.txt')
-  const adminApi = await requestAs(`${adminUrl}/api/admin/auth/identity`, 'admin.suypay.com')
-  assert.equal((await adminApi.json()).upstreamHost, 'admin.suypay.com')
+  const adminApi = await requestAs(`${adminUrl}/api/admin/auth/identity`, 'admin.sarah.rest')
+  assert.equal((await adminApi.json()).upstreamHost, 'admin.sarah.rest')
 })
 
 test('redirects only configured site hosts and preserves path and query', async () => {
-  const apex = await requestAs(`${webUrl}/qualquer?a=1`, 'suypay.com')
+  const apex = await requestAs(`${webUrl}/qualquer?a=1`, 'sarah.rest')
   assert.equal(apex.status, 308)
-  assert.equal(apex.headers.get('location'), 'https://www.suypay.com/qualquer?a=1')
-  const panel = await requestAs(`${webUrl}/app/acme?x=1`, 'www.suypay.com')
-  assert.equal(panel.headers.get('location'), 'https://dash.suypay.com/acme?x=1')
+  assert.equal(apex.headers.get('location'), 'https://www.sarah.rest/qualquer?a=1')
+  const panel = await requestAs(`${webUrl}/app/acme?x=1`, 'www.sarah.rest')
+  assert.equal(panel.headers.get('location'), 'https://dash.sarah.rest/acme?x=1')
   const unknown = await requestAs(`${webUrl}/`, 'evil.invalid')
   assert.equal(unknown.status, 200)
 })

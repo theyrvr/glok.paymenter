@@ -245,12 +245,78 @@ publicRoutes.get('/payments/:id/qr', async (c) => {
  * (.github/workflows/mobile.yml and desktop.yml). Kept a few minutes in memory: every app start asks.
  */
 const APP_PLATFORMS = new Set(['android', 'windows', 'linux'])
+const R2_PROXY_PREFIX = '/public/files/'
+const LOGO_R2_KEY = /^logos\/[A-Za-z0-9][A-Za-z0-9_-]{15,80}\.(?:png|jpe?g|webp)$/
+const APP_R2_KEY = /^app\/(?:android|windows|linux|desktop)\/[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/
+
+function isPublicR2Key(key: string) {
+  return LOGO_R2_KEY.test(key) || APP_R2_KEY.test(key)
+}
+
+/** The public proxy has a deliberately small allowlist; it must never expose arbitrary bucket keys. */
+function publicR2Key(path: string) {
+  const start = path.indexOf(R2_PROXY_PREFIX)
+  if (start < 0) return null
+  const encoded = path.slice(start + R2_PROXY_PREFIX.length)
+  if (!encoded || encoded.includes('//')) return null
+  let key: string
+  try {
+    key = encoded.split('/').map((segment) => decodeURIComponent(segment)).join('/')
+  } catch {
+    return null
+  }
+  return isPublicR2Key(key) ? key : null
+}
+
+/** R2's old custom hostname is gone; manifests are corrected as they are read. */
+function currentArtifactUrl(value: unknown) {
+  if (typeof value !== 'string') return value
+  try {
+    const url = new URL(value)
+    const key = url.pathname.replace(/^\//, '')
+    if (url.hostname !== 's3.suypay.com' || !APP_R2_KEY.test(key)) return value
+    return `${APP_FILES()}/${key}`
+  } catch {
+    return value
+  }
+}
+
+function currentAppManifest(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const manifest = value as Record<string, unknown>
+  return {
+    ...manifest,
+    ...(typeof manifest.url === 'string' ? { url: currentArtifactUrl(manifest.url) } : {}),
+    ...(typeof manifest.deb === 'string' ? { deb: currentArtifactUrl(manifest.deb) } : {}),
+  }
+}
+
+/**
+ * The prior R2 custom hostname belonged to a retired domain. Keep assets under
+ * Sarah while serving only known-public logo and application object prefixes.
+ */
+publicRoutes.get('/files/*', async (c) => {
+  if (!storageReady()) throw notFound('Arquivo público')
+  const key = publicR2Key(c.req.path)
+  if (!key) throw notFound('Arquivo público')
+  const file = await getFile(key)
+  if (!file) throw notFound('Arquivo público')
+  const headers = new Headers(c.res.headers)
+  for (const name of ['cache-control', 'content-disposition', 'content-length', 'content-type', 'etag', 'last-modified']) {
+    const value = file.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('Referrer-Policy', 'no-referrer')
+  return new Response(file.body, { status: 200, headers })
+})
+
 /**
  * The builds are public files of the bucket, read from its public address. Not through publicUrl: that one is null
  * when the API has no R2 keys (only logo uploads need them), and then the site said there was no version at all
  * although CI had published one.
  */
-const APP_FILES = () => env.R2?.publicUrl ?? process.env.R2_PUBLIC_URL?.replace(/\/$/, '') ?? 'https://s3.suypay.com'
+const APP_FILES = () => env.R2?.publicUrl ?? process.env.R2_PUBLIC_URL?.replace(/\/$/, '') ?? 'https://api.sarah.rest/public/files'
 const appLatest = new Map<string, { at: number; body: unknown }>()
 /** A release just published (routes/releases.ts): the next ask reads R2 again instead of the kept copy */
 export const forgetAppLatest = (platform: string) => appLatest.delete(platform)
@@ -268,7 +334,7 @@ publicRoutes.get('/app/:platform', async (c) => {
       if (r) console.error(`app/${platform}/latest.json: ${r.status}`)
       throw notFound('Versão publicada')
     }
-    hit = { at: Date.now(), body: await r.json() }
+    hit = { at: Date.now(), body: currentAppManifest(await r.json()) }
     appLatest.set(platform, hit)
   }
   c.header('Cache-Control', 'public, max-age=300')

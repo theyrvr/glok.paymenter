@@ -33,6 +33,10 @@ O saldo sai apenas para chaves Pix salvas nessa Carteira. No modo real, uma chav
 
 Se a instituição não confirmar a criação de um Pix, o saque fica marcado como **em conferência**. Não envie o mesmo saque de novo: a Carteira não o repete automaticamente.
 
+## Antecipação de recebíveis
+
+No painel, a dona pode simular as condições de antecipação de um recebível elegível de cartão ou boleto. A consulta só está disponível no modo real, não movimenta dinheiro nem solicita uma antecipação. Se a instituição pedir documentos, a Sarah apenas mostra esse aviso: ela não envia arquivos nem faz o pedido por esta tela.
+
 ## Retenções e MED
 
 Uma retenção é registrada separadamente do histórico de movimentações. Quando a instituição informa uma possível infração Pix, a Carteira abre uma MED em análise e prepara um rascunho interno; ele não é enviado automaticamente.

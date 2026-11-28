@@ -18,6 +18,7 @@ import { pageOf } from '../lib/page.js'
 import { body } from '../lib/validate.js'
 import {
   fiscalGatewayCapabilities,
+  listPlatformBillingDisputes,
   listPlatformBillingPayments,
   listPlatformFiscalInvoices,
   platformFinanceOverview,
@@ -147,6 +148,7 @@ admin.get('/overview', requirePlatformAdmin, async (c) => {
 })
 
 admin.get('/billing/payments', requirePlatformAdmin, async (c) => c.json(await listPlatformBillingPayments(c.req.query())))
+admin.get('/billing/disputes', requirePlatformAdmin, async (c) => c.json(await listPlatformBillingDisputes(c.req.query())))
 
 // BaaS operations stay on the host-only platform surface. These responses
 // intentionally omit decrypted KYC snapshots, wallet keys and raw webhooks.

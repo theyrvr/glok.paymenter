@@ -21,6 +21,8 @@ import {
   walletHolds,
   walletMedDraftSchema,
   walletMovements,
+  walletReceivables,
+  walletAnticipationSimulationSchema,
   walletOnboardingLink,
   walletPayoutDestinationSchema,
   walletPayoutSchema,
@@ -31,6 +33,7 @@ import {
   walletRoutingSchema,
   walletSnapshot,
   walletPayoutDestinations,
+  simulateWalletAnticipation,
 } from '../services/wallets.js'
 
 export const walletRoutes = new Hono<AppEnv>()
@@ -143,6 +146,20 @@ walletRoutes.get('/wallet/movements', async (c) => {
   return c.json({ data: await walletMovements(auth.orgId, auth.mode) })
 })
 
+walletRoutes.get('/wallet/receivables', sessionOnly, async (c) => {
+  ownerOnly(c)
+  const auth = c.get('auth')
+  return c.json({ data: await walletReceivables(auth.orgId, auth.mode) })
+})
+
+// Sarah exposes only Asaas's read-only simulation. Creating an anticipation
+// needs an explicit operator decision and may require documents, so this route
+// must never submit one as a side effect of opening the dashboard.
+walletRoutes.post('/wallet/anticipations/simulate', sessionOnly, async (c) => {
+  ownerOnly(c)
+  return c.json(await simulateWalletAnticipation(c.get('auth'), await body(c, walletAnticipationSimulationSchema)))
+})
+
 walletRoutes.get('/wallet/holds', async (c) => {
   const auth = c.get('auth')
   return c.json({ data: await walletHolds(auth.orgId, auth.mode) })
@@ -166,9 +183,9 @@ walletInbound.post('/asaas', async (c) => {
   return c.json({ received: true, ...(result.duplicate ? { duplicate: true } : {}), ...(result.matched === false ? { matched: false } : {}) })
 })
 
-// The R$ 13 subscription has an entirely separate Asaas account and token.
-// Keeping its path under /wallets makes it impossible to confuse with either
-// platform-plan billing (/billing/asaas) or BaaS account events above.
+// The R$ 13 subscription always has an independent token and event inbox. It
+// may intentionally use the platform's Asaas merchant account, while staying
+// separate from both platform-plan billing (/billing/asaas) and BaaS events.
 walletInbound.post('/billing/asaas', async (c) => {
   const result = await receiveWalletBillingAsaasWebhook(await c.req.text(), c.req.header('asaas-access-token'))
   if (!result.accepted) return c.json({ error: 'unauthorized' }, 401)

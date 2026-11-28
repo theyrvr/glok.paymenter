@@ -41,6 +41,7 @@ import { billingInbound, billingRoutes } from './routes/billing.js'
 import { admin } from './routes/admin.js'
 import { walletInbound, walletRoutes } from './routes/wallets.js'
 import { reconcileWallets } from './services/wallets.js'
+import { defendOpenPlatformBillingChargebacks } from './services/platform-finance.js'
 
 const v1 = new Hono<AppEnv>()
 v1.use('*', requireAuth)
@@ -87,11 +88,14 @@ cron.get('/reconcile', async (c) => {
   const disputes = await syncDisputes()
   // and every MED still without a defense gets one written by the AI
   const meds = await defendOpenMeds()
+  // Billing chargebacks are review-only drafts. Sarah never submits one to
+  // Asaas without evidence and an explicit operational decision.
+  const billingDisputes = await defendOpenPlatformBillingChargebacks()
   // Carteira's private BaaS state is reconciled separately from merchant
   // gateway connections; an uncertain transfer is only read back, never sent
   // again by this job.
   const wallets = await reconcileWallets()
-  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds, wallets })
+  return c.json({ organizations: orgsWithPayments.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds, billingDisputes, wallets })
 })
 
 export const app = new Hono().basePath('/api')

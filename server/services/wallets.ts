@@ -8,11 +8,15 @@ import { ApiError, badRequest, notFound } from '../lib/errors.js'
 import { id } from '../lib/ids.js'
 import { maskKey, normalizeKey, pixKeySchema } from '../lib/pixkey.js'
 import { walletCredentials, walletCredentialsOf, walletKycSnapshot } from '../lib/secrets.js'
+import { aiReady, complete } from '../lib/ai.js'
 import { describeError, digits, getProvider, http, ProviderError, toCents, toReais, type PixKeyType, type ProviderPayout } from '../providers/index.js'
 import { applyProviderUpdate, contextFor, paymentWithCustomer } from './payments.js'
 import { type Mode } from './routing.js'
 import { walletBillingEntitled, walletBillingSnapshot, WALLET_MONTHLY_AMOUNT } from './wallet-billing.js'
 import { isWalletRoute, walletRouteAccount, walletRoutingAccountSnapshot, type WalletRouteAccount } from './wallet-routes.js'
+import { summarizeWalletAnticipationSimulation, walletAnticipationEligibilityError } from './wallet-anticipation-summary.js'
+import { summarizeWalletWebhook, type WalletWebhookSummary } from './wallet-webhook-summary.js'
+import { gatherEvidence, templateDefense } from './evidence.js'
 
 const DEFAULT_DAILY_LIMIT = 500_000 // R$ 5.000,00
 const DESTINATION_DELAY_MIN = 60
@@ -553,6 +557,10 @@ export const walletMedDraftSchema = z.object({
   text: z.string().trim().min(20, 'Explique a defesa em pelo menos 20 caracteres.').max(5_000),
 }).strict()
 
+export const walletAnticipationSimulationSchema = z.object({
+  payment_id: z.string().trim().min(1).max(160),
+}).strict()
+
 type WalletDestinationRow = {
   id: string
   wallet_id: string
@@ -579,6 +587,15 @@ type WalletMovementRow = {
   detail: Record<string, unknown>
   occurred_at: Date | string
   created_at: Date | string
+}
+
+type WalletReceivableRow = {
+  id: string
+  provider_payment_id: string
+  method: 'card' | 'boleto'
+  amount: number | bigint
+  paid_at: Date | string | null
+  description: string | null
 }
 
 type WalletHoldRow = {
@@ -615,11 +632,6 @@ const asCents = (value: unknown) => {
   if ((typeof value !== 'number' && typeof value !== 'string') || !Number.isFinite(Number(value))) return null
   const cents = toCents(value)
   return Number.isSafeInteger(cents) && cents >= 0 ? cents : null
-}
-const timestamp = (value: unknown) => {
-  if (typeof value !== 'string' || value.length > 80) return null
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 const safeReason = (value: unknown) => {
   const valueText = text(value, 120)
@@ -694,6 +706,8 @@ function serializeDispute(row: WalletDisputeRow) {
       text: typeof defense.text === 'string' ? defense.text : null,
       sent: false,
       note: typeof defense.reason === 'string' ? defense.reason : null,
+      source: defense.source === 'ai' || defense.source === 'template' || defense.source === 'manual' ? defense.source : null,
+      state: defense.state === 'queued' || defense.state === 'generating' || defense.state === 'ready' || defense.state === 'fallback' ? defense.state : null,
       updated_at: defense.updated_at ?? null,
     } : null,
     created_at: row.created_at,
@@ -1230,6 +1244,73 @@ export async function walletMovements(orgId: string, mode: Mode) {
   return rows.map(serializeMovement)
 }
 
+/**
+ * Eligible is intentionally not guessed locally: this is only a short list of
+ * settled card/boleto receivables that can be sent to Asaas for its official,
+ * non-mutating simulation endpoint.
+ */
+export async function walletReceivables(orgId: string, mode: Mode) {
+  const wallet = await walletFor(orgId, mode)
+  const rows = await sql<WalletReceivableRow[]>`
+    select id, provider_payment_id, method, amount, paid_at, description
+    from payments
+    where wallet_id = ${wallet.id}
+      and provider = 'asaas'
+      and provider_payment_id is not null
+      and method in ('card', 'boleto')
+      and status in ('succeeded', 'partially_refunded')
+    order by paid_at desc nulls last, created_at desc
+    limit 100`
+  return rows.map((row) => ({
+    id: row.id,
+    provider_payment_id: row.provider_payment_id,
+    method: row.method,
+    amount: num(row.amount),
+    paid_at: row.paid_at,
+    description: row.description,
+  }))
+}
+
+/**
+ * A simulation is the only receivables action exposed here. It is supported by
+ * Asaas, does not create an anticipation, and tells us whether documents would
+ * be required before the operator can decide how to proceed.
+ */
+export async function simulateWalletAnticipation(auth: AuthCtx, input: z.infer<typeof walletAnticipationSimulationSchema>) {
+  const wallet = await assertOperationalWallet(auth.orgId, auth.mode)
+  if (wallet.mode !== 'live') {
+    throw new ApiError(409, 'conflict', 'A simulação de antecipação do Asaas não está disponível no modo de teste.', { code: 'anticipation_simulation_unavailable' })
+  }
+  const [payment] = await sql<WalletReceivableRow[]>`
+    select id, provider_payment_id, method, amount, paid_at, description
+    from payments
+    where id = ${input.payment_id} and wallet_id = ${wallet.id}
+      and provider = 'asaas'
+      and provider_payment_id is not null
+      and method in ('card', 'boleto')
+      and status in ('succeeded', 'partially_refunded')
+    limit 1`
+  if (!payment) throw notFound('Recebível elegível da Carteira')
+  let response: unknown
+  try {
+    response = await walletRequest(wallet, '/anticipations/simulate', {
+      method: 'POST',
+      body: JSON.stringify({ payment: payment.provider_payment_id }),
+    })
+  } catch (error) {
+    throw walletAnticipationEligibilityError(error) ?? walletProviderFailure(error, 'simular a antecipação')
+  }
+  const simulation = summarizeWalletAnticipationSimulation(response, {
+    id: payment.id,
+    provider_payment_id: payment.provider_payment_id,
+    amount: num(payment.amount),
+  })
+  if (!simulation) {
+    throw new ApiError(502, 'provider_error', 'A Carteira recebeu uma resposta inválida do Asaas ao simular a antecipação.')
+  }
+  return simulation
+}
+
 export async function walletHolds(orgId: string, mode: Mode) {
   const wallet = await walletFor(orgId, mode)
   const rows = await sql<WalletHoldRow[]>`
@@ -1254,6 +1335,10 @@ export async function updateWalletMedDraft(auth: AuthCtx, disputeId: string, inp
       text: input.text,
       sent: false,
       reason: 'Rascunho salvo. O envio ao Asaas não está automatizado.',
+      source: 'manual',
+      state: 'ready',
+      retry_at: null,
+      last_error: null,
       updated_at: new Date().toISOString(),
     })}, updated_at = now()
     where id = ${disputeId} and wallet_id = ${wallet.id} and status = 'open'
@@ -1261,16 +1346,6 @@ export async function updateWalletMedDraft(auth: AuthCtx, disputeId: string, inp
   if (!updated) throw notFound('MED da Carteira')
   await audit(wallet.id, 'wallet.med_draft_updated', actorOf(auth), { dispute_id: updated.id })
   return serializeDispute(updated)
-}
-
-type WalletWebhookSummary = {
-  provider_event: string
-  provider_account_id: string | null
-  provider_payment_id: string | null
-  provider_transfer_id: string | null
-  amount: number | null
-  reason: string | null
-  occurred_at: string | null
 }
 
 type WalletWebhookEventRow = {
@@ -1283,30 +1358,6 @@ type WalletWebhookEventRow = {
   processed_at: Date | string | null
   attempts: number
   last_error: string | null
-}
-
-function webhookSummary(input: Record<string, unknown>, event: string): WalletWebhookSummary {
-  const account = object(input.account)
-  const payment = object(input.payment)
-  const transfer = object(input.transfer)
-  const balance = object(input.balance)
-  const providerAccountId = text(
-    account?.id ?? input.accountId ?? payment?.accountId ?? transfer?.accountId,
-    160,
-  )
-  const providerPaymentId = text(payment?.id ?? input.paymentId ?? balance?.paymentId, 160)
-  const providerTransferId = text(transfer?.id ?? input.transferId ?? balance?.transferId, 160)
-  const amount = asCents(balance?.value ?? balance?.amount ?? input.value ?? input.amount)
-  const when = timestamp(input.dateCreated ?? input.createdAt ?? input.eventDate ?? balance?.dateCreated)
-  return {
-    provider_event: event,
-    provider_account_id: providerAccountId,
-    provider_payment_id: providerPaymentId,
-    provider_transfer_id: providerTransferId,
-    amount,
-    reason: safeReason(balance?.reason ?? input.reason ?? input.blockReason),
-    occurred_at: when?.toISOString() ?? null,
-  }
 }
 
 async function walletForWebhook(summary: WalletWebhookSummary) {
@@ -1338,8 +1389,188 @@ function draftForMed(reason: string) {
     text: 'Recebemos a notificação de bloqueio relacionada a este Pix. Antes de qualquer resposta, conferiremos os dados da cobrança, a identificação do comprador e as evidências de entrega ou uso. Este texto é apenas um rascunho e não foi enviado à instituição.',
     sent: false,
     reason: `MED em análise (${reason}). O envio à instituição ainda não está automatizado.`,
+    source: 'template',
+    state: 'queued',
+    attempts: 0,
+    retry_at: null,
     updated_at: new Date().toISOString(),
   }
+}
+
+const WALLET_MED_SYSTEM = `Você escreve um rascunho de defesa de um vendedor brasileiro para uma MED (Mecanismo Especial de Devolução do Pix).
+A instituição que recebeu o Pix decide o caso. O texto será revisado por uma pessoa e nunca é enviado automaticamente.
+
+O MED só cabe com fundada suspeita de fraude cometida pelo recebedor ou falha operacional. Desacordo comercial, arrependimento,
+Pix repetido e erro do pagador não são hipótese de MED. Uma compra feita de boa-fé de um terceiro não deve ser devolvida
+apenas porque o dinheiro original veio de golpe.
+
+Regras:
+- Use exclusivamente os fatos fornecidos. Nunca invente pedido, nota, entrega, rastreio, acesso, conversa, identificação ou política.
+- Escreva em português, primeira pessoa do plural, tom formal, sem markdown ou listas.
+- Descreva a venda, o pagamento, a entrega ou uso somente se constarem nos dados; então aplique a regra do Banco Central indicada.
+- Termine pedindo análise da improcedência somente se os dados fornecidos sustentarem essa conclusão.
+- Responda somente com o texto do rascunho.`
+
+type WalletDefenseState = 'queued' | 'generating' | 'ready' | 'fallback'
+type WalletDefenseSource = 'ai' | 'template' | 'manual'
+type WalletDefense = {
+  text?: string
+  sent?: boolean
+  reason?: string
+  source?: WalletDefenseSource
+  state?: WalletDefenseState
+  attempts?: number
+  retry_at?: string | null
+  last_error?: string | null
+  updated_at?: string
+}
+
+function walletDefenseOf(value: unknown): WalletDefense {
+  return object(value) ?? {}
+}
+
+function retryDue(defense: WalletDefense, now = Date.now()) {
+  if (defense.state === 'queued' || !defense.state) return true
+  if (defense.state !== 'fallback' || (defense.attempts ?? 0) >= 3) return false
+  const retry = defense.retry_at ? new Date(defense.retry_at).getTime() : 0
+  return !Number.isFinite(retry) || retry <= now
+}
+
+function tidyWalletMed(text: string) {
+  const clean = text.replace(/\*\*|__|^#+\s*|^[-•]\s+/gm, '').replace(/https?:\/\/\S+|www\.\S+/gi, '').trim()
+  if (clean.length <= 5_000 && /[.!?]$/.test(clean)) return clean
+  return clean.slice(0, 5_000).replace(/[^.!?]*$/, '').trim() || clean.slice(0, 5_000)
+}
+
+/**
+ * Builds a reviewable MED draft from the same evidence model used by connected
+ * accounts. It intentionally has no provider submission path: Asaas's BaaS
+ * channel for a MED response has not been confirmed for this product.
+ */
+export async function draftWalletMed(disputeId: string) {
+  const claimed = await sql.begin(async (tx): Promise<{ dispute: WalletDisputeRow; wallet: WalletRow; attempt: number } | null> => {
+    const [dispute] = await tx<WalletDisputeRow[]>`select * from wallet_disputes where id = ${disputeId} for update`
+    if (!dispute || dispute.status !== 'open') return null
+    const defense = walletDefenseOf(dispute.auto_defense)
+    if (!retryDue(defense)) return null
+    const [wallet] = await tx<WalletRow[]>`select * from wallets where id = ${dispute.wallet_id} limit 1`
+    if (!wallet) return null
+    const attempt = Math.max(0, Number.isInteger(defense.attempts) ? Number(defense.attempts) : 0) + 1
+    const [updated] = await tx<WalletDisputeRow[]>`
+      update wallet_disputes
+      set auto_defense = ${tx.json({
+        ...defense,
+        sent: false,
+        state: 'generating',
+        attempts: attempt,
+        retry_at: null,
+        updated_at: new Date().toISOString(),
+      })},
+      updated_at = now()
+      where id = ${dispute.id}
+      returning *`
+    return { dispute: updated, wallet, attempt }
+  })
+  if (!claimed) return null
+
+  const { dispute, wallet, attempt } = claimed
+  const initial = draftForMed(dispute.reason ?? 'PIX_INFRACTION')
+  let text = initial.text
+  let source: WalletDefenseSource = 'template'
+  let error = false
+
+  try {
+    const evidence = await gatherEvidence({
+      ...dispute,
+      org_id: wallet.org_id,
+      due_at: null,
+    })
+    text = templateDefense({ ...dispute, org_id: wallet.org_id }, evidence, 5_000, false)
+    if (aiReady()) {
+      try {
+        const result = await complete(
+          WALLET_MED_SYSTEM,
+          `Tamanho: entre 300 e 1.500 caracteres. Não escreva links.\n\nDados:\n${JSON.stringify(evidence.facts, (_, value) => typeof value === 'bigint' ? Number(value) : value, 1)}`,
+        )
+        const generated = tidyWalletMed(result.text)
+        if (generated.length < 20) throw new Error('texto curto')
+        text = generated
+        source = 'ai'
+      } catch (reason) {
+        error = true
+        console.error(`[wallet med ${dispute.id}] deterministic fallback:`, reason instanceof Error ? reason.message : 'unknown')
+      }
+    }
+  } catch (reason) {
+    error = true
+    console.error(`[wallet med ${dispute.id}] evidence fallback:`, reason instanceof Error ? reason.message : 'unknown')
+  }
+
+  const retryAt = error && aiReady() && attempt < 3 ? new Date(Date.now() + 30 * 60_000).toISOString() : null
+  const state: WalletDefenseState = error ? 'fallback' : 'ready'
+  const reason = source === 'ai'
+    ? 'Rascunho preparado com os registros disponíveis. O envio ao Asaas não está automatizado.'
+    : error
+      ? 'Rascunho determinístico preservado. A próxima revisão automática tenta melhorar o texto, sem enviá-lo.'
+      : 'Rascunho preparado sem IA com os registros disponíveis. O envio ao Asaas não está automatizado.'
+  const [saved] = await sql<WalletDisputeRow[]>`
+    update wallet_disputes
+    set auto_defense = ${sql.json({
+      text,
+      sent: false,
+      reason,
+      source,
+      state,
+      attempts: attempt,
+      retry_at: retryAt,
+      last_error: error ? 'A geração assistida não ficou disponível; o rascunho determinístico foi preservado.' : null,
+      updated_at: new Date().toISOString(),
+    })},
+    updated_at = now()
+    where id = ${dispute.id} and status = 'open'
+      and coalesce(auto_defense->>'state', '') = 'generating'
+    returning *`
+  if (!saved) return null
+  await audit(wallet.id, 'wallet.med_draft_generated', 'system:wallet_med', {
+    dispute_id: saved.id,
+    source,
+    attempt,
+    retry_scheduled: !!retryAt,
+  })
+  return saved
+}
+
+/** Scheduled repair for MEDs received while the model was unavailable or failed. */
+export async function defendOpenWalletMeds(limit = 50) {
+  const max = Math.max(1, Math.min(100, limit))
+  const rows = await sql<{ id: string }[]>`
+    select id from wallet_disputes
+    where status = 'open'
+      and (
+        auto_defense is null
+        or coalesce(auto_defense->>'state', 'queued') = 'queued'
+        or (
+          coalesce(auto_defense->>'state', '') = 'fallback'
+          and coalesce((auto_defense->>'attempts')::int, 0) < 3
+          and (
+            auto_defense->>'retry_at' is null
+            or (auto_defense->>'retry_at')::timestamptz <= now()
+          )
+        )
+      )
+    order by created_at asc
+    limit ${max}`
+  let drafted = 0
+  let failed = 0
+  for (const row of rows) {
+    try {
+      if (await draftWalletMed(row.id)) drafted++
+    } catch (error) {
+      failed++
+      console.error(`[wallet med ${row.id}] scheduled draft failed:`, error instanceof Error ? error.message : 'unknown')
+    }
+  }
+  return { queued: rows.length, drafted, failed }
 }
 
 async function applyWalletBalanceHold(wallet: WalletRow, eventId: string, event: string, summary: WalletWebhookSummary) {
@@ -1525,7 +1756,7 @@ export async function receiveWalletAsaasWebhook(raw: string, token: string | und
   const eventId = text(payload.id, 255)
   const event = text(payload.event, 100)
   if (!eventId || !event) throw badRequest('O webhook da Carteira não contém um evento válido.')
-  const summary = webhookSummary(payload, event)
+  const summary = summarizeWalletWebhook(payload, event)
   const wallet = await walletForWebhook(summary)
   const [created] = await sql<WalletWebhookEventRow[]>`
     insert into wallet_webhook_events (id, wallet_id, provider_account_id, event, payload)
@@ -1580,8 +1811,9 @@ export async function reconcileWallets(limit = 100) {
     }
   }
   const payouts = await syncOpenWalletPayouts(limit)
+  const defenses = await defendOpenWalletMeds(Math.min(limit, 50))
   const cleaned = await sql`delete from wallet_webhook_events where expires_at < now()`
-  return { checked: wallets.length, synced, failed, payouts, expired_events: cleaned.count }
+  return { checked: wallets.length, synced, failed, payouts, defenses, expired_events: cleaned.count }
 }
 
 function adminWalletRow(row: any) {

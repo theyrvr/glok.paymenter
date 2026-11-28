@@ -29,6 +29,7 @@ type WalletRoute = {
 
 type Wallet = {
   id: string
+  mode: 'test' | 'live'
   status: WalletStatus
   kyc_status: string
   display_name: string
@@ -95,7 +96,21 @@ type Destination = {
 type WalletSettings = { api_enabled: boolean; daily_limit: number }
 type WalletMovement = { id: string; kind: 'receipt' | 'refund' | 'payout' | 'payout_fee' | 'adjustment'; amount: number; provider_payment_id: string | null; occurred_at: string; created_at: string }
 type WalletHold = { id: string; action: 'blocked' | 'released'; amount: number; reason: string; provider_payment_id: string | null; occurred_at: string }
-type WalletDispute = { id: string; status: 'open' | 'hold_released' | 'closed'; amount: number | null; reason: string | null; payment_id: string | null; draft: { text: string | null; sent: false; note: string | null; updated_at: string | null } | null; created_at: string; updated_at: string }
+type WalletDispute = { id: string; status: 'open' | 'hold_released' | 'closed'; amount: number | null; reason: string | null; payment_id: string | null; draft: { text: string | null; sent: false; note: string | null; source: 'ai' | 'template' | 'manual' | null; state: 'queued' | 'generating' | 'ready' | 'fallback' | null; updated_at: string | null } | null; created_at: string; updated_at: string }
+type WalletReceivable = { id: string; provider_payment_id: string; method: 'card' | 'boleto'; amount: number | null; paid_at: string | null; description: string | null }
+type WalletAnticipation = {
+  payment_id: string
+  provider_payment_id: string
+  total_amount: number | null
+  net_amount: number | null
+  value: number | null
+  fee: number | null
+  anticipation_days: number | null
+  anticipation_date: string | null
+  due_date: string | null
+  documentation_required: boolean
+  requested: false
+}
 
 type KeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random'
 
@@ -158,10 +173,12 @@ export function Wallet() {
   const canPayout = can(session.org?.role, 'payouts.create')
   const canReadDisputes = can(session.org?.role, 'payments.read')
   const canRespondDisputes = can(session.org?.role, 'disputes.respond')
+  const canSimulateReceivables = !!wallet && owner && wallet.mode === 'live' && wallet.status === 'approved' && !wallet.blocked_at
   const payouts = useApi<{ data: WalletPayout[] }>(wallet ? '/v1/wallet/payouts' : null)
   const destinations = useApi<{ data: Destination[] }>(wallet ? '/v1/wallet/payout-destinations' : null)
   const settings = useApi<WalletSettings>(wallet ? '/v1/wallet/payout-settings' : null)
   const movements = useApi<{ data: WalletMovement[] }>(wallet ? '/v1/wallet/movements' : null)
+  const receivables = useApi<{ data: WalletReceivable[] }>(canSimulateReceivables ? '/v1/wallet/receivables' : null)
   const holds = useApi<{ data: WalletHold[] }>(wallet ? '/v1/wallet/holds' : null)
   const disputes = useApi<{ data: WalletDispute[] }>(wallet && canReadDisputes ? '/v1/wallet/disputes' : null)
   const [opening, setOpening] = useState(false)
@@ -192,7 +209,7 @@ export function Wallet() {
   }, [params, setParams, toast, walletView.reload])
 
   const reloadWallet = async () => {
-    await Promise.all([walletView.reload(), payouts.reload(), destinations.reload(), settings.reload(), movements.reload(), holds.reload(), disputes.reload()])
+    await Promise.all([walletView.reload(), payouts.reload(), destinations.reload(), settings.reload(), movements.reload(), receivables.reload(), holds.reload(), disputes.reload()])
   }
 
   const sync = async () => {
@@ -337,9 +354,10 @@ export function Wallet() {
           canRespondDisputes={canRespondDisputes}
           payouts={payouts}
           destinations={destinations}
-          settings={settings}
-          movements={movements}
-          holds={holds}
+           settings={settings}
+           movements={movements}
+           receivables={receivables}
+           holds={holds}
           disputes={disputes}
           billingBusy={billingBusy}
           onOnboarding={openOnboarding}
@@ -468,7 +486,7 @@ function WalletOpenState({ snapshot, owner, subscription, busy, onOpen, onCancel
   )
 }
 
-function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisputes, canRespondDisputes, payouts, destinations, settings, movements, holds, disputes, billingBusy, onOnboarding, onCancelSubscription, onOpenPayout, onOpenDestination, onOpenRouting, onUpdateRouting, onUpdateSettings, onOpenDraft, onReload }: {
+function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisputes, canRespondDisputes, payouts, destinations, settings, movements, receivables, holds, disputes, billingBusy, onOnboarding, onCancelSubscription, onOpenPayout, onOpenDestination, onOpenRouting, onUpdateRouting, onUpdateSettings, onOpenDraft, onReload }: {
   wallet: Wallet
   subscription: WalletSubscription
   owner: boolean
@@ -479,6 +497,7 @@ function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisput
   destinations: ReturnType<typeof useApi<{ data: Destination[] }>>
   settings: ReturnType<typeof useApi<WalletSettings>>
   movements: ReturnType<typeof useApi<{ data: WalletMovement[] }>>
+  receivables: ReturnType<typeof useApi<{ data: WalletReceivable[] }>>
   holds: ReturnType<typeof useApi<{ data: WalletHold[] }>>
   disputes: ReturnType<typeof useApi<{ data: WalletDispute[] }>>
   billingBusy: boolean
@@ -600,6 +619,8 @@ function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisput
             ]} />}
       </Card>
 
+      <WalletReceivables wallet={wallet} owner={owner} receivables={receivables} />
+
       {(wallet.status === 'blocked' || (holds.data?.data?.length ?? 0) > 0 || (canReadDisputes && (disputes.data?.data?.length ?? 0) > 0)) && (
         <div className="grid grid-main">
           <Card title="Retenções" subtitle="Bloqueios e liberações ficam registrados sem alterar o histórico.">
@@ -621,6 +642,89 @@ function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisput
         </div>
       )}
     </>
+  )
+}
+
+function WalletReceivables({ wallet, owner, receivables }: {
+  wallet: Wallet
+  owner: boolean
+  receivables: ReturnType<typeof useApi<{ data: WalletReceivable[] }>>
+}) {
+  const rows = receivables.data?.data ?? []
+  const [paymentId, setPaymentId] = useState('')
+  const [simulation, setSimulation] = useState<WalletAnticipation | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const simulationAvailable = owner && wallet.mode === 'live' && wallet.status === 'approved' && !wallet.blocked_at
+
+  useEffect(() => {
+    if (paymentId && rows.some((row) => row.id === paymentId)) return
+    setPaymentId(rows[0]?.id ?? '')
+    setSimulation(null)
+    setError(null)
+  }, [paymentId, rows])
+
+  useEffect(() => {
+    if (simulationAvailable) return
+    setSimulation(null)
+    setError(null)
+  }, [simulationAvailable])
+
+  const choosePayment = (nextPaymentId: string) => {
+    setPaymentId(nextPaymentId)
+    setSimulation(null)
+    setError(null)
+  }
+
+  const simulate = async () => {
+    if (!paymentId || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      setSimulation(await api<WalletAnticipation>('/v1/wallet/anticipations/simulate', { body: { payment_id: paymentId } }))
+    } catch (reason) {
+      setError((reason as Error).message || 'Não foi possível simular as condições agora.')
+      setSimulation(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const choices = rows.map((row) => ({
+    value: row.id,
+    label: `${money(row.amount)} · ${row.method === 'card' ? 'Cartão' : 'Boleto'}`,
+    hint: row.description ?? (row.paid_at ? `Pago ${date(row.paid_at, false)}` : row.provider_payment_id),
+  }))
+
+  return (
+    <Card title="Antecipar recebíveis" subtitle="Veja as condições antes de decidir. A simulação não movimenta dinheiro.">
+      {!owner ? <Notice tone="info">Só a dona da empresa pode consultar as condições de antecipação.</Notice>
+        : wallet.mode !== 'live' ? <Notice tone="neutral">O Asaas não oferece simulação de antecipação no modo de teste.</Notice>
+          : !simulationAvailable ? <Notice tone="neutral">As condições de antecipação ficam disponíveis somente para uma Carteira aprovada e sem bloqueio.</Notice>
+          : receivables.error ? <Notice tone="bad" action={<Button variant="secondary" size="sm" onClick={() => void receivables.reload()}>Tentar de novo</Button>}>{receivables.error.message || 'Não foi possível carregar os recebíveis da Carteira.'}</Notice>
+          : !receivables.data ? <SkeletonRows n={2} />
+            : !rows.length ? <Empty icon={<I.receipt />} title="Nenhum recebível para simular" text="Cartões e boletos pagos pela Carteira aparecem aqui quando puderem ser consultados." />
+              : <div className="stack">
+                <Field label="Recebível">
+                  <Select block value={paymentId || null} onChange={choosePayment} label="Recebível para antecipar" options={choices} disabled={busy} />
+                </Field>
+                {error && <Notice tone="bad">{error}</Notice>}
+                <div className="wallet-anticipation-action">
+                  <Button variant="secondary" loading={busy} onClick={() => void simulate()}>Simular condições</Button>
+                  <span>O Asaas confirma elegibilidade e documentos necessários.</span>
+                </div>
+                {simulation && <div className="wallet-anticipation-result" aria-live="polite">
+                  <div><span>Valor da cobrança</span><b>{money(simulation.total_amount)}</b></div>
+                  <div><span>Você receberia</span><b>{money(simulation.net_amount ?? simulation.value)}</b></div>
+                  <div><span>Taxa estimada</span><b>{money(simulation.fee)}</b></div>
+                  <div><span>Prazo antecipado</span><b>{simulation.anticipation_days === null ? '—' : `${simulation.anticipation_days} dias`}</b></div>
+                  {simulation.anticipation_date && <div><span>Data da antecipação</span><b>{date(simulation.anticipation_date, false)}</b></div>}
+                  {simulation.due_date && <div><span>Vencimento original</span><b>{date(simulation.due_date, false)}</b></div>}
+                  {simulation.documentation_required && <Notice tone="warn">O Asaas pediu documentos para esta antecipação. A Sarah não envia documentos nem solicita a operação por esta tela.</Notice>}
+                  {!simulation.documentation_required && <Notice tone="info">A simulação não solicitou a antecipação. Confira a proposta e o canal aplicável antes de qualquer operação.</Notice>}
+                </div>}
+              </div>}
+    </Card>
   )
 }
 

@@ -53,7 +53,7 @@ const get = (port, path, host, method = 'GET') => new Promise((resolve, reject) 
 test('compiled API and vault start locally without a real database', async () => {
   const api = await start('dist/api/server/node.js')
   try {
-    const robots = await get(api.port, '/robots.txt', 'api.suypay.com')
+    const robots = await get(api.port, '/robots.txt', 'api.sarah.rest')
     assert.equal(robots.status, 200)
     assert.match(robots.body, /Disallow: \//)
     assert.match(robots.headers['x-robots-tag'], /noindex/)
@@ -64,11 +64,11 @@ test('compiled API and vault start locally without a real database', async () =>
     assert.match(adminIdentity.headers['content-security-policy'], /frame-ancestors 'none'/)
     assert.equal((await get(api.port, '/api/admin/auth/identity', 'www.example.test')).status, 404)
     for (const path of ['/cron/webhooks', '/api/cron/webhooks', '/api/cron/reconcile']) {
-      assert.equal((await get(api.port, path, 'api.suypay.com')).status, 404)
+      assert.equal((await get(api.port, path, 'api.sarah.rest')).status, 404)
     }
-    await get(api.port, '/api/nonexistent?token=test-private-query-value', 'api.suypay.com')
-    await get(api.port, '/api/nonexistent/test-private-unknown-path', 'api.suypay.com')
-    assert.equal((await get(api.port, '/api/invites/test-private-invite-token/accept', 'api.suypay.com', 'POST')).status, 401)
+    await get(api.port, '/api/nonexistent?token=test-private-query-value', 'api.sarah.rest')
+    await get(api.port, '/api/nonexistent/test-private-unknown-path', 'api.sarah.rest')
+    assert.equal((await get(api.port, '/api/invites/test-private-invite-token/accept', 'api.sarah.rest', 'POST')).status, 401)
   } finally { await stop(api.child) }
   assert.ok(!api.logs.join('').includes('test-private-query-value'), 'query secrets must not be logged')
   assert.ok(!api.logs.join('').includes('test-private-unknown-path'), 'unknown paths must not be logged')
@@ -79,6 +79,6 @@ test('compiled API and vault start locally without a real database', async () =>
   const vault = await start('dist/vault/node.js')
   try {
     assert.ok(vault.port > 0)
-    assert.equal((await get(vault.port, '/cron/purge', 'vault.suypay.com')).status, 404)
+    assert.equal((await get(vault.port, '/cron/purge', 'vault.sarah.rest')).status, 404)
   } finally { await stop(vault.child) }
 })

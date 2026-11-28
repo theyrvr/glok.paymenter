@@ -15,6 +15,7 @@ export type PlatformBillingPaymentStatus =
   | 'chargeback'
 
 export type FeeSource = 'reported' | 'configured'
+export type PlatformBillingDisputeStatus = 'open' | 'under_review' | 'awaiting_reversal' | 'lost' | 'closed'
 
 /** Provider amounts are BRL decimals; our database and APIs keep integer cents. */
 export function centsOf(value: unknown): number | null {
@@ -74,6 +75,39 @@ export function platformBillingPaymentStatus(event: unknown): PlatformBillingPay
   return typeof event === 'string' ? PAYMENT_STATUS[event] ?? null : null
 }
 
+/**
+ * The payment event sequence is the only source for this internal review
+ * state. It does not submit evidence, make a financial decision, or infer a
+ * dispute from an ordinary refund.
+ *
+ * Asaas documents a lost chargeback as PAYMENT_REFUNDED after the case was
+ * opened, and a won one as PAYMENT_CONFIRMED/RECEIVED after
+ * PAYMENT_AWAITING_CHARGEBACK_REVERSAL.
+ */
+export function platformBillingDisputeTransition(
+  current: PlatformBillingDisputeStatus | null | undefined,
+  event: unknown,
+): PlatformBillingDisputeStatus | null {
+  const name = typeof event === 'string' ? event : ''
+  const inProgress: Record<string, Extract<PlatformBillingDisputeStatus, 'open' | 'under_review' | 'awaiting_reversal'>> = {
+    PAYMENT_CHARGEBACK_REQUESTED: 'open',
+    PAYMENT_CHARGEBACK_DISPUTE: 'under_review',
+    PAYMENT_AWAITING_CHARGEBACK_REVERSAL: 'awaiting_reversal',
+  }
+  const incoming = inProgress[name]
+  if (incoming) {
+    if (current === 'lost' || current === 'closed') return null
+    const rank = { open: 1, under_review: 2, awaiting_reversal: 3 } as const
+    const currentRank = current === 'open' || current === 'under_review' || current === 'awaiting_reversal'
+      ? rank[current]
+      : 0
+    return rank[incoming] > currentRank ? incoming : null
+  }
+  if (name === 'PAYMENT_REFUNDED' && (current === 'open' || current === 'under_review')) return 'lost'
+  if (['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED'].includes(name) && current === 'awaiting_reversal') return 'closed'
+  return null
+}
+
 const STATUS_WEIGHT: Record<PlatformBillingPaymentStatus, number> = {
   pending: 0,
   confirmed: 1,
@@ -86,8 +120,8 @@ const STATUS_WEIGHT: Record<PlatformBillingPaymentStatus, number> = {
 
 /**
  * A safe fallback when an older row has no provider event timestamp. Normal
- * webhook ingestion orders by `dateCreated`; a chargeback reversal is allowed
- * only by that newer timestamp, not by this fallback.
+ * webhook ingestion orders by `dateCreated`; otherwise the payment state never
+ * moves backward. Chargeback review has its own forward-only transition above.
  */
 export function mergePlatformBillingStatus(current: PlatformBillingPaymentStatus | null | undefined, incoming: PlatformBillingPaymentStatus) {
   if (!current) return incoming

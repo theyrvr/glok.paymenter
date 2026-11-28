@@ -8,6 +8,8 @@ import { defendOpenMeds, syncDisputes } from './disputes.js'
 import { runReconciliation } from './reconcile.js'
 import { runDueCycles } from './subscriptions.js'
 import { retryDueIntegrations } from './integrations.js'
+import { defendOpenPlatformBillingChargebacks } from './platform-finance.js'
+import { reconcileWallets } from './wallets.js'
 import { withJobLock, type BeginLock, type LockTransaction } from './job-lock.js'
 import { executeReconciliation, executeWebhookRetries } from './scheduled-work.js'
 
@@ -28,6 +30,8 @@ async function reconcile() {
     subaccounts: syncPendingSubaccounts,
     disputes: syncDisputes,
     meds: defendOpenMeds,
+    billingDisputes: defendOpenPlatformBillingChargebacks,
+    wallets: reconcileWallets,
   })
 }
 

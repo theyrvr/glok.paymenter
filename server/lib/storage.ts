@@ -3,7 +3,8 @@ import { env } from '../env.js'
 
 /*
  * Public files (company logos) on Cloudflare R2, through its S3 API signed with SigV4. No SDK: two calls (put and
- * delete) don't justify one. Objects are public through R2_PUBLIC_URL (s3.suypay.com), so only what passed
+ * delete) don't justify one. Objects are public through R2_PUBLIC_URL (normally
+ * api.sarah.rest/public/files), so only what passed
  * lib/image.ts is ever written, always with the content type we decided, never the one the browser sent.
  */
 

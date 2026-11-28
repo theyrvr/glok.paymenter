@@ -12,6 +12,8 @@ export interface ReconciliationSteps {
   subaccounts: Step
   disputes: Step
   meds: Step
+  billingDisputes: Step
+  wallets: Step
 }
 
 export async function executeReconciliation(steps: ReconciliationSteps, end = new Date()) {
@@ -25,7 +27,9 @@ export async function executeReconciliation(steps: ReconciliationSteps, end = ne
   const subaccounts = await steps.subaccounts()
   const disputes = await steps.disputes()
   const meds = await steps.meds()
-  return { organizations: organizations.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds }
+  const billingDisputes = await steps.billingDisputes()
+  const wallets = await steps.wallets()
+  return { organizations: organizations.length, cycles, refunds, payouts, appFees, subaccounts, disputes, meds, billingDisputes, wallets }
 }
 
 export async function executeWebhookRetries(deliveries: () => Promise<Record<string, unknown>>, integrations: Step) {

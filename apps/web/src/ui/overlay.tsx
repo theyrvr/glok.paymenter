@@ -151,8 +151,8 @@ function PopoverLayer({ anchor, open, onClose, children, align = 'start', width,
 /* ── select (popover on desktop, bottom sheet on mobile) ────── */
 export interface Option<T> { value: T; label: ReactNode; hint?: ReactNode; icon?: ReactNode }
 
-export function Select<T extends string>({ value, onChange, options, placeholder = 'Selecionar', label, block }:
-  { value: T | null; onChange: (v: T) => void; options: Option<T>[]; placeholder?: string; label?: string; block?: boolean }) {
+export function Select<T extends string>({ value, onChange, options, placeholder = 'Selecionar', label, block, disabled = false }:
+  { value: T | null; onChange: (v: T) => void; options: Option<T>[]; placeholder?: string; label?: string; block?: boolean; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const btn = useRef<HTMLButtonElement>(null)
@@ -161,8 +161,14 @@ export function Select<T extends string>({ value, onChange, options, placeholder
 
   useEffect(() => { if (open) setActive(Math.max(0, options.findIndex((o) => o.value === value))) }, [open]) // eslint-disable-line
 
-  const pick = (v: T) => { onChange(v); setOpen(false); btn.current?.focus() }
+  const pick = (v: T) => {
+    if (disabled) return
+    onChange(v)
+    setOpen(false)
+    btn.current?.focus()
+  }
   const onKey = (e: React.KeyboardEvent) => {
+    if (disabled) return
     if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); setOpen(true); return }
     if (!open) return
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % options.length) }
@@ -184,7 +190,7 @@ export function Select<T extends string>({ value, onChange, options, placeholder
 
   return (
     <>
-      <button ref={btn} type="button" className={`select ${open ? 'is-open' : ''} ${block ? 'select-block' : ''}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)} onKeyDown={onKey}>
+      <button ref={btn} type="button" className={`select ${open ? 'is-open' : ''} ${block ? 'select-block' : ''}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} disabled={disabled} onClick={() => setOpen(!open)} onKeyDown={onKey}>
         {current?.icon && <span className="menu-ic">{current.icon}</span>}
         <span className={`select-value ${current ? '' : 'is-placeholder'}`}>{current?.label ?? placeholder}</span>
         <I.chevron width={16} className="select-chev" />

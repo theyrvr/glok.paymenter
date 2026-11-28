@@ -85,6 +85,21 @@ type BillingPayment = {
   created_at: string
 }
 
+type PlatformBillingDispute = {
+  id: string
+  billing_payment_id: string
+  asaas_payment_id: string
+  status: 'open' | 'under_review' | 'awaiting_reversal' | 'lost' | 'closed'
+  reason: string | null
+  amount: number | null
+  plan: string | null
+  organization: { id: string; name: string } | null
+  paid_at: string | null
+  created_at: string
+  updated_at: string
+  draft: { text: string | null; source: 'ai' | 'template' | null; state: 'queued' | 'generating' | 'ready' | 'fallback' | null; sent: false; updated_at: string | null } | null
+}
+
 type FiscalInvoice = {
   id: string
   billing_payment_id: string | null
@@ -284,6 +299,17 @@ function paymentStatus(status: string) {
     chargeback: { label: 'Contestação', tone: 'bad' },
   }
   return items[status] ?? { label: titleCase(status), tone: 'neutral' as const }
+}
+
+function billingDisputeStatus(status: PlatformBillingDispute['status']) {
+  const items: Record<PlatformBillingDispute['status'], { label: string; tone: 'ok' | 'warn' | 'bad' | 'info' | 'neutral' }> = {
+    open: { label: 'Aberta', tone: 'bad' },
+    under_review: { label: 'Em análise', tone: 'warn' },
+    awaiting_reversal: { label: 'Aguarda reversão', tone: 'warn' },
+    lost: { label: 'Perdida', tone: 'bad' },
+    closed: { label: 'Encerrada', tone: 'neutral' },
+  }
+  return items[status]
 }
 
 function fiscalStatus(status: string) {
@@ -598,11 +624,11 @@ function OverviewContent({ overview }: { overview: Overview }) {
         {overview.gateways.length ? <div className="admin-table-wrap"><table className="admin-table">
           <thead><tr><th>Conta</th><th className="r">Vendas</th><th className="r">Bruto</th><th className="r">Líquido</th><th>Rota fiscal</th></tr></thead>
           <tbody>{overview.gateways.map((gateway) => <tr key={gateway.provider}>
-            <td><strong>{titleCase(gateway.provider)}</strong><small>{gateway.organizations} empresas</small></td>
-            <td className="r">{gateway.payments}</td>
-            <td className="r">{money(gateway.gross_amount)}</td>
-            <td className="r">{money(gateway.net_amount)}</td>
-            <td>{gateway.fiscal.label}</td>
+            <td data-label="Conta"><strong>{titleCase(gateway.provider)}</strong><small>{gateway.organizations} empresas</small></td>
+            <td className="r" data-label="Vendas">{gateway.payments}</td>
+            <td className="r" data-label="Bruto">{money(gateway.gross_amount)}</td>
+            <td className="r" data-label="Líquido">{money(gateway.net_amount)}</td>
+            <td data-label="Rota fiscal">{gateway.fiscal.label}</td>
           </tr>)}</tbody>
         </table></div> : <Empty icon={<I.wallet />} title="Ainda não há vendas reais no período." text="Quando as empresas receberem vendas reais, esta tabela mostra os totais por conta." />}
       </Card>
@@ -620,9 +646,11 @@ function MetricRow({ label, value }: { label: string; value: number }) {
 
 function BillingPage() {
   const list = usePagedAdmin<BillingPayment>('/billing/payments')
+  const disputes = useAdminQuery<ListAnswer<PlatformBillingDispute>>('/billing/disputes?limit=12')
+  const [review, setReview] = useState<PlatformBillingDispute | null>(null)
   return (
     <>
-      <PageTitle title="Cobranças da plataforma" description="Lançamentos operacionais do billing, sem dados de cartão ou pagador." actions={<Button variant="secondary" size="sm" icon={<I.refresh />} onClick={() => void list.reload()}>Atualizar</Button>} />
+      <PageTitle title="Cobranças da plataforma" description="Lançamentos operacionais do billing, sem dados de cartão ou pagador." actions={<Button variant="secondary" size="sm" icon={<I.refresh />} onClick={() => void Promise.all([list.reload(), disputes.reload()])}>Atualizar</Button>} />
       {list.error && <QueryError error={list.error} retry={() => void list.reload()} />}
       <Card flush>
         {list.loading ? <SkeletonRows n={7} /> : list.rows.length ? <div className="admin-table-wrap"><table className="admin-table">
@@ -630,17 +658,59 @@ function BillingPage() {
           <tbody>{list.rows.map((payment) => {
             const status = paymentStatus(payment.status)
             return <tr key={payment.id}>
-              <td><strong>{payment.organization?.name ?? 'Empresa removida'}</strong><small>{payment.plan ? titleCase(payment.plan) : 'Plano não identificado'} · <code>{payment.asaas_payment_id}</code></small></td>
-              <td><Badge tone={status.tone} dot>{status.label}</Badge></td>
-              <td className="r">{money(payment.gross_amount)}</td>
-              <td className="r">{money(payment.fee_amount)}<small>{payment.fee_source === 'reported' ? 'informada' : 'estimada'}</small></td>
-              <td className="r">{money(payment.net_amount)}</td>
-              <td>{payment.paid_at ? date(payment.paid_at) : payment.due_date ? date(payment.due_date, false) : date(payment.created_at)}</td>
+              <td data-label="Empresa e plano"><strong>{payment.organization?.name ?? 'Empresa removida'}</strong><small>{payment.plan ? titleCase(payment.plan) : 'Plano não identificado'} · <code>{payment.asaas_payment_id}</code></small></td>
+              <td data-label="Situação"><Badge tone={status.tone} dot>{status.label}</Badge></td>
+              <td className="r" data-label="Bruto">{money(payment.gross_amount)}</td>
+              <td className="r" data-label="Taxa">{money(payment.fee_amount)}<small>{payment.fee_source === 'reported' ? 'informada' : 'estimada'}</small></td>
+              <td className="r" data-label="Líquido">{money(payment.net_amount)}</td>
+              <td data-label="Data">{payment.paid_at ? date(payment.paid_at) : payment.due_date ? date(payment.due_date, false) : date(payment.created_at)}</td>
             </tr>
           })}</tbody>
         </table></div> : <Empty icon={<I.receipt />} title="Nenhuma cobrança foi registrada." text="O razão recebe apenas cobranças relacionadas à assinatura da plataforma." />}
       </Card>
       {list.hasMore && <MoreRows onMore={list.more} busy={list.moreLoading} />}
+      {disputes.error && <QueryError error={disputes.error} retry={() => void disputes.reload()} />}
+      <Card title="Contestações do billing" subtitle="Rascunhos de revisão interna. Nenhuma defesa é enviada automaticamente.">
+        {disputes.loading && !disputes.data ? <SkeletonRows n={3} />
+          : disputes.data?.data.length ? <div className="admin-list">
+            {disputes.data.data.map((dispute) => {
+              const status = billingDisputeStatus(dispute.status)
+              const source = dispute.draft?.source === 'ai'
+                ? 'IA'
+                : dispute.draft?.source === 'template'
+                  ? 'modelo determinístico'
+                  : ['awaiting_reversal', 'lost', 'closed'].includes(dispute.status)
+                    ? 'sem rascunho necessário'
+                    : 'rascunho pendente'
+              return <div className="admin-list-row admin-dispute-row" key={dispute.id}>
+                <span>
+                  <strong>{dispute.organization?.name ?? 'Empresa removida'} · {money(dispute.amount)}</strong>
+                  <small>{dispute.plan ? titleCase(dispute.plan) : 'Plano não identificado'} · <code>{dispute.asaas_payment_id}</code>{dispute.reason ? ` · ${dispute.reason}` : ''}</small>
+                  {dispute.draft?.text && <small className="admin-draft">{dispute.draft.text}</small>}
+                </span>
+                <span className="admin-value admin-dispute-actions">
+                  <Badge tone={status.tone} dot>{status.label}</Badge>
+                  <small>{source}</small>
+                  {dispute.draft?.text && <Button variant="secondary" size="sm" onClick={() => setReview(dispute)}>Ver rascunho</Button>}
+                </span>
+              </div>
+            })}
+          </div> : <Empty icon={<I.shield />} title="Nenhuma contestação registrada." text="Quando a Asaas informar uma contestação de assinatura, ela aparece aqui para revisão." />}
+      </Card>
+      {review?.draft?.text && <Dialog
+        open
+        onClose={() => setReview(null)}
+        title="Rascunho da contestação"
+        description={`${review.organization?.name ?? 'Empresa removida'} · ${money(review.amount)}`}
+        size="lg"
+        footer={<Button variant="secondary" onClick={() => setReview(null)}>Fechar</Button>}
+      >
+        <Notice tone="warn">Este texto é só uma revisão interna. A Sarah não envia defesa ao Asaas por esta tela.</Notice>
+        <Field label="Rascunho para revisar">
+          <Textarea value={review.draft.text} readOnly rows={10} aria-label="Rascunho da contestação" />
+        </Field>
+        <div className="admin-copy"><Copy text={review.draft.text} label="Copiar rascunho" /></div>
+      </Dialog>}
     </>
   )
 }
@@ -919,11 +989,11 @@ function FiscalPage({ role }: { role: PlatformRole }) {
             <tbody>{invoices.rows.map((invoice) => {
               const status = fiscalStatus(invoice.status)
               return <tr key={invoice.id}>
-                <td><strong>{invoice.organization?.name ?? 'Empresa removida'}</strong><small><code>{invoice.payment?.id ?? invoice.billing_payment_id ?? invoice.id}</code></small></td>
-                <td><Badge tone={status.tone} dot>{status.label}</Badge>{invoice.refund_review_required && <small className="admin-danger-row">Revisar estorno ou contestação</small>}</td>
-                <td className="r">{money(invoice.amount)}</td>
-                <td>{invoice.provider_number ? <>{invoice.document_url ? <a className="link" href={invoice.document_url} target="_blank" rel="noreferrer">Nº {invoice.provider_number}</a> : `Nº ${invoice.provider_number}`}</> : <span className="admin-muted">Sem número</span>}<small>{invoice.last_error ?? invoice.description}</small></td>
-                <td>{date(invoice.authorized_at ?? invoice.submitted_at ?? invoice.created_at)}</td>
+                <td data-label="Empresa"><strong>{invoice.organization?.name ?? 'Empresa removida'}</strong><small><code>{invoice.payment?.id ?? invoice.billing_payment_id ?? invoice.id}</code></small></td>
+                <td data-label="Situação"><Badge tone={status.tone} dot>{status.label}</Badge>{invoice.refund_review_required && <small className="admin-danger-row">Revisar estorno ou contestação</small>}</td>
+                <td className="r" data-label="Valor">{money(invoice.amount)}</td>
+                <td data-label="Documento">{invoice.provider_number ? <>{invoice.document_url ? <a className="link" href={invoice.document_url} target="_blank" rel="noreferrer">Nº {invoice.provider_number}</a> : `Nº ${invoice.provider_number}`}</> : <span className="admin-muted">Sem número</span>}<small>{invoice.last_error ?? invoice.description}</small></td>
+                <td data-label="Atualização">{date(invoice.authorized_at ?? invoice.submitted_at ?? invoice.created_at)}</td>
               </tr>
             })}</tbody>
           </table></div> : <Empty icon={<I.doc />} title="A fila está vazia." text="Cobranças confirmadas podem aparecer em revisão quando o perfil fiscal estiver configurado." />}
@@ -936,9 +1006,9 @@ function FiscalPage({ role }: { role: PlatformRole }) {
         {capabilities.loading ? <SkeletonRows n={6} /> : capabilities.data && <div className="admin-table-wrap"><table className="admin-table">
           <thead><tr><th>Conta</th><th>Caminho</th><th>Como conciliar</th></tr></thead>
           <tbody>{capabilities.data.data.map((capability) => <tr key={capability.provider}>
-            <td><strong>{titleCase(capability.provider)}</strong></td>
-            <td><strong>{capability.label}</strong><small>{capability.detail}</small></td>
-            <td>{capability.source ? <a className="link" href={capability.source} target="_blank" rel="noreferrer">Fonte consultada</a> : <span className="admin-muted">Sem emissão fiscal</span>}<small>{capability.reconciliation}</small></td>
+            <td data-label="Conta"><strong>{titleCase(capability.provider)}</strong></td>
+            <td data-label="Caminho"><strong>{capability.label}</strong><small>{capability.detail}</small></td>
+            <td data-label="Como conciliar">{capability.source ? <a className="link" href={capability.source} target="_blank" rel="noreferrer">Fonte consultada</a> : <span className="admin-muted">Sem emissão fiscal</span>}<small>{capability.reconciliation}</small></td>
           </tr>)}</tbody>
         </table></div>}
       </Card>
@@ -1194,11 +1264,11 @@ function AuditPage() {
         {list.loading ? <SkeletonRows n={7} /> : list.rows.length ? <div className="admin-table-wrap"><table className="admin-table">
           <thead><tr><th>Quando</th><th>Ação</th><th>Quem</th><th>Alvo</th><th>Detalhes</th></tr></thead>
           <tbody>{list.rows.map((entry) => <tr key={entry.id}>
-            <td>{date(entry.created_at)}</td>
-            <td><code>{entry.action}</code></td>
-            <td>{entry.actor_name ?? entry.actor_login ?? 'Sistema'}</td>
-            <td><small>{entry.target_type ?? '—'}</small><code>{entry.target_id ?? '—'}</code></td>
-            <td><code>{Object.keys(entry.detail).length ? JSON.stringify(entry.detail) : '—'}</code></td>
+            <td data-label="Quando">{date(entry.created_at)}</td>
+            <td data-label="Ação"><code>{entry.action}</code></td>
+            <td data-label="Quem">{entry.actor_name ?? entry.actor_login ?? 'Sistema'}</td>
+            <td data-label="Alvo"><small>{entry.target_type ?? '—'}</small><code>{entry.target_id ?? '—'}</code></td>
+            <td data-label="Detalhes"><code>{Object.keys(entry.detail).length ? JSON.stringify(entry.detail) : '—'}</code></td>
           </tr>)}</tbody>
         </table></div> : <Empty icon={<I.shield />} title="Ainda não há eventos para mostrar." />}
       </Card>

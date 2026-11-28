@@ -2,6 +2,7 @@ import { ApiError, notFound } from '../lib/errors.js'
 import { num, sql } from '../lib/db.js'
 import { id } from '../lib/ids.js'
 import { keyset, listOf, pageOf } from '../lib/page.js'
+import { aiReady, complete } from '../lib/ai.js'
 import { FISCAL_CAPABILITIES, fiscalCapabilityFor } from './fiscal-capabilities.js'
 import { auditPlatform } from './platform-audit.js'
 import {
@@ -10,7 +11,9 @@ import {
   estimatedFee,
   mergePlatformBillingStatus,
   platformBillingAmounts,
+  platformBillingDisputeTransition,
   platformBillingPaymentStatus,
+  type PlatformBillingDisputeStatus,
   type PlatformBillingPaymentStatus,
 } from './platform-finance-state.js'
 
@@ -39,6 +42,9 @@ type BillingSubscription = {
 
 type PlatformBillingPayment = {
   id: string
+  billing_subscription_id: string | null
+  org_id: string | null
+  asaas_payment_id: string
   provider_status: PlatformBillingPaymentStatus
   gross_amount: bigint | number
   fee_amount: bigint | number
@@ -49,11 +55,33 @@ type PlatformBillingPayment = {
 }
 
 const text = (value: unknown, max = 500) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null
+const object = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 const calendarDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null
 const instant = (value: unknown) => {
   if (typeof value !== 'string' || value.length > 80) return null
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? null : date
+}
+
+type PlatformBillingDispute = {
+  id: string
+  billing_payment_id: string
+  provider: 'asaas'
+  provider_dispute_id: string
+  kind: 'chargeback'
+  status: PlatformBillingDisputeStatus
+  reason: string | null
+  opened_by_event_id: string
+  last_provider_event_id: string | null
+  draft: Record<string, unknown> | null
+  created_at: Date | string
+  updated_at: Date | string
+}
+
+function chargebackReason(payment: Record<string, unknown>) {
+  const chargeback = object(payment.chargeback)
+  return text(chargeback?.reason ?? payment.chargebackReason, 500)
 }
 
 function issuerReady(row: Pick<SettingsRow, 'fiscal_enabled' | 'legal_name' | 'legal_document' | 'municipal_service_id' | 'municipal_service_code' | 'municipal_service_name' | 'fiscal_description'>) {
@@ -63,6 +91,31 @@ function issuerReady(row: Pick<SettingsRow, 'fiscal_enabled' | 'legal_name' | 'l
     && !!row.fiscal_description
     && (!!row.municipal_service_id || (!!row.municipal_service_code && !!row.municipal_service_name))
 }
+
+const brl = (value: unknown) => {
+  const cents = num(value)
+  return cents === null ? 'valor não informado' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+}
+
+function initialChargebackDraft(input: { payment: PlatformBillingPayment; plan: string | null }) {
+  return {
+    text: `Revisão necessária para a contestação da cobrança ${input.payment.asaas_payment_id}. Os registros disponíveis são a assinatura ${input.plan ? `do plano ${input.plan}` : 'da plataforma'}, o valor de ${brl(input.payment.gross_amount)}, a situação financeira e as datas registradas no billing. Esses registros não comprovam identificação do titular, aceite, acesso, entrega ou uso do serviço. Não envie resposta à instituição antes de reunir provas verificáveis no canal aplicável.`,
+    source: 'template',
+    state: 'queued',
+    sent: false,
+    attempts: 0,
+    updated_at: new Date().toISOString(),
+  }
+}
+
+const DISPUTE_LIFECYCLE_EVENTS = new Set([
+  'PAYMENT_CHARGEBACK_REQUESTED',
+  'PAYMENT_CHARGEBACK_DISPUTE',
+  'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+  'PAYMENT_REFUNDED',
+  'PAYMENT_CONFIRMED',
+  'PAYMENT_RECEIVED',
+])
 
 function serializeSettings(row: SettingsRow) {
   return {
@@ -170,12 +223,10 @@ export async function recordPlatformBillingWebhookEvent(event: unknown) {
     const [existing] = await tx<PlatformBillingPayment[]>`
       select * from platform_billing_payments where asaas_payment_id = ${asaasPaymentId} for update`
     const lastAt = existing?.last_provider_event_at ? new Date(existing.last_provider_event_at) : null
-    // Equal timestamps do not establish a trustworthy order. In that case,
-    // keep the monotonic fallback below instead of allowing a delayed event to
-    // move a payment backwards (for example, received -> confirmed).
+    // Equal timestamps do not establish a trustworthy order. Only a newer
+    // provider timestamp may replace an existing lifecycle state. Historical
+    // rows without a timestamp keep the monotonic fallback below.
     const appliesEvent = !existing || (!!lastAt && !!providerEventAt && providerEventAt > lastAt)
-    // The provider's event timestamp is authoritative. If an old row predates
-    // timestamp storage, use the conservative ordering fallback instead.
     const providerStatus = appliesEvent
       ? status
       : mergePlatformBillingStatus(existing?.provider_status, status)
@@ -208,7 +259,52 @@ export async function recordPlatformBillingWebhookEvent(event: unknown) {
             (id, billing_subscription_id, org_id, asaas_payment_id, provider_status, gross_amount, fee_amount, net_amount, fee_source, due_date, paid_at, last_provider_event_id, last_provider_event_at)
           values
             (${id('pbp')}, ${subscription.id}, ${subscription.org_id}, ${asaasPaymentId}, ${providerStatus}, ${gross}, ${amounts.fee}, ${amounts.net}, ${amounts.fee_source}, ${dueDate}, ${paidAt}, ${eventId}, ${providerEventAt})
-          returning *`)[0]
+           returning *`)[0]
+
+    // Asaas keeps chargeback status on the payment; it does not provide a
+    // separate dispute identifier. The local row is therefore keyed to the
+    // matched billing payment and only tracks the documented event sequence.
+    // A historical payment row can lack a saved timestamp. Its local dispute
+    // state still moves only forward through the documented sequence, which
+    // repairs missed chargeback notices without allowing a dated old event to
+    // overwrite a known newer payment event.
+    const canProjectDispute = appliesEvent || (!!existing && !lastAt)
+    if (canProjectDispute && eventName && DISPUTE_LIFECYCLE_EVENTS.has(eventName)) {
+      const [previous] = await tx<PlatformBillingDispute[]>`
+        select * from platform_billing_disputes where billing_payment_id = ${paymentRow.id} for update`
+      const nextStatus = platformBillingDisputeTransition(previous?.status, eventName)
+      if (nextStatus) {
+        const reason = chargebackReason(payment)
+        const openedBy = eventId ?? `payment:${asaasPaymentId}`
+        const [dispute] = previous
+          ? await tx<PlatformBillingDispute[]>`
+              update platform_billing_disputes
+              set status = ${nextStatus},
+                  reason = coalesce(${reason}, reason),
+                  last_provider_event_id = coalesce(${eventId}, last_provider_event_id),
+                  updated_at = now()
+              where id = ${previous.id}
+              returning *`
+          : await tx<PlatformBillingDispute[]>`
+              insert into platform_billing_disputes
+                (id, billing_payment_id, provider, provider_dispute_id, kind, status, reason, opened_by_event_id, last_provider_event_id, draft)
+              values
+                (${id('pbd')}, ${paymentRow.id}, 'asaas', ${asaasPaymentId}, 'chargeback', ${nextStatus}, ${reason}, ${openedBy}, ${eventId},
+                 ${nextStatus === 'awaiting_reversal' ? null : tx.json(initialChargebackDraft({ payment: paymentRow, plan: subscription.plan }))})
+              returning *`
+        await auditPlatform(tx, {
+          action: previous ? 'platform_billing.chargeback_updated' : 'platform_billing.chargeback_opened',
+          actorUserId: null,
+          targetType: 'platform_billing_dispute',
+          targetId: dispute.id,
+          detail: {
+            payment_id: asaasPaymentId,
+            event: eventName,
+            status: nextStatus,
+          },
+        })
+      }
+    }
 
     if (canPrepareNfse(providerStatus)) {
       const description = settings.fiscal_description ?? `Uso da plataforma Sarah — plano ${subscription.plan}`
@@ -258,6 +354,217 @@ export async function listPlatformBillingPayments(query: Record<string, string |
     order by p.created_at desc, p.id desc
     limit ${pg.limit + 1} offset ${pg.offset}`
   return listOf(rows, pg, financialRow)
+}
+
+function draftRow(value: unknown) {
+  const draft = object(value)
+  return draft ? {
+    text: text(draft.text, 5_000),
+    source: draft.source === 'ai' || draft.source === 'template' ? draft.source : null,
+    state: draft.state === 'queued' || draft.state === 'generating' || draft.state === 'ready' || draft.state === 'fallback' ? draft.state : null,
+    sent: false,
+    updated_at: text(draft.updated_at, 80),
+  } : null
+}
+
+function platformDisputeRow(row: any) {
+  return {
+    id: row.id,
+    billing_payment_id: row.billing_payment_id,
+    asaas_payment_id: row.asaas_payment_id,
+    status: row.status,
+    reason: row.reason,
+    amount: num(row.gross_amount),
+    plan: row.plan,
+    organization: row.organization_name ? { id: row.org_id, name: row.organization_name } : null,
+    paid_at: row.paid_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    draft: draftRow(row.draft),
+  }
+}
+
+/**
+ * These are internal operational reviews. They deliberately omit payer data
+ * and never claim that a chargeback was submitted or reversed.
+ */
+export async function listPlatformBillingDisputes(query: Record<string, string | undefined>) {
+  const pg = pageOf(query, { def: 30 })
+  const rows = await sql`
+    select d.*, p.asaas_payment_id, p.gross_amount, p.paid_at, p.org_id,
+      s.plan, o.name as organization_name
+    from platform_billing_disputes d
+    join platform_billing_payments p on p.id = d.billing_payment_id
+    left join billing_subscriptions s on s.id = p.billing_subscription_id
+    left join organizations o on o.id = p.org_id
+    where true ${keyset(pg, 'platform_billing_disputes', 'd')}
+    order by (d.status in ('open', 'under_review', 'awaiting_reversal')) desc, d.created_at desc, d.id desc
+    limit ${pg.limit + 1} offset ${pg.offset}`
+  return listOf(rows, pg, platformDisputeRow)
+}
+
+const PLATFORM_CHARGEBACK_REVIEW_SYSTEM = `Você escreve um rascunho de revisão operacional para uma contestação de cartão contra uma
+assinatura de software. Este texto não é enviado automaticamente ao banco.
+
+Use apenas os dados recebidos. Não invente identificação do portador, aceite de termos, login, uso do serviço, entrega,
+política, conversa, IP, dispositivo, fatura ou documento. Se essas provas não existirem nos dados, deixe claro que a
+equipe precisa obtê-las antes de contestar. Escreva em português, tom objetivo, sem markdown nem listas, até 1.000
+caracteres. Responda somente com o rascunho.`
+
+function platformReviewFacts(row: any) {
+  return {
+    contestacao: {
+      pagamento_asaas: row.asaas_payment_id,
+      situacao: row.status,
+      motivo_informado: row.reason ?? null,
+      aberta_em: row.created_at,
+    },
+    assinatura: {
+      plano: row.plan ?? null,
+      empresa: row.organization_name ?? null,
+      valor: brl(row.gross_amount),
+      pagamento_confirmado_em: row.paid_at ?? null,
+    },
+    provas_disponiveis: [
+      'referência da cobrança Asaas',
+      row.plan ? 'plano vinculado à assinatura' : null,
+      row.paid_at ? 'data de confirmação registrada no billing' : null,
+    ].filter(Boolean),
+    provas_nao_disponiveis_no_razao: [
+      'identificação e autenticação do titular do cartão',
+      'aceite de termos ou política',
+      'login, acesso, uso ou entrega do serviço',
+      'conversa, documento fiscal ou comprovante externo',
+    ],
+  }
+}
+
+function tidyPlatformDraft(value: string) {
+  const text = value.replace(/\*\*|__|^#+\s*|^[-•]\s+/gm, '').replace(/https?:\/\/\S+|www\.\S+/gi, '').trim()
+  if (text.length <= 1_200 && /[.!?]$/.test(text)) return text
+  return text.slice(0, 1_200).replace(/[^.!?]*$/, '').trim() || text.slice(0, 1_200)
+}
+
+function reviewRetryDue(draft: Record<string, unknown>, now = Date.now()) {
+  const state = draft.state
+  if (state === 'queued' || !state) return true
+  if (state !== 'fallback' || Number(draft.attempts ?? 0) >= 3) return false
+  const retry = typeof draft.retry_at === 'string' ? new Date(draft.retry_at).getTime() : 0
+  return !Number.isFinite(retry) || retry <= now
+}
+
+export async function draftPlatformBillingChargeback(disputeId: string) {
+  const claimed = await sql.begin(async (tx): Promise<{ dispute: PlatformBillingDispute & Record<string, any>; attempt: number } | null> => {
+    const [current] = await tx<any[]>`
+      select d.*, p.asaas_payment_id, p.gross_amount, p.paid_at, p.org_id,
+        s.plan, o.name as organization_name
+      from platform_billing_disputes d
+      join platform_billing_payments p on p.id = d.billing_payment_id
+      left join billing_subscriptions s on s.id = p.billing_subscription_id
+      left join organizations o on o.id = p.org_id
+      where d.id = ${disputeId}
+      for update`
+    if (!current || !['open', 'under_review'].includes(current.status)) return null
+    const draft = object(current.draft) ?? {}
+    if (!reviewRetryDue(draft)) return null
+    const attempt = Math.max(0, Number.isInteger(draft.attempts) ? Number(draft.attempts) : 0) + 1
+    const [updated] = await tx<any[]>`
+      update platform_billing_disputes
+      set draft = ${tx.json({ ...draft, state: 'generating', attempts: attempt, retry_at: null, updated_at: new Date().toISOString() })},
+          updated_at = now()
+      where id = ${current.id}
+      returning *`
+    return { dispute: { ...current, ...updated }, attempt }
+  })
+  if (!claimed) return null
+
+  const { dispute, attempt } = claimed
+  let source: 'ai' | 'template' = 'template'
+  let failed = false
+  let review = initialChargebackDraft({
+    payment: {
+      id: dispute.billing_payment_id,
+      billing_subscription_id: null,
+      org_id: dispute.org_id,
+      asaas_payment_id: dispute.asaas_payment_id,
+      provider_status: 'chargeback',
+      gross_amount: dispute.gross_amount,
+      fee_amount: 0,
+      net_amount: 0,
+      fee_source: 'configured',
+      last_provider_event_id: null,
+      last_provider_event_at: null,
+    },
+    plan: dispute.plan,
+  }).text
+  if (aiReady()) {
+    try {
+      const answer = await complete(
+        PLATFORM_CHARGEBACK_REVIEW_SYSTEM,
+        `Dados:\n${JSON.stringify(platformReviewFacts(dispute), (_, value) => typeof value === 'bigint' ? Number(value) : value, 1)}`,
+      )
+      const text = tidyPlatformDraft(answer.text)
+      if (text.length < 20) throw new Error('texto curto')
+      review = text
+      source = 'ai'
+    } catch (error) {
+      failed = true
+      console.error(`[platform chargeback ${dispute.id}] deterministic fallback:`, error instanceof Error ? error.message : 'unknown')
+    }
+  }
+  const retryAt = failed && aiReady() && attempt < 3 ? new Date(Date.now() + 30 * 60_000).toISOString() : null
+  const [saved] = await sql<any[]>`
+    update platform_billing_disputes
+    set draft = ${sql.json({
+      text: review,
+      source,
+      state: failed ? 'fallback' : 'ready',
+      sent: false,
+      attempts: attempt,
+      retry_at: retryAt,
+      updated_at: new Date().toISOString(),
+    })},
+    updated_at = now()
+    where id = ${dispute.id} and coalesce(draft->>'state', '') = 'generating'
+    returning *`
+  if (!saved) return null
+  await sql.begin((tx) => auditPlatform(tx, {
+    action: 'platform_billing.chargeback_draft_generated',
+    actorUserId: null,
+    targetType: 'platform_billing_dispute',
+    targetId: saved.id,
+    detail: { source, attempt, retry_scheduled: !!retryAt },
+  }))
+  return saved
+}
+
+export async function defendOpenPlatformBillingChargebacks(limit = 50) {
+  const max = Math.max(1, Math.min(100, limit))
+  const rows = await sql<{ id: string }[]>`
+    select id from platform_billing_disputes
+    where status in ('open', 'under_review')
+      and (
+        draft is null
+        or coalesce(draft->>'state', 'queued') = 'queued'
+        or (
+          coalesce(draft->>'state', '') = 'fallback'
+          and coalesce((draft->>'attempts')::int, 0) < 3
+          and (draft->>'retry_at' is null or (draft->>'retry_at')::timestamptz <= now())
+        )
+      )
+    order by created_at asc
+    limit ${max}`
+  let drafted = 0
+  let failed = 0
+  for (const row of rows) {
+    try {
+      if (await draftPlatformBillingChargeback(row.id)) drafted++
+    } catch (error) {
+      failed++
+      console.error(`[platform chargeback ${row.id}] scheduled draft failed:`, error instanceof Error ? error.message : 'unknown')
+    }
+  }
+  return { queued: rows.length, drafted, failed }
 }
 
 function fiscalInvoiceRow(row: any) {

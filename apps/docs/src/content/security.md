@@ -63,4 +63,4 @@ Como o cartão entra no quadro isolado, seu site não recebe o número nem o CVV
 
 ## Encontrou uma falha?
 
-Escreva para **seguranca@suypay.com** antes de divulgar, com os passos para reproduzir. Não processamos quem testa de boa-fé, sem acessar dados de outras pessoas e sem prejudicar o serviço.
+Escreva para **seguranca@sarah.rest** antes de divulgar, com os passos para reproduzir. Não processamos quem testa de boa-fé, sem acessar dados de outras pessoas e sem prejudicar o serviço.

@@ -13,9 +13,9 @@ export const LEGAL = {
   company: 'Sarah',
   legalName: '',
   cnpj: '',
-  privacyEmail: 'privacidade@suypay.com',
-  securityEmail: 'seguranca@suypay.com',
-  brandEmail: 'marca@suypay.com',
+  privacyEmail: 'privacidade@sarah.rest',
+  securityEmail: 'seguranca@sarah.rest',
+  brandEmail: 'marca@sarah.rest',
   updated: '27 de novembro de 2026',
 }
 

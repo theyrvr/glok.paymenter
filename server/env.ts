@@ -80,16 +80,28 @@ export const env = {
     }
   },
   /**
-   * Dedicated billing account for the R$ 13/month Carteira subscription.
-   * It is intentionally separate from both the BaaS parent account and the
-   * platform-plan billing account, so a copied credential cannot cross roles.
+   * Billing for the R$ 13/month Carteira subscription. It always has its own
+   * webhook endpoint and token, but an explicitly configured deployment may
+   * use the same Asaas merchant account as platform-plan billing. That is
+   * distinct from the BaaS parent account: enabling this billing path can
+   * never enable BaaS provisioning.
    */
   get WALLET_BILLING_ASAAS() {
-    const apiKey = process.env.WALLET_BILLING_ASAAS_API_KEY?.trim()
     const webhookToken = process.env.WALLET_BILLING_ASAAS_WEBHOOK_TOKEN?.trim()
+    const validToken = !!webhookToken && /^\S{32,255}$/.test(webhookToken)
+    if (process.env.WALLET_BILLING_ASAAS_USE_PLATFORM_ACCOUNT === 'true') {
+      const platform = this.BILLING_ASAAS
+      if (!platform || !validToken) return null
+      return {
+        apiKey: platform.apiKey,
+        webhookToken,
+        expectedEmail: platform.expectedEmail,
+        environment: platform.environment,
+      }
+    }
+    const apiKey = process.env.WALLET_BILLING_ASAAS_API_KEY?.trim()
     const expectedEmail = process.env.WALLET_BILLING_ASAAS_ACCOUNT_EMAIL?.trim().toLowerCase()
     const environment = process.env.WALLET_BILLING_ASAAS_ENVIRONMENT?.trim()
-    const validToken = !!webhookToken && /^\S{32,255}$/.test(webhookToken)
     const validEmail = !!expectedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(expectedEmail)
     if (!apiKey || !validToken || !validEmail || (environment && environment !== 'sandbox' && environment !== 'production')) return null
     return {

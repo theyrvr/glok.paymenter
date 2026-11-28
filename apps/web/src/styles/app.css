@@ -426,6 +426,14 @@
 .wallet-record b { color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
 .wallet-record small { color: var(--text-3); font-size: var(--fs-xs); line-height: 1.4; overflow-wrap: anywhere; }
 .wallet-record .row { flex-wrap: wrap; justify-content: flex-end; }
+.wallet-anticipation-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.wallet-anticipation-action > span { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.wallet-anticipation-result { display: grid; gap: 0; }
+.wallet-anticipation-result > div { display: flex; justify-content: space-between; gap: var(--s4); padding: 10px 0; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.wallet-anticipation-result > div:first-child { padding-top: 0; border-top: 0; }
+.wallet-anticipation-result span { color: var(--text-3); }
+.wallet-anticipation-result b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.wallet-anticipation-result .notice { margin-top: var(--s3); }
 .wallet-stats .stat-hero { flex-basis: 100%; }
 
 @media (min-width: 640px) {

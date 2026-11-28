@@ -926,6 +926,25 @@ CREATE INDEX IF NOT EXISTS platform_billing_payments_subscription ON platform_bi
 ALTER TABLE platform_billing_payments ADD COLUMN IF NOT EXISTS last_provider_event_id text;
 ALTER TABLE platform_billing_payments ADD COLUMN IF NOT EXISTS last_provider_event_at timestamptz;
 
+-- Platform-billing chargebacks are internal review records only. No payer
+-- payload or evidence submission is stored or created by this table.
+CREATE TABLE IF NOT EXISTS platform_billing_disputes (
+  id                      text PRIMARY KEY,
+  billing_payment_id      text NOT NULL UNIQUE REFERENCES platform_billing_payments(id) ON DELETE CASCADE,
+  provider                text NOT NULL CHECK (provider = 'asaas'),
+  provider_dispute_id     text NOT NULL,
+  kind                    text NOT NULL CHECK (kind = 'chargeback'),
+  status                  text NOT NULL CHECK (status IN ('open','under_review','awaiting_reversal','lost','closed')),
+  reason                  text,
+  opened_by_event_id      text NOT NULL,
+  last_provider_event_id  text,
+  draft                   jsonb,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS platform_billing_disputes_status
+  ON platform_billing_disputes(status, created_at DESC);
+
 -- A row begins as a review item. It is never marked authorized from a payment
 -- alone: only an issuer response/webhook may do that.
 CREATE TABLE IF NOT EXISTS platform_fiscal_invoices (
