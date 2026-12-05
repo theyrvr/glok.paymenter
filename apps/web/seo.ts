@@ -12,7 +12,7 @@ export const PUBLIC_WEB_PAGES: PublicWebPage[] = [
   { path: '/marca', title: 'Marca · Sarah', description: 'A logo, as cores, a tipografia e o jeito de falar da Sarah: como usar e o que não fazer. Arquivos em SVG para baixar.' },
   { path: '/privacidade', title: 'Política de privacidade · Sarah', description: 'Como a Sarah trata dados pessoais de lojistas e compradores, segundo a LGPD.' },
   { path: '/termos', title: 'Termos de uso · Sarah', description: 'As regras para usar a Sarah: painel, API, página de pagamento e cofre de cartões.' },
-  { path: '/carteira', title: 'Disponibilidade da Carteira · SuyPay', description: 'Estado público de preparação da Carteira SuyPay.', noindex: true },
+  { path: '/carteira', title: 'Disponibilidade da Carteira · Sarah', description: 'Disponibilidade, prestador dos serviços financeiros e atendimento da Carteira.', noindex: true },
 ]
 
 /** Root domain without public-service subdomains. */

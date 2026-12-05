@@ -5,6 +5,7 @@ import { tokenOf } from '../lib/secrets.js'
 import { normalizeBoleto } from '../lib/boleto.js'
 import { mtlsWebhookBase, webhookMode } from '../lib/webhook-ingress.js'
 import { minimumAmount, neverAccepts } from './routing.js'
+import { isWalletPayment } from './wallet-baas.js'
 
 /** Unguessable token for the public payment page, derived from the payment id (nothing to store). */
 export const payToken = (paymentId: string) => createHmac('sha256', env.ENCRYPTION_KEY).update(`pay:${paymentId}`).digest('base64url').slice(0, 22)
@@ -49,6 +50,7 @@ export function serializePayment(p: any, customer?: any) {
     description: p.description,
     customer: customer ? serializeCustomer(customer) : p.customer_id,
     provider: p.provider,
+    ...(isWalletPayment(p) ? { wallet_baas: { provider: 'asaas' as const, seal_url: env.WALLET_ASAAS_SEAL_URL } } : {}),
     provider_account_id: p.provider_account_id,
     provider_payment_id: p.provider_payment_id,
     routing_rule_id: p.rule_id,

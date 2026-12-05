@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Link } from '../../lib/router'
+import { AsaasDisclosure } from '../../components/AsaasDisclosure'
 import { Method, Via } from '../../components/bits'
 import { I } from '../../components/icons'
 import { Qr } from '../../components/Qr'
@@ -62,6 +63,7 @@ export function PaymentDetail() {
   if (!p) return <SkeletonDetail />
 
   const na = p.next_action
+  const walletBaas = p.wallet_baas?.provider === 'asaas' ? p.wallet_baas : null
   const remaining = p.amount - p.amount_refunded
   const canRefund = can('payments.refund') && ['succeeded', 'partially_refunded'].includes(p.status)
   const canCancel = can('charges.create') && (p.status === 'requires_method' || (['pending', 'processing'].includes(p.status) && !!p.provider_payment_id))
@@ -100,6 +102,7 @@ export function PaymentDetail() {
         </div>
       </div>
 
+      {walletBaas && <AsaasDisclosure sealUrl={walletBaas.seal_url}>Cobrança processada pelo Asaas na Carteira.</AsaasDisclosure>}
       {p.failure_reason && <Notice tone={p.status === 'requires_method' ? 'warn' : 'bad'} action={p.failure_code === 'risk_blocked' ? <Link className="link small" to="/app/protection">Proteção <I.arrow /></Link> : undefined}><b>{p.status === 'requires_method' ? 'Última tentativa recusada (o link continua aberto):' : 'Por que não passou:'}</b> {p.failure_reason}</Notice>}
       {p.risk && p.risk.level !== 'normal' && p.failure_code !== 'risk_blocked' && (
         <Notice tone={RISK_LEVEL[p.risk.level]?.tone ?? 'warn'} action={<Link className="link small" to="/app/protection">Proteção <I.arrow /></Link>}>
@@ -154,7 +157,7 @@ export function PaymentDetail() {
           <Card title="Valores">
             <dl className="kv">
               <div><dt>Valor da venda</dt><dd className="num">{money(p.amount)}</dd></div>
-              <div><dt>Taxa</dt><dd className="num">− {money(p.fee)}</dd></div>
+              <div><dt>{walletBaas ? 'Tarifa do Asaas' : 'Taxa'}</dt><dd className="num">− {money(p.fee)}</dd></div>
               {p.amount_refunded > 0 && <div><dt>Devolvido</dt><dd className="num">− {money(p.amount_refunded)}</dd></div>}
               {p.splits?.map((x: any) => <div key={x.subaccount_id}><dt><Link to="/app/subaccounts" className="link">Para {subName(x.subaccount_id)}</Link></dt><dd className="num">− {money(x.amount)}</dd></div>)}
               {p.application_fee && <div><dt>Taxa de {p.application_fee.app_name}<div className="xs muted">{p.application_fee.status === 'skipped' ? 'Não cobrada: a conta desta venda não divide com o app' : 'App que criou a cobrança, pelo que a empresa aceitou'}</div></dt><dd className="num">{p.application_fee.status === 'skipped' ? <Badge dot>{FEE_STATUS.skipped}</Badge> : `− ${money(p.application_fee.amount)}`}</dd></div>}
@@ -228,6 +231,7 @@ export function PaymentDetail() {
 
       <Dialog open={refund !== null} onClose={() => setRefund(null)} title="Devolver dinheiro" description={`Você pode devolver até ${money(remaining)}.`} size="sm"
         footer={<><Button variant="ghost" onClick={() => setRefund(null)}>Cancelar</Button><Button variant="danger" loading={busy === 'refund'} disabled={!refund || refund > remaining} onClick={async () => { await act('refund', `/v1/payments/${p.id}/refund`, { amount: refund }, 'Devolução enviada'); setRefund(null) }}>Devolver {money(refund)}</Button></>}>
+        {walletBaas && <AsaasDisclosure sealUrl={walletBaas.seal_url}>A devolução é processada pelo Asaas.</AsaasDisclosure>}
         <Field label="Quanto devolver"><MoneyInput size="lg" value={refund ?? 0} onChange={setRefund} /></Field>
         {p.mode === 'live' && <Notice tone="warn">O dinheiro volta para o cliente de verdade.</Notice>}
       </Dialog>

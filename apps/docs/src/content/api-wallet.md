@@ -1,6 +1,6 @@
 # Carteira
 
-Use estas rotas para consultar uma Carteira e acompanhar seus movimentos. Elas não abrem conta, não enviam cadastro, não revelam a chave da instituição parceira e não alteram a rota de recebimento.
+Use estas rotas para consultar a Carteira vinculada à conta de pagamento no Asaas e acompanhar seus movimentos. Elas não abrem conta, não enviam cadastro, não revelam a chave do Asaas e não alteram a rota de recebimento.
 
 Leia primeiro [Carteira](/wallet). Se o painel disser que ela está em preparação, nenhuma chamada cria uma Carteira ou inicia uma mensalidade.
 
@@ -25,7 +25,7 @@ O cadastro, a assinatura, as chaves Pix, o limite e a rota de recebimento são a
 | `GET` | `/wallet/holds` | retenções e liberações |
 | `GET` | `/wallet/disputes` | MEDs da Carteira |
 
-`GET /wallet` pode devolver `"wallet": null`: isso quer dizer que a empresa ainda não abriu uma Carteira naquele modo. `readiness` explica, sem expor configuração ou segredo, se a abertura está liberada.
+`GET /wallet` pode devolver `"wallet": null`: isso quer dizer que a empresa ainda não abriu uma Carteira naquele modo. `readiness` explica se a abertura está liberada e pode trazer os links públicos em `disclosure_url` (avisos da Carteira) e `seal_url` (selo do Asaas).
 
 ## Consultar
 

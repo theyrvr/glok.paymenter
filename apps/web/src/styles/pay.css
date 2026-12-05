@@ -13,6 +13,7 @@
 .pay-merchant-logo { flex: none; width: 28px; height: 28px; border-radius: 24%; object-fit: contain; background: var(--surface-2); box-shadow: 0 0 0 1px var(--line) inset; }
 .pay-test { align-self: flex-start; font-size: var(--fs-xs); font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: 3px 8px; border-radius: 99px; }
 .pay-label { color: var(--text-3); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.pay-head .asaas-disclosure { margin-top: var(--s2); }
 .pay-amount { margin: var(--s3) 0 0; font-size: clamp(2.4rem, 1.6rem + 4vw, 3.5rem); font-weight: 650; letter-spacing: -.055em; color: var(--text); line-height: 1.05; }
 .pay-body { display: flex; flex-direction: column; align-items: center; gap: var(--s4); padding: clamp(var(--s5), 5vw, var(--s8)); }
 .pay-body h2 { align-self: stretch; margin: 0; font-size: var(--fs-lg); letter-spacing: -.02em; }

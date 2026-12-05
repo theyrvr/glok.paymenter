@@ -104,7 +104,7 @@ export const abacatepay: ProviderAdapter = {
 
   // only the whole amount (partialRefund: false, checked before this is called)
   async refund(ctx, id) {
-    const r = await api(ctx, '/transparents/refund', { body: { id, reason: 'Devolução pela SuyPay' } })
+    const r = await api(ctx, '/transparents/refund', { body: { id, reason: 'Devolução solicitada pela Sarah' } })
     return { providerRefundId: r?.id ?? `${id}:refund`, status: r?.status === 'COMPLETE' ? 'succeeded' : 'pending' }
   },
 

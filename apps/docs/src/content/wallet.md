@@ -1,20 +1,22 @@
 # Carteira
 
-A Carteira é uma conta de recebimento separada das contas que a empresa conecta à Sarah. Cadastro, saldo, chaves Pix, saques, assinatura e avisos ficam nessa trilha própria; ela não transforma uma conexão de gateway em conta da Carteira.
+A Carteira permite acompanhar uma conta de pagamento no Asaas pela Sarah. O **Asaas Gestão Financeira Instituição de Pagamentos S.A.** presta os serviços financeiros da Carteira: abertura e manutenção da conta, análise cadastral, recebimentos, saldo e transferências. A Sarah fornece o software que integra esses serviços ao painel.
+
+O BaaS do Asaas é usado na Carteira. As contas que a empresa conecta por conta própria, inclusive uma conta comum do Asaas, continuam separadas e seguem os contratos de cada uma.
 
 ## Estado de disponibilidade
 
-A Carteira pode aparecer no painel como **em preparação**. Nesse estado, ela não abre conta no modo real, não liga recebimentos e não inicia uma cobrança. A disponibilidade depende da operação contratada, da revisão dos avisos aplicáveis e da análise cadastral da instituição parceira.
+A Carteira pode aparecer no painel como **em preparação**. Nesse estado, não é possível abrir conta no modo real, encaminhar novas cobranças para a conta da Carteira ou iniciar uma assinatura da Carteira na Sarah.
 
-Esta documentação explica o comportamento do produto quando ele estiver indicado como disponível no painel. Não é confirmação de oferta, parceria aprovada ou operação financeira em produção. Veja também o [estado público da Carteira](https://SEU-DOMINIO/carteira).
+Veja [como consultar a disponibilidade e as condições da Carteira](https://SEU-DOMINIO/carteira).
 
 ## Quando a Carteira estiver disponível
 
-1. A dona da empresa contrata a mensalidade no painel.
-2. Ela envia o cadastro para a análise da instituição parceira.
-3. Depois da aprovação, escolhe se a Carteira entra nas regras de recebimento.
+1. A dona da empresa assina o recurso da Carteira no painel. A mensalidade é pelo uso do software da Sarah. As tarifas financeiras, quando aplicáveis, seguem as condições do Asaas.
+2. Ela envia os dados de abertura e conclui a análise cadastral com o Asaas.
+3. Depois que o Asaas aprova a conta, a dona escolhe se a Carteira entra no roteamento das cobranças.
 
-A mensalidade ou o envio do cadastro não criam uma conta por si só. A abertura só é concluída quando a instituição confirma a análise.
+Cancelar a assinatura encerra a cobrança do software. Para tratar da conta de pagamento ou do saldo com a assinatura inativa, fale com o Asaas.
 
 ## Recebimentos e saldo
 
@@ -25,23 +27,31 @@ Uma Carteira aprovada pode participar do roteamento junto das contas conectadas,
 - fica fora de novas cobranças enquanto houver uma retenção informada;
 - em uma retenção por infração Pix, a rota é desligada e não volta sozinha.
 
-Recebimentos, devoluções, saques, taxas e ajustes ficam em um histórico imutável da própria Carteira.
+Recebimentos, devoluções, saques, tarifas do Asaas e ajustes ficam em um histórico imutável da Carteira. O checkout da Sarah e o comprovante identificam o Asaas nas cobranças processadas pela Carteira.
 
 ## Saques
 
 O saldo sai apenas para chaves Pix salvas nessa Carteira. No modo real, uma chave nova espera uma hora antes de poder receber um saque. A dona também define o limite de 24 horas e se uma chave de API completa pode criar saques.
 
-Se a instituição não confirmar a criação de um Pix, o saque fica marcado como **em conferência**. Não envie o mesmo saque de novo: a Carteira não o repete automaticamente.
+Se o Asaas não confirmar a criação de um Pix, o saque fica marcado como **em conferência**. Não envie o mesmo saque de novo: a Carteira não o repete automaticamente.
 
 ## Antecipação de recebíveis
 
-No painel, a dona pode simular as condições de antecipação de um recebível elegível de cartão ou boleto. A consulta só está disponível no modo real, não movimenta dinheiro nem solicita uma antecipação. Se a instituição pedir documentos, a Sarah apenas mostra esse aviso: ela não envia arquivos nem faz o pedido por esta tela.
+No painel, a dona pode consultar as condições de antecipação do Asaas para recebíveis elegíveis de cartão ou boleto. A simulação só está disponível no modo real e não movimenta dinheiro. Se o Asaas pedir documentos, a Sarah mostra o aviso; o pedido e o envio de documentos seguem o canal indicado pelo Asaas.
 
 ## Retenções e MED
 
-Uma retenção é registrada separadamente do histórico de movimentações. Quando a instituição informa uma possível infração Pix, a Carteira abre uma MED em análise e prepara um rascunho interno; ele não é enviado automaticamente.
+Uma retenção é registrada separadamente do histórico de movimentações. Quando o Asaas informa uma possível infração Pix, a Carteira registra a MED em análise e prepara um rascunho interno; ele não é enviado automaticamente.
 
 Confira as provas, a entrega e o canal exigido antes de qualquer resposta. A presença de um rascunho não significa que a defesa foi protocolada.
+
+## Atendimento do Asaas
+
+Para dúvidas sobre a conta de pagamento ou as operações financeiras da Carteira, fale com o Asaas:
+
+- [0800 009 0037](tel:08000090037) para ligações de pessoa jurídica.
+- WhatsApp no **0800 009 0037**, somente mensagens.
+- [contato@asaas.com.br](mailto:contato@asaas.com.br).
 
 ## Segurança e separação
 

@@ -12,6 +12,7 @@ import { aiReady, complete } from '../lib/ai.js'
 import { describeError, digits, getProvider, http, ProviderError, toCents, toReais, type PixKeyType, type ProviderPayout } from '../providers/index.js'
 import { applyProviderUpdate, contextFor, paymentWithCustomer } from './payments.js'
 import { type Mode } from './routing.js'
+import { walletBaasConfiguration, walletBaasReadiness } from './wallet-baas.js'
 import { walletBillingEntitled, walletBillingSnapshot, WALLET_MONTHLY_AMOUNT } from './wallet-billing.js'
 import { isWalletRoute, walletRouteAccount, walletRoutingAccountSnapshot, type WalletRouteAccount } from './wallet-routes.js'
 import { summarizeWalletAnticipationSimulation, walletAnticipationEligibilityError } from './wallet-anticipation-summary.js'
@@ -97,15 +98,7 @@ type WalletRow = {
   updated_at: Date | string
 }
 
-type WalletAsaas = {
-  apiKey: string
-  webhookToken: string
-  expectedEmail: string
-  environment: 'sandbox' | 'production'
-  baasEnabled: boolean
-  operationReady: boolean
-  disclosureUrl: string | null
-}
+type WalletAsaas = NonNullable<typeof env.WALLET_ASAAS>
 
 type WalletPayoutRow = {
   id: string
@@ -145,10 +138,6 @@ const asaasBase = (environment: WalletAsaas['environment']) =>
 const modeForEnvironment = (environment: WalletAsaas['environment']): Mode =>
   environment === 'production' ? 'live' : 'test'
 
-export function walletAsaas(): WalletAsaas | null {
-  return env.WALLET_ASAAS
-}
-
 function safeString(value: unknown, max = 255) {
   return typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null
 }
@@ -163,37 +152,6 @@ function providerRequest(config: WalletAsaas, apiKey: string, path: string, init
       ...init.headers,
     },
   })
-}
-
-function configuredFor(mode: Mode) {
-  const config = walletAsaas()
-  if (!config) return { config: null, reasons: ['As credenciais isoladas da Carteira ainda não estão configuradas.'] }
-  if (modeForEnvironment(config.environment) !== mode) {
-    return {
-      config,
-      reasons: [`A configuração BaaS disponível é do modo ${config.environment === 'production' ? 'real' : 'de teste'}.`],
-    }
-  }
-  const reasons: string[] = []
-  if (!config.baasEnabled) reasons.push('A operação BaaS ainda não foi marcada como habilitada.')
-  if (!config.operationReady) reasons.push('A homologação operacional da Carteira ainda não foi confirmada.')
-  if (mode === 'live' && !config.disclosureUrl) reasons.push('Falta configurar a página pública com os avisos regulatórios da instituição prestadora.')
-  return { config, reasons }
-}
-
-/**
- * Exposed to the dashboard as a safety/readiness report, without returning any
- * configuration values or whether an API key has a particular prefix.
- */
-export function walletBaasReadiness(mode: Mode) {
-  const { config, reasons } = configuredFor(mode)
-  return {
-    ready: !!config && reasons.length === 0,
-    baas_configured: !!config,
-    operation_ready: !!config?.operationReady && !!config?.baasEnabled,
-    disclosure_url: config?.disclosureUrl ?? null,
-    reasons,
-  }
 }
 
 async function verifyParentAccount(config: WalletAsaas) {
@@ -212,12 +170,12 @@ async function verifyParentAccount(config: WalletAsaas) {
 }
 
 async function assertProvisioningReady(orgId: string, mode: Mode) {
-  const { config, reasons } = configuredFor(mode)
+  const { config, reasons } = walletBaasConfiguration(mode)
   if (!config || reasons.length) {
     throw new ApiError(503, 'api_error', reasons[0] ?? 'A Carteira ainda não está disponível para criação.')
   }
   if (!(await walletBillingEntitled(orgId))) {
-    throw new ApiError(403, 'permission', 'Contrate a Carteira para abrir a conta. A assinatura mensal é de R$ 13,00.', { code: 'wallet_subscription_required' })
+    throw new ApiError(403, 'permission', 'Ative a assinatura da Carteira na Sarah para solicitar a abertura da conta no Asaas.', { code: 'wallet_subscription_required' })
   }
   return config
 }
@@ -329,7 +287,7 @@ async function walletKey(row: WalletRow, config: WalletAsaas) {
 }
 
 async function walletRequest(row: WalletRow, path: string, init: RequestInit = {}) {
-  const config = walletAsaas()
+  const config = env.WALLET_ASAAS
   if (!config) throw new ApiError(503, 'api_error', 'A operação BaaS da Carteira não está configurada agora.')
   return providerRequest(config, await walletKey(row, config), path, init)
 }
@@ -356,7 +314,7 @@ function walletWebhookUrl() {
 
 export async function walletSnapshot(orgId: string, mode: Mode, includeCheckout = false) {
   const [billing, row, readiness] = await Promise.all([
-    walletBillingSnapshot(orgId, includeCheckout),
+    walletBillingSnapshot(orgId, mode, includeCheckout),
     rowFor(orgId, mode),
     Promise.resolve(walletBaasReadiness(mode)),
   ])
@@ -457,7 +415,7 @@ export async function createWallet(auth: AuthCtx, input: CreateWalletInput) {
         province: input.address.neighborhood,
         postalCode: digits(input.address.zip),
         webhooks: [{
-          name: 'SuyPay Carteira',
+          name: 'Sarah - Carteira',
           url: walletWebhookUrl(),
           sendType: 'SEQUENTIALLY',
           interrupted: false,
@@ -1742,7 +1700,7 @@ async function processWalletWebhookEvent(eventId: string) {
  * second movement.
  */
 export async function receiveWalletAsaasWebhook(raw: string, token: string | undefined) {
-  const config = walletAsaas()
+  const config = env.WALLET_ASAAS
   if (!config || !safeEqual(token ?? '', config.webhookToken)) return { accepted: false, duplicate: false }
   let payload: Record<string, unknown>
   try {

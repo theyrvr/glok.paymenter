@@ -22,6 +22,7 @@ export const openapi = {
           method: { enum: ['pix', 'card', 'boleto'], nullable: true }, status: { enum: ['requires_method', 'pending', 'processing', 'succeeded', 'failed', 'canceled', 'refunded', 'partially_refunded'] },
           amount: { type: 'integer', description: 'cents' }, amount_refunded: { type: 'integer' }, currency: { const: 'BRL' }, fee: { type: 'integer' }, net: { type: 'integer' },
           provider: { type: 'string' }, provider_payment_id: { type: 'string' }, next_action: ref('NextAction'), metadata: { type: 'object' },
+          wallet_baas: { type: 'object', description: 'Present only for payments processed through the Carteira BaaS account.', properties: { provider: { const: 'asaas' }, seal_url: { type: ['string', 'null'], format: 'uri' } } },
           pix_due_date: { type: ['string', 'null'], format: 'date', description: 'Due date of a Pix CobV charge; null for immediate Pix' },
           failure_reason: { type: 'string' }, failure_code: { type: 'string' }, end_to_end_id: { type: 'string' }, subscription_id: { type: 'string' },
           payment_methods: { type: ['array', 'null'], items: { enum: ['pix', 'card', 'boleto'] }, description: 'Payment link: the only methods offered; null = every method an account takes' },

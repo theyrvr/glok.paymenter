@@ -56,14 +56,15 @@ export function notice(type: string, d: any, org?: string): Notice | null {
   const isTest = d?.mode === 'test'
   const tail = org ? ` · ${org}` : ''
   const who = nameOf(d)
+  const walletProvider = d?.wallet_baas?.provider === 'asaas' ? ' · Asaas (Carteira)' : ''
   const n = (title: string, body: string, url: string, tone: Notice['tone'], channel: PushChannel): Notice =>
     ({ kind, title: isTest ? `Teste · ${title}` : title, body: `${body}${tail}`, url, tone, channel: isTest ? (channel === 'sales' ? 'test_sales' : 'tests') : channel })
   switch (kind) {
     case 'payment.succeeded':
-      return n(`Venda aprovada: ${brl(d.amount)}`, `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/payments/${d.id}`, 'ok', 'sales')
+      return n(`Venda aprovada: ${brl(d.amount)}`, `${who ? `${who} pagou` : 'Pago'} com ${METHOD[d.method] ?? 'pagamento'}${walletProvider}${d.description ? ` · ${clip(d.description, 60)}` : ''}`, `/app/payments/${d.id}`, 'ok', 'sales')
     case 'payment.refunded': {
       const partial = type === 'payment.partially_refunded'
-      return n(`${partial ? 'Devolução parcial' : 'Devolução feita'}: ${brl(d.amount_refunded || d.amount)}`, `${partial ? `De uma venda de ${brl(d.amount)}` : 'O valor voltou para o cliente'}${who ? ` · ${who}` : ''}`, `/app/payments/${d.id}`, 'info', 'activity')
+      return n(`${partial ? 'Devolução parcial' : 'Devolução feita'}: ${brl(d.amount_refunded || d.amount)}`, `${partial ? `De uma venda de ${brl(d.amount)}` : 'O valor voltou para o cliente'}${walletProvider}${who ? ` · ${who}` : ''}`, `/app/payments/${d.id}`, 'info', 'activity')
     }
     case 'risk.blocked':
       return n(`Cobrança barrada pela Proteção: ${brl(d.amount)}`, d.failure_reason ? clip(d.failure_reason, 90) : 'Veja o motivo no painel', `/app/payments/${d.id}`, 'bad', 'alerts')

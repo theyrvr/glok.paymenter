@@ -227,7 +227,7 @@ async function splitCob(ctx: ProviderContext, txid: string, amount: number, part
   })
   try {
     const cfg = await pix(ctx, 'POST', '/v2/gn/split/config', {
-      descricao: `SuyPay ${txid}`.slice(0, 80), lancamento: { imediato: true },
+      descricao: `Sarah ${txid}`.slice(0, 80), lancamento: { imediato: true },
       split: { divisaoTarifa: 'assumir_total', minhaParte: { tipo: 'fixo', valor: toReais(amount - parts.reduce((t, p) => t + p.amount, 0)) }, repasses },
     })
     await pix(ctx, 'PUT', `/v2/gn/split/${cobv ? 'cobv' : 'cob'}/${txid}/vinculo/${cfg.id}`)

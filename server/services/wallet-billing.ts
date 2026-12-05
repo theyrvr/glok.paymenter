@@ -5,6 +5,7 @@ import { forget, memo } from '../lib/memo.js'
 import { sql } from '../lib/db.js'
 import { safeEqual } from '../lib/crypto.js'
 import { http, ProviderError } from '../providers/types.js'
+import { envForMode, type Mode } from './routing.js'
 
 /**
  * Carteira has a small, fixed subscription of its own. It intentionally does
@@ -57,8 +58,9 @@ function asaasBase(environment: WalletBillingAsaas['environment']) {
   return environment === 'production' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3'
 }
 
-export function walletBillingAsaas(): WalletBillingAsaas | null {
-  return env.WALLET_BILLING_ASAAS
+export function walletBillingAsaas(mode?: Mode): WalletBillingAsaas | null {
+  const config = env.WALLET_BILLING_ASAAS
+  return mode && config?.environment !== envForMode(mode) ? null : config
 }
 
 async function request(config: WalletBillingAsaas, path: string, init: RequestInit = {}) {
@@ -212,8 +214,8 @@ function checkoutPayload(reference: string, nextDueDate: string) {
     externalReference: reference,
     callback: callbackUrls(),
     items: [{
-      name: 'Carteira SuyPay',
-      description: 'Carteira mensal',
+      name: 'Sarah · Assinatura da Carteira',
+      description: 'Acesso mensal ao recurso Carteira na plataforma Sarah',
       quantity: 1,
       value: WALLET_MONTHLY_AMOUNT / 100,
     }],
@@ -235,12 +237,12 @@ function requestMayHaveSucceeded(error: unknown) {
   return error instanceof ProviderError && (error.status === undefined || error.status === 408 || error.status >= 500)
 }
 
-export async function walletBillingSnapshot(orgId: string, includeCheckout = false) {
-  const [current, pending, open, config] = await Promise.all([
+export async function walletBillingSnapshot(orgId: string, mode: Mode, includeCheckout = false) {
+  const config = walletBillingAsaas(mode)
+  const [current, pending, open] = await Promise.all([
     currentWalletSubscription(orgId),
     pendingWalletSubscription(orgId),
-    openCheckout(orgId),
-    Promise.resolve(walletBillingAsaas()),
+    includeCheckout && config ? openCheckout(orgId) : null,
   ])
   const subscription = current ?? pending
   return {
@@ -248,7 +250,7 @@ export async function walletBillingSnapshot(orgId: string, includeCheckout = fal
     interval: 'monthly' as const,
     subscription: serialize(subscription),
     checkout_ready: !!config,
-    ...(includeCheckout && open ? {
+    ...(open ? {
       pending_checkout: {
         checkout_url: open.checkout_url,
         expires_at: open.checkout_expires_at,
@@ -257,9 +259,9 @@ export async function walletBillingSnapshot(orgId: string, includeCheckout = fal
   }
 }
 
-export async function startWalletBillingCheckout(input: { orgId: string; userId: string }) {
-  const config = walletBillingAsaas()
-  if (!config) throw new ApiError(503, 'api_error', 'A cobrança da Carteira ainda não está configurada. Tente novamente mais tarde.')
+export async function startWalletBillingCheckout(input: { orgId: string; userId: string; mode: Mode }) {
+  const config = walletBillingAsaas(input.mode)
+  if (!config) throw new ApiError(503, 'api_error', 'A assinatura da Carteira ainda não está disponível neste modo.')
 
   const [current, pending, existing] = await Promise.all([
     currentWalletSubscription(input.orgId),

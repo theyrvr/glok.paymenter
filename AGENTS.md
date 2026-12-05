@@ -1,10 +1,10 @@
-# SuyPay — instruções para agentes
+# Sarah — instruções para agentes
 
 ## Contexto e memória
 
-- Este repositório é a SuyPay, antes chamada Glok: atualmente oferece orquestração de pagamentos; consulte a memória para os planos de gateway próprio.
+- Este repositório é a Sarah, antes chamada Glok e SuyPay: atualmente oferece orquestração de pagamentos; consulte a memória para os planos de gateway próprio.
 - O índice `.opencode/context/claude-memory/MEMORY.md` é carregado pelo `opencode.json` em cada sessão; consulte também as memórias relacionadas à tarefa antes de modificar o produto. São registros históricos: confirme detalhes no código e na configuração atual; pedidos posteriores do usuário prevalecem sobre decisões antigas.
-- As skills oficiais da Anthropic estão no submódulo `.opencode/skills/anthropic`. Considere as skills disponíveis em toda conversa e carregue as relevantes para o trabalho, sem aplicar instruções de marca ou ferramentas de outros projetos à SuyPay. Para inicializá-las em outro clone: `git submodule update --init --recursive`.
+- As skills oficiais da Anthropic estão no submódulo `.opencode/skills/anthropic`. Considere as skills disponíveis em toda conversa e carregue as relevantes para o trabalho, sem aplicar instruções de marca ou ferramentas de outros projetos à Sarah. Para inicializá-las em outro clone: `git submodule update --init --recursive`.
 - O OpenCode descobre `AGENTS.md` e as skills automaticamente; o corpo de cada skill é carregado quando pertinente, não é necessário carregar todas em cada mensagem.
 
 ## Produto e design

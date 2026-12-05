@@ -20,7 +20,7 @@ Tudo cabe numa grade de 10 unidades:
 
 - **Altura-x 40, traço 10.** Não há letra alta nem descendente: "sarah" só usa a altura-x, por isso a palavra fica compacta e lê bem pequena.
 - **Só retas e círculos.** Cada letra é uma linha central com traço de espessura 10: retas e arcos de raio 15 (7,5 no "s"). Pontas retas (`butt`), nunca arredondadas: o topo das letras forma uma linha reta.
-- **Um módulo, a curva.** O a é um círculo aberto com haste; r e h repetem a mesma curva de raio 15.
+- **Um módulo, a curva.** O a é um círculo aberto com haste; r e h repetem a mesma curva de raio 15. No h, o arco desce uma unidade da grade para deixar a haste visível.
 - **O "s" são duas meias-voltas** empilhadas (raio 7,5): a venda que vai por uma conta e volta pela outra. É também o símbolo.
 - **Espaço entre letras: 8** (quase um traço). Largura: s = 32, demais = 40. Palavra inteira: 224 × 40.
 

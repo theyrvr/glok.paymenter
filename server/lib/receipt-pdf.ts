@@ -1,23 +1,20 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import qrcode from 'qrcode-generator'
+import logoGeometry from '../../design/logo/sarah.json' with { type: 'json' }
 
 /*
  * The receipt of a paid sale as a real PDF file (GET /public/payments/:id/receipt.pdf), the same content as the
- * receipt on the payment page: what a bank receipt shows, nothing about the account that received. A narrow page
+ * receipt on the payment page, without the receiving account's identifiers. A narrow page
  * (105 mm, the width of half an A4) whose height follows the content, so it reads like a slip on a phone and
  * prints on any printer. Text is real text (searchable, copyable in a PDF reader); the QR opens the payment page.
  */
 
 export type ReceiptPdf = {
-  merchant: string; description: string | null; url: string; refunded: boolean
+  merchant: string; description: string | null; url: string; refunded: boolean; walletPayment?: boolean
   code: string; amount: number; amount_refunded: number; method: string | null; paid_at: string | Date | null
   end_to_end_id: string | null; card: { brand: string | null; last4: string } | null
   boleto: { digitable_line: string | null } | null; payer: { name: string; document: string | null } | null
 }
-
-// the drawn logo (apps/web/src/ui/brand.tsx): the wordmark is strokes on a grid, never typed
-const WORDMARK = 'M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2M45 0V20A15 15 0 0 0 75 20M75 0V40M93 0V20A15 15 0 0 0 123 20M123 0V40A15 15 0 0 1 108 55H96M141 0V60M141 20A15 15 0 1 0 171 20A15 15 0 1 0 141 20M219 20A15 15 0 1 0 189 20A15 15 0 1 0 219 20M219 0V40M237 0V20A15 15 0 0 0 267 20M267 0V40A15 15 0 0 1 252 55H240'
-const S = 'M30 5H13.5A7.5 7.5 0 0 0 13.5 20H18.5A7.5 7.5 0 0 1 18.5 35H2'
 
 const INK = rgb(0.11, 0.1, 0.1)
 const INK_2 = rgb(0.43, 0.41, 0.39)
@@ -98,10 +95,14 @@ export async function receiptPdf(r: ReceiptPdf): Promise<Uint8Array> {
     const u = 0.27
     y -= 12
     if (page) {
-      const top = y + 12 // the letters' top; the tile starts 5 units above
-      page.drawRectangle({ x: PAD, y: top + 5 * u - 50 * u, width: 50 * u, height: 50 * u, color: PINK })
-      page.drawSvgPath(S, { x: PAD + 14.667 * u, y: top + 5 * u - 12.083 * u, scale: 0.6458 * u, borderColor: PINK_INK, borderWidth: 10 })
-      page.drawSvgPath(WORDMARK, { x: PAD + 70 * u, y: top, scale: u, borderColor: INK, borderWidth: 10 })
+      const { wordmark, symbol, stroke, lockup: { tile, top, gap } } = logoGeometry
+      const markScale = tile / symbol.tile
+      const lettersTop = y + 12
+      const tileTop = lettersTop - top * u
+      page.drawRectangle({ x: PAD, y: tileTop - tile * u, width: tile * u, height: tile * u, color: PINK })
+      page.drawSvgPath(symbol.d, { x: PAD + symbol.x * markScale * u, y: tileTop - symbol.y * markScale * u,
+        scale: symbol.scale * markScale * u, borderColor: PINK_INK, borderWidth: stroke })
+      page.drawSvgPath(wordmark.d, { x: PAD + (tile + gap) * u, y: lettersTop, scale: u, borderColor: INK, borderWidth: stroke })
     }
     const kicker = r.refunded ? 'Comprovante · devolvido' : 'Comprovante de pagamento'
     text(kicker.toUpperCase(), W - PAD - bold.widthOfTextAtSize(kicker.toUpperCase(), 6.5), 6.5, bold, r.refunded ? BAD : INK_2)
@@ -167,8 +168,16 @@ export async function receiptPdf(r: ReceiptPdf): Promise<Uint8Array> {
     y -= 18 + 14 // below the QR, which is taller than the text beside it
     rule(false)
     y -= 16
-    const foot = 'Processado pela Sarah · sarah.rest'
-    text(foot, PAD + (INNER - sans.widthOfTextAtSize(foot, 7)) / 2, 7, sans, INK_2)
+    const foot = (s: string) => text(s, PAD + (INNER - sans.widthOfTextAtSize(s, 7)) / 2, 7, sans, INK_2)
+    if (r.walletPayment) {
+      foot('Serviços financeiros prestados pelo Asaas')
+      y -= 11
+      foot('Atendimento Asaas: 0800 009 0037 · contato@asaas.com.br')
+      y -= 11
+      foot('Ligações para pessoa jurídica · WhatsApp só para mensagens')
+      y -= 13
+    }
+    foot('Comprovante via Sarah · sarah.rest')
     return H - (y - PAD + 4)
   }
 

@@ -1,6 +1,7 @@
 import { sql } from '../lib/db.js'
 import type { Method } from '../providers/types.js'
 import type { AccountRow, Mode } from './routing.js'
+import { walletBaasReadiness } from './wallet-baas.js'
 
 /**
  * An account-shaped view of a private Carteira route. It is never written to
@@ -76,6 +77,7 @@ const activeEntitlement = sql`
  * hold also takes the route out until that hold is explicitly released.
  */
 export async function walletRouteAccounts(orgId: string, mode: Mode) {
+  if (mode === 'live' && !walletBaasReadiness(mode).ready) return []
   const rows = await sql<WalletRouteDbRow[]>`
     select r.id, r.wallet_id, r.org_id, r.mode, r.provider, r.label, r.enabled,
       r.priority, r.methods, r.fees, r.created_at, w.credentials,

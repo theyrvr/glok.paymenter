@@ -6,6 +6,7 @@ import { Qr } from '../components/Qr'
 import { Receipt } from '../components/Receipt'
 import { Barcode } from '../components/Barcode'
 import { AddressFields } from '../components/AddressFields'
+import { AsaasDisclosure } from '../components/AsaasDisclosure'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { SmallFooter } from '../components/SmallFooter'
 import { date, isPastCalendarDate, isValidDocument, maskDocument, maskPhone, money } from '../lib/format'
@@ -139,6 +140,8 @@ const TEST_PROVIDER: Record<string, string> = {
 }
 
 const METHOD_NAME: Record<string, string> = { pix: 'Pix', card: 'cartão', boleto: 'boleto' }
+
+type CheckoutWalletBaas = { confirmed: boolean; eligible_methods: string[]; seal_url: string | null }
 
 /** While the link loads: the card's own shape (who, how much, the choices), so nothing jumps when it arrives */
 function PaySkeleton() {
@@ -386,10 +389,17 @@ export function Pay() {
   const paid = p && ['succeeded', 'partially_refunded'].includes(p.status)
   const closed = p && ['failed', 'canceled', 'refunded'].includes(p.status)
   const unavailableMessage = Object.values(p?.unavailable_methods ?? {})[0] as string | undefined
+  const walletBaas: CheckoutWalletBaas | null | undefined = p?.wallet_baas
+  const confirmedWallet = walletBaas?.confirmed ? walletBaas : null
+  const chosenMethod = collecting ?? (cardStep ? 'card' : selecting)
+  const showWalletDisclosure = walletBaas && (walletBaas.confirmed || walletBaas.eligible_methods.some((method) => !chosenMethod || method === chosenMethod))
   const summary = p && <div className="pay-head">
     <div className="pay-head-top"><span className="pay-kicker sweep">{p.merchant_logo && <img className="pay-merchant-logo" src={p.merchant_logo} alt="" width={28} height={28} />}Cobrança de {p.merchant}</span>{p.mode === 'test' && <span className="pay-test">Ambiente de teste</span>}</div>
     <h1 className="pay-amount"><RollNumber value={p.amount} format={money} /></h1>
     <span className="pay-label">{p.description || `Pagamento para ${p.merchant}`}</span>
+    {showWalletDisclosure && <AsaasDisclosure sealUrl={walletBaas.seal_url}>
+      {walletBaas.confirmed ? 'O Asaas é responsável pelo processamento deste pagamento.' : 'O Asaas poderá processar este pagamento se a cobrança passar pela Carteira.'}
+    </AsaasDisclosure>}
   </div>
 
   return (
@@ -401,10 +411,10 @@ export function Pay() {
           : !p ? <PaySkeleton />
           : paid ? (
             p.receipt ? <Receipt key={printed ? 'print' : 'still'} r={p.receipt} paymentId={p.id} token={token} merchant={p.merchant} logo={p.merchant_logo} description={p.description} mode={p.mode}
-              print={printed} delay={printed ? 2250 : 0} refunded={p.status === 'refunded'} />
-              : <div className="pay-state" role="status"><span className="pay-ic is-ok"><I.check /></span><h2>Pagamento confirmado</h2></div>
+              walletBaas={confirmedWallet} print={printed} delay={printed ? 2250 : 0} refunded={p.status === 'refunded'} />
+              : <>{confirmedWallet && summary}<div className="pay-state" role="status"><span className="pay-ic is-ok"><I.check /></span><h2>Pagamento confirmado</h2></div></>
           ) : p.status === 'refunded' && p.receipt ? (
-            <Receipt r={p.receipt} paymentId={p.id} token={token} merchant={p.merchant} logo={p.merchant_logo} description={p.description} mode={p.mode} print={false} refunded />
+            <Receipt r={p.receipt} paymentId={p.id} token={token} merchant={p.merchant} logo={p.merchant_logo} description={p.description} mode={p.mode} walletBaas={confirmedWallet} print={false} refunded />
           ) : closed ? (
             <>{summary}<div className="pay-state" role="status"><span className="pay-ic is-bad"><I.x /></span><h2>{p.status === 'refunded' ? 'Pagamento devolvido' : p.status === 'canceled' ? 'Cobrança cancelada' : 'Pagamento não concluído'}</h2><p>{p.status === 'refunded' ? `Peça detalhes a ${p.merchant}.` : p.failure_message ? `${p.failure_message} Peça um novo link para ${p.merchant}.` : `Peça um novo link para ${p.merchant}.`}</p></div></>
           ) : (

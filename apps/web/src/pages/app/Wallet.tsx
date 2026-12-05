@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AddressFields, emptyAddress } from '../../components/AddressFields'
+import { AsaasDisclosure } from '../../components/AsaasDisclosure'
 import { Amount } from '../../components/bits'
 import { I } from '../../components/icons'
 import { api } from '../../lib/api'
-import { date, isValidDocument, maskDocument, maskPhone, money, relative } from '../../lib/format'
+import { date, isValidDocument, maskDocument, maskPhone, money, relative, siteUrl } from '../../lib/format'
 import { can } from '../../lib/perms'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
@@ -63,7 +64,7 @@ type WalletSnapshot = {
   checkout_ready: boolean
   subscription: WalletSubscription | null
   pending_checkout?: { checkout_url: string | null; expires_at: string | null }
-  readiness: { ready: boolean; baas_configured: boolean; operation_ready: boolean; disclosure_url: string | null; reasons: string[] }
+  readiness: { ready: boolean; baas_configured: boolean; operation_ready: boolean; disclosure_url: string | null; seal_url: string | null; reasons: string[] }
   wallet: Wallet | null
 }
 
@@ -119,9 +120,9 @@ const STATUS: Record<WalletStatus, { label: string; tone: Tone; text: string }> 
   creating: { label: 'Criando conta', tone: 'info', text: 'A abertura está sendo confirmada. Não envie o cadastro de novo.' },
   provisioning_uncertain: { label: 'Em conferência', tone: 'warn', text: 'A instituição não confirmou a abertura. A equipe precisa conferir antes de qualquer nova tentativa.' },
   pending_kyc: { label: 'Cadastro pendente', tone: 'warn', text: 'Envie os documentos pedidos para seguir com a análise.' },
-  under_review: { label: 'Em análise', tone: 'warn', text: 'A instituição parceira está analisando o cadastro.' },
-  approved: { label: 'Aprovada', tone: 'ok', text: 'A Carteira pode receber e movimentar o saldo dentro das regras abaixo.' },
-  refused: { label: 'Cadastro recusado', tone: 'bad', text: 'A instituição não aprovou este cadastro. Confira as pendências com o suporte.' },
+  under_review: { label: 'Em análise', tone: 'warn', text: 'O Asaas está analisando o cadastro.' },
+  approved: { label: 'Aprovada', tone: 'ok', text: 'O Asaas aprovou a conta de pagamento.' },
+  refused: { label: 'Cadastro recusado', tone: 'bad', text: 'O Asaas não aprovou este cadastro.' },
   blocked: { label: 'Movimentação bloqueada', tone: 'bad', text: 'Há uma retenção ou revisão que impede novos movimentos.' },
   closed: { label: 'Encerrada', tone: 'neutral', text: 'Esta Carteira foi encerrada.' },
 }
@@ -147,7 +148,7 @@ const MOVEMENT_LABEL: Record<WalletMovement['kind'], string> = {
   receipt: 'Recebimento',
   refund: 'Devolução',
   payout: 'Saque',
-  payout_fee: 'Taxa de saque',
+  payout_fee: 'Tarifa de saque do Asaas',
   adjustment: 'Ajuste',
 }
 
@@ -247,17 +248,17 @@ export function Wallet() {
 
   const cancelSubscription = async () => {
     if (!snapshot?.subscription || !(await confirm({
-      title: 'Cancelar a Carteira?',
+      title: 'Cancelar a assinatura da Carteira?',
       text: snapshot.subscription.next_charge_at
-        ? `Nenhuma nova cobrança será criada. O acesso continua até ${date(snapshot.subscription.next_charge_at, false)}.`
-        : 'Nenhuma nova cobrança será criada.',
-      confirm: 'Cancelar Carteira',
+        ? `A mensalidade da Sarah para de ser cobrada e o acesso continua até ${date(snapshot.subscription.next_charge_at, false)}. Para encerrar a conta de pagamento, fale com o Asaas.`
+        : 'A mensalidade da Sarah para de ser cobrada. Para encerrar a conta de pagamento, fale com o Asaas.',
+      confirm: 'Cancelar assinatura',
       danger: true,
     }))) return
     setBillingBusy(true)
     try {
       await api('/v1/wallet/billing/cancel', { body: {} })
-      toast('Carteira cancelada')
+      toast('Assinatura cancelada')
       await walletView.reload()
     } catch (error) {
       toast((error as Error).message, 'bad')
@@ -300,7 +301,7 @@ export function Wallet() {
   if (!snapshot) {
     return (
       <>
-        <PageHeader title="Carteira" subtitle="Receba vendas, acompanhe o saldo e envie Pix pela sua conta da Carteira." />
+        <PageHeader title="Carteira" subtitle="Recebimentos, saldo e saques." />
         {walletView.error
           ? <Notice tone="bad" action={<Button variant="secondary" size="sm" onClick={() => void walletView.reload()}>Tentar de novo</Button>}>{walletView.error.message}</Notice>
           : <WalletLoading />}
@@ -310,13 +311,20 @@ export function Wallet() {
 
   const pendingCheckout = snapshot.pending_checkout
   const activeEntitlement = entitlement(snapshot.subscription)
+  const sealUrl = snapshot.readiness.seal_url
+  const disclosureUrl = snapshot.readiness.disclosure_url ?? siteUrl('/carteira')
   const headerActions = wallet
     ? <Button variant="secondary" size="sm" icon={<I.refresh />} loading={syncing} onClick={sync}>Atualizar</Button>
     : undefined
 
   return (
     <>
-      <PageHeader title="Carteira" subtitle="A sua conta de recebimento, separada das contas que você conecta à SuyPay." actions={headerActions} />
+      <PageHeader title="Carteira" subtitle="Acompanhe sua conta de pagamento no Asaas pela Sarah." actions={headerActions} />
+      <AsaasDisclosure sealUrl={sealUrl} disclosureUrl={disclosureUrl}>
+        {snapshot.readiness.ready || wallet
+          ? 'Os serviços financeiros da Carteira são prestados pelo Asaas.'
+          : 'Quando a Carteira estiver disponível, o Asaas será o prestador dos serviços financeiros.'}
+      </AsaasDisclosure>
       {walletView.error && <Notice tone="bad" action={<Button variant="secondary" size="sm" onClick={() => void walletView.reload()}>Tentar de novo</Button>}>{walletView.error.message}</Notice>}
 
       {!snapshot.readiness.ready && (
@@ -324,6 +332,7 @@ export function Wallet() {
           <b>Disponibilidade em preparação.</b> {snapshot.readiness.reasons[0] ?? 'A Carteira ainda não pode ser aberta neste modo.'}
         </Notice>
       )}
+      {wallet && !activeEntitlement && <Notice tone="info">Para tratar do seu saldo ou da sua conta de pagamento enquanto a assinatura da Sarah estiver inativa, fale com o Asaas.</Notice>}
 
       {!snapshot.subscription ? (
         <WalletSubscriptionIntro
@@ -348,16 +357,17 @@ export function Wallet() {
         <WalletDashboard
           wallet={wallet}
           subscription={snapshot.subscription}
+          ready={snapshot.readiness.ready}
           owner={owner}
           canPayout={canPayout}
           canReadDisputes={canReadDisputes}
           canRespondDisputes={canRespondDisputes}
           payouts={payouts}
           destinations={destinations}
-           settings={settings}
-           movements={movements}
-           receivables={receivables}
-           holds={holds}
+          settings={settings}
+          movements={movements}
+          receivables={receivables}
+          holds={holds}
           disputes={disputes}
           billingBusy={billingBusy}
           onOnboarding={openOnboarding}
@@ -372,8 +382,8 @@ export function Wallet() {
         />
       )}
 
-      {opening && <WalletOnboardingDialog onClose={() => setOpening(false)} onDone={async () => { setOpening(false); await reloadWallet(); toast('Cadastro enviado para análise') }} />}
-      {wallet && payoutOpen && <WalletPayoutDialog wallet={wallet} destinations={(destinations.data?.data ?? []) as Destination[]} onClose={() => setPayoutOpen(false)} onDone={async () => { setPayoutOpen(false); await reloadWallet() }} />}
+      {opening && snapshot.readiness.ready && <WalletOnboardingDialog sealUrl={sealUrl} disclosureUrl={disclosureUrl} onClose={() => setOpening(false)} onDone={async () => { setOpening(false); await reloadWallet(); toast('Cadastro enviado ao Asaas') }} />}
+      {wallet && payoutOpen && <WalletPayoutDialog wallet={wallet} sealUrl={sealUrl} destinations={(destinations.data?.data ?? []) as Destination[]} onClose={() => setPayoutOpen(false)} onDone={async () => { setPayoutOpen(false); await reloadWallet() }} />}
       {wallet && destinationOpen && <WalletDestinationDialog onClose={() => setDestinationOpen(false)} onDone={async () => { setDestinationOpen(false); await destinations.reload() }} />}
       {wallet?.routing && routingOpen && <WalletRoutingDialog route={wallet.routing} onClose={() => setRoutingOpen(false)} onDone={async (patch) => { await updateRouting(patch); setRoutingOpen(false) }} />}
       {draft && <WalletMedDraftDialog dispute={draft} onClose={() => setDraft(null)} onDone={async () => { setDraft(null); await disputes.reload() }} />}
@@ -411,15 +421,15 @@ function WalletSubscriptionIntro({ snapshot, owner, busy, onCheckout, pendingChe
         <div className="wallet-hero-mark"><I.wallet duo /></div>
         <div>
           <span className="wallet-eyebrow">Conta de recebimento</span>
-          <h2>Receba na sua própria Carteira.</h2>
+          <h2>Receba vendas na Carteira.</h2>
           <p>Cadastre a empresa, complete a análise e escolha quando ela entra nas suas regras de recebimento.</p>
         </div>
         {owner && <Button variant="primary" loading={busy} disabled={!canStart || !!pendingCheckout} onClick={() => void onCheckout()}>Assinar por {money(snapshot.price)}/mês</Button>}
       </section>
       {!owner && <Notice tone="info">Só a dona da empresa pode contratar e abrir a Carteira.</Notice>}
-      {owner && !snapshot.checkout_ready && <Notice tone="warn">A cobrança da Carteira ainda não está configurada. Nenhuma assinatura pode ser iniciada agora.</Notice>}
+      {owner && !snapshot.checkout_ready && <Notice tone="warn">A assinatura da Carteira na Sarah ainda não está disponível.</Notice>}
       {pendingCheckout && (
-        <Notice tone="info" action={pendingCheckout.checkout_url ? <Button variant="secondary" size="sm" onClick={resume}>Continuar checkout</Button> : undefined}>
+        <Notice tone="info" action={pendingCheckout.checkout_url ? <Button variant="secondary" size="sm" disabled={!canStart} onClick={resume}>Continuar checkout</Button> : undefined}>
           {pendingCheckout.checkout_url
             ? 'Você já tem um checkout da Carteira aberto. Ele fica disponível por uma hora.'
             : 'O checkout está sendo preparado com segurança. Aguarde antes de abrir outro.'}
@@ -428,13 +438,13 @@ function WalletSubscriptionIntro({ snapshot, owner, busy, onCheckout, pendingChe
       <div className="wallet-intro-grid">
         <Card title="O que você faz" subtitle="Em três etapas, sem misturar com as suas contas conectadas.">
           <ol className="wallet-steps">
-            <li><b>Assine a Carteira</b><span>A mensalidade é de {money(snapshot.price)}.</span></li>
-            <li><b>Envie o cadastro</b><span>Os dados seguem para a análise da instituição parceira.</span></li>
+            <li><b>Assine o recurso na Sarah</b><span>A mensalidade de {money(snapshot.price)} é pelo acesso ao software.</span></li>
+            <li><b>Envie o cadastro</b><span>O Asaas recebe os dados e analisa a abertura da conta.</span></li>
             <li><b>Escolha o recebimento</b><span>Depois da aprovação, você decide se a Carteira entra nas regras.</span></li>
           </ol>
         </Card>
         <Card title="Antes de abrir">
-          <p className="wallet-muted">A Carteira só movimenta saldo depois da aprovação cadastral. Uma retenção ou MED pode pausar os recebimentos e os saques.</p>
+          <p className="wallet-muted">Os serviços financeiros da conta seguem as condições e tarifas do Asaas. A Sarah disponibiliza a interface da Carteira.</p>
         </Card>
       </div>
     </>
@@ -475,20 +485,21 @@ function WalletOpenState({ snapshot, owner, subscription, busy, onOpen, onCancel
         <div className="wallet-hero-mark"><I.wallet duo /></div>
         <div>
           <span className="wallet-eyebrow">Assinatura ativa</span>
-          <h2>Abra a sua Carteira.</h2>
-          <p>{ending ? `A assinatura foi cancelada e segue até ${date(subscription.ends_at, false)}.` : 'Envie os dados da empresa para iniciar a análise cadastral.'}</p>
+          <h2>Solicite a abertura no Asaas.</h2>
+          <p>{ending ? `A assinatura foi cancelada e segue até ${date(subscription.ends_at, false)}.` : 'Envie os dados da empresa para análise do Asaas.'}</p>
         </div>
         {owner && <Button variant="primary" disabled={!snapshot.readiness.ready} onClick={onOpen}>Abrir Carteira</Button>}
       </section>
       {!owner && <Notice tone="info">Só a dona da empresa pode enviar os dados cadastrais da Carteira.</Notice>}
-      {owner && subscription.can_cancel && <Card title="Assinatura da Carteira" subtitle={subscription.next_charge_at ? `Próxima renovação em ${date(subscription.next_charge_at, false)}.` : 'Cobrança mensal.'} actions={<Button variant="danger" size="sm" loading={busy} onClick={() => void onCancel()}>Cancelar Carteira</Button>} />}
+      {owner && subscription.can_cancel && <Card title="Assinatura da Carteira na Sarah" subtitle={subscription.next_charge_at ? `Próxima renovação em ${date(subscription.next_charge_at, false)}.` : 'Cobrança mensal pelo acesso ao software.'} actions={<Button variant="danger" size="sm" loading={busy} onClick={() => void onCancel()}>Cancelar assinatura</Button>} />}
     </>
   )
 }
 
-function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisputes, canRespondDisputes, payouts, destinations, settings, movements, receivables, holds, disputes, billingBusy, onOnboarding, onCancelSubscription, onOpenPayout, onOpenDestination, onOpenRouting, onUpdateRouting, onUpdateSettings, onOpenDraft, onReload }: {
+function WalletDashboard({ wallet, subscription, ready, owner, canPayout, canReadDisputes, canRespondDisputes, payouts, destinations, settings, movements, receivables, holds, disputes, billingBusy, onOnboarding, onCancelSubscription, onOpenPayout, onOpenDestination, onOpenRouting, onUpdateRouting, onUpdateSettings, onOpenDraft, onReload }: {
   wallet: Wallet
   subscription: WalletSubscription
+  ready: boolean
   owner: boolean
   canPayout: boolean
   canReadDisputes: boolean
@@ -535,11 +546,11 @@ function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisput
           <h2>{status.text}</h2>
           <p>{wallet.document_hint} · aberta em {date(wallet.created_at, false)}</p>
         </div>
-        {['pending_kyc', 'under_review'].includes(wallet.status) && owner && <Button variant="primary" onClick={() => void onOnboarding()}>Enviar documentos</Button>}
+        {['pending_kyc', 'under_review'].includes(wallet.status) && owner && <Button variant="primary" onClick={() => void onOnboarding()}>Enviar documentos ao Asaas</Button>}
       </section>
 
       {wallet.status === 'provisioning_uncertain' && <Notice tone="warn">Não tente abrir outra Carteira. A criação anterior precisa ser conferida pela equipe para evitar duas contas.</Notice>}
-      {wallet.status === 'refused' && <Notice tone="bad">O cadastro foi recusado. Confirme os dados e fale com o suporte antes de iniciar qualquer novo processo.</Notice>}
+      {wallet.status === 'refused' && <Notice tone="bad">Confirme os dados e fale com o Asaas antes de iniciar outro cadastro.</Notice>}
       {wallet.status === 'blocked' && <Notice tone="bad">Os recebimentos e saques estão bloqueados{wallet.blocked_reason ? `: ${wallet.blocked_reason}.` : '.'} {wallet.blocked_at && `Desde ${date(wallet.blocked_at)}.`}</Notice>}
       {subscription.status === 'past_due' && <Notice tone="warn">A assinatura está em revisão. Regularize-a para não interromper os recebimentos e saques da Carteira.</Notice>}
       {subscription.status === 'canceled' && subscription.ends_at && <Notice tone="info">A assinatura foi cancelada e fica ativa até {date(subscription.ends_at, false)}.</Notice>}
@@ -547,23 +558,23 @@ function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisput
       <section className="stats wallet-stats" aria-label="Saldo da Carteira">
         <div className="stat stat-hero"><span className="stat-label">Disponível para saque</span><strong className="stat-value num">{money(balance)}</strong><span className="stat-sub">{wallet.balance.checked_at ? `Atualizado ${relative(wallet.balance.checked_at)}` : 'Ainda sem consulta de saldo'}</span></div>
         <div className="stat"><span className="stat-label">Retido</span><strong className="stat-value num">{money(wallet.balance.held)}</strong><span className="stat-sub">Valor em análise ou proteção</span></div>
-        <div className="stat"><span className="stat-label">Bloqueado</span><strong className="stat-value num">{money(wallet.balance.blocked)}</strong><span className="stat-sub">Informado pela instituição</span></div>
+        <div className="stat"><span className="stat-label">Bloqueado</span><strong className="stat-value num">{money(wallet.balance.blocked)}</strong><span className="stat-sub">Informado pelo Asaas</span></div>
       </section>
 
       <div className="grid grid-main">
-        <Card title="Recebimento pela Carteira" subtitle="Ela entra nas regras junto das contas conectadas, mas com credenciais e saldo próprios."
+        <Card title="Recebimento pela Carteira" subtitle="Pagamentos encaminhados para esta conta são processados pelo Asaas."
           actions={owner && route && <Button size="sm" onClick={onOpenRouting}>Configurar</Button>}>
           {!route ? <Notice tone="warn">A rota privada ainda não foi criada. A equipe precisa conferir esta Carteira.</Notice>
             : <div className="wallet-routing">
-              <div><b>{route.enabled ? 'Recebimento ligado' : 'Recebimento desligado'}</b><small>{route.enabled ? `Pode receber ${route.methods.map((method) => METHOD_LABEL[method]).join(', ')}. Prioridade ${route.priority}.` : 'As vendas não serão enviadas para a Carteira até você ligar esta opção.'}</small></div>
-              {owner && <Switch checked={route.enabled} label="Recebimento pela Carteira" disabled={wallet.status !== 'approved'} onChange={(enabled) => onUpdateRouting({ enabled })} />}
+              <div><b>{!ready ? 'Recebimento em preparação' : route.enabled ? 'Recebimento ligado' : 'Recebimento desligado'}</b><small>{route.enabled ? `Formas selecionadas: ${route.methods.map((method) => METHOD_LABEL[method]).join(', ')}. Prioridade ${route.priority}.` : 'A Carteira só entra no roteamento depois que você ligar esta opção.'}</small></div>
+              {owner && <Switch checked={route.enabled} label="Recebimento pela Carteira" disabled={wallet.status !== 'approved' || (!ready && !route.enabled)} onChange={(enabled) => onUpdateRouting({ enabled })} />}
             </div>}
           {wallet.status !== 'approved' && <p className="wallet-muted">A aprovação cadastral é obrigatória antes de ligar o recebimento.</p>}
         </Card>
 
-        <Card title="Assinatura" subtitle={subscription.next_charge_at ? `Próxima renovação em ${date(subscription.next_charge_at, false)}.` : 'Cobrança mensal da Carteira.'}
-          actions={owner && subscription.can_cancel ? <Button variant="danger" size="sm" loading={billingBusy} onClick={() => void onCancelSubscription()}>Cancelar</Button> : undefined}>
-          <div className="wallet-kv"><span>Mensalidade</span><b>{money(subscription.amount)}/mês</b></div>
+        <Card title="Assinatura da Carteira na Sarah" subtitle={subscription.next_charge_at ? `Próxima renovação em ${date(subscription.next_charge_at, false)}.` : 'Cobrança mensal pelo acesso ao software.'}
+          actions={owner && subscription.can_cancel ? <Button variant="danger" size="sm" loading={billingBusy} onClick={() => void onCancelSubscription()}>Cancelar assinatura</Button> : undefined}>
+          <div className="wallet-kv"><span>Mensalidade da Sarah</span><b>{money(subscription.amount)}/mês</b></div>
           <div className="wallet-kv"><span>Situação</span><Badge tone={subscription.status === 'active' ? 'ok' : subscription.status === 'past_due' ? 'warn' : 'neutral'}>{subscription.status === 'active' ? 'Ativa' : subscription.status === 'past_due' ? 'Em revisão' : 'Cancelada'}</Badge></div>
         </Card>
       </div>
@@ -576,7 +587,7 @@ function WalletDashboard({ wallet, subscription, owner, canPayout, canReadDisput
               { key: 'amount', label: 'Valor', render: (payout) => <Amount cents={payout.amount} />, mobile: 'title' },
               { key: 'status', label: 'Situação', render: (payout) => <PayoutBadge payout={payout} />, mobile: 'meta' },
               { key: 'destination', label: 'Para', render: (payout) => <span className="small">{[payout.destination.label, payout.destination.key].filter(Boolean).join(' · ') || 'Chave Pix salva'}</span>, mobile: 'sub' },
-              { key: 'detail', label: 'Detalhe', render: (payout) => payout.receipt_url ? <a className="link small" href={payout.receipt_url} target="_blank" rel="noreferrer">Comprovante <I.external /></a> : <span className="small muted">{payout.uncertain ? 'Não repita: estamos conferindo.' : payout.failure_reason ?? (payout.fee ? `Taxa ${money(payout.fee)}` : '—')}</span>, mobile: 'sub' },
+              { key: 'detail', label: 'Detalhe', render: (payout) => payout.receipt_url ? <a className="link small" href={payout.receipt_url} target="_blank" rel="noreferrer">Comprovante do Asaas <I.external /></a> : <span className="small muted">{payout.uncertain ? 'Não repita: estamos conferindo.' : payout.failure_reason ?? (payout.fee ? `Tarifa do Asaas: ${money(payout.fee)}` : '—')}</span>, mobile: 'sub' },
               { key: 'when', label: 'Quando', render: (payout) => <span className="small" title={date(payout.created_at)}>{relative(payout.created_at)}</span>, mobile: 'sub' },
             ]} />}
       </Card>
@@ -716,7 +727,7 @@ function WalletReceivables({ wallet, owner, receivables }: {
                 {simulation && <div className="wallet-anticipation-result" aria-live="polite">
                   <div><span>Valor da cobrança</span><b>{money(simulation.total_amount)}</b></div>
                   <div><span>Você receberia</span><b>{money(simulation.net_amount ?? simulation.value)}</b></div>
-                  <div><span>Taxa estimada</span><b>{money(simulation.fee)}</b></div>
+                  <div><span>Tarifa estimada pelo Asaas</span><b>{money(simulation.fee)}</b></div>
                   <div><span>Prazo antecipado</span><b>{simulation.anticipation_days === null ? '—' : `${simulation.anticipation_days} dias`}</b></div>
                   {simulation.anticipation_date && <div><span>Data da antecipação</span><b>{date(simulation.anticipation_date, false)}</b></div>}
                   {simulation.due_date && <div><span>Vencimento original</span><b>{date(simulation.due_date, false)}</b></div>}
@@ -744,7 +755,12 @@ function WalletLimitEditor({ value, onSave }: { value: number; onSave: (value: n
   return <div className="limit-editor"><MoneyInput value={next} onChange={setNext} label="Limite de 24 horas" /><Button size="sm" loading={busy} disabled={next === value} onClick={() => void save()}>Salvar</Button></div>
 }
 
-function WalletOnboardingDialog({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<void> }) {
+function WalletOnboardingDialog({ sealUrl, disclosureUrl, onClose, onDone }: {
+  sealUrl: string | null
+  disclosureUrl: string
+  onClose: () => void
+  onDone: () => Promise<void>
+}) {
   const [form, setForm] = useState({
     person_type: 'individual' as 'individual' | 'company',
     name: '',
@@ -795,8 +811,9 @@ function WalletOnboardingDialog({ onClose, onDone }: { onClose: () => void; onDo
   }
 
   return (
-    <Dialog open onClose={onClose} size="lg" title="Abrir Carteira" description="Estes dados seguem para a análise da instituição parceira. Eles ficam separados das suas contas conectadas."
+    <Dialog open onClose={onClose} size="lg" title="Solicitar conta no Asaas" description="Os dados deste cadastro são enviados ao Asaas para análise e abertura da conta de pagamento."
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!ready} onClick={submit}>Enviar cadastro</Button></>}>
+      <AsaasDisclosure sealUrl={sealUrl} disclosureUrl={disclosureUrl} />
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="Tipo de pessoa">
         <Select block value={form.person_type} onChange={(person_type) => set('person_type', person_type)} label="Tipo de pessoa" options={[{ value: 'individual', label: 'Pessoa física' }, { value: 'company', label: 'Pessoa jurídica' }]} />
@@ -818,7 +835,7 @@ function WalletOnboardingDialog({ onClose, onDone }: { onClose: () => void; onDo
       <Field label="Renda ou faturamento mensal"><MoneyInput value={form.monthly_income} onChange={(monthly_income) => set('monthly_income', monthly_income)} label="Renda ou faturamento mensal" /></Field>
       <AddressFields value={form.address} onChange={(address) => set('address', address)} />
       <Field label="Complemento" optional><Input value={form.complement} onChange={(event) => set('complement', event.target.value)} autoComplete="address-line2" /></Field>
-      <Notice tone="neutral">A criação só é feita uma vez. Se a instituição não confirmar a resposta, a solicitação fica em conferência para evitar uma conta duplicada.</Notice>
+      <Notice tone="neutral">Se o Asaas não confirmar a solicitação, ela fica em conferência para evitar uma conta duplicada.</Notice>
     </Dialog>
   )
 }
@@ -838,7 +855,7 @@ function WalletRoutingDialog({ route, onClose, onDone }: {
     try { await onDone({ priority, methods }) } catch (reason) { setError((reason as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Dialog open onClose={onClose} title="Recebimento pela Carteira" description="Defina onde ela entra quando a SuyPay escolhe uma conta para receber."
+    <Dialog open onClose={onClose} title="Recebimento pela Carteira" description="Defina quando o roteamento da Sarah pode encaminhar cobranças para a conta no Asaas."
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!methods.length} onClick={() => void save()}>Salvar</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="Formas de pagamento"><Chips value={methods} onChange={setMethods} options={(Object.keys(METHOD_LABEL) as Method[]).map((value) => ({ value, label: METHOD_LABEL[value] }))} /></Field>
@@ -848,8 +865,9 @@ function WalletRoutingDialog({ route, onClose, onDone }: {
   )
 }
 
-function WalletPayoutDialog({ wallet, destinations, onClose, onDone }: {
+function WalletPayoutDialog({ wallet, sealUrl, destinations, onClose, onDone }: {
   wallet: Wallet
+  sealUrl: string | null
   destinations: Destination[]
   onClose: () => void
   onDone: () => Promise<void>
@@ -873,7 +891,11 @@ function WalletPayoutDialog({ wallet, destinations, onClose, onDone }: {
         body: { amount, destination: { destination_id: destination }, description: description.trim() || undefined },
         headers: { 'Idempotency-Key': idempotencyKey },
       })
-      toast(payout.uncertain ? 'O saque não foi confirmado ainda. Não repita: acompanhe o histórico.' : payout.status === 'paid' ? 'Saque concluído' : 'Saque enviado', payout.status === 'failed' ? 'bad' : 'ok')
+      const message = payout.uncertain ? 'O Asaas ainda não confirmou o saque. Não repita: acompanhe o histórico.'
+        : payout.status === 'paid' ? 'Saque concluído pelo Asaas'
+          : payout.status === 'failed' ? 'Saque recusado pelo Asaas'
+            : payout.status === 'canceled' ? 'Saque cancelado' : 'Saque enviado ao Asaas'
+      toast(message, payout.status === 'failed' ? 'bad' : 'ok')
       await onDone()
     } catch (reason) {
       setError((reason as Error).message)
@@ -885,11 +907,12 @@ function WalletPayoutDialog({ wallet, destinations, onClose, onDone }: {
   return (
     <Dialog open onClose={onClose} title="Novo saque" description="O valor sai do saldo da Carteira para uma chave Pix já aprovada."
       footer={<><Button variant="ghost" onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!valid} onClick={() => void submit()}>Sacar {amount ? money(amount) : ''}</Button></>}>
+      <AsaasDisclosure sealUrl={sealUrl}>O saque por Pix é realizado pelo Asaas.</AsaasDisclosure>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="Para onde" hint={!choices.length ? 'Não há uma chave Pix liberada para saque.' : undefined}><Select block value={destination || null} onChange={setDestination} label="Chave Pix" options={choices.map((item) => ({ value: item.id, label: item.label, hint: item.key }))} placeholder="Escolha a chave Pix" /></Field>
       <Field label="Valor" error={available != null && amount > available ? `Passa do disponível para saque (${money(available)}).` : null} hint={available != null ? `Disponível agora: ${money(available)}.` : 'O saldo será conferido antes do envio.'}><MoneyInput value={amount} onChange={setAmount} size="lg" label="Valor do saque" /></Field>
       <Field label="Descrição" optional><Input value={description} maxLength={140} onChange={(event) => setDescription(event.target.value)} placeholder="Ex.: Retirada de outubro" /></Field>
-      <Notice tone="warn">Se a instituição não responder à criação, o saque fica em conferência e nunca é repetido automaticamente.</Notice>
+      <Notice tone="warn">Se o Asaas não confirmar o envio, o saque fica em conferência e não é repetido automaticamente.</Notice>
     </Dialog>
   )
 }
@@ -948,7 +971,7 @@ function WalletMedDraftDialog({ dispute, onClose, onDone }: { dispute: WalletDis
     <Dialog open onClose={onClose} title="Rascunho da MED" description={`${money(dispute.amount)}${dispute.reason ? ` · ${dispute.reason}` : ''}`}
       footer={<><Button variant="ghost" onClick={onClose}>Fechar</Button><Button variant="primary" loading={busy} disabled={text.trim().length < 20} onClick={() => void submit()}>Salvar rascunho</Button></>}>
       {error && <Notice tone="bad">{error}</Notice>}
-      <Notice tone="warn">Este texto não foi enviado à instituição. A integração de envio ainda não está disponível; confira as provas e o canal aplicável antes de qualquer resposta.</Notice>
+      <Notice tone="warn">Este texto não foi enviado ao Asaas. Confira as provas e o canal indicado pelo Asaas antes de responder à contestação.</Notice>
       <Field label="Defesa em análise" hint={`${text.trim().length}/5000 · mínimo 20 caracteres.`}><Textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={5000} style={{ minHeight: 180 }} /></Field>
     </Dialog>
   )

@@ -47,7 +47,7 @@ export const env = {
   /**
    * Parent account of the isolated Asaas BaaS operation used by Carteira.
    * This is intentionally unrelated to merchant connections and to the
-   * BILLING_ASAAS account used for SuyPay platform plans.
+   * BILLING_ASAAS account used for Sarah platform plans.
    *
    * Production provisioning additionally requires the explicit readiness
    * switches below. A regular Asaas key must never silently create ordinary
@@ -65,7 +65,7 @@ export const env = {
     const validDisclosure = !!disclosureUrl && (() => {
       try {
         const url = new URL(disclosureUrl)
-        return url.protocol === 'https:'
+        return url.protocol === 'https:' && !url.username && !url.password
       } catch { return false }
     })()
     if (!apiKey || !validToken || !validEmail || (environment && environment !== 'sandbox' && environment !== 'production')) return null
@@ -77,6 +77,20 @@ export const env = {
       baasEnabled: process.env.WALLET_ASAAS_BAAS_ENABLED === 'true',
       operationReady: process.env.WALLET_ASAAS_OPERATION_READY === 'true',
       disclosureUrl: validDisclosure ? disclosureUrl! : null,
+    }
+  },
+  /** Public, personalized seal supplied by Asaas. Also used for historical payments. */
+  get WALLET_ASAAS_SEAL_URL(): string | null {
+    const value = process.env.WALLET_ASAAS_SEAL_URL?.trim()
+    if (!value) return null
+    try {
+      const url = new URL(value)
+      const sealId = url.searchParams.get('id')?.trim()
+      if (url.origin !== 'https://baas.asaas.com' || url.username || url.password || url.hash) return null
+      if (!url.pathname.startsWith('/selos/') || url.pathname.endsWith('/') || !sealId || /^x+$/i.test(sealId)) return null
+      return url.href
+    } catch {
+      return null
     }
   },
   /**

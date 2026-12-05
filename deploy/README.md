@@ -39,6 +39,14 @@ Use `API_HOST`/`API_PORT` na API, `STATIC_HOST`/`PORT` nos serviços estáticos 
 
 Os servidores estáticos reproduzem os cabeçalhos de privacidade e de frames, os redirecionamentos dos hosts configurados e o fallback das SPAs. Eles encaminham `/api/*`, `/mcp` e `/.well-known/oauth-authorization-server` à API local, preservando webhooks e integrações antigas. O checkout continua permitindo ser incorporado pelo `checkout.js`.
 
+### Carteira com Asaas
+
+A integração existente corresponde ao modelo **Direto Tomador** do Playbook: o cadastro começa no painel da Sarah e cada lojista usa uma conta de pagamento no Asaas. A Carteira usa uma conta-mãe BaaS exclusiva. As outras conexões e subcontas operam com as credenciais dos lojistas; a cobrança do software também usa uma conta separada do BaaS.
+
+Antes da liberação, apresente ao Asaas o modelo completo, incluindo a orquestração e as subcontas de outros provedores, o uso via apps e checkout incorporado, a mensalidade da Sarah e como o lojista acessa o saldo e encerra a conta se deixar de assinar o software. O Playbook veda múltiplos prestadores BaaS para abertura de contas e pagamentos associados, revenda sem aprovação e tarifas financeiras em nome da tomadora. Confirme a razão social e os nomes usados na jornada: a marca atual é **Sarah** e o Playbook restringe termos como “Pay”.
+
+Após análise do modelo, contrato e checklist de segurança, configure na API `WALLET_ASAAS_DISCLOSURE_URL` com a página revisada e os links para as condições oficiais do Asaas. Use `WALLET_ASAAS_SEAL_URL` com a URL pública personalizada do selo positivo enviada pelo Asaas. A imagem informa apenas a origem da página ao CDN, sem o caminho nem o token do checkout. Confira a exibição e o atendimento no cadastro, no painel, no checkout e nos comprovantes antes de marcar `WALLET_ASAAS_OPERATION_READY=true`. Os documentos financeiros do Asaas devem ser fornecidos pelo próprio Asaas.
+
 ### Cloudflare Tunnel
 
 No túnel existente, adicione rotas **sem substituir as rotas dos outros serviços**. Exemplo de mapeamento após confirmar os domínios e portas reais:

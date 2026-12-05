@@ -177,6 +177,7 @@ export function App() {
   if (onCheckoutHost()) return <Routes>
     <Route path="/privacidade" element={<Privacy />} />
     <Route path="/termos" element={<Terms />} />
+    <Route path="/carteira" element={<WalletDisclosure />} />
     <Route path="/:id" element={<Pay />} />
     <Route path="/pay/:id" element={<Pay />} />
     <Route path="*" element={<Pay />} />

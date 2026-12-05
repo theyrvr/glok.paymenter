@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { API } from '../lib/api'
 import { date, money } from '../lib/format'
 import { Button, RollNumber, Swap } from '../ui'
+import { AsaasDisclosure } from './AsaasDisclosure'
 import { I } from './icons'
 import { Qr } from './Qr'
 
@@ -51,15 +52,16 @@ function CopyCode({ value, label }: { value: string; label: string }) {
   </button>
 }
 
-export function Receipt({ r, paymentId, token, merchant, logo, description, mode, print, delay = 0, refunded }: {
+export function Receipt({ r, paymentId, token, merchant, logo, description, mode, walletBaas, print, delay = 0, refunded }: {
   r: ReceiptData; paymentId: string; token: string; merchant: string; logo?: string | null; description?: string | null; mode?: string
+  walletBaas?: { seal_url: string | null } | null
   print: boolean; delay?: number; refunded?: boolean
 }) {
   const [printing] = useState(() => print || firstView(r.code))
   // printing: the lines are out once the last one finished; the amount rolls when its line comes out
   const [done, setDone] = useState(!printing)
   const [rolling, setRolling] = useState(!printing)
-  const lines = 4 + (description ? 1 : 0) + (r.card ? 1 : 0) + (r.payer ? 1 : 0) + (r.payer?.document ? 1 : 0) + (r.amount_refunded > 0 ? 1 : 0) + (r.end_to_end_id ? 1 : 0) + (r.boleto?.digitable_line ? 1 : 0)
+  const lines = 4 + (description ? 1 : 0) + (r.card ? 1 : 0) + (r.payer ? 1 : 0) + (r.payer?.document ? 1 : 0) + (r.amount_refunded > 0 ? 1 : 0) + (r.end_to_end_id ? 1 : 0) + (r.boleto?.digitable_line ? 1 : 0) + (walletBaas ? 1 : 0)
   useEffect(() => {
     if (!printing) return
     const roll = setTimeout(() => setRolling(true), delay + BEAT)
@@ -99,6 +101,9 @@ export function Receipt({ r, paymentId, token, merchant, logo, description, mode
         </dl>
         {r.end_to_end_id && <div className="rc-block" {...line()}><span className="rc-label">ID da transação Pix</span><CopyCode value={r.end_to_end_id} label="o ID da transação" /></div>}
         {r.boleto?.digitable_line && <div className="rc-block" {...line()}><span className="rc-label">Linha digitável</span><CopyCode value={r.boleto.digitable_line} label="a linha digitável" /></div>}
+        {walletBaas && <div className="rc-block" {...line()}>
+          <AsaasDisclosure sealUrl={walletBaas.seal_url}>Pagamento processado pelo Asaas.</AsaasDisclosure>
+        </div>}
         <div className="rc-check" {...line()}>
           <Qr value={url} size={88} />
           <span>

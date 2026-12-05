@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { sessionOnly, type AppEnv } from '../auth.js'
 import { ApiError, badRequest } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
+import { walletBaasReadiness } from '../services/wallet-baas.js'
 import { cancelWalletBillingSubscription, receiveWalletBillingAsaasWebhook, startWalletBillingCheckout } from '../services/wallet-billing.js'
 import {
   createWallet,
@@ -29,7 +30,6 @@ import {
   walletPayoutSettings,
   walletPayoutSettingsSchema,
   walletPayouts,
-  walletBaasReadiness,
   walletRoutingSchema,
   walletSnapshot,
   walletPayoutDestinations,
@@ -87,7 +87,7 @@ walletRoutes.post('/wallet/billing/checkout', sessionOnly, async (c) => {
   if (!readiness.ready) {
     throw new ApiError(503, 'api_error', readiness.reasons[0] ?? 'A Carteira ainda não está disponível para contratação.', { code: 'wallet_not_available' })
   }
-  const result = await startWalletBillingCheckout({ orgId: auth.orgId, userId: auth.userId! })
+  const result = await startWalletBillingCheckout({ orgId: auth.orgId, userId: auth.userId!, mode: auth.mode })
   return c.json(result, 'checkout_url' in result ? 201 : 200)
 })
 

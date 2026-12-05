@@ -8,6 +8,7 @@ import { badRequest, notFound } from '../lib/errors.js'
 import { emit } from '../services/events.js'
 import { providers, type Method } from '../providers/index.js'
 import { envForMode, type Mode } from '../services/routing.js'
+import { isWalletPayment } from '../services/wallet-baas.js'
 import { createCard } from '../services/cards.js'
 import { vaultMerchant, vaultPublicConfig } from '../lib/vault.js'
 import { addressSchema, cleanTracking, customerSchema, deviceSchema, trackingSchema, fillCustomer, paymentWithCustomer, processPayment, publicMethodOptions, simulatePaid, syncPayment, syncPendingMtlPixIfStale } from '../services/payments.js'
@@ -56,6 +57,7 @@ publicRoutes.get('/payments/:id', async (c) => {
     await sql`update payments set client = coalesce(client, '{}'::jsonb) || jsonb_build_object(${seen}::text, now()) where id = ${p.id} and coalesce(client->>${seen}, '') = ''`.catch(() => null)
   }
   let methods: Method[] = []
+  let walletMethods: Method[] = []
   let unavailable: Partial<Record<Method, string>> = {}
   let requirements: Partial<Record<Method, string[]>> = {}
   let wallets = false
@@ -70,12 +72,20 @@ publicRoutes.get('/payments/:id', async (c) => {
     if (options.cardFields) cardFields = await vaultPublicConfig(envForMode(p.mode as Mode), vaultMerchant(p.org_id, p.mode as Mode))
       .catch((e) => { console.error(`[vault] ${p.mode} card fields unavailable, card hidden on ${p.id}:`, (e as Error).message); return null })
     if (methods.includes('card') && options.cardFields && !cardFields) methods = methods.filter((m) => m !== 'card')
+    walletMethods = options.walletMethods.filter((method) => methods.includes(method))
   }
+  const walletPayment = isWalletPayment({ wallet_id: p.wallet_id, wallet_route_id: p.wallet_route_id })
   const minimumUnavailable = !methods.length && Object.keys(unavailable).length > 0
   return c.json({
     id: p.id, status: p.status, method: p.method, amount: Number(p.amount), pix_due_date: p.pix_due_date ?? null, description: p.description, merchant: p.org_name, merchant_logo: publicUrl(p.org_logo),
     next_action: p.status === 'pending' ? nextAction(p) : null, expires_at: p.expires_at, paid_at: p.paid_at, mode: p.mode,
-    // the receipt printed on the page once paid: what a bank receipt shows, nothing about the account that received
+    // The financial provider of a Carteira payment, without any account identifiers.
+    wallet_baas: walletPayment || walletMethods.length ? {
+      confirmed: walletPayment,
+      eligible_methods: walletMethods,
+      seal_url: env.WALLET_ASAAS_SEAL_URL,
+    } : null,
+    // the receipt printed on the page once paid: what a bank receipt shows
     receipt: paidNow || p.status === 'refunded' ? await receiptOf(p) : null,
     can_simulate: canSimulate(p as any),
     test_provider: p.mode === 'test' ? p.provider : null,
@@ -99,8 +109,16 @@ publicRoutes.get('/payments/:id/receipt.pdf', async (c) => {
   await rateLimit(`pubpdf:${pid}`, 20, 60)
   const [p] = await sql`select p.*, o.name as org_name from payments p join organizations o on o.id = p.org_id where p.id = ${pid}`
   if (!p || !['succeeded', 'partially_refunded', 'refunded'].includes(p.status)) throw notFound('Comprovante')
-  const pdf = await receiptPdf({ ...(await receiptOf(p)), merchant: p.org_name, description: p.description, url: paymentUrl(p.id), refunded: p.status === 'refunded' })
-  const name = `comprovante-${String(p.org_name).normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40) || 'suypay'}-${receiptCode(p.id).toLowerCase()}.pdf`
+  const pdf = await receiptPdf({
+    ...(await receiptOf(p)),
+    merchant: p.org_name,
+    description: p.description,
+    url: paymentUrl(p.id),
+    refunded: p.status === 'refunded',
+    walletPayment: isWalletPayment({ wallet_id: p.wallet_id, wallet_route_id: p.wallet_route_id }),
+  })
+  const merchantSlug = String(p.org_name).normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40)
+  const name = `comprovante-${merchantSlug || 'sarah'}-${receiptCode(p.id).toLowerCase()}.pdf`
   return new Response(Buffer.from(pdf), { headers: {
     'Content-Type': 'application/pdf', 'Content-Disposition': `${c.req.query('inline') === '1' ? 'inline' : 'attachment'}; filename="${name}"`,
     'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',

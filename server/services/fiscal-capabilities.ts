@@ -119,7 +119,7 @@ export const fiscalCapabilityFor = (provider: string) => FISCAL_CAPABILITIES.fin
   provider,
   document_flow: 'none' as const,
   label: 'Não verificado',
-  detail: 'A SuyPay não tem uma capacidade fiscal verificada para esta conta.',
+  detail: 'A Sarah não tem uma capacidade fiscal verificada para esta conta.',
   reconciliation: 'Consulte a documentação e o contrato da conta.',
   source: '',
   reviewed_on: '2026-11-26',

@@ -413,7 +413,7 @@ async function handle(msg: any, auth: AuthCtx) {
       return rpc(id, {
         protocolVersion: v,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'suypay', title: 'Sarah Payments', version: '1.2.0' },
+        serverInfo: { name: 'sarah', title: 'Sarah', version: '1.2.0' },
         instructions: `Sarah orchestrates Brazilian payment accounts (${Object.values(providers).filter((p) => p.id !== 'sandbox').map((p) => p.name).join(', ')}). You are acting on organization ${auth.orgId} in ${auth.mode} mode. Amounts are integer cents in BRL; show them to people as R$ 1.234,56. To get paid, create a payment (or a payment link, where the customer picks the method) and share payment_url with the customer. For subscriptions (Pix Automático or card) use create_pix_automatic. Confirm with the user before refunds, cancellations and dispute answers in live mode. Payouts (saques) can be read here but are only sent from the dashboard or the REST API. Error messages are in Portuguese and say what to do.`,
       })
     }

@@ -163,6 +163,7 @@ const FINGERPRINTS = ['mercadopago']
 /** Public links can ask the buyer for fields missing at creation time. The same routing decision is used at creation and payment. */
 export async function publicMethodOptions(payment: { org_id: string; mode: Mode; amount: number; metadata?: Record<string, string>; provider_account_id?: string | null; splits?: StoredSplit[] | null; payment_methods?: string[] | null; application_fee?: StoredAppFee | null; pix_due_date?: string | Date | null }, customer: Customer) {
   const methods: Method[] = []
+  const walletMethods: Method[] = []
   const requirements: Partial<Record<Method, string[]>> = {}
   const unavailable: Partial<Record<Method, string>> = {}
   let wallets = false
@@ -199,6 +200,7 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
       continue
     }
     methods.push(method)
+    if (capable.some(isWalletRoute)) walletMethods.push(method)
     const needed = capable.map((account) => {
       const adapter = getProvider(account.provider)
       return [...new Set([...missingFields(adapter, method, customer, !!payment.pix_due_date), ...(vaulted.length ? lacking(adapter.capabilities!.vaultCard!.requires ?? [], customer) : [])])]
@@ -213,7 +215,7 @@ export async function publicMethodOptions(payment: { org_id: string; mode: Mode;
       if (cardFields) fingerprints = [...new Set(vaulted.map((a) => a.provider).filter((p) => FINGERPRINTS.includes(p)))]
     }
   }
-  return { methods, requirements, unavailable, wallets, cardFields, fingerprints }
+  return { methods, walletMethods, requirements, unavailable, wallets, cardFields, fingerprints }
 }
 
 /**

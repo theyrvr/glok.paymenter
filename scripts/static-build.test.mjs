@@ -25,8 +25,14 @@ test('static documentation resolves every public-domain placeholder to Sarah', a
 })
 
 test('the static brand page references generated Sarah assets', async () => {
-  const brand = await readFile(new URL('../apps/web/dist/marca/index.html', import.meta.url), 'utf8')
+  const dist = new URL('../apps/web/dist/', import.meta.url)
+  const brand = await readFile(new URL('marca/index.html', dist), 'utf8')
   assert.match(brand, /sarah-lockup-light\.svg/)
   assert.match(brand, /sarah-symbol\.svg/)
   assert.ok(!brand.includes('suypay-lockup'))
+  assert.match(brand, /viewBox="0 -5 294 50"/)
+  const download = await readFile(new URL('brand/sarah-lockup-light.svg', dist), 'utf8')
+  assert.match(download, /viewBox="0 -5 294 50"/)
+  const legacyDownload = await readFile(new URL('brand/suypay-lockup-light.svg', dist), 'utf8')
+  assert.equal(legacyDownload, download)
 })

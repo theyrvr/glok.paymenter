@@ -122,7 +122,7 @@ export const pagbank: ProviderAdapter = {
         type: 'BOLETO',
         boleto: {
           due_date: new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10),
-          instruction_lines: { line_1: 'Pagamento processado pela SuyPay', line_2: (input.description || 'Não receber após o vencimento').slice(0, 75) },
+          instruction_lines: { line_1: 'Cobrança criada na Sarah', line_2: (input.description || 'Não receber após o vencimento').slice(0, 75) },
           holder: { name: c.name.slice(0, 120), tax_id: digits(c.document), email: c.email, address: a },
         },
       })]

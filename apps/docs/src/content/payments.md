@@ -14,6 +14,8 @@ Pix, boleto ou cartão, sempre do mesmo jeito: `POST /v1/payments`.
 
 Mostre para o cliente o `next_action.qr_code` (copia e cola). Quando a conta manda a imagem do QR Code, ela vem em `next_action.qr_code_base64`. Em `next_action.qr_code_url` fica a imagem do QR Code num endereço público, pronta para um e-mail, um chat ou um [bot do Discord](/bots).
 
+Se a cobrança for processada pelo Asaas no BaaS da [Carteira](/wallet), o objeto da cobrança retorna `wallet_baas` com `provider: "asaas"` e o `seal_url` oficial, quando configurado. Use `payment_url` para mostrar o pagamento com a identificação do prestador e seus canais de atendimento. Em telas ou comunicações próprias autorizadas pelo Asaas, mantenha essas informações junto às instruções de pagamento. Uma cobrança de uma conta Asaas conectada pelo lojista não recebe `wallet_baas`.
+
 Para Pix com vencimento (CobV), envie `pix_due_date` no formato `AAAA-MM-DD`. A cobrança é criada como Pix com vencimento, não como Pix imediato; `next_action.due_date` informa a data ao cliente. O campo não é uma expiração em minutos e um link criado assim oferece somente Pix. A Sarah encaminha a cobrança para contas compatíveis: Asaas, Efí, Inter, Woovi e sandbox. O Asaas mantém o QR válido por até 12 meses após o vencimento; Efí, Inter e Woovi estão configurados sem dias adicionais. O PSP aplica as regras para fins de semana e feriados. Para o Inter, habilite `cobv.read` e `cobv.write`; para a Efí, `cobv.read` e `cobv.write`. A Woovi exige CPF/CNPJ e endereço completo do cliente nessa modalidade.
 
 No sandbox da Efí, cobranças CobV entre R$ 0,01 e R$ 10,00 são confirmadas automaticamente via webhook; valores acima de R$ 10,00 permanecem ativos sem webhook. A confirmação de teste depende do comportamento do gateway.
