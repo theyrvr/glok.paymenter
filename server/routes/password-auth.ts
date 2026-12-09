@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -10,7 +9,7 @@ import { sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
-import { submitPasswordEmail } from '../lib/password-email.js'
+import { enqueuePasswordRequest, passwordQueueKey, postgresPasswordQueue, type PasswordMailRequest } from '../lib/password-auth-queue.js'
 import { redis } from '../lib/redis.js'
 import { withUniqueSlug } from '../lib/slug.js'
 import { body } from '../lib/validate.js'
@@ -96,18 +95,15 @@ async function checkChallenge(token: string, action: string) {
   throw new ApiError(403, 'permission', 'Não foi possível confirmar a verificação. Tente novamente.')
 }
 
-async function send(to: string, subject: string, text: string) {
-  await submitPasswordEmail({ to, subject, text }, async (message) => {
-    const { sendTransactionalEmail } = await import('../lib/transactional-email.js')
-    await sendTransactionalEmail(message)
-  }, () => {
-    console.error('[password-auth] transactional email submission failed')
-  })
+async function enqueue(request: PasswordMailRequest) {
+  try {
+    await enqueuePasswordRequest(postgresPasswordQueue(sql), request, passwordQueueKey())
+  } catch {
+    throw unavailable()
+  }
 }
 
-const newToken = () => randomBytes(32).toString('hex')
 const addressLimit = (email: string, operation: string, limit: number) => authRateLimit(`password:${operation}:${sha256(email)}`, limit, 900)
-const link = (path: string, token: string) => `${env.panelUrl(path)}#token=${token}`
 
 async function versionedSession(c: Context, user: string, version: number) {
   const token = randomString(48)
@@ -122,28 +118,7 @@ passwordAuth.post('/register', async (c) => {
   const input = await body(c, z.object({ email: emailSchema, name: z.string().trim().min(1).max(100), ...common }).strict())
   await addressLimit(input.email, 'register', 4)
   await checkChallenge(input.turnstile, 'register')
-  const token = newToken()
-  const userId = id('usr')
-  const created = await sql.begin(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtextextended(${input.email}, 0))`
-    const [existing] = await tx`select user_id, verified_at from email_credentials where email = ${input.email} for update`
-    const [existingUser] = await tx`select id from users where lower(btrim(email)) = ${input.email} and id <> ${existing?.user_id ?? ''} limit 1`
-    if (existing?.verified_at || existingUser) return false
-    const target = existing?.user_id ?? userId
-    if (!existing) {
-      await tx`insert into users (id, github_id, login, name, email, email_verified) values (${target}, null, ${`email-${randomString(24)}`}, ${input.name}, ${input.email}, false)`
-      // This sentinel cannot verify as a password and is replaced only after
-      // the token holder chooses their own password.
-      await tx`insert into email_credentials (user_id, email, password_hash) values (${target}, ${input.email}, 'pending')`
-    }
-    // Keep earlier unexpired links valid if this delivery fails or arrives out
-    // of order. Verification consumes all of them atomically.
-    await tx`insert into email_credential_tokens (token_hash, user_id, purpose, expires_at) values (${sha256(token)}, ${target}, 'verify', now() + interval '24 hours')`
-    return true
-  })
-  if (created) {
-    await send(input.email, 'Sua conta Sarah', `Para confirmar seu e-mail e escolher sua senha, abra: ${link('/login/verificar', token)}\nO link vence em 24 horas.`)
-  }
+  await enqueue({ kind: 'register', email: input.email, name: input.name })
   return c.json(generic)
 })
 
@@ -171,7 +146,9 @@ passwordAuth.post('/verify', async (c) => {
     const [conflict] = await tx`select id from users where lower(btrim(email)) = ${entry.email} and id <> ${entry.user_id} limit 1`
     if (conflict) return null
     await tx`update email_credential_tokens set consumed_at = now() where user_id = ${entry.user_id} and purpose = 'verify' and consumed_at is null`
-    await tx`update email_credentials set password_hash = ${hash}, verified_at = now(), password_changed_at = now() where user_id = ${entry.user_id}`
+    await tx`update email_credentials set password_hash = ${hash}, verified_at = now(),
+      password_changed_at = clock_timestamp(), password_reset_sequence = nextval('password_auth_event_seq')
+      where user_id = ${entry.user_id}`
     await tx`update users set email_verified = true where id = ${entry.user_id}`
     const orgId = id('org')
     await tx`insert into organizations (id, name, slug) values (${orgId}, ${entry.name}, ${slug})`
@@ -207,18 +184,7 @@ passwordAuth.post('/forgot', async (c) => {
   const input = await body(c, z.object({ email: emailSchema, ...common }).strict())
   await addressLimit(input.email, 'forgot', 4)
   await checkChallenge(input.turnstile, 'forgot')
-  const token = newToken()
-  const [credential] = await sql`select user_id from email_credentials where email = ${input.email} and verified_at is not null`
-  if (credential) {
-    await sql.begin(async (tx) => {
-      await tx`select user_id from email_credentials where user_id = ${credential.user_id} for update`
-      // Keep earlier links valid until one reset consumes all of them.
-      await tx`insert into email_credential_tokens (token_hash, user_id, purpose, expires_at) values (${sha256(token)}, ${credential.user_id}, 'reset', now() + interval '30 minutes')`
-    })
-  }
-  if (credential) {
-    await send(input.email, 'Acesso à sua conta Sarah', `Para escolher outra senha, abra: ${link('/login/redefinir', token)}\nO link vence em 30 minutos. Se não pediu isso, ignore esta mensagem.`)
-  }
+  await enqueue({ kind: 'forgot', email: input.email })
   return c.json(generic)
 })
 
@@ -228,18 +194,23 @@ passwordAuth.post('/reset', async (c) => {
   await checkChallenge(input.turnstile, 'reset')
   const hash = await hashPassword(input.password)
   const changed = await sql.begin(async (tx) => {
-    const [candidate] = await tx`select user_id from email_credential_tokens where token_hash = ${sha256(input.token)} and purpose = 'reset'`
+    const [candidate] = await tx`select t.user_id, ec.email from email_credential_tokens t
+      join email_credentials ec on ec.user_id = t.user_id
+      where t.token_hash = ${sha256(input.token)} and t.purpose = 'reset'`
     if (!candidate) return false
+    await tx`select pg_advisory_xact_lock(hashtextextended(${candidate.email}, 0))`
     await tx`select user_id from email_credentials where user_id = ${candidate.user_id} for update`
     const [entry] = await tx`
       select t.user_id from email_credential_tokens t
       join email_credentials ec on ec.user_id = t.user_id
       where t.token_hash = ${sha256(input.token)} and t.purpose = 'reset'
         and t.expires_at > now() and t.consumed_at is null and ec.verified_at is not null
+        and not exists (select 1 from users u where lower(btrim(u.email)) = ec.email and u.id <> ec.user_id)
       for update of t`
     if (!entry) return false
     await tx`update email_credential_tokens set consumed_at = now() where user_id = ${entry.user_id} and purpose = 'reset' and consumed_at is null`
-    await tx`update email_credentials set password_hash = ${hash}, password_changed_at = now(), session_version = session_version + 1 where user_id = ${entry.user_id}`
+    await tx`update email_credentials set password_hash = ${hash}, password_changed_at = clock_timestamp(),
+      password_reset_sequence = nextval('password_auth_event_seq'), session_version = session_version + 1 where user_id = ${entry.user_id}`
     return true
   })
   if (!changed) throw invalid()
