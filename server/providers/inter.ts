@@ -2,12 +2,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import { request } from 'node:https'
 import { createSecureContext } from 'node:tls'
 import { digits, ProviderError, toCents, toReais, type PaymentStatus, type ProviderAdapter, type ProviderContext, type ProviderPayment, type ProviderRefundState } from './types.js'
+import { ProviderTokenCache } from './token-cache.js'
 
 const HOST: Record<string, string> = {
   production: 'cdpj.partners.bancointer.com.br',
   sandbox: 'cdpj-sandbox.partners.uatinter.co',
 }
-const tokens = new Map<string, { value: string; until: number }>()
+const tokens = new ProviderTokenCache()
 const paymentScope = 'cob.write cob.read pix.read pix.write'
 const duePaymentScope = 'cobv.write cobv.read'
 const webhookScope = 'webhook.read webhook.write'
@@ -59,14 +60,13 @@ function call(ctx: ProviderContext, path: string, method: string, body?: string,
 
 async function token(ctx: ProviderContext, scope = paymentScope) {
   const cacheKey = key(ctx, scope)
-  const cached = tokens.get(cacheKey)
-  if (cached && cached.until > Date.now()) return cached.value
-  const form = new URLSearchParams({ client_id: ctx.credentials.client_id, client_secret: ctx.credentials.client_secret,
-    grant_type: 'client_credentials', scope }).toString()
-  const result = await call(ctx, '/oauth/v2/token', 'POST', form)
-  if (!result?.access_token) throw new ProviderError('inter', 'O Inter não retornou um token de acesso.', true, 502, undefined, 'provider_unavailable')
-  tokens.set(cacheKey, { value: result.access_token, until: Date.now() + Math.max(30, Number(result.expires_in ?? 3600) - 90) * 1000 })
-  return result.access_token as string
+  return tokens.get(cacheKey, async () => {
+    const form = new URLSearchParams({ client_id: ctx.credentials.client_id, client_secret: ctx.credentials.client_secret,
+      grant_type: 'client_credentials', scope }).toString()
+    const result = await call(ctx, '/oauth/v2/token', 'POST', form)
+    if (typeof result?.access_token !== 'string' || !result.access_token) throw new ProviderError('inter', 'O Inter não retornou um token de acesso.', true, 502, undefined, 'provider_unavailable')
+    return { value: result.access_token, expiresIn: Number(result.expires_in ?? 3600) }
+  })
 }
 
 async function api(ctx: ProviderContext, path: string, method = 'GET', body?: unknown, scope = paymentScope) {

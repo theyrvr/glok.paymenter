@@ -5,6 +5,7 @@ import { sessionOnly, type AppEnv } from '../auth.js'
 import { ApiError } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
 import { billingSnapshot, cancelBillingSubscription, receiveBillingAsaasWebhook, startBillingCheckout } from '../services/billing.js'
+import { BILLING_INTERVAL_ORDER, BILLING_PLAN_ORDER } from '../../shared/plans.js'
 
 export const billingRoutes = new Hono<AppEnv>()
 billingRoutes.use('*', sessionOnly)
@@ -21,8 +22,8 @@ billingRoutes.get('/billing/plan', async (c) => {
 billingRoutes.post('/billing/checkout', async (c) => {
   ownerOnly(c)
   const input = await body(c, z.object({
-    plan: z.enum(['impulso', 'fluxo', 'escala']),
-    interval: z.enum(['monthly', 'annual']).default('monthly'),
+    plan: z.enum(BILLING_PLAN_ORDER),
+    interval: z.enum(BILLING_INTERVAL_ORDER).default('monthly'),
   }))
   const result = await startBillingCheckout({
     orgId: c.get('auth').orgId,

@@ -12,8 +12,10 @@ import { withUniqueSlug } from '../lib/slug.js'
 import { publicUrl } from '../lib/storage.js'
 import { body } from '../lib/validate.js'
 import { createPlatformAdminHandoff } from '../admin-auth.js'
+import { passwordAuth } from './password-auth.js'
 
 export const auth = new Hono()
+auth.route('/email', passwordAuth)
 
 /*
  * Sign-in from the phone app. The app never shows GitHub inside itself: it opens this same flow in a browser tab
@@ -89,7 +91,7 @@ const back = (path: string, surface?: Pending['surface']) => (
   surface === 'admin' ? env.adminUrl(path) : path.startsWith('/api/') ? `${env.APP_URL}${path}` : env.panelUrl(path)
 )
 
-// GitHub OAuth2 is the only way in.
+// GitHub OAuth2 remains available independently of password authentication.
 auth.get('/github', async (c) => {
   const app = c.req.query('app')
   const fromApp = !!app && CHALLENGE.test(app)
@@ -167,16 +169,23 @@ auth.get('/github/callback', async (c) => {
     if (!known) return fail('signup_on_site')
   }
 
-  const [user] = await sql`
-    insert into users (id, github_id, login, name, email, email_verified, avatar_url)
-    values (${id('usr')}, ${profile.id}, ${profile.login}, ${profile.name}, ${email}, ${emailVerified}, ${profile.avatar_url})
-    on conflict (github_id) do update set
-      login = excluded.login,
-      name = excluded.name,
-      email = coalesce(excluded.email, users.email),
-      email_verified = case when excluded.email is not null then excluded.email_verified else users.email_verified end,
-      avatar_url = excluded.avatar_url
-    returning *`
+  const [user] = await sql.begin(async (tx) => {
+    // Serialize a GitHub e-mail update with password registration and
+    // confirmation, without ever linking the two identities.
+    if (email && process.env.EMAIL_PASSWORD_AUTH_ENABLED === 'true') {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${email.trim().toLowerCase()}, 0))`
+    }
+    return tx`
+      insert into users (id, github_id, login, name, email, email_verified, avatar_url)
+      values (${id('usr')}, ${profile.id}, ${profile.login}, ${profile.name}, ${email}, ${emailVerified}, ${profile.avatar_url})
+      on conflict (github_id) do update set
+        login = excluded.login,
+        name = excluded.name,
+        email = coalesce(excluded.email, users.email),
+        email_verified = case when excluded.email is not null then excluded.email_verified else users.email_verified end,
+        avatar_url = excluded.avatar_url
+      returning *`
+  })
 
   // First login → personal organization
   const [hasOrg] = await sql`select 1 from memberships where user_id = ${user.id} limit 1`

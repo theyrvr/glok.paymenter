@@ -21,7 +21,17 @@ const loaders = { webhooks: api, reconcile: api, 'vault-purge': vault, 'vault-cv
 export async function runCron(job, available = loaders) {
   if (!Object.hasOwn(available, job)) throw new Error('Usage: node scripts/run-cron.mjs webhooks|reconcile|vault-purge|vault-cvc-purge')
   const task = await available[job](job)
-  try { return await task.run() } finally { await task.close() }
+  let result
+  try {
+    result = await task.run()
+  } catch (error) {
+    try { await task.close() } catch (closeError) {
+      throw new AggregateError([error, closeError], 'Scheduled job and resource cleanup both failed')
+    }
+    throw error
+  }
+  await task.close()
+  return result
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

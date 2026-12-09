@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { ApiError } from '../server/lib/errors.js'
+import { verifyPassword } from '../server/lib/password.js'
+
+// Fake connection string: no database connection is opened by these tests.
+process.env.DATABASE_URL = 'postgres://unused:unused@127.0.0.1:1/unused'
+process.env.EMAIL_PASSWORD_AUTH_ENABLED = 'true'
+
+test('new password routes remain disabled even if the environment switch is enabled', async () => {
+  const { passwordAuth } = await import('../server/routes/password-auth.js')
+  passwordAuth.onError((error, c) => c.json({ error: error instanceof ApiError ? error.type : 'unexpected' }, error instanceof ApiError ? error.status : 500))
+  for (const path of ['/register', '/login', '/verify', '/forgot', '/reset']) {
+    const response = await passwordAuth.request(path, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' },
+      body: '{}',
+    })
+    assert.equal(response.status, 503, path)
+  }
+})
+
+test('malformed or unsupported hashes never verify', async () => {
+  assert.equal(await verifyPassword('not-a-secret', 'pending'), false)
+  assert.equal(await verifyPassword('not-a-secret', 'scrypt$999999999$8$1$00$00'), false)
+  assert.equal(await verifyPassword('x'.repeat(1025), 'pending'), false)
+})

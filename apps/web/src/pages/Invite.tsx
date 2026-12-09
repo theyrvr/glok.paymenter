@@ -5,6 +5,8 @@ import { API, api } from '../lib/api'
 import { roleLabel } from '../lib/perms'
 import { useSession } from '../lib/session'
 import { Avatar, Button, Logo, Notice, Spinner } from '../ui'
+import { isAppShell } from '../lib/native'
+import { loginPath, passwordAuthEnabled } from '../lib/password-auth-ui'
 
 export function Invite() {
   const { token } = useParams()
@@ -46,10 +48,12 @@ export function Invite() {
             {s.status === 'authenticated' ? (
               <>
                 <Button variant="primary" size="lg" block loading={busy} onClick={accept}>Entrar na equipe</Button>
-                <Notice tone="neutral" icon={<Avatar src={s.user?.avatar_url} name={s.user?.login} size={18} />}>Entrando como <b>@{s.user?.login}</b></Notice>
+                <Notice tone="neutral" icon={<Avatar src={s.user?.avatar_url} name={s.user?.name ?? s.user?.login} size={18} />}>Entrando como <b>{passwordAuthEnabled && s.user?.login.startsWith('email-') ? s.user.email : `@${s.user?.login}`}</b></Notice>
               </>
             ) : (
-              <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(location.pathname)}`}><I.github /> Entrar com GitHub para aceitar</a>
+              passwordAuthEnabled && !isAppShell()
+                ? <a className="btn btn-github" href={loginPath(location.pathname)}>Entrar para aceitar</a>
+                : <a className="btn btn-github" href={`${API}/auth/github?redirect=${encodeURIComponent(location.pathname)}`}><I.github /> Entrar com GitHub para aceitar</a>
             )}
           </>
         )}

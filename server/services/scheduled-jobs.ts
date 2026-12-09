@@ -12,6 +12,7 @@ import { defendOpenPlatformBillingChargebacks } from './platform-finance.js'
 import { reconcileWallets } from './wallets.js'
 import { withJobLock, type BeginLock, type LockTransaction } from './job-lock.js'
 import { executeReconciliation, executeWebhookRetries } from './scheduled-work.js'
+import { WALLET_BAAS_PAUSED } from './payment-availability.js'
 
 export type ScheduledJob = 'webhooks' | 'reconcile'
 
@@ -31,7 +32,7 @@ async function reconcile() {
     disputes: syncDisputes,
     meds: defendOpenMeds,
     billingDisputes: defendOpenPlatformBillingChargebacks,
-    wallets: reconcileWallets,
+    wallets: WALLET_BAAS_PAUSED ? async () => ({ paused: true }) : reconcileWallets,
   })
 }
 

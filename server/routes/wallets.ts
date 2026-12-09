@@ -4,6 +4,8 @@ import { sessionOnly, type AppEnv } from '../auth.js'
 import { ApiError, badRequest } from '../lib/errors.js'
 import { body } from '../lib/validate.js'
 import { walletBaasReadiness } from '../services/wallet-baas.js'
+import { PLATFORM_CHECKOUT_PAUSED } from '../services/payment-availability.js'
+import { requireWalletAvailable } from '../services/wallet-availability.js'
 import { cancelWalletBillingSubscription, receiveWalletBillingAsaasWebhook, startWalletBillingCheckout } from '../services/wallet-billing.js'
 import {
   createWallet,
@@ -37,6 +39,11 @@ import {
 } from '../services/wallets.js'
 
 export const walletRoutes = new Hono<AppEnv>()
+
+// Pause the BaaS API itself, not just the dashboard. Keep cancellation
+// available and keep inbound webhooks separate so existing events can settle.
+walletRoutes.use('/wallet', requireWalletAvailable)
+walletRoutes.use('/wallet/*', requireWalletAvailable)
 
 const ownerOnly = (c: { get: (key: 'auth') => { role: string } }) => {
   if (c.get('auth').role !== 'owner') {
@@ -79,6 +86,7 @@ walletRoutes.patch('/wallet/routing', sessionOnly, async (c) => {
 
 walletRoutes.post('/wallet/billing/checkout', sessionOnly, async (c) => {
   ownerOnly(c)
+  if (PLATFORM_CHECKOUT_PAUSED) throw new ApiError(503, 'api_error', 'A contratação da Carteira está temporariamente indisponível.', { code: 'billing_temporarily_unavailable' })
   const auth = c.get('auth')
   // The browser disables this action too, but charging before the BaaS
   // operation is ready would leave a customer with a paid product they cannot

@@ -8,6 +8,8 @@ Acesse o [painel](/app) e entre com a sua conta do GitHub. Sua empresa é criada
 
 ## 2. Conecte a conta de teste
 
+> Se a empresa ainda não tem um plano ativo, escolha um em **Configuração → Plano**. O modo de teste usa os recursos do plano.
+
 Vá em **Contas conectadas → Conectar conta → Conta de teste**. Ela não pede cadastro nenhum.
 
 > **Dica:** conecte **duas** contas de teste com taxas diferentes. Assim você vê a Sarah escolhendo a mais barata.

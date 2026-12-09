@@ -3,7 +3,9 @@ import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-r
 import { setMeta } from './lib/seo'
 import { useSession } from './lib/session'
 import { Landing } from './pages/Landing'
+import { Pricing } from './pages/Pricing'
 import { Login } from './pages/Login'
+import { PasswordAuth } from './pages/PasswordAuth'
 import { Invite } from './pages/Invite'
 import { Pay } from './pages/Pay'
 import { Privacy, Terms, WalletDisclosure } from './pages/Legal'
@@ -60,7 +62,7 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 
 /** Words after /app/ that are screens, not companies: an old link like /app/payments goes to the open company */
-const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'wallet', 'connections', 'rules', 'reconciliation', 'developers', 'webhooks', 'integrations', 'events', 'settings', 'providers', 'routing'])
+const SECTIONS = new Set(['payments', 'subscriptions', 'disputes', 'customers', 'payouts', 'subaccounts', 'wallet', 'connections', 'rules', 'reconciliation', 'protection', 'developers', 'webhooks', 'integrations', 'events', 'settings', 'providers', 'routing'])
 
 /** /app → the company opened last (or the first one) */
 function OrgHome() {
@@ -217,6 +219,10 @@ export function App() {
     <Routes>
       <Route path="/" element={<Protected><OrgHome /></Protected>} />
       <Route path="/login" element={<Login />} />
+      <Route path="/login/cadastro" element={<PasswordAuth key="register" page="register" />} />
+      <Route path="/login/verificar" element={<PasswordAuth key="verify" page="verify" />} />
+      <Route path="/login/esqueci" element={<PasswordAuth key="forgot" page="forgot" />} />
+      <Route path="/login/redefinir" element={<PasswordAuth key="reset" page="reset" />} />
       <Route path="/convite/:token" element={<Invite />} />
       <Route path="/billing-return" element={<Protected><BillingReturn /></Protected>} />
       <Route path="/wallet-return" element={<Protected><WalletReturn /></Protected>} />
@@ -229,11 +235,16 @@ export function App() {
     <Routes>
       {/* the phone app is the panel only: an app pointed at a host without dash. (a preview) opens /app */}
       <Route path="/" element={inAppShell() ? <Navigate to="/app" replace /> : <Landing />} />
+      <Route path="/precos" element={<Pricing />} />
       <Route path="/privacidade" element={<Privacy />} />
       <Route path="/termos" element={<Terms />} />
       <Route path="/carteira" element={<WalletDisclosure />} />
       <Route path="/marca" element={<Brand />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/login/cadastro" element={<PasswordAuth key="register" page="register" />} />
+      <Route path="/login/verificar" element={<PasswordAuth key="verify" page="verify" />} />
+      <Route path="/login/esqueci" element={<PasswordAuth key="forgot" page="forgot" />} />
+      <Route path="/login/redefinir" element={<PasswordAuth key="reset" page="reset" />} />
       <Route path="/convite/:token" element={<Invite />} />
       <Route path="/pay/:id" element={<Pay />} />
       <Route path="/oauth/authorize" element={<OAuthConsent />} />

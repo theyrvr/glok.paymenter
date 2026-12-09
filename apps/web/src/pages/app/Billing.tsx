@@ -6,12 +6,12 @@ import { date, money } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { useApi } from '../../lib/useApi'
 import { Badge, Button, Card, Notice, PageHeader, Segmented, Skeleton, useConfirm, useToast } from '../../ui'
+import { BILLING_PLANS, isBillingPlan, type BillingInterval, type BillingPlan } from '../../lib/plans'
 
 /** Set before leaving for the hosted checkout; the callback carries no organization data. */
 export const BILLING_RETURN_ORG = 'suypay:billing-return-org'
 
-type PlanId = 'impulso' | 'fluxo' | 'escala'
-type BillingInterval = 'monthly' | 'annual'
+type PlanId = BillingPlan
 type Plan = {
   id: PlanId
   name: string
@@ -69,7 +69,11 @@ export function Billing() {
   const confirm = useConfirm()
   const [params, setParams] = useSearchParams()
   const { data, error, reload } = useApi<Billing>('/v1/billing/plan')
-  const [interval, setInterval] = useState<BillingInterval>('monthly')
+  // /precos sends the plan and cycle the person chose, so the hand-off does not
+  // stop at a generic "choose a plan" screen.
+  const wanted = params.get('plan')
+  const chosenPlan = wanted && isBillingPlan(wanted) ? wanted : null
+  const [interval, setInterval] = useState<BillingInterval>(params.get('interval') === 'annual' ? 'annual' : 'monthly')
   const [busy, setBusy] = useState<PlanId | 'cancel' | null>(null)
   const handledReturn = useRef(false)
   const current = data?.subscription ?? null
@@ -152,6 +156,10 @@ export function Billing() {
     <>
       <PageHeader title="Plano" subtitle="Escolha o plano e a renovação que a sua operação precisa. A cobrança é feita só no cartão." />
 
+      {chosenPlan && !current && (
+        <Notice tone="info">Você veio pelo plano <b>{BILLING_PLANS[chosenPlan].name}</b>. Confira a renovação e use o botão do plano para continuar.</Notice>
+      )}
+
       <section className="billing-cycle">
         <div>
           <strong>Renovação</strong>
@@ -219,7 +227,7 @@ export function Billing() {
 
       {error && <Notice tone="bad">{error.message}</Notice>}
       {data && !data.can_manage && <Notice tone="info">Só a dona da empresa pode escolher ou cancelar o plano.</Notice>}
-      {data?.can_manage && !data.checkout_ready && <Notice tone="warn">A cobrança dos planos ainda não está configurada. Nenhuma cobrança pode ser iniciada até essa configuração ser concluída.</Notice>}
+      {data?.can_manage && !data.checkout_ready && <Notice tone="warn">A contratação de planos está temporariamente indisponível.</Notice>}
       {current && upcoming && <Notice tone="info">
         {current.pending
           ? <>Próxima renovação: <b>{current.pending.plan_name} {intervalLabel(current.pending.interval)}</b> por {money(current.pending.amount)}, em {date(current.pending.effective_on, false)}.</>
@@ -247,7 +255,7 @@ export function Billing() {
                 : selectedCurrent ? 'Renovação atual'
                   : 'Escolher plano'
           return (
-            <section key={plan.id} className={`billing-plan ${plan.featured ? 'is-featured' : ''} ${selectedCurrent ? 'is-current' : ''}`}>
+            <section key={plan.id} className={`billing-plan ${plan.featured ? 'is-featured' : ''} ${selectedCurrent ? 'is-current' : ''} ${chosenPlan === plan.id ? 'is-chosen' : ''}`}>
               <header className="billing-plan-head">
                 <div>
                   <span className="billing-plan-name">{plan.name}</span>

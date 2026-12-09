@@ -5,5 +5,5 @@
     "rootDir": ".",
     "outDir": "dist/api"
   },
-  "include": ["server/**/*.ts"]
+  "include": ["server/**/*.ts", "shared/**/*.ts"]
 }

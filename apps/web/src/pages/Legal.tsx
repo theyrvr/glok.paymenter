@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { docsUrl } from '../lib/format'
 import { Logo, Rise } from '../ui'
-import { AsaasSupport } from '../components/AsaasDisclosure'
 import { SmallFooter } from '../components/SmallFooter'
 import '../styles/site.css'
 
@@ -17,11 +16,10 @@ export const LEGAL = {
   privacyEmail: 'privacidade@sarah.rest',
   securityEmail: 'seguranca@sarah.rest',
   brandEmail: 'marca@sarah.rest',
-  updated: '5 de dezembro de 2026',
+  updated: '9 de dezembro de 2026',
 }
 
 const who = LEGAL.legalName ? `${LEGAL.legalName}${LEGAL.cnpj ? `, CNPJ ${LEGAL.cnpj}` : ''} (“Sarah”)` : 'a Sarah'
-const ASAAS_LEGAL_NAME = 'Asaas Gestão Financeira Instituição de Pagamentos S.A.'
 
 function LegalFrame({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
   useEffect(() => { window.scrollTo(0, 0) }, [])
@@ -59,7 +57,7 @@ export function Privacy() {
           <li><b>Antifraude das contas de pagamento:</b> quando o cartão pode ir para o Mercado Pago, a página de pagamento carrega o script de segurança dele, que cria um identificador do aparelho (Device ID) enviado junto com a cobrança. A página também cria um identificador da visita, enviado à conta que processa o cartão. Servem só para a análise de risco da conta e do banco.</li>
           <li><b>App no celular:</b> para avisar vendas, o app guarda no nosso banco o identificador de notificação do aparelho (Firebase Cloud Messaging, do Google), ligado à pessoa que entrou. A notificação leva o valor, a forma de pagamento e o primeiro nome do comprador. Ao sair da conta no app, o identificador é apagado.</li>
           <li><b>App no computador:</b> o app do Windows e do Linux guarda um identificador aleatório próprio, sem dados do computador além do nome que ele mesmo informa (sistema e nome da máquina). As notificações ficam no nosso Redis por até uma hora, para chegarem se o computador estava desligado.</li>
-          <li><b>Carteira, quando disponível:</b> dados cadastrais da empresa e do titular para análise do Asaas, além de dados de cobranças, saldo, chaves Pix e saques. O cadastro da Carteira fica em registro cifrado e separado das contas que o lojista conecta.</li>
+          <li><b>Registros anteriores da Carteira:</b> caso existam, podem incluir dados cadastrais e de operações. A Carteira está indisponível e esses registros não são apagados automaticamente por essa pausa.</li>
         </ul>
       </S>
 
@@ -82,7 +80,6 @@ export function Privacy() {
       <S id="compartilhamento" t="5. Com quem compartilhamos">
         <ul>
           <li><b>Contas de pagamento que o lojista conecta</b> (como Mercado Pago, Asaas, Efí, Stripe, Pagar.me, PagBank, Appmax, Woovi, Inter e outras): recebem os dados que cada uma exige para cobrar. Cada uma tem a própria política.</li>
-          <li><b>Asaas, na Carteira:</b> recebe os dados necessários à abertura da conta, à análise cadastral e à prestação dos serviços financeiros da Carteira. O tratamento feito pelo Asaas segue a <a className="link" href="https://central.ajuda.asaas.com/hc/pt-br/articles/32098003163035-Pol%C3%ADtica-de-Privacidade" target="_blank" rel="noopener noreferrer">política de privacidade do Asaas</a>.</li>
           <li><b>Ferramentas de anúncio que o lojista liga</b> em Integrações: a Utmify recebe o pedido com as UTMs; a Meta e o TikTok recebem a compra com e-mail, celular e id do cliente transformados em resumo SHA-256, como eles pedem.</li>
           <li><b>Webhooks e apps</b> que o próprio lojista cadastra ou autoriza.</li>
           <li><b>Infraestrutura:</b> hospedagem, rede, banco de dados e cache, sob contrato e só para rodar o serviço.</li>
@@ -131,11 +128,9 @@ export function Terms() {
         <p>A Sarah liga as contas de pagamento que o lojista já tem (Mercado Pago, Asaas, Efí, PagBank e outras) numa integração só: cria cobranças, escolhe a conta, tenta outra quando uma falha, junta os avisos e confere os repasses.</p>
         <p><b>A Sarah não guarda o dinheiro das vendas.</b> Ele cai direto nas contas de pagamento do lojista, que seguem os contratos e as taxas de cada uma. Aprovação de cartão, prazos de repasse, bloqueios, MED e chargebacks são decididos por essas contas e pelos bancos.</p>
       </S>
-      <S id="carteira" t="2. Prestação de serviços financeiros na Carteira">
-        <p>Quando disponível, os serviços financeiros e de pagamento da Carteira — incluindo abertura e manutenção de conta de pagamento, processamento de transações, emissão de boletos, transferências e demais movimentações de valores — são prestados pelo <b>{ASAAS_LEGAL_NAME}</b>, instituição de pagamento autorizada a funcionar pelo Banco Central do Brasil.</p>
-        <p>A Sarah fornece o software que integra esses serviços ao painel. A Sarah não é instituição financeira ou de pagamento, não é autorizada a funcionar pelo Banco Central do Brasil e não atua em nome do Asaas na prestação dos serviços financeiros. O relacionamento financeiro e a responsabilidade regulatória por esses serviços são do Asaas.</p>
-        <p>A mensalidade da Sarah remunera o uso do software. Os serviços financeiros seguem os termos e as tarifas do Asaas. O uso do Asaas como prestador de BaaS nesta plataforma se refere à Carteira; as contas de pagamento conectadas pelo lojista seguem seus próprios contratos.</p>
-        <p>O Asaas atende dúvidas sobre a conta e suas operações: <AsaasSupport />. Veja <a className="link" href="/carteira">como consultar a disponibilidade da Carteira</a>.</p>
+      <S id="carteira" t="2. Disponibilidade da Carteira">
+        <p>A Carteira está temporariamente indisponível. Não é possível abrir uma conta, contratar a Carteira ou usar seus serviços financeiros pela Sarah.</p>
+        <p>As contas de pagamento que o lojista conecta são independentes da Carteira e seguem seus próprios contratos. Consulte a <a className="link" href="/carteira">disponibilidade da Carteira</a>.</p>
       </S>
 
       <S id="conta" t="3. Conta e acesso">
@@ -166,7 +161,6 @@ export function Terms() {
           <li>enganar compradores, cobrar sem autorização ou se passar por outra empresa;</li>
           <li>atacar, sobrecarregar ou contornar os limites e a segurança da Sarah ou do cofre de cartões;</li>
           <li>revender o acesso à API sem acordo com a Sarah;</li>
-          <li>oferecer os serviços financeiros da Carteira a terceiros como parceiro ou revendedor sem aprovação do Asaas.</li>
         </ul>
         <p>A Sarah analisa as vendas para achar esses usos (veja <a className="link" href={docsUrl('/protection')}>Proteção</a>). Diante de indícios, pode pedir documentos que mostrem a atividade da empresa e a origem das vendas, pausar chaves e cobranças ou suspender a empresa. Suspensa, a empresa não cria cobranças, saques nem subcontas, mas continua vendo os dados, devolvendo dinheiro aos compradores e respondendo contestações. A Sarah avisa as contas de pagamento e informa as autoridades quando a lei exige.</p>
       </S>
@@ -196,19 +190,12 @@ export function Terms() {
 
 export function WalletDisclosure() {
   return (
-    <LegalFrame title="Disponibilidade da Carteira" intro={<>A Carteira é o recurso da Sarah para acompanhar uma conta de pagamento no Asaas. Confira a disponibilidade no painel da sua empresa.</>}>
-      <S id="estado" t="1. Abertura da conta">
-        <p>Se o painel indicar que a Carteira está em preparação, a abertura no modo real e novas assinaturas ficam indisponíveis. Quando o recurso estiver disponível, o Asaas analisa o cadastro antes de aprovar a conta.</p>
+    <LegalFrame title="Disponibilidade da Carteira" intro={<>A Carteira está temporariamente indisponível.</>}>
+      <S id="estado" t="Abertura e operações">
+        <p>No momento, não é possível contratar ou abrir a Carteira, consultar saldo ou fazer saques por ela.</p>
+        <p>As contas de pagamento conectadas pela sua empresa continuam separadas da Carteira e seguem os contratos de cada provedor.</p>
       </S>
-      <S id="quando" t="2. Quem presta os serviços financeiros">
-        <p>O <b>{ASAAS_LEGAL_NAME}</b>, instituição de pagamento autorizada a funcionar pelo Banco Central do Brasil, é responsável pela conta de pagamento e pelas operações financeiras da Carteira, incluindo análise cadastral, prevenção a fraudes e prevenção à lavagem de dinheiro e ao financiamento do terrorismo.</p>
-        <p>A Sarah fornece a interface da Carteira. As contas de pagamento que você conecta por conta própria ficam fora dessa operação de BaaS.</p>
-      </S>
-      <S id="seguranca" t="3. Assinatura e tarifas">
-        <p>A mensalidade da Sarah é pelo acesso ao software, em separado das tarifas financeiras do Asaas. As condições da conta de pagamento são definidas pelo Asaas. Veja também os <a className="link" href="/termos">termos de uso da Sarah</a>.</p>
-      </S>
-      <S id="contato" t="4. Atendimento">
-        <p>Para assuntos da conta de pagamento, cobranças, retenções ou saques, fale com o Asaas: <AsaasSupport />.</p>
+      <S id="contato" t="Contato">
         <p>Para solicitações de privacidade sobre a plataforma da Sarah, escreva para <a className="link" href={`mailto:${LEGAL.privacyEmail}`}>{LEGAL.privacyEmail}</a>.</p>
       </S>
     </LegalFrame>

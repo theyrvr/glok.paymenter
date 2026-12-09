@@ -28,6 +28,7 @@ import {
   type BillingTerm,
 } from './billing-state.js'
 import { recordPlatformBillingWebhookEvent, recordPlatformFiscalWebhookEvent } from './platform-finance.js'
+import { PLATFORM_CHECKOUT_PAUSED } from './payment-availability.js'
 
 type BillingStatus = 'creating' | 'checkout_created' | 'scheduled' | 'active' | 'past_due' | 'canceled' | 'expired' | 'superseded' | 'failed'
 type BillingRow = BillingTerm & {
@@ -362,8 +363,8 @@ export async function billingSnapshot(orgId: string, includeCheckout = false) {
     plans: Object.values(BILLING_PLANS).map((plan) => ({ ...plan, annual_amount: billingAmount(plan.id, 'annual') })),
     subscription: serialize(current),
     scheduled_subscription: serialize(scheduled),
-    checkout_ready: !!config,
-    ...(includeCheckout && open ? {
+    checkout_ready: !!config && !PLATFORM_CHECKOUT_PAUSED,
+    ...(includeCheckout && open && !PLATFORM_CHECKOUT_PAUSED ? {
       pending_checkout: {
         plan: open.plan,
         interval: intervalOf(open.plan_interval),
@@ -376,6 +377,7 @@ export async function billingSnapshot(orgId: string, includeCheckout = false) {
 }
 
 export async function startBillingCheckout(input: { orgId: string; userId: string; plan: BillingPlan; interval: BillingInterval }) {
+  if (PLATFORM_CHECKOUT_PAUSED) throw new ApiError(503, 'api_error', 'A contratação de planos está temporariamente indisponível.', { code: 'billing_temporarily_unavailable' })
   const config = await billingAsaas()
   if (!config) throw new ApiError(503, 'api_error', 'A cobrança dos planos ainda não está configurada. Tente novamente mais tarde.')
 

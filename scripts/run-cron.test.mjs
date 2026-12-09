@@ -28,3 +28,17 @@ test('unknown jobs fail before connecting to any service, without printing envir
   assert.notEqual(result.code, 0)
   assert.ok(!result.output.includes(secret))
 })
+
+test('a cleanup failure does not hide the original job failure', async () => {
+  const jobError = new Error('job failed')
+  const closeError = new Error('cleanup failed')
+  const loaders = { example: async () => ({
+    run: async () => { throw jobError },
+    close: async () => { throw closeError },
+  }) }
+  await assert.rejects(runCron('example', loaders), (error) => {
+    assert.ok(error instanceof AggregateError)
+    assert.deepEqual(error.errors, [jobError, closeError])
+    return true
+  })
+})

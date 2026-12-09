@@ -188,9 +188,14 @@ export const stripe: ProviderAdapter = {
   async parseWebhook(ctx, wh) {
     const secret = ctx.credentials.webhook_secret
     if (secret) {
-      const sig = Object.fromEntries((wh.headers['stripe-signature'] ?? '').split(',').map((p) => p.split('=') as [string, string]))
-      if (!sig.t || Math.abs(Date.now() / 1000 - Number(sig.t)) > 300) throw new ProviderError('stripe', 'stale or missing Stripe-Signature', false, 401)
-      if (!safeEqual(hmacHex(secret, `${sig.t}.${wh.body}`), sig.v1 ?? '')) throw new ProviderError('stripe', 'invalid Stripe-Signature', false, 401)
+      const fields = (wh.headers['stripe-signature'] ?? '').split(',').map((part) => part.trim().split('=', 2))
+      const timestamps = fields.filter(([name]) => name === 't').map(([, value]) => value)
+      const timestamp = timestamps[0]
+      if (timestamps.length !== 1 || !timestamp || !/^\d{1,12}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > 300)
+        throw new ProviderError('stripe', 'stale or missing Stripe-Signature', false, 401)
+      const expected = hmacHex(secret, `${timestamp}.${wh.body}`)
+      if (!fields.some(([name, value]) => name === 'v1' && safeEqual(expected, value ?? '')))
+        throw new ProviderError('stripe', 'invalid Stripe-Signature', false, 401)
     }
     const evt = JSON.parse(wh.body)
     const obj = evt.data?.object

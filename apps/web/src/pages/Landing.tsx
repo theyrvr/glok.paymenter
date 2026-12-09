@@ -6,6 +6,9 @@ import { docsUrl, money } from '../lib/format'
 import { panelUrl } from '../lib/router'
 import { useSession } from '../lib/session'
 import { Logo, ProviderLogo, Rise, Sheet } from '../ui'
+import { Faq } from '../components/Faq'
+import { PlanColumns } from '../components/Plans'
+import type { BillingPlan } from '../lib/plans'
 import { Numbers } from './landing/Numbers'
 import { FailoverScene, HeroBoard, PixAutoScene, ReconcileScene, RoutingScene } from './landing/Scenes'
 import { Tutorial } from './landing/Tutorial'
@@ -67,22 +70,6 @@ const FAQ = [
   { q: 'Posso usar com a minha equipe?', a: 'Sim. Convide pessoas por link e escolha o que cada uma pode fazer. Se você atende várias empresas, cada uma fica separada.' },
 ]
 
-function Faq() {
-  const [open, setOpen] = useState<number | null>(null)
-  return (
-    <div className="faq">
-      {FAQ.map((f, i) => (
-        <div key={i} className={`faq-item ${open === i ? 'is-open' : ''}`}>
-          <button type="button" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
-            <span>{f.q}</span><span className="faq-ic"><I.plus /></span>
-          </button>
-          <div className="faq-a"><div><p>{f.a}</p></div></div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** Three promises under the hero: one big number each (Apple's highlights), a title, two sentences, hairlines between */
 const PROMISES = [
   { n: String(BRANDS.length), u: 'contas numa integração só', t: 'Uma integração, todas as contas', d: 'Conecte uma vez e use quantas contas quiser. Trocar ou somar uma conta não muda nada no seu site.' },
@@ -103,6 +90,7 @@ const RAIL = [
   { id: 'topo', label: 'Início' },
   ...CHAPTERS.map((c) => ({ id: c.id, label: c.k })),
   { id: 'como-funciona', label: 'Como funciona' },
+  { id: 'planos', label: 'Planos' },
   { id: 'cobrar', label: 'Como cobrar' },
   { id: 'seguranca', label: 'Segurança' },
   { id: 'perguntas', label: 'Perguntas' },
@@ -136,11 +124,19 @@ export function Landing() {
 
   const links = [
     { href: '#como-funciona', label: 'Como funciona' },
+    { href: '#planos', label: 'Planos' },
     { href: '#recursos', label: 'Recursos' },
     { href: '#seguranca', label: 'Segurança' },
     { href: '#cobrar', label: 'Como cobrar' },
     { href: docsUrl(), label: 'Documentação' },
   ]
+  const planCta = (plan: BillingPlan) => {
+    const path = `/settings/billing?plan=${plan}&interval=monthly`
+    return {
+      href: authed ? panelUrl(path) : panelUrl(`/login?redirect=${encodeURIComponent(`/app${path}`)}`),
+      label: authed ? 'Ver no painel' : `Ver ${plan === 'impulso' ? 'Impulso' : plan === 'fluxo' ? 'Fluxo' : 'Escala'}`,
+    }
+  }
 
   return (
     <div className="site">
@@ -175,7 +171,7 @@ export function Landing() {
             <Rise as="h1" text="Cada venda pela conta que cobra menos." />
             <p className="lead">A Sarah liga as contas onde você já recebe, como Mercado Pago, Asaas e Stripe. Em cada cobrança, escolhe a que cobra menos. Se uma estiver fora do ar, a venda vai pela próxima.</p>
             <div className="hero-ctas">
-              <a href={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Começar grátis'}<I.arrow /></a>
+              <a href={cta} className="btn btn-primary btn-lg">{authed ? 'Abrir painel' : 'Criar conta'}<I.arrow /></a>
               <a href="#como-funciona" className="btn btn-ghost btn-lg">Ver como funciona</a>
             </div>
           </div>
@@ -217,6 +213,20 @@ export function Landing() {
             Nenhum deles pede para trocar de banco, e o seu site não muda mais depois.
           </SecHead>
           <Tutorial />
+        </div>
+      </section>
+
+      <section className="section" id="planos">
+        <div className="site-wrap">
+          <SecHead kicker="Planos" title="Você paga pela Sarah. As contas continuam cobrando as delas.">
+            O plano libera os recursos da plataforma. As tarifas de Pix, boleto e cartão continuam sendo as da conta que recebe cada venda.
+          </SecHead>
+          <p>A contratação de planos está temporariamente indisponível.</p>
+          <PlanColumns interval="monthly" ctaFor={planCta} />
+          <div className="plan-teaser-foot">
+            <p>O valor anual é o mensal multiplicado por doze. Nada de desconto que não existe, nem tarifa de processamento escondida no plano.</p>
+            <a href="/precos" className="btn btn-secondary">Comparar planos e recursos<I.arrow /></a>
+          </div>
         </div>
       </section>
 
@@ -265,13 +275,13 @@ export function Landing() {
       <section className="section" id="perguntas">
         <div className="site-wrap faq-wrap">
           <header className="sec-head sec-head-stack"><div><span className="kicker sweep on-view">Perguntas</span><Rise text="Antes de começar." view /></div><p>Não achou a sua? A <a className="link" href={docsUrl()}>documentação</a> responde o resto.</p></header>
-          <Faq />
+          <Faq items={FAQ} />
         </div>
       </section>
 
       <section className="final">
         <div className="site-wrap final-inner">
-          <Rise text="Cobre pela conta mais barata. | Comece hoje, com a conta de teste." view />
+          <Rise text="Cobre pela conta mais barata. | Comece hoje. A conta de teste mostra o fluxo." view />
           <div className="final-ctas">
             <a href={cta} className="btn btn-primary btn-lg">{authed ? <>Abrir painel<I.arrow /></> : <><I.github width={18} />Entrar com GitHub</>}</a>
             <a href={docsUrl('/quickstart')} className="btn btn-secondary btn-lg">Ler o guia rápido</a>
@@ -286,7 +296,7 @@ export function Landing() {
             <p>Pix, boleto e cartão por todas as suas contas, numa só integração.</p>
           </div>
           <nav className="foot-cols" aria-label="Rodapé">
-            <div><h4>Produto</h4><a href="#como-funciona">Como funciona</a><a href="#recursos">Recursos</a><a href="#cobrar">Como cobrar</a><a href="#seguranca">Segurança</a><a href="/carteira">Carteira</a></div>
+            <div><h4>Produto</h4><a href="#como-funciona">Como funciona</a><a href="#planos">Planos</a><a href="/precos">Comparar planos</a><a href="#recursos">Recursos</a><a href="#cobrar">Como cobrar</a><a href="#seguranca">Segurança</a><a href="/carteira">Carteira</a></div>
             <div><h4>Desenvolvedores</h4><a href={docsUrl()}>Documentação</a><a href={docsUrl('/quickstart')}>Guia rápido</a><a href={docsUrl('/api')}>Referência da API</a><a href={docsUrl('/mcp')}>MCP</a></div>
             <div><h4>Conta</h4><a href={panelUrl('/login')}>Entrar</a><a href={cta}>{ctaLabel}</a></div>
             <div><h4>Empresa</h4><a href="/marca">Marca</a><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href={docsUrl('/security')}>Segurança</a></div>

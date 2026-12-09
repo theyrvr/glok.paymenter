@@ -51,13 +51,20 @@
         "inLanguage": "pt-BR",
         "description": "Orquestrador de pagamentos: conecta várias contas (Mercado Pago, Asaas, Efí, Stripe, Woovi, Inter e outras) numa API só, com roteamento pela menor taxa, troca automática de conta, link de pagamento, Pix Automático, MED e saques.",
         "featureList": ["Pix, boleto e cartão", "Roteamento pela menor taxa", "Troca automática de conta", "Link de pagamento", "Pix Automático", "MED e chargeback", "Saques e transferências", "API e MCP"],
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+        "offers": {
+          "@type": "AggregateOffer",
+          "url": "https://www.sarah.rest/precos",
+          "priceCurrency": "BRL",
+          "lowPrice": "__PLAN_LOW_PRICE__",
+          "highPrice": "__PLAN_HIGH_PRICE__",
+          "offerCount": __PLAN_COUNT__
+        }
       }
     </script>
     <!-- SarahApp is the current shell; SuyPayApp remains accepted for installed legacy apps. -->
     <script>(function(h){try{h.dataset.theme=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):localStorage.getItem("suypay-theme")||"dark"}catch(e){h.dataset.theme="dark"}})(document.documentElement)</script>
     <!-- Only allowlisted public pages keep their prerendered HTML. Private hosts and routes show the boot mark first. -->
-    <script>(function(){var h=document.documentElement,app=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()),host=location.hostname,path=location.pathname,legal=path==="/privacidade"||path==="/termos",publicPath=path==="/"||path==="/marca"||legal,privateHost=/^(dash|oauth)\./.test(host),paymentHost=/^(checkout|pay)\./.test(host),showPrerender=publicPath&&!privateHost&&(!paymentHost||legal)&&!app;if(app)h.classList.add("is-app");if(!showPrerender){h.dataset.shell="";var s=document.createElement("style");s.id="shell-hold";s.textContent="#root>:not(.boot){display:none!important}";document.head.appendChild(s)}})()</script>
+    <script>(function(){var h=document.documentElement,app=/\b(?:Sarah|SuyPay)App\b/.test(navigator.userAgent)||!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()),host=location.hostname,path=location.pathname,legal=path==="/privacidade"||path==="/termos",publicPath=path==="/"||path==="/marca"||path==="/precos"||path==="/carteira"||legal,privateHost=/^(dash|oauth)\./.test(host),paymentHost=/^(checkout|pay)\./.test(host),showPrerender=publicPath&&!privateHost&&(!paymentHost||legal)&&!app;if(app)h.classList.add("is-app");if(!showPrerender){h.dataset.shell="";var s=document.createElement("style");s.id="shell-hold";s.textContent="#root>:not(.boot){display:none!important}";document.head.appendChild(s)}})()</script>
   </head>
   <body>
     <!-- Public pages are rendered into #root at build (src/prerender.tsx). Other screens (panel, payment page) get the

@@ -8,6 +8,7 @@ const provider = process.env.WEBHOOK_PROVIDER
 const upstream = process.env.WEBHOOK_UPSTREAM_URL
 const secret = process.env.WEBHOOK_INGRESS_SECRET
 const port = Number(process.env.PORT ?? 8443)
+const bindHost = process.env.WEBHOOK_BIND_HOST || '0.0.0.0'
 if (!provider || !['inter', 'efi'].includes(provider) || !upstream || !secret || secret.length < 32 || !Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error('Set WEBHOOK_PROVIDER, WEBHOOK_UPSTREAM_URL, WEBHOOK_INGRESS_SECRET (32+ chars), and a valid PORT')
 const targetBase = new URL(upstream)
@@ -59,4 +60,4 @@ createServer(tls, async (req, res) => {
     console.error('Webhook ingress forward failed:', error)
     fail(502)
   }
-}).listen(port, '0.0.0.0', () => console.log(`mTLS webhook ingress for ${provider} listening on ${port}`))
+}).listen(port, bindHost, () => console.log(`mTLS webhook ingress for ${provider} listening on ${bindHost}:${port}`))

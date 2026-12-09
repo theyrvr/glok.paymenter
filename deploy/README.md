@@ -24,7 +24,7 @@ npm run test:deploy                   # testes locais sem usar serviços reais
 
 `npm run build -w apps/admin`, `-w apps/checkout`, `-w apps/web` e `-w apps/docs` permitem builds individuais. O backend compila para `dist/api` e o cofre para `dist/vault`. A máquina que compila precisa das dependências de desenvolvimento; o processo Node precisa das dependências de produção.
 
-Para atualizar uma base já usada para o painel privado, faça primeiro um backup do schema `suypay` e execute `npm run db:migrate:platform-admin`. Para a Carteira, depois do backup execute `npm run db:migrate:wallets`. As duas migrações incrementais são registradas e não repetem a limpeza histórica presente no `schema.sql`; não use `db:migrate` como atalho em produção ocupada.
+Para atualizar uma base já usada para o painel privado, faça primeiro um backup do schema `suypay` e avalie as migrações necessárias antes de executar `npm run db:migrate:platform-admin`. A Carteira está suspensa; não execute sua migração ou remova tabelas sem verificar o estado e obter autorização. Não use `db:migrate` como atalho em produção ocupada.
 
 | Serviço | Comando | Listener padrão |
 |---|---|---|
@@ -39,13 +39,11 @@ Use `API_HOST`/`API_PORT` na API, `STATIC_HOST`/`PORT` nos serviços estáticos 
 
 Os servidores estáticos reproduzem os cabeçalhos de privacidade e de frames, os redirecionamentos dos hosts configurados e o fallback das SPAs. Eles encaminham `/api/*`, `/mcp` e `/.well-known/oauth-authorization-server` à API local, preservando webhooks e integrações antigas. O checkout continua permitindo ser incorporado pelo `checkout.js`.
 
-### Carteira com Asaas
+### Carteira e cobrança da Sarah
 
-A integração existente corresponde ao modelo **Direto Tomador** do Playbook: o cadastro começa no painel da Sarah e cada lojista usa uma conta de pagamento no Asaas. A Carteira usa uma conta-mãe BaaS exclusiva. As outras conexões e subcontas operam com as credenciais dos lojistas; a cobrança do software também usa uma conta separada do BaaS.
+A Carteira e a contratação de planos estão temporariamente indisponíveis no código. A pausa da Carteira não desativa contas de pagamento conectadas pelos lojistas, inclusive contas Asaas próprias. A conta Asaas usada para cobrar planos da Sarah é separada dessas conexões.
 
-Antes da liberação, apresente ao Asaas o modelo completo, incluindo a orquestração e as subcontas de outros provedores, o uso via apps e checkout incorporado, a mensalidade da Sarah e como o lojista acessa o saldo e encerra a conta se deixar de assinar o software. O Playbook veda múltiplos prestadores BaaS para abertura de contas e pagamentos associados, revenda sem aprovação e tarifas financeiras em nome da tomadora. Confirme a razão social e os nomes usados na jornada: a marca atual é **Sarah** e o Playbook restringe termos como “Pay”.
-
-Após análise do modelo, contrato e checklist de segurança, configure na API `WALLET_ASAAS_DISCLOSURE_URL` com a página revisada e os links para as condições oficiais do Asaas. Use `WALLET_ASAAS_SEAL_URL` com a URL pública personalizada do selo positivo enviada pelo Asaas. A imagem informa apenas a origem da página ao CDN, sem o caminho nem o token do checkout. Confira a exibição e o atendimento no cadastro, no painel, no checkout e nos comprovantes antes de marcar `WALLET_ASAAS_OPERATION_READY=true`. Os documentos financeiros do Asaas devem ser fornecidos pelo próprio Asaas.
+Webhooks e caminhos históricos permanecem para compatibilidade enquanto a remoção do BaaS não for concluída. A pausa no código não cancela cobranças recorrentes ou links já criados no Asaas. Antes de qualquer implantação, confira o estado remoto e os dados existentes; não remova segredos, tabelas ou serviços sem avaliar os efeitos e obter autorização.
 
 ### Cloudflare Tunnel
 
@@ -91,6 +89,8 @@ Inspecione os arquivos e teste-os antes de instalá-los. A execução provisóri
 ## Tarefas agendadas
 
 `run-cron.mjs` importa as tarefas compiladas diretamente, usando o ambiente e o usuário do serviço correspondente; não faz requisições HTTP e não precisa de `CRON_SECRET`. As rotas HTTP autenticadas seguem disponíveis onde forem expostas; o servidor Node independente responde 404 a elas. Os jobs não dependem de a API ou o processo HTTP do cofre estarem ligados; dependem de seus bancos e demais serviços externos.
+
+Enquanto o BaaS da Carteira estiver pausado, a etapa de conciliação da Carteira retorna `paused` sem consultar o provedor. As demais etapas, incluindo as contas conectadas dos lojistas, continuam independentes. Avalie possíveis operações pendentes antes de implantar: eventos recebidos por webhook continuam sendo tratados.
 
 | Timer | Frequência | Ação |
 |---|---|---|

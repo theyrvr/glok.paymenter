@@ -10,5 +10,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["api", "server", "scripts/*.ts"]
+  "include": ["api", "server", "shared", "scripts/*.ts"]
 }

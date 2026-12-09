@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { I } from '../components/icons'
 import { roleLabel } from '../lib/perms'
 import { Avatar, Button, Checkbox, Logo, Notice, Spinner } from '../ui'
+import { passwordAuthEnabled } from '../lib/password-auth-ui'
 
 type Info = {
   app: { id: string; name: string; description: string | null; website: string | null; developer: string }
@@ -100,7 +101,7 @@ export function OAuthConsent() {
             )}
 
             {!info.user ? (
-              <a className="btn btn-github" href={login}><I.github /> Entrar com GitHub para continuar</a>
+              <a className="btn btn-github" href={login}>{passwordAuthEnabled ? 'Entrar para continuar' : <><I.github /> Entrar com GitHub para continuar</>}</a>
             ) : (
               <>
                 <section className="stack" style={{ gap: 8 }} aria-label="Empresa">

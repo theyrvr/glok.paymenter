@@ -7,6 +7,8 @@ import { siteUrl } from '../lib/format'
 import { useSession } from '../lib/session'
 import { Logo, Notice } from '../ui'
 import { Boot } from '../App'
+import { passwordAuthEnabled, safeAuthRedirect } from '../lib/password-auth-ui'
+import { PasswordLoginForm } from './PasswordAuth'
 
 const ERRORS: Record<string, string> = {
   invalid_state: 'O login expirou antes de terminar. Tente de novo.',
@@ -21,7 +23,7 @@ export function Login() {
   const { status } = useSession()
   // only a path on this site, never "//other-site"
   const wanted = params.get('redirect') ?? ''
-  const redirect = /^\/(?![\/\\])/.test(wanted) ? wanted : '/app'
+  const redirect = safeAuthRedirect(wanted)
   const error = params.get('error')
   const [opening, setOpening] = useState(false)
   const inApp = isAppShell()
@@ -43,6 +45,7 @@ export function Login() {
           onClick={(e) => { if (!inApp) return; e.preventDefault(); setOpening(true); void signInWithBrowser(API, redirect).finally(() => setTimeout(() => setOpening(false), 1500)) }}>
           <I.github /> Continuar com GitHub
         </a>
+        {passwordAuthEnabled && !inApp && <PasswordLoginForm />}
         {/* the apps only sign in (server/routes/auth.ts): the account and its company are made on the site */}
         {inApp && <p className="xs muted" style={{ margin: 0 }}>Ainda não tem conta? <a className="link" href={siteUrl('/')} target="_blank" rel="noreferrer">Cadastre-se pelo site</a></p>}
       </div>

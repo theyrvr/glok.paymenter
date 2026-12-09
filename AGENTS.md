@@ -6,6 +6,8 @@
 - O índice `.opencode/context/claude-memory/MEMORY.md` é carregado pelo `opencode.json` em cada sessão; consulte também as memórias relacionadas à tarefa antes de modificar o produto. São registros históricos: confirme detalhes no código e na configuração atual; pedidos posteriores do usuário prevalecem sobre decisões antigas.
 - As skills oficiais da Anthropic estão no submódulo `.opencode/skills/anthropic`. Considere as skills disponíveis em toda conversa e carregue as relevantes para o trabalho, sem aplicar instruções de marca ou ferramentas de outros projetos à Sarah. Para inicializá-las em outro clone: `git submodule update --init --recursive`.
 - O OpenCode descobre `AGENTS.md` e as skills automaticamente; o corpo de cada skill é carregado quando pertinente, não é necessário carregar todas em cada mensagem.
+- Skills externas revisadas e skills próprias da Sarah estão em `.opencode/skills/`; a proveniência, licenças e o roteamento por tarefa estão em `.opencode/skills/README.md` e `docs/SKILLS.md`. Use `sarah-*` como filtro obrigatório das instruções externas.
+- Antes de alterar UI ou fluxo, leia `docs/PROGRESS.md`, `docs/PAGES-AUDIT.md` e a skill da área. A validação visual é manual; não use navegador, screenshot ou Lighthouse local. As regras de continuidade estão em `docs/RECOVERY.md` e as restrições em `docs/TERMUX.md`.
 
 ## Produto e design
 

@@ -1,74 +1,20 @@
 /**
  * The plans sold for Sarah itself. They are deliberately separate from a merchant's
  * payment subscriptions (`subscriptions`): this controls access to the platform.
+ *
+ * The plan data lives in `shared/plans.ts` so the site and the panel read the same
+ * prices, descriptions and limits. This module adds the Asaas payloads only.
  */
-export type BillingPlan = 'impulso' | 'fluxo' | 'escala'
-export type BillingInterval = 'monthly' | 'annual'
-export type BillingFeature =
-  | 'payments'
-  | 'connections'
-  | 'routing'
-  | 'recurring'
-  | 'webhooks'
-  | 'integrations'
-  | 'reconciliation'
-  | 'subaccounts'
-  | 'oauth'
-  | 'protection'
+import {
+  BILLING_PLANS,
+  billingAmount,
+  billingIntervalLabel,
+  billingProviderCycle,
+  type BillingInterval,
+  type BillingPlan,
+} from '../../shared/plans.js'
 
-type Plan = {
-  id: BillingPlan
-  name: string
-  /** Cents for one monthly cycle. */
-  amount: number
-  description: string
-  features: readonly string[]
-  featured?: boolean
-}
-
-const INTERVALS = {
-  monthly: { cycle: 'MONTHLY', label: 'Mensal', unit: 'mês', multiplier: 1 },
-  annual: { cycle: 'YEARLY', label: 'Anual', unit: 'ano', multiplier: 12 },
-} as const
-
-export const BILLING_PLANS: Record<BillingPlan, Plan> = {
-  impulso: {
-    id: 'impulso',
-    name: 'Impulso',
-    amount: 10_000,
-    description: 'Para começar a receber com clareza.',
-    features: ['Cobranças por Pix, cartão e boleto', 'Links de pagamento e clientes', 'Contas conectadas e painel de vendas'],
-  },
-  fluxo: {
-    id: 'fluxo',
-    name: 'Fluxo',
-    amount: 25_000,
-    description: 'Para quem já vende todos os dias.',
-    featured: true,
-    features: ['Tudo do Impulso', 'Assinaturas no cartão e roteamento', 'Webhooks, integrações e conferência'],
-  },
-  escala: {
-    id: 'escala',
-    name: 'Escala',
-    amount: 50_000,
-    description: 'Para uma operação que não pode parar.',
-    features: ['Tudo do Fluxo', 'Subcontas, split e apps OAuth', 'Proteção avançada e automações'],
-  },
-}
-
-const FEATURES: Record<BillingPlan, readonly BillingFeature[]> = {
-  impulso: ['payments', 'connections'],
-  fluxo: ['payments', 'connections', 'routing', 'recurring', 'webhooks', 'integrations', 'reconciliation'],
-  escala: ['payments', 'connections', 'routing', 'recurring', 'webhooks', 'integrations', 'reconciliation', 'subaccounts', 'oauth', 'protection'],
-}
-
-export const isBillingPlan = (value: string): value is BillingPlan => Object.hasOwn(BILLING_PLANS, value)
-export const isBillingInterval = (value: string): value is BillingInterval => Object.hasOwn(INTERVALS, value)
-export const planIncludes = (plan: BillingPlan, feature: BillingFeature) => FEATURES[plan].includes(feature)
-export const billingAmount = (plan: BillingPlan, interval: BillingInterval) => BILLING_PLANS[plan].amount * INTERVALS[interval].multiplier
-export const billingIntervalLabel = (interval: BillingInterval) => INTERVALS[interval].label
-export const billingIntervalUnit = (interval: BillingInterval) => INTERVALS[interval].unit
-export const billingProviderCycle = (interval: BillingInterval) => INTERVALS[interval].cycle
+export * from '../../shared/plans.js'
 
 type CheckoutInput = {
   plan: BillingPlan

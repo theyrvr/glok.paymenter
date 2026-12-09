@@ -44,7 +44,7 @@ const walletConfig = {
   WALLET_ASAAS_OPERATION_READY: 'true',
 }
 
-test('live Carteira requires both the reviewed disclosure and a personalized Asaas seal', () => {
+test('live Carteira remains paused even with valid historical disclosure and seal', () => {
   const restore = replaceEnvironment({
     ...walletConfig,
     WALLET_ASAAS_ENVIRONMENT: 'production',
@@ -64,7 +64,7 @@ test('live Carteira requires both the reviewed disclosure and a personalized Asa
     }
     const officialShape = 'https://baas.asaas.com/selos/oficial.svg?id=123'
     process.env.WALLET_ASAAS_SEAL_URL = officialShape
-    assert.equal(walletBaasReadiness('live').ready, true)
+    assert.equal(walletBaasReadiness('live').ready, false)
     assert.equal(walletBaasReadiness('live').seal_url, officialShape)
     delete process.env.WALLET_ASAAS_DISCLOSURE_URL
     assert.equal(walletBaasReadiness('live').ready, false)
@@ -73,10 +73,10 @@ test('live Carteira requires both the reviewed disclosure and a personalized Asa
   }
 })
 
-test('sandbox Carteira remains available for testing without production disclosures', () => {
+test('sandbox Carteira is also paused', () => {
   const restore = replaceEnvironment({ ...walletConfig, WALLET_ASAAS_ENVIRONMENT: 'sandbox' })
   try {
-    assert.equal(walletBaasReadiness('test').ready, true)
+    assert.equal(walletBaasReadiness('test').ready, false)
     assert.equal(walletBaasReadiness('live').ready, false)
   } finally {
     restore()

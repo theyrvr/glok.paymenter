@@ -113,6 +113,65 @@
 .faq-item.is-open .faq-a { grid-template-rows: 1fr; }
 .faq-a p { margin: 0 0 20px; color: var(--text-3); max-width: 620px; }
 
+/* ── Planos públicos: colunas separadas por linha, sem caixa dentro de caixa ── */
+.pricing .price-hero { padding-bottom: var(--s12); }
+.price-hero h1 { max-width: 15ch; margin-bottom: var(--s6); font-size: clamp(2.6rem, 1.4rem + 5.4vw, 5.5rem); font-weight: 650; letter-spacing: -.055em; line-height: .98; animation: focus-in 900ms var(--ease) both; }
+.price-hero .lead { animation: focus-in 900ms var(--ease) 120ms both; }
+.price-hero .hero-ctas { animation: focus-in 900ms var(--ease) 220ms both; }
+.price-intro { display: grid; gap: var(--s6); margin-bottom: var(--s10); }
+.price-intro h2 { max-width: 18ch; font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.04em; line-height: 1.08; }
+.price-switch { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); }
+.price-switch > p { margin: 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+@media (min-width: 940px) {
+  .price-intro { grid-template-columns: minmax(0, 1.1fr) auto; align-items: end; gap: var(--s16); }
+  .price-switch { align-items: flex-end; text-align: right; }
+}
+.price-plans { display: grid; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.price-plan { display: flex; flex-direction: column; min-width: 0; padding: var(--s6) 0; border-top: 1px solid var(--line); }
+.price-plan:first-child { border-top: 0; padding-top: 0; }
+.price-plan-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); min-height: 62px; }
+.price-plan h3 { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -.03em; }
+.price-plan-head p { margin: 5px 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.45; }
+.price-flag { flex: none; color: var(--brand-hi); font-size: var(--fs-xs); font-weight: 600; line-height: 1.3; }
+.price-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; margin: var(--s6) 0 var(--s1); }
+.price-value span { color: var(--text); font-size: clamp(2rem, 5.2vw, 2.65rem); font-weight: 650; letter-spacing: -.055em; line-height: 1; white-space: nowrap; }
+.price-value small { color: var(--text-3); font-size: var(--fs-sm); }
+.price-cycle { min-height: 2.7em; margin: 0; color: var(--text-4); font-size: var(--fs-xs); line-height: 1.4; }
+.price-features { display: grid; gap: 10px; margin: var(--s5) 0 var(--s6); padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.price-features li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.price-features svg { margin-top: 2px; color: var(--brand-hi); }
+.price-plan > .btn { margin-top: auto; }
+.price-note { max-width: 800px; margin: var(--s4) 0 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.55; }
+.price-note .link { display: inline; color: var(--text-2); }
+.price-note .link:hover { color: var(--text); }
+.price-compare-wrap { border-top: 1px solid var(--line); }
+.price-compare { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-sm); }
+.price-compare th, .price-compare td { padding: 11px 5px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.price-compare thead th { color: var(--text-3); font-size: var(--fs-xs); font-weight: 500; text-align: center; }
+.price-compare thead th:first-child { width: 43%; padding-left: 0; text-align: left; }
+.price-compare tbody th { padding-left: 0; text-align: left; }
+.price-compare tbody th strong { display: block; color: var(--text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.3; }
+.price-compare tbody th small { display: block; margin-top: 3px; color: var(--text-3); font-size: 11px; font-weight: 400; line-height: 1.35; }
+.price-compare td { text-align: center; }
+.price-compare td svg { margin: 0 auto; }
+.price-compare td.is-in svg { color: var(--brand-hi); }
+.price-compare td.is-out svg { color: var(--text-4); }
+.price-compare tbody tr:last-child th, .price-compare tbody tr:last-child td { border-bottom: 0; }
+@media (min-width: 640px) {
+  .price-plans { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .price-plan { padding: var(--s6) var(--s5); border-top: 0; }
+  .price-plan:first-child { padding-top: var(--s6); padding-left: 0; }
+  .price-plan + .price-plan { border-left: 1px solid var(--line); }
+  .price-plan:last-child { padding-right: 0; }
+  .price-plan.is-featured { box-shadow: inset 0 2px 0 var(--brand); }
+  .price-compare th, .price-compare td { padding: 13px 12px; }
+  .price-compare thead th:first-child { width: 37%; }
+  .price-compare tbody th small { font-size: 12px; }
+}
+.plan-teaser-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s4); margin-top: var(--s6); }
+.plan-teaser-foot p { max-width: 660px; margin: 0; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.55; }
+@media (min-width: 640px) { .plan-teaser-foot { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s8); } .plan-teaser-foot .btn { flex: none; } }
+
 .site-foot { padding: var(--s12) 0 var(--s8); border-top: 1px solid var(--line); }
 .site-foot .site-wrap { display: grid; gap: var(--s10); color: var(--text-2); }
 @media (min-width: 940px) { .site-foot .site-wrap { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); } }

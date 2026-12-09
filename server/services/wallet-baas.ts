@@ -1,5 +1,6 @@
 import { env } from '../env.js'
 import type { Mode } from './routing.js'
+import { WALLET_BAAS_PAUSED } from './payment-availability.js'
 
 export function walletBaasConfiguration(mode: Mode) {
   const config = env.WALLET_ASAAS
@@ -10,7 +11,7 @@ export function walletBaasConfiguration(mode: Mode) {
     return { config, sealUrl, reasons: [`A Carteira está configurada no modo ${production ? 'real' : 'de teste'}.`] }
   }
 
-  const reasons: string[] = []
+  const reasons: string[] = WALLET_BAAS_PAUSED ? ['A abertura da Carteira está temporariamente indisponível.'] : []
   if (!config.baasEnabled) reasons.push('A operação BaaS da Carteira ainda não está habilitada.')
   if (!config.operationReady) reasons.push('A homologação operacional da Carteira ainda não foi confirmada.')
   if (production && !config.disclosureUrl) reasons.push('Falta configurar a página com as condições e os avisos exigidos pelo Asaas.')

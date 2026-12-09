@@ -92,7 +92,16 @@ export const SESSION_TTL = 30 * 86400
 export async function sessionUser(c: Context): Promise<string | null> {
   const token = getCookie(c, SESSION_COOKIE)
   if (!token) return null
-  return redis().get(`sess:${sha256(token)}`)
+  const value = await redis().get(`sess:${sha256(token)}`)
+  if (!value || !value.startsWith('{')) return value
+  try {
+    const session = JSON.parse(value) as { user?: unknown; passwordVersion?: unknown }
+    if (typeof session.user !== 'string' || !Number.isSafeInteger(session.passwordVersion)) return null
+    const [credential] = await sql`select session_version from email_credentials where user_id = ${session.user} and verified_at is not null`
+    return credential && credential.session_version === session.passwordVersion ? session.user : null
+  } catch {
+    return null
+  }
 }
 
 /** API key: "Authorization: Bearer suy_test_..." — org + mode come from the key. glk_ keys were made before the rename and still work. */

@@ -1,0 +1,105 @@
+# Sarah — progresso
+
+> Atualize antes e depois de operações importantes. Este arquivo é a memória de continuidade.
+
+## Sessão atual
+
+- **Configuração externa autorizada:** usando `.env.cloudflare`, criado widget Turnstile `Sarah acesso` para os hosts públicos; chave mantida em `/root/.config/sarah/turnstile.json` com acesso restrito. Na Oracle, domínio `mail.sarah.rest`, DKIM `sarah`, remetente `nao-responda@mail.sarah.rest` e credencial SMTP criados; DNS Cloudflare recebeu CNAME DKIM e SPF específico do subdomínio, sem alterar SPF principal. A VPS recebeu variáveis SMTP e Turnstile em `/etc/suypay/api.env`, com backup prévio e `EMAIL_PASSWORD_AUTH_ENABLED=false`; nenhum serviço reiniciado. DNS público resolve os registros, SMTP autenticou sobre TLS sem enviar mensagem; entrega real ainda pendente. Preservar credenciais fora do Git. Revisão de segurança encontrou riscos de conflito de identidades, enumeração temporal, falhas de envio e IP de proxy: backend segue bloqueado no código.
+- **VPS, consulta de leitura:** proprietário autorizou commit/push e deploy; acesso SSH com `Serenys.pem` funcionou como `ubuntu`. Sarah, Cloudflare Tunnel, Ayame e Glok v3 estão ativos; release corrente em `/opt/suypay/current`, configurações de API e site separadas em `/etc/suypay/`. Variáveis SMTP/Turnstile e URLs mTLS consultadas somente quanto à presença: ausentes/vazias. Nenhum deploy, commit, push, migração, alteração de DNS, serviço ou ambiente realizado; login novo segue incompleto e bloqueado.
+- **Telas de autenticação:** preparadas localmente com widget Turnstile, invisíveis por padrão; typecheck do web passou segundo validação do agente. Ativação depende de build e configuração pública, mas backend continua bloqueado mesmo com flags. Falta revisão e teste integrado dos caminhos e validação visual manual; cadastro por convite ainda não preserva retorno pelo link de confirmação.
+- **Preparação adicional:** testes isolados de bloqueio da autenticação e SMTP passaram; `git diff --check` passou. GitHub CLI autenticado. Nenhuma variável de Cloudflare/OCI/Turnstile identificada nos ambientes da API e do site na VPS. Consulta pública encontrou um registro SPF em `sarah.rest`; não substituí-lo ou acrescentar outro sem revisão. Falta acesso administrativo ao Cloudflare, widget e domínio/remetente validados, além de ambiente de testes isolado e revisão das corridas e do proxy para habilitar o fluxo.
+- **Continuação:** proprietário decidiu manter Inter e Efí em polling por enquanto e iniciar e-mail/senha e Turnstile. Criados validador Turnstile, transporte SMTP Oracle, rotas de e-mail/senha e migração preparada, não executada. Fluxo segue bloqueado explicitamente no código até revisão integrada, independentemente de flag. Widget e telas ainda em desenvolvimento; GitHub preservado. Testes isolados de Turnstile, SMTP (sem envio), senha e bloqueio passaram; typecheck do servidor passou. Nodemailer e tipos instalados e lockfile atualizado. Nenhuma alteração externa.
+- **Nova demanda:** proprietário autorizou cadastro e login por e-mail/senha além do GitHub, Turnstile e investigação/configuração de e-mail Oracle Always Free; isso substitui a regra histórica de login exclusivamente GitHub. Preservar contas existentes, apps que não criam contas e barreiras administrativas; não vincular automaticamente contas pelo mesmo e-mail. Preparados apenas hash scrypt e migração SQL inativa; teste isolado do hash passou, rotas e telas ainda não existem. Turnstile analisado, não implementado. Nenhuma migração, DNS ou serviço externo alterado.
+- **E-mail Oracle:** documentação Always Free anuncia 3.000 envios mensais, mas tabela de limites informa zero diário para Always Free e 200 para Trial: investigar a divergência e situação após trial antes de depender do serviço. Consulta OCI de leitura na região configurada mostra limite atual de 200/dia e 10/min, 2.000 remetentes permitidos e nenhum remetente no compartimento raiz; esses limites não garantem gratuidade nem permanência. DNS, DKIM, SPF, remetente e transporte ainda não configurados.
+- **Webhooks Always Free, continuação:** proprietário pediu investigar, configurar e colocar em funcionamento Inter, Efí e demais provedores sem polling. Consulta OCI apenas de leitura: região configurada `sa-saopaulo-1`, um domínio de disponibilidade e nenhum balanceador, VCN ou instância não terminada no compartimento raiz. Não comprova capacidade, custos de todos os componentes nem conectividade. Receptor passou a respeitar `WEBHOOK_BIND_HOST`; inicialização em loopback testada com certificado temporário, não implantado. Alternativas e bloqueios em `docs/PROVIDER-WEBHOOK-AUDIT.md`. Não desligar fallback nem substituir cadastro Pix antes de verificar entrega e impacto.
+- **OCI CLI:** tentativa no Python Android/Termux ficou incompleta por falta de wheels binários compatíveis; instalado separadamente no Linux PRoot em `/root/.local/oci-cli-linux`, versão `3.98.0`, `pip check` sem conflitos. Não criou configuração, chaves ou recursos Oracle; o binário depende do ambiente Linux e não é executável diretamente pelo Python Android.
+- **Nova demanda:** revisar integrações e webhooks dos provedores, com foco em reduzir polling do Inter sem perder confirmações ou enfraquecer mTLS. Preservar contas Asaas dos lojistas, não alterar infraestrutura externa nem fazer transações reais.
+- **Nesta etapa:** conectado o processamento de lotes Pix à rota, preservando a autenticação do corpo original; corrigidas assinaturas Stripe com múltiplos `v1` e timestamps inválidos; cache OAuth do Inter compartilha requisições simultâneas e respeita expiração curta. Diagnóstico e riscos em `docs/PROVIDER-WEBHOOK-AUDIT.md`.
+- **Inter pendente:** modo webhook é global, não comprova que cada conta/chave já esteja registrada. Não desligar o polling antes de um estado por conta e validação operacional; nenhuma alteração foi feita na VPS. Auditoria dos demais provedores é inicial, não concluída.
+- **Continuação 2026-12-09:** o proprietário esclareceu que a conta Asaas da Sarah é diferente das contas Asaas dos lojistas. A pausa não deve alcançar contas conectadas nem seus pagamentos.
+- A API da Carteira agora responde indisponibilidade para consultas e operações, exceto cancelamento de assinatura; webhooks legados seguem separados. A conciliação agendada da Carteira é pulada durante a pausa, sem parar as demais etapas. O painel, `/carteira`, termos, privacidade e docs foram adaptados; conteúdo legal exige revisão antes da publicação.
+- Landing e `/precos` informam que a contratação está indisponível; os links passam a dizer “Ver” em vez de “Escolher”. O build da prévia estática anterior não foi atualizado.
+- Testes isolados de disponibilidade e billing passaram; typechecks do servidor e web passaram. `npm run docs:check` não inicia sem `.env`, mas `npx tsx scripts/docs-check.ts` passou sem acessar banco. Nenhuma verificação visual, implantação, mudança na VPS ou teste de cobrança real.
+- **Ainda não concluído:** código legado BaaS no backend, caminhos históricos, tabelas, variáveis e telas administrativas ainda existem; não anunciar remoção completa. Confirmar dependências e dados antes de remover. Não usar flags antigas para tentar reativar: os bloqueios estão no código. Cancelamentos e webhooks remotos, links existentes e cobranças recorrentes devem ser verificados na conta Asaas; a pausa local não os desativa.
+- **Retomada em 2026-12-09:** remover a integração BaaS Asaas da Carteira mantendo a Carteira, suspender pagamentos da conta Asaas indisponível e revisar agendamentos da VPS. O proprietário informou que não há histórico BaaS e pediu sua remoção; não executar alterações destrutivas em banco sem verificar o alvo. Preservar pagamentos de outros provedores.
+- **Decisão do proprietário:** manter a Carteira como área temporariamente indisponível até existir outra infraestrutura.
+- **Parcial:** bloqueados novos checkouts dos planos e da Carteira, ocultados links pendentes de planos, bloqueada a seleção da rota BaaS em ambos os modos e substituída a tela da Carteira por aviso de indisponibilidade. Webhooks, consultas históricas e cancelamento ainda existem; o código BaaS restante e a documentação pública/legal ainda precisam ser revisados e removidos ou adaptados. A pausa não cancela assinaturas ou links existentes no Asaas e não muda produção sem deploy.
+- **Cron:** corrigida a perda do erro original quando a tarefa e o fechamento de recursos falham simultaneamente; testes isolados passaram. Nenhum timer ou serviço da VPS foi alterado.
+- **Verificação:** typecheck do servidor e do web passaram; testes isolados `scripts/run-cron.test.mjs` e `scripts/payment-availability.test.ts` passaram. Nenhum banco, cobrança real ou deploy foi utilizado.
+- A validação visual anterior continua aguardando o proprietário.
+- **Data:** 2026-12-07
+- **Objetivo:** Fase 1 — diagnóstico, skills, documentação e base de continuidade.
+- **Fase:** 1 (diagnóstico)
+- **Próxima tarefa:** concluir `PAGES-AUDIT.md`, confirmar ambiente e iniciar Fase 2 (fonte central de planos + fundamentos).
+- **Servidor:** oficial `npm run dev` indisponível (`.env` ausente; falha em `DATABASE_URL`). Prévia estática ativa em `http://127.0.0.1:4173` (`npm run start:web`, PID em `/tmp/opencode/sarah-web.pid`).
+- **Subagente usado:** `explore` (auditoria de rotas/páginas), sessão `ses_daf039854ffef23P91z4P4DKAa`.
+
+## Concluído nesta sessão
+
+- [x] Leitura de `AGENTS.md`, memória, README, `design/DESIGN.md`, `MOTION.md`, tokens.
+- [x] Inventário inicial da arquitetura e das rotas.
+- [x] Instalação seletiva de skills externas (sem scripts de navegador).
+- [x] Criação das 12 skills `sarah-*`.
+- [x] Criação da documentação interna de produto, arquitetura, design system, SEO, skills, roadmap, decisões, Termux, recuperação, QA manual e checklist de páginas.
+- [x] Diagnóstico de duas divergências concretas: CSS legado duplicado no admin; planos ausentes no site e JSON-LD com preço zero.
+- [x] Auditoria técnica detalhada recebida do subagente e registrada em `PAGES-AUDIT.md`.
+- [x] Planos centralizados em `shared/plans.ts`; server, site e painel leem a mesma fonte.
+- [x] Landing ganhou a seção `#planos` e link “Preços/Planos”.
+- [x] Criada a página pública `/precos` com comparação real, FAQ e CTA por plano.
+- [x] JSON-LD trocado de `price: 0` para `AggregateOffer` derivado dos planos.
+- [x] `/precos` e `/carteira` incluídos no allowlist de pré-render.
+- [x] CTA de plano preserva `?plan=` e `?interval=` até `Configuração › Plano`.
+- [x] `SECTIONS` do painel agora inclui `protection`.
+- [x] `typecheck` do web passou após as mudanças.
+
+## Pendente
+
+- [ ] Confirmar `.env` de desenvolvimento ou definir validação em ambiente do proprietário.
+- [ ] Decidir a contradição teste x plano (ver `PAGES-AUDIT.md`).
+- [x] Build do web concluído; `/precos` prerenderizada, sitemap com `/precos` e JSON-LD com faixa 100–500.
+- [x] Typecheck do web, typecheck do servidor, `build:api` e testes de billing passaram.
+- [ ] Revisão visual manual de `/` e `/precos` na prévia estática `http://127.0.0.1:4173`.
+- [ ] Remover a camada antiga de `apps/admin/src/admin.css`.
+- [ ] Padronizar estados de erro/carregamento no dashboard.
+- [ ] Corrigir labels/foco de formulários e diálogos.
+- [ ] Revisar contraste de `--text-4`.
+- [ ] Iniciar revisão visual do dashboard/admin.
+- [ ] Registrar validação manual.
+
+## Arquivos criados/alterados
+
+- `.opencode/skills/**` (externas seletivas + 12 skills próprias + README de proveniência)
+- `docs/PRODUCT.md`
+- `docs/ARCHITECTURE.md`
+- `docs/DESIGN-SYSTEM.md`
+- `docs/SEO.md`
+- `docs/SKILLS.md`
+- `docs/ROADMAP.md`
+- `docs/PROGRESS.md`
+- `docs/DECISIONS.md`
+- `docs/TERMUX.md`
+- `docs/RECOVERY.md`
+- `docs/MANUAL-QA.md`
+- `docs/PAGES-AUDIT.md`
+
+## Comandos relevantes
+
+```bash
+git status --short --branch
+npm run typecheck -w apps/web
+npm run typecheck -w apps/admin
+npm run docs:check
+```
+
+## Bloqueios
+
+1. `.env` ausente: sem banco, Redis, GitHub OAuth e sessão.
+2. Sem login local, dashboard/admin/checkout não podem ser validados manualmente neste ambiente.
+3. O servidor oficial não permanece de pé. Não simular dados para contornar.
+
+## Regras para a próxima sessão
+
+- Ler `docs/RECOVERY.md`.
+- Não reverter trabalho não commitado.
+- Não avançar etapa visual sem validação do proprietário.
+- Manter o servidor vivo quando o ambiente permitir.

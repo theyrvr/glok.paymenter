@@ -17,6 +17,7 @@ import { applyProviderUpdate, contextFor } from '../services/payments.js'
 import { applyAuthorizationUpdate, recordRecurringCharge } from '../services/subscriptions.js'
 import { applyPayoutEvent } from '../services/payouts.js'
 import { applySubaccountEvent } from '../services/subaccounts.js'
+import { processWebhookMessages } from '../services/webhook-batch.js'
 import type { AccountRow } from '../services/routing.js'
 
 // ── Outbound: merchant endpoints ──────────────────────────────
@@ -139,22 +140,25 @@ async function receiveProviderWebhook(c: any, efiPix = false) {
   const adapter = getProvider(account.provider)
   const ctx = contextFor(account)
   try {
-    const ev = await adapter.parseWebhook(ctx, { headers, body: raw, query: c.req.query(), webhookSecret: token })
-    if (!ev) return c.json({ received: true, ignored: true })
-    if (ev.accountPixAutomaticStatus) await sql`update provider_accounts set pix_automatic_status = ${ev.accountPixAutomaticStatus} where id = ${account.id}`
-    if (ev.authorization) await applyAuthorizationUpdate(account, ev.authorization, ev.raw)
-    if (ev.recurringCharge) { await recordRecurringCharge(account, ev); return c.json({ received: true }) }
-    if (ev.payout) await applyPayoutEvent(account, ev.payout, ev.raw)
-    if (ev.subaccount) await applySubaccountEvent(account, ev.subaccount.providerSubaccountId)
-    if (ev.dispute) await upsertDispute(account, ev)
-    if (!ev.providerPaymentId || !ev.status) return c.json({ received: true })
-    const [payment] = await sql`select * from payments where provider_account_id = ${account.id} and provider_payment_id = ${ev.providerPaymentId}`
-    if (!payment) {
-      await emit(account.org_id, 'ping', { note: 'webhook for unknown payment', provider_payment_id: ev.providerPaymentId }, { provider: account.provider, raw: ev.raw })
-      return c.json({ received: true, matched: false })
-    }
-    await applyProviderUpdate(payment, ev)
-    return c.json({ received: true })
+    const result = await processWebhookMessages(account.provider, raw, async (message) => {
+      const ev = await adapter.parseWebhook(ctx, { headers, body: message, query: c.req.query(), webhookSecret: token })
+      if (!ev) return 'ignored'
+      if (ev.accountPixAutomaticStatus) await sql`update provider_accounts set pix_automatic_status = ${ev.accountPixAutomaticStatus} where id = ${account.id}`
+      if (ev.authorization) await applyAuthorizationUpdate(account, ev.authorization, ev.raw)
+      if (ev.recurringCharge) { await recordRecurringCharge(account, ev); return 'processed' }
+      if (ev.payout) await applyPayoutEvent(account, ev.payout, ev.raw)
+      if (ev.subaccount) await applySubaccountEvent(account, ev.subaccount.providerSubaccountId)
+      if (ev.dispute) await upsertDispute(account, ev)
+      if (!ev.providerPaymentId || !ev.status) return 'processed'
+      const [payment] = await sql`select * from payments where provider_account_id = ${account.id} and provider_payment_id = ${ev.providerPaymentId}`
+      if (!payment) {
+        await emit(account.org_id, 'ping', { note: 'webhook for unknown payment', provider_payment_id: ev.providerPaymentId }, { provider: account.provider, raw: ev.raw })
+        return 'unmatched'
+      }
+      await applyProviderUpdate(payment, ev)
+      return 'processed'
+    })
+    return c.json(result.unmatched ? { received: true, matched: false } : !result.processed ? { received: true, ignored: true } : { received: true })
   } catch (e) {
     if (e instanceof ProviderError && e.status === 401) return c.json({ error: e.message }, 401)
     console.error(`[webhook ${account.provider} ${account.id}]`, logLine(e))
