@@ -10,6 +10,7 @@ import { sql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
+import { submitPasswordEmail } from '../lib/password-email.js'
 import { redis } from '../lib/redis.js'
 import { withUniqueSlug } from '../lib/slug.js'
 import { body } from '../lib/validate.js'
@@ -96,14 +97,12 @@ async function checkChallenge(token: string, action: string) {
 }
 
 async function send(to: string, subject: string, text: string) {
-  try {
+  await submitPasswordEmail({ to, subject, text }, async (message) => {
     const { sendTransactionalEmail } = await import('../lib/transactional-email.js')
-    await sendTransactionalEmail({ to, subject, text })
-  } catch {
-    // A distinct response would disclose whether this address has an account.
-    // Provider errors may contain addresses or secrets; never log them here.
-    // Reliable delivery and sanitized operational alerts are activation blockers.
-  }
+    await sendTransactionalEmail(message)
+  }, () => {
+    console.error('[password-auth] transactional email submission failed')
+  })
 }
 
 const newToken = () => randomBytes(32).toString('hex')
@@ -137,7 +136,8 @@ passwordAuth.post('/register', async (c) => {
       // the token holder chooses their own password.
       await tx`insert into email_credentials (user_id, email, password_hash) values (${target}, ${input.email}, 'pending')`
     }
-    await tx`update email_credential_tokens set consumed_at = now() where user_id = ${target} and purpose = 'verify' and consumed_at is null`
+    // Keep earlier unexpired links valid if this delivery fails or arrives out
+    // of order. Verification consumes all of them atomically.
     await tx`insert into email_credential_tokens (token_hash, user_id, purpose, expires_at) values (${sha256(token)}, ${target}, 'verify', now() + interval '24 hours')`
     return true
   })
@@ -187,7 +187,13 @@ passwordAuth.post('/login', async (c) => {
   const input = await body(c, z.object({ email: emailSchema, password: z.string().max(1024), ...common }).strict())
   await addressLimit(input.email, 'login', 10)
   await checkChallenge(input.turnstile, 'login')
-  const [credential] = await sql`select user_id, password_hash, verified_at, session_version from email_credentials where email = ${input.email}`
+  const [credential] = await sql`
+    select ec.user_id, ec.password_hash, ec.verified_at, ec.session_version
+    from email_credentials ec
+    where ec.email = ${input.email}
+      and not exists (
+        select 1 from users u where lower(btrim(u.email)) = ec.email and u.id <> ec.user_id
+      )`
   // A fixed valid dummy hash keeps missing and unverified accounts on the
   // expensive verification path without persisting or disclosing a password.
   const dummy = 'scrypt$32768$8$3$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000'
@@ -206,7 +212,7 @@ passwordAuth.post('/forgot', async (c) => {
   if (credential) {
     await sql.begin(async (tx) => {
       await tx`select user_id from email_credentials where user_id = ${credential.user_id} for update`
-      await tx`update email_credential_tokens set consumed_at = now() where user_id = ${credential.user_id} and purpose = 'reset' and consumed_at is null`
+      // Keep earlier links valid until one reset consumes all of them.
       await tx`insert into email_credential_tokens (token_hash, user_id, purpose, expires_at) values (${sha256(token)}, ${credential.user_id}, 'reset', now() + interval '30 minutes')`
     })
   }

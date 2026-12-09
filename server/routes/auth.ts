@@ -172,7 +172,9 @@ auth.get('/github/callback', async (c) => {
   const [user] = await sql.begin(async (tx) => {
     // Serialize a GitHub e-mail update with password registration and
     // confirmation, without ever linking the two identities.
-    if (email && process.env.EMAIL_PASSWORD_AUTH_ENABLED === 'true') {
+    // Always take the lock: an in-flight OAuth callback may have started
+    // before a deployment changes the password-auth feature flag.
+    if (email) {
       await tx`select pg_advisory_xact_lock(hashtextextended(${email.trim().toLowerCase()}, 0))`
     }
     return tx`

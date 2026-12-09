@@ -97,7 +97,12 @@ export async function sessionUser(c: Context): Promise<string | null> {
   try {
     const session = JSON.parse(value) as { user?: unknown; passwordVersion?: unknown }
     if (typeof session.user !== 'string' || !Number.isSafeInteger(session.passwordVersion)) return null
-    const [credential] = await sql`select session_version from email_credentials where user_id = ${session.user} and verified_at is not null`
+    const [credential] = await sql`
+      select ec.session_version from email_credentials ec
+      where ec.user_id = ${session.user} and ec.verified_at is not null
+        and not exists (
+          select 1 from users u where lower(btrim(u.email)) = ec.email and u.id <> ec.user_id
+        )`
     return credential && credential.session_version === session.passwordVersion ? session.user : null
   } catch {
     return null
