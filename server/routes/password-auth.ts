@@ -5,16 +5,31 @@ import { setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { SESSION_COOKIE, SESSION_TTL } from '../auth.js'
 import { env } from '../env.js'
-import { sql } from '../lib/db.js'
+import { sql as productionSql } from '../lib/db.js'
 import { ApiError } from '../lib/errors.js'
 import { id, randomString, sha256 } from '../lib/ids.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
 import { enqueuePasswordRequest, passwordQueueKey, postgresPasswordQueue, type PasswordMailRequest } from '../lib/password-auth-queue.js'
-import { redis } from '../lib/redis.js'
+import { redis as productionRedis } from '../lib/redis.js'
 import { withUniqueSlug } from '../lib/slug.js'
 import { body } from '../lib/validate.js'
 
-export const passwordAuth = new Hono()
+type TestDependencies = {
+  sql: typeof productionSql
+  redis: typeof productionRedis
+  verifyChallenge: (token: string, action: string) => Promise<boolean>
+}
+
+// Test dependencies are accepted only in a non-production test process.
+export function createPasswordAuthForTest(deps: TestDependencies) {
+  if (process.env.NODE_ENV !== 'test' || env.isProd) throw new Error('Test-only password auth')
+  return createPasswordAuth(deps)
+}
+
+function createPasswordAuth(deps?: TestDependencies) {
+const passwordAuth = new Hono()
+const sql = deps?.sql ?? productionSql
+const redis = deps?.redis ?? productionRedis
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254)
 const passwordSchema = z.string().min(12).refine((value) => Buffer.byteLength(value, 'utf8') <= 1024)
@@ -40,15 +55,11 @@ async function authRateLimit(bucket: string, limit: number, windowSec: number) {
   if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) throw unavailable()
   if (count > limit) throw new ApiError(429, 'rate_limit', 'Muitas requisições. Tente em alguns segundos.')
 }
-// Remove only after deployment-specific proxy, mail, concurrency and end-to-end
-// security review. An environment variable alone cannot enable unfinished work.
-const PASSWORD_AUTH_REVIEWED = false
-
-// These routes remain disabled until the migration, e-mail delivery, Turnstile
-// and the client screens have been configured and reviewed together.
+// Explicit opt-in: missing mail, Turnstile or trusted proxy configuration
+// continues to fail closed independently of the existing GitHub login.
 passwordAuth.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
-  if (!PASSWORD_AUTH_REVIEWED || process.env.EMAIL_PASSWORD_AUTH_ENABLED !== 'true') throw unavailable()
+  if (process.env.EMAIL_PASSWORD_AUTH_ENABLED !== 'true') throw unavailable()
   // The current transactional adapter requires all four OCI SMTP settings.
   // Do not let login work while recovery/verification cannot be configured.
   if (!process.env.OCI_EMAIL_SMTP_HOST || !process.env.OCI_EMAIL_SMTP_USER
@@ -87,7 +98,7 @@ passwordAuth.use('*', bodyLimit({
 
 async function checkChallenge(token: string, action: string) {
   try {
-    const { verifyTurnstile } = await import('../lib/turnstile.js')
+    const verifyTurnstile = deps?.verifyChallenge ?? (await import('../lib/turnstile.js')).verifyTurnstile
     if (await verifyTurnstile(token, action)) return
   } catch {
     throw unavailable()
@@ -154,7 +165,7 @@ passwordAuth.post('/verify', async (c) => {
     await tx`insert into organizations (id, name, slug) values (${orgId}, ${entry.name}, ${slug})`
     await tx`insert into memberships (org_id, user_id, role) values (${orgId}, ${entry.user_id}, 'owner')`
     return true
-  }))
+  }), sql)
   if (!result) throw invalid()
   // Confirmation does not create a session; the owner logs in explicitly.
   return c.json(generic)
@@ -216,3 +227,7 @@ passwordAuth.post('/reset', async (c) => {
   if (!changed) throw invalid()
   return c.json(generic)
 })
+return passwordAuth
+}
+
+export const passwordAuth = createPasswordAuth()

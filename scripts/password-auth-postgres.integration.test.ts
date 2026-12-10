@@ -44,7 +44,7 @@ test('isolated migrations, queue locks and quota', { skip: !optedIn, timeout: 12
       ssl: { rejectUnauthorized: true },
       connect_timeout: 5,
       idle_timeout: 5,
-      connection: { search_path: 'suypay', statement_timeout: '10000', lock_timeout: '5000' },
+      connection: { search_path: 'suypay', statement_timeout: 10000, lock_timeout: 5000 },
       onnotice: () => {},
     })
     const [identity] = await sql`select current_database() as name`
@@ -94,7 +94,7 @@ test('isolated migrations, queue locks and quota', { skip: !optedIn, timeout: 12
       ssl: { rejectUnauthorized: true },
       connect_timeout: 5,
       idle_timeout: 5,
-      connection: { search_path: 'suypay', statement_timeout: '10000', lock_timeout: '5000' },
+      connection: { search_path: 'suypay', statement_timeout: 10000, lock_timeout: 5000 },
       onnotice: () => {},
     })
 

@@ -192,7 +192,7 @@ test('enqueue has the same store path for both requests and propagates failures'
   const rows: string[] = []
   const store = {
     async insert(_id: string, payload: string) { rows.push(payload) },
-  } as PasswordQueueStore
+  } as unknown as PasswordQueueStore
   await enqueuePasswordRequest(store, { kind: 'forgot', email: 'a@example.test' }, key)
   await enqueuePasswordRequest(store, { kind: 'register', email: 'a@example.test', name: 'A' }, key)
   assert.equal(rows.length, 2)

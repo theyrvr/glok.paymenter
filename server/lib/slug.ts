@@ -32,9 +32,9 @@ export async function uniqueSlug(name: string, tx: any = sql): Promise<string> {
 }
 
 /** Insert retried with a fresh slug when two companies with the same name are created at the same moment */
-export async function withUniqueSlug<T>(name: string, insert: (slug: string) => Promise<T>): Promise<T> {
+export async function withUniqueSlug<T>(name: string, insert: (slug: string) => Promise<T>, db: typeof sql = sql): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const slug = attempt < 3 ? await uniqueSlug(name) : `${slugify(name).slice(0, 30) || 'empresa'}-${randomString(6).toLowerCase()}`
+    const slug = attempt < 3 ? await uniqueSlug(name, db) : `${slugify(name).slice(0, 30) || 'empresa'}-${randomString(6).toLowerCase()}`
     try { return await insert(slug) } catch (e) {
       if ((e as { code?: string; constraint_name?: string }).code !== '23505' || attempt >= 4) throw e
     }

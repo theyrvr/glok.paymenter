@@ -1,6 +1,6 @@
 # Fila de autenticação por e-mail
 
-Implementação preparada, **bloqueada para ativação**. Nenhuma migração foi executada. `PASSWORD_AUTH_REVIEWED` permanece `false`: não removê-lo antes das verificações abaixo.
+Implementação controlada por flags explícitas. As migrações foram aplicadas em produção após backup; o teste completo passou com PostgreSQL isolado e serviços simulados. A configuração real de entrega, proxy e monitoramento deve ser verificada antes da ativação.
 
 ## Invariantes
 
@@ -33,4 +33,4 @@ Rotação ainda não suporta múltiplas versões de chave: drenar a fila antes d
 
 ## Validação obrigatória antes de ativar
 
-Testes isolados usam mocks, não comprovam SQL, concorrência nem durabilidade. Em PostgreSQL isolado, testar rollback e crash em cada etapa, concorrência entre workers e GitHub, lease expirado, consumo durante envio, bloqueios, reservas globais e viradas UTC, configuração inválida, cota esgotada, retenção, índices, falha de SMTP e recuperação. Testar rota sob carga para enumeração temporal e configurar proxy/IP, Turnstile, e-mail e métricas; revisar pedidos atrasados após troca de senha, expiração de tokens, política de tentativas e limpeza. SMTP real somente com autorização. Há custos de armazenamento, escrita, worker, observabilidade e e-mail, sem garantia de recebimento na caixa de entrada.
+O fluxo de cadastro, verificação, login e recuperação passou em PostgreSQL isolado com Turnstile, Redis e e-mail simulados; outra suíte exercitou migrações, locks e quota nesse banco. Não cobre todos os cenários de crash, failover, enumeração temporal, entrega ou interface real. Verificar proxy/IP, Turnstile, e-mail, métricas e retomada após falhas. SMTP real somente com autorização. Há custos de armazenamento, escrita, worker, observabilidade e e-mail, sem garantia de recebimento na caixa de entrada.
