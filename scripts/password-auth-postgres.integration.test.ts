@@ -41,6 +41,7 @@ test('isolated migrations, queue locks and quota', { skip: !optedIn, timeout: 12
 
     sql = postgres(raw, {
       max: 8,
+      ssl: { rejectUnauthorized: true },
       connect_timeout: 5,
       idle_timeout: 5,
       connection: { search_path: 'suypay', statement_timeout: '10000', lock_timeout: '5000' },
@@ -70,10 +71,32 @@ test('isolated migrations, queue locks and quota', { skip: !optedIn, timeout: 12
     )`
     const credentials = await readFile(new URL('../server/db/migrations/20261209-email-credentials.sql', import.meta.url), 'utf8')
     const queueMigration = await readFile(new URL('../server/db/migrations/20261209-password-auth-queue.sql', import.meta.url), 'utf8')
-    await sql.unsafe(credentials)
-    // This migration intentionally permits reapplication.
-    await sql.unsafe(credentials)
-    await sql.unsafe(queueMigration)
+    // The migration files contain explicit BEGIN/COMMIT. postgres.js forbids
+    // those on a multi-connection pool; use a dedicated single connection.
+    const migrations = postgres(raw, { max: 1, ssl: { rejectUnauthorized: true }, connect_timeout: 5, onnotice: () => {} })
+    try {
+      phase = 'credentials migration'
+      await migrations.unsafe(credentials)
+      phase = 'credentials migration reapplication'
+      await migrations.unsafe(credentials)
+      phase = 'queue migration'
+      await migrations.unsafe(queueMigration)
+    } finally {
+      await migrations.end({ timeout: 2 })
+    }
+    // Some hosted PostgreSQL gateways ignore the startup search_path. This
+    // database is freshly created exclusively for this test, so set its
+    // default and reconnect the pool before exercising unqualified queries.
+    await sql.unsafe(`alter database "${name}" set search_path to suypay`)
+    await sql.end({ timeout: 2 })
+    sql = postgres(raw, {
+      max: 8,
+      ssl: { rejectUnauthorized: true },
+      connect_timeout: 5,
+      idle_timeout: 5,
+      connection: { search_path: 'suypay', statement_timeout: '10000', lock_timeout: '5000' },
+      onnotice: () => {},
+    })
 
     phase = 'migration constraints and cascade'
     await sql`insert into suypay.users (id, github_id) values ('u1', null), ('u2', null)`
@@ -146,8 +169,10 @@ test('isolated migrations, queue locks and quota', { skip: !optedIn, timeout: 12
     const buckets = await sql`select period, used from password_auth_mail_budget where period in ('day', 'month')`
     assert.equal(buckets.length, 2)
     assert.ok(buckets.every(row => row.used === 2))
-  } catch {
-    throw new Error(`Isolated PostgreSQL integration test failed during ${phase}; no connection details are printed.`)
+  } catch (error) {
+    const code = typeof error === 'object' && error && 'code' in error && typeof error.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(error.code)
+      ? ` (${error.code})` : ''
+    throw new Error(`Isolated PostgreSQL integration test failed during ${phase}${code}; no connection details are printed.`)
   } finally {
     if (sql) {
       try { await sql.end({ timeout: 2 }) } catch { /* Never print connection errors. */ }
