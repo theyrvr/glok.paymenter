@@ -19,6 +19,8 @@
 | 404 do site | `*` | `apps/web/src/pages/NotFound.tsx` | ○ | ○ | ○ | ○ | ○ | ⚠ |
 | Erro inesperado | boundary | `apps/web/src/main.tsx` | ○ | ○ | ○ | ○ | ○ | ⚠ |
 
+O acesso por e-mail foi implantado em 2026-12-10; fluxo real e validação visual continuam aguardando o proprietário em `docs/MANUAL-QA.md`.
+
 ### Landing — achados confirmados
 
 - [ ] Não apresenta os planos Impulso/Fluxo/Escala nem a diferença entre assinatura e tarifas.

@@ -21,6 +21,7 @@
 | 2026-12-09 | Carteira | `https://dash.sarah.rest/<empresa>/wallet` | aviso de indisponibilidade, sem saldo, saques ou contratação; temas e celular | bloqueado | mudança local ainda não implantada; depende de login e API |
 | 2026-12-09 | Planos | `/` e `/precos` | aviso de contratação indisponível, FAQ e links dos planos; temas e celular | aguardando | mudanças locais ainda não implantadas; prévia anterior não foi atualizada |
 | 2026-12-09 | Legal | `/carteira`, `/termos`, `/privacidade` | indisponibilidade da Carteira e distinção das contas conectadas | aguardando | revisão visual e jurídica pendentes; mudanças locais não implantadas |
+| 2026-12-10 | Acesso por e-mail | `https://dash.sarah.rest/login` | Turnstile, cadastro, recebimento e confirmação de e-mail, login, recuperação, foco e celular; GitHub continua disponível | aguardando | implantado; fluxo real e recebimento em caixa não confirmados |
 
 ## Roteiro padrão
 
